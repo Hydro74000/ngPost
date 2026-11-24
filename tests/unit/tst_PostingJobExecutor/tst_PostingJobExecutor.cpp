@@ -540,6 +540,50 @@ class tst_PostingJobExecutor : public QObject
 {
     Q_OBJECT
 
+private:
+    //! @p path written with @p bytes, its modification time @p mtime when valid.
+    static bool writeFile(const QString &path, const QByteArray &bytes, const QDateTime &mtime = {})
+    {
+        QFile f(path);
+        return f.open(QIODevice::WriteOnly) && f.write(bytes) == bytes.size()
+            && (!mtime.isValid() || f.setFileTime(mtime, QFileDevice::FileModificationTime));
+    }
+
+    //! A compressed post of folder show (a.bin, sub/b.bin, sub/c.bin) deleting
+    //! it once posted, run through after @p meanwhile changed the disk.
+    template <typename Change>
+    static void postAndDeleteShow(Env &env, const QString &show, Change meanwhile)
+    {
+        QString error;
+        QVERIFY(QDir(show).mkpath(QStringLiteral("sub")));
+        for (const QString &name :
+             { QStringLiteral("a.bin"), QStringLiteral("sub/b.bin"), QStringLiteral("sub/c.bin") })
+            QVERIFY(writeFile(show + QLatin1Char('/') + name, QByteArray(4000, 'x')));
+        PersistedQueueOptions options = env.post(QStringLiteral("show"), true);
+        QFile::remove(env.source(QStringLiteral("show")));
+        options.job.files = { QFileInfo(show) };
+        options.job.inputPaths = { show };
+        options.sources.first().path = show;
+        options.sources.first().isDir = true;
+        options.sources.first().sizeBytes = 0;
+        options.job.delFilesAfterPost = true;
+        const qint64 id = env.submit(options);
+        QVERIFY(env.queue->find(id));
+        const QString run = env.queue->find(id)->runId;
+        meanwhile();
+        const QString set = env.beginSet(id);
+        QVERIFY2(env.prepare(id, run, set, &error), qPrintable(error));
+        QSignalSpy finished(env.executor.get(), &QueueExecutor::transferFinished);
+        QSignalSpy finalized(env.executor.get(), &QueueExecutor::finalized);
+        env.executor->activate(id, run, set);
+        QTRY_COMPARE_WITH_TIMEOUT(finished.size(), 1, 20000);
+        env.executor->finalize(id, run);
+        QTRY_COMPARE_WITH_TIMEOUT(finalized.size(), 1, 10000);
+        env.executor->completeLocalWork(id, run);
+        QTRY_VERIFY(!env.executor->runtime(id));
+    }
+
+
 private slots:
     void preparationEndsWithoutAnyTransfer()
     {
@@ -1901,6 +1945,103 @@ private slots:
         QVERIFY(QDir(env.archiveDir(QStringLiteral("cleaned"))).exists());
         QVERIFY(QFileInfo::exists(env.source(QStringLiteral("cleaned"))));
         QVERIFY(env.liveRoles(id).contains(QStringLiteral("workspace"))); // kept with its set
+#endif
+    }
+
+    void onlyWhatWasQueuedAndIsUnchangedIsDeleted()
+    {
+#ifndef PROVEN_SUPERVISION
+        QSKIP("sources go only once their tool is proven stopped");
+#else
+        Env env;
+        QString error;
+        QVERIFY2(env.start(&error), qPrintable(error));
+        const QString show = env.root + QStringLiteral("/show");
+        const QString b = show + QStringLiteral("/sub/b.bin");
+        postAndDeleteShow(env, show, [&] {
+            // A file added: never listed. A file replaced by another of the same
+            // size and time (the old one kept aside, so its number is not reused).
+            QVERIFY(writeFile(show + QStringLiteral("/added.bin"), "new"));
+            const QDateTime mtime = QFileInfo(b).lastModified();
+            QVERIFY(QFile::rename(b, env.root + QStringLiteral("/b.old")));
+            QVERIFY(writeFile(b, QByteArray(4000, 'x'), mtime));
+        });
+        if (QTest::currentTestFailed())
+            return;
+        QVERIFY(!QFileInfo::exists(show + QStringLiteral("/a.bin")));
+        QVERIFY(!QFileInfo::exists(show + QStringLiteral("/sub/c.bin")));
+        QVERIFY(QFileInfo::exists(show + QStringLiteral("/added.bin")));
+        QVERIFY(QFileInfo::exists(b));
+        QVERIFY(QFileInfo(show + QStringLiteral("/sub")).isDir()); // not empty: kept
+#endif
+    }
+
+    void nothingUnderAFolderReplacedByALinkIsDeleted()
+    {
+#if !defined(PROVEN_SUPERVISION) || defined(Q_OS_WIN)
+        QSKIP("needs proven supervision and links the test runners may create");
+#else
+        Env env;
+        QString error;
+        QVERIFY2(env.start(&error), qPrintable(error));
+        const QString show = env.root + QStringLiteral("/show");
+        const QString elsewhere = env.root + QStringLiteral("/elsewhere");
+        postAndDeleteShow(env, show, [&] {
+            // The very same files, reached now through a link: still not theirs to delete.
+            QVERIFY(QDir().rename(show + QStringLiteral("/sub"), elsewhere));
+            QVERIFY(QFile::link(elsewhere, show + QStringLiteral("/sub")));
+        });
+        if (QTest::currentTestFailed())
+            return;
+        QVERIFY(!QFileInfo::exists(show + QStringLiteral("/a.bin")));
+        QVERIFY(QFileInfo::exists(elsewhere + QStringLiteral("/b.bin")));
+        QVERIFY(QFileInfo::exists(elsewhere + QStringLiteral("/c.bin")));
+        QVERIFY(QFileInfo(show + QStringLiteral("/sub")).isSymLink());
+#endif
+    }
+
+    void aPostQueuedWithoutAnInventoryKeepsItsSources()
+    {
+#ifndef PROVEN_SUPERVISION
+        QSKIP("sources go only once their tool is proven stopped");
+#else
+        Env env;
+        QString error;
+        QVERIFY2(env.start(&error), qPrintable(error));
+        const QString show = env.root + QStringLiteral("/show");
+        postAndDeleteShow(env, show, [&] {
+            // Queued by an ngPost that recorded nothing of what it would delete.
+            const QString name = QUuid::createUuid().toString();
+            {
+                QSqlDatabase db = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), name);
+                db.setDatabaseName(env.dbPath());
+                QVERIFY(db.open());
+                QSqlQuery q(db);
+                QVERIFY(q.exec(QStringLiteral("DELETE FROM post_source_inventory")));
+                QVERIFY(q.numRowsAffected() > 0);
+            }
+            QSqlDatabase::removeDatabase(name);
+        });
+        if (QTest::currentTestFailed())
+            return;
+        QVERIFY(QFileInfo::exists(show + QStringLiteral("/a.bin")));
+        QVERIFY(QFileInfo::exists(show + QStringLiteral("/sub/c.bin")));
+#endif
+    }
+
+    void aWholePostedFolderGoesBottomUp()
+    {
+#ifndef PROVEN_SUPERVISION
+        QSKIP("sources go only once their tool is proven stopped");
+#else
+        Env env;
+        QString error;
+        QVERIFY2(env.start(&error), qPrintable(error));
+        const QString show = env.root + QStringLiteral("/show");
+        postAndDeleteShow(env, show, [] {});
+        if (QTest::currentTestFailed())
+            return;
+        QVERIFY(!QFileInfo::exists(show));
 #endif
     }
 

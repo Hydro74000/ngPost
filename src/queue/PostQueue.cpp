@@ -616,10 +616,17 @@ QueueCommandResult PostQueue::edit(qint64 postId,
             || entry.options.job.overwriteNzb != options.job.overwriteNzb)
             return QueueCommandResult::rejected(QStringLiteral("manifest_engaged"));
     }
-    if (entry.lifecycle == Lifecycle::Prepared
-        && changedClass.contains(FieldClass::ArtifactRecipe)) {
+    // Deleting its sources from now on: what may be deleted is recorded with
+    // this edit (lot C5.11), so a set prepared before from them is prepared
+    // again; a file added since would go without ever being posted.
+    const bool deletesFromNow = !entry.options.job.delFilesAfterPost
+        && options.job.delFilesAfterPost;
+    if ((entry.lifecycle == Lifecycle::Prepared
+         && changedClass.contains(FieldClass::ArtifactRecipe))
+        || (deletesFromNow && !entry.artifacts.isNull())) {
         releaseArtifacts(entry, entry.options.job.keepRar);
-        entry.lifecycle = Lifecycle::Queued;
+        if (entry.lifecycle == Lifecycle::Prepared)
+            entry.lifecycle = Lifecycle::Queued;
     }
     entry.options = options;
     entry.name = QFileInfo(options.job.nzbFilePath).completeBaseName();

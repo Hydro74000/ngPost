@@ -173,6 +173,16 @@ QStringList v6ArtifactStatements()
             "WHERE role='nzb' AND released_at IS NULL"),
         QStringLiteral("CREATE INDEX IF NOT EXISTS post_path_refs_source ON post_path_refs(role, "
                        "path_key, released_at)"),
+        // Lot C5.11: what a post deleting its sources may delete, each entry
+        // as it was when the post was queued (never the proof made at cleanup).
+        QStringLiteral("CREATE TABLE IF NOT EXISTS post_source_inventory ("
+                       "post_id INTEGER NOT NULL REFERENCES posts(id) ON DELETE CASCADE,"
+                       "sequence INTEGER NOT NULL CHECK(sequence >= 0),"
+                       "parent_sequence INTEGER,"
+                       "path TEXT NOT NULL,"
+                       "is_dir INTEGER NOT NULL CHECK(is_dir IN (0,1)),"
+                       "native_identity_json TEXT NOT NULL,"
+                       "PRIMARY KEY(post_id, sequence))"),
     };
 }
 
@@ -855,7 +865,8 @@ bool PostHistoryStore::_admitQueueEntry(QSqlDatabase &db, QueueEntry &entry, QSt
                 error))
         return false;
     return _writeQueueEntry(db, entry, true, error)
-        && _reservePathsIn(db, entry.postId, entry.runId, destination, error);
+        && _reservePathsIn(db, entry.postId, entry.runId, destination, error)
+        && _captureSourceInventory(db, entry.postId, entry.options, error);
 }
 
 //! A post of the history queued again: its next run, its owner, its queue row.

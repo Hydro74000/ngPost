@@ -83,6 +83,13 @@ public:
                       QString *error = nullptr);
     bool markPostStarted(qint64 postId, QString *error = nullptr);
     bool setRunScratchNzb(const QString &runId, const QString &path, QString *error = nullptr);
+    //! See PostHistoryStore::sourceInventory() and sourcesInUse() (lot C5.11).
+    QList<PostHistoryStore::InventoryEntry> sourceInventory(qint64 postId,
+                                                            QString *error = nullptr);
+    bool sourcesInUse(qint64 postId,
+                      const QString &postedSet,
+                      bool *inUse,
+                      QString *error = nullptr);
     //! See PostHistoryStore::recordOutputIdentity() (lot C5.11).
     bool recordOutputIdentity(qint64 postId,
                               const QString &role,

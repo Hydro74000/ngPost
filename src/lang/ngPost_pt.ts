@@ -7087,6 +7087,26 @@ Defina PAR2_SOURCE = custom e corrija PAR2_PATH na configuração (Configuraçõ
         <source>%1 is not published: the history could not record it (%2)</source>
         <translation>%1 não é publicado: o histórico não o conseguiu registar (%2)</translation>
     </message>
+    <message>
+        <source>Not deleting the posted files: an archive or PAR2 tool, or a rename, may still be using them %1</source>
+        <translation>Os ficheiros publicados não são eliminados: uma ferramenta de arquivo ou PAR2, ou uma mudança de nome, ainda pode estar a usá-los %1</translation>
+    </message>
+    <message>
+        <source>Not deleting the posted files: nothing recorded when the post was queued tells what they were</source>
+        <translation>Os ficheiros publicados não são eliminados: nada do que foi registado ao colocar a publicação na fila indica o que eram</translation>
+    </message>
+    <message>
+        <source>Not deleting the posted files: %1</source>
+        <translation>Os ficheiros publicados não são eliminados: %1</translation>
+    </message>
+    <message>
+        <source>Deleted %1 posted source entries</source>
+        <translation>%1 entradas de origem publicadas eliminadas</translation>
+    </message>
+    <message>
+        <source>Not deleted, changed or holding something else since the post was queued: %1</source>
+        <translation>Não eliminados, alterados ou com outro conteúdo desde que a publicação foi colocada na fila: %1</translation>
+    </message>
 </context>
 <context>
     <name>PostingWidget</name>

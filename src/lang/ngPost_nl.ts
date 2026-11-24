@@ -7092,6 +7092,26 @@ Stel PAR2_SOURCE = custom in en corrigeer PAR2_PATH in de configuratie (PAR2-ins
         <source>%1 is not published: the history could not record it (%2)</source>
         <translation>%1 wordt niet gepubliceerd: de geschiedenis kon het niet vastleggen (%2)</translation>
     </message>
+    <message>
+        <source>Not deleting the posted files: an archive or PAR2 tool, or a rename, may still be using them %1</source>
+        <translation>De geposte bestanden worden niet verwijderd: een archief- of PAR2-programma, of een hernoeming, kan ze nog gebruiken %1</translation>
+    </message>
+    <message>
+        <source>Not deleting the posted files: nothing recorded when the post was queued tells what they were</source>
+        <translation>De geposte bestanden worden niet verwijderd: niets van wat bij het in de wachtrij zetten van de post werd vastgelegd, zegt wat ze waren</translation>
+    </message>
+    <message>
+        <source>Not deleting the posted files: %1</source>
+        <translation>De geposte bestanden worden niet verwijderd: %1</translation>
+    </message>
+    <message>
+        <source>Deleted %1 posted source entries</source>
+        <translation>%1 geposte bronitems verwijderd</translation>
+    </message>
+    <message>
+        <source>Not deleted, changed or holding something else since the post was queued: %1</source>
+        <translation>Niet verwijderd, gewijzigd of met andere inhoud sinds de post in de wachtrij werd gezet: %1</translation>
+    </message>
 </context>
 <context>
     <name>PostingWidget</name>

@@ -629,6 +629,26 @@ public:
                                const QString &identityJson,
                                QString *error = nullptr);
     std::optional<NzbPublication> nzbPublication(qint64 postId, QString *error = nullptr);
+    //! What a post deleting its sources may delete (lot C5.11): each entry
+    //! of its sources, folders' contents included, with its native identity
+    //! when it was queued; links and anything not a file or folder left out.
+    struct InventoryEntry
+    {
+        int sequence = 0;
+        int parent = -1; //!< the folder holding it, -1 for a source itself
+        QString path;
+        bool isDir = false;
+        QString identityJson;
+    };
+    //! The inventory a post's sources were queued with (lot C5.11), in order.
+    QList<InventoryEntry> sourceInventory(qint64 postId, QString *error = nullptr);
+    //! Whether something may still use @p postId's sources once @p postedSet
+    //! is posted whole: a set whose tool is not proven stopped, another set
+    //! still kept that posts them (a PAR2 alone), a move not settled.
+    bool sourcesInUse(qint64 postId,
+                      const QString &postedSet,
+                      bool *inUse,
+                      QString *error = nullptr);
     //! What may be renamed back or deleted for a set: only what its tool is
     //! proven not to touch any more (no tool ran, or its stop is proven). A tool
     //! that only "exited" (capability unavailable) never qualifies.
@@ -709,6 +729,10 @@ private:
                         const PersistedQueueOptions &options,
                         qint64 *byPost,
                         QString *error);
+    bool _captureSourceInventory(QSqlDatabase &db,
+                                 qint64 postId,
+                                 const PersistedQueueOptions &options,
+                                 QString *error);
     //! Whether a post deletes or renames its sources (destructive references).
     static bool sourcesMutated(const PersistedQueueOptions &options);
     //! SQL condition: something still needs a post's sources (lot C5.9e).

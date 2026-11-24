@@ -7078,6 +7078,26 @@ Définissez PAR2_SOURCE = custom et corrigez PAR2_PATH dans la configuration (Pa
         <source>%1 is not published: the history could not record it (%2)</source>
         <translation>%1 n’est pas publié : l’historique n’a pas pu l’enregistrer (%2)</translation>
     </message>
+    <message>
+        <source>Not deleting the posted files: an archive or PAR2 tool, or a rename, may still be using them %1</source>
+        <translation>Les fichiers postés ne sont pas supprimés : un outil d’archive ou PAR2, ou un renommage, peut encore les utiliser %1</translation>
+    </message>
+    <message>
+        <source>Not deleting the posted files: nothing recorded when the post was queued tells what they were</source>
+        <translation>Les fichiers postés ne sont pas supprimés : rien de ce qui a été enregistré à la mise en file du post ne dit ce qu’ils étaient</translation>
+    </message>
+    <message>
+        <source>Not deleting the posted files: %1</source>
+        <translation>Les fichiers postés ne sont pas supprimés : %1</translation>
+    </message>
+    <message>
+        <source>Deleted %1 posted source entries</source>
+        <translation>%1 éléments sources postés supprimés</translation>
+    </message>
+    <message>
+        <source>Not deleted, changed or holding something else since the post was queued: %1</source>
+        <translation>Non supprimés, modifiés ou contenant autre chose depuis la mise en file du post : %1</translation>
+    </message>
 </context>
 <context>
     <name>PostingWidget</name>

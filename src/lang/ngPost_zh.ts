@@ -7088,6 +7088,26 @@ Set PAR2_SOURCE = custom and fix PAR2_PATH in the configuration (PAR2 Settings i
         <source>%1 is not published: the history could not record it (%2)</source>
         <translation>%1 未发布：历史记录无法记录（%2）</translation>
     </message>
+    <message>
+        <source>Not deleting the posted files: an archive or PAR2 tool, or a rename, may still be using them %1</source>
+        <translation>不删除已发布的文件：归档或 PAR2 工具，或某个重命名操作，可能仍在使用它们 %1</translation>
+    </message>
+    <message>
+        <source>Not deleting the posted files: nothing recorded when the post was queued tells what they were</source>
+        <translation>不删除已发布的文件：帖子加入队列时记录的信息无法说明它们是什么</translation>
+    </message>
+    <message>
+        <source>Not deleting the posted files: %1</source>
+        <translation>不删除已发布的文件：%1</translation>
+    </message>
+    <message>
+        <source>Deleted %1 posted source entries</source>
+        <translation>已删除 %1 个已发布的源条目</translation>
+    </message>
+    <message>
+        <source>Not deleted, changed or holding something else since the post was queued: %1</source>
+        <translation>未删除：自帖子加入队列以来已更改或包含其他内容：%1</translation>
+    </message>
 </context>
 <context>
     <name>PostingWidget</name>

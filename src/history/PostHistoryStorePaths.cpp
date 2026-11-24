@@ -656,7 +656,8 @@ bool PostHistoryStore::_settleDestination(QSqlDatabase &db,
     const bool sourcesKept = (entry.options.sources.isEmpty()
                               || roles.contains(QStringLiteral("source")))
         && stored.ok() && stored.options.sources == entry.options.sources
-        && sourcesMutated(stored.options) == sourcesMutated(entry.options);
+        && sourcesMutated(stored.options) == sourcesMutated(entry.options)
+        && stored.options.job.delFilesAfterPost == entry.options.job.delFilesAfterPost;
     if (destinationKept && sourcesKept)
         return true;
     QList<PathRef> sources;
@@ -669,7 +670,8 @@ bool PostHistoryStore::_settleDestination(QSqlDatabase &db,
                   { _now(), entry.postId, entry.postId, entry.postId },
                   error,
                   nullptr)
-            || !_sourceRefs(entry.options, &sources, error)))
+            || !_sourceRefs(entry.options, &sources, error)
+            || !_captureSourceInventory(db, entry.postId, entry.options, error)))
         return false;
     if (!destinationKept) {
         if (!exec(db,
@@ -684,6 +686,123 @@ bool PostHistoryStore::_settleDestination(QSqlDatabase &db,
         *chosen = true;
     }
     *refs << sources;
+    return true;
+}
+
+namespace
+{
+
+//! @p path and, for a folder, all it holds, as they are now: a link, a FIFO,
+//! a device or anything that cannot be told is never listed, so never deleted.
+bool listEntry(QSqlDatabase &db,
+               qint64 postId,
+               const QString &path,
+               int parent,
+               int *sequence,
+               QString *error)
+{
+    NativeFileIdentity entry;
+    if (NativeFileIdentity::probe(path, &entry) != NativeFileIdentity::Presence::Present
+        || entry.link || (!entry.directory && !QFileInfo(path).isFile()))
+        return true;
+    const int mine = (*sequence)++;
+    if (!exec(db,
+              QStringLiteral("INSERT INTO post_source_inventory(post_id, sequence, "
+                             "parent_sequence, path, is_dir, native_identity_json) VALUES(?, ?, ?, "
+                             "?, ?, ?)"),
+              { postId,
+                mine,
+                parent < 0 ? QVariant(QMetaType::fromType<int>()) : QVariant(parent),
+                path,
+                entry.directory ? 1 : 0,
+                entry.toJson() },
+              error,
+              nullptr))
+        return false;
+    if (!entry.directory)
+        return true;
+    const QStringList names = QDir(path).entryList(QDir::AllEntries | QDir::Hidden | QDir::System
+                                                   | QDir::NoDotAndDotDot);
+    for (const QString &name : names)
+        if (!listEntry(db, postId, path + QLatin1Char('/') + name, mine, sequence, error))
+            return false;
+    return true;
+}
+
+} // namespace
+
+bool PostHistoryStore::_captureSourceInventory(QSqlDatabase &db,
+                                               qint64 postId,
+                                               const PersistedQueueOptions &options,
+                                               QString *error)
+{
+    if (!exec(db,
+              QStringLiteral("DELETE FROM post_source_inventory WHERE post_id=?"),
+              { postId },
+              error,
+              nullptr))
+        return false;
+    // Only a post that deletes its sources needs to know what they were.
+    if (!options.job.delFilesAfterPost)
+        return true;
+    int sequence = 0;
+    for (const PersistedSource &source : options.sources)
+        if (!listEntry(db, postId, QDir::fromNativeSeparators(source.path), -1, &sequence, error))
+            return false;
+    return true;
+}
+
+QList<PostHistoryStore::InventoryEntry> PostHistoryStore::sourceInventory(qint64 postId,
+                                                                          QString *error)
+{
+    QList<InventoryEntry> entries;
+    if (!initialize(error))
+        return entries;
+    QSqlDatabase db = _database(error);
+    QSqlQuery q(db);
+    q.prepare(QStringLiteral("SELECT sequence, COALESCE(parent_sequence, -1), path, is_dir, "
+                             "native_identity_json FROM post_source_inventory WHERE post_id=? "
+                             "ORDER BY sequence"));
+    q.addBindValue(postId);
+    if (!q.exec()) {
+        failed(q, error, nullptr);
+        return entries;
+    }
+    while (q.next())
+        entries << InventoryEntry{ q.value(0).toInt(),
+                                   q.value(1).toInt(),
+                                   q.value(2).toString(),
+                                   q.value(3).toInt() == 1,
+                                   q.value(4).toString() };
+    return entries;
+}
+
+bool PostHistoryStore::sourcesInUse(qint64 postId,
+                                    const QString &postedSet,
+                                    bool *inUse,
+                                    QString *error)
+{
+    *inUse = true;
+    if (!initialize(error))
+        return false;
+    QSqlDatabase db = _database(error);
+    QSqlQuery q(db);
+    // Its set posted whole needs its originals no more, nor a set let go of
+    // and kept by nobody; a set kept (keepRar) that posts them still does. A
+    // tool not proven stopped may still read them, a move may still hold one.
+    q.prepare(QStringLiteral(
+        "SELECT EXISTS (SELECT 1 FROM post_artifact_sets s WHERE s.post_id=? AND "
+        "s.state<>'discarded' AND (s.tool_state NOT IN ('idle','stopped_verified') OR "
+        "(s.artifact_set_id<>? AND NOT (s.state='invalidated' AND s.retained=0) AND EXISTS "
+        "(SELECT 1 FROM post_run_artifacts a WHERE a.artifact_set_id=s.artifact_set_id AND "
+        "a.role='source')))) OR EXISTS (SELECT 1 FROM post_source_moves WHERE post_id=? AND "
+        "state IN ('planned','moved','blocked'))"));
+    q.addBindValue(postId);
+    q.addBindValue(postedSet);
+    q.addBindValue(postId);
+    if (!q.exec() || !q.next())
+        return failed(q, error, nullptr);
+    *inUse = q.value(0).toBool();
     return true;
 }
 

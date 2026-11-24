@@ -1042,6 +1042,34 @@ bool PostHistoryService::recordArtifactMarker(qint64 postId,
     return ok;
 }
 
+QList<PostHistoryStore::InventoryEntry> PostHistoryService::sourceInventory(qint64 postId,
+                                                                            QString *error)
+{
+    QString err;
+    QList<PostHistoryStore::InventoryEntry> entries;
+    _invokeBlocking([&](PostHistoryWorker *worker) {
+        entries = worker->store().sourceInventory(postId, &err);
+    });
+    if (error)
+        *error = err;
+    return entries;
+}
+
+bool PostHistoryService::sourcesInUse(qint64 postId,
+                                      const QString &postedSet,
+                                      bool *inUse,
+                                      QString *error)
+{
+    QString err;
+    bool ok = false;
+    _invokeBlocking([&](PostHistoryWorker *worker) {
+        ok = worker->store().sourcesInUse(postId, postedSet, inUse, &err);
+    });
+    if (error)
+        *error = err;
+    return ok;
+}
+
 bool PostHistoryService::recordOutputIdentity(qint64 postId,
                                               const QString &role,
                                               const QString &path,

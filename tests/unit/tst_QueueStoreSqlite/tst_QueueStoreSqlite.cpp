@@ -136,7 +136,8 @@ private slots:
                                    "post_artifact_sets",
                                    "post_run_artifacts",
                                    "post_source_moves",
-                                   "post_path_refs" })
+                                   "post_path_refs",
+                                   "post_source_inventory" })
             QVERIFY2(f.scalar(QStringLiteral("SELECT COUNT(*) FROM sqlite_master WHERE name=?"),
                               { QLatin1String(table) })
                              .toInt()
@@ -1641,6 +1642,177 @@ private slots:
 #endif
     }
 
+    //! A folder of two files, one in a sub-folder, plus a link where links exist.
+    static QString makeShow(const QTemporaryDir &root)
+    {
+        const QString show = root.filePath(QStringLiteral("show"));
+        if (!QDir(show).mkpath(QStringLiteral("sub")))
+            return {};
+        for (const QString &name : { QStringLiteral("a.bin"), QStringLiteral("sub/b.bin") }) {
+            QFile file(show + QLatin1Char('/') + name);
+            if (!file.open(QIODevice::WriteOnly) || file.write("data") != 4)
+                return {};
+        }
+#ifndef Q_OS_WIN
+        if (!QFile::link(root.filePath(QStringLiteral("show/a.bin")),
+                         show + QStringLiteral("/link.bin")))
+            return {};
+#endif
+        return show;
+    }
+
+    static QStringList listed(PostHistoryStore &store, qint64 post, const QString &under)
+    {
+        QStringList entries;
+        QString error;
+        const auto inventory = store.sourceInventory(post, &error);
+        for (const PostHistoryStore::InventoryEntry &entry : inventory)
+            entries << QStringLiteral("%1<%2 %3%4")
+                           .arg(entry.sequence)
+                           .arg(entry.parent)
+                           .arg(entry.path.mid(under.size()))
+                           .arg(entry.isDir ? QStringLiteral("/") : QString());
+        return entries;
+    }
+
+    void aDeletingPostListsWhatItMayDelete()
+    {
+        Fixture f;
+        QTemporaryDir root;
+        const QString show = makeShow(root);
+        QVERIFY(!show.isEmpty());
+        auto submit = [&f, &show](const QString &name, bool deleted) {
+            PersistedQueueOptions o = makeOptions(name);
+            o.sources.clear();
+            PersistedSource folder;
+            folder.path = show;
+            folder.isDir = true;
+            o.sources << folder;
+            o.job.delFilesAfterPost = deleted;
+            return f.queue->submit(o, Origin::Quick, 0).postIds.value(0);
+        };
+        const qint64 reading = submit(QStringLiteral("reading"), false);
+        QVERIFY(f.queue->find(reading));
+        QVERIFY(listed(*f.store, reading, show).isEmpty()); // deletes nothing, lists nothing
+        QVERIFY(f.queue->remove({ reading }, RemovePolicy::Default, f.queue->view()).ok());
+        const qint64 deleting = submit(QStringLiteral("deleting"), true);
+        QVERIFY(f.queue->find(deleting));
+        // Each file and folder as it is, the link left out: never deleted.
+        QCOMPARE(listed(*f.store, deleting, show),
+                 (QStringList{ QStringLiteral("0<-1 /"),
+                               QStringLiteral("1<0 /a.bin"),
+                               QStringLiteral("2<0 /sub/"),
+                               QStringLiteral("3<2 /sub/b.bin") }));
+        QString error;
+        const auto inventory = f.store->sourceInventory(deleting, &error);
+        const auto file = NativeFileIdentity::fromJson(inventory.at(1).identityJson);
+        QVERIFY(file && file->unchanged(*NativeFileIdentity::of(show + QStringLiteral("/a.bin"))));
+        // Out of the history, it goes with its post.
+        QVERIFY(f.queue->remove({ deleting }, RemovePolicy::Default, f.queue->view()).ok());
+        QVERIFY2(f.store->deletePost(deleting, &error), qPrintable(error));
+        QCOMPARE(f.scalar(QStringLiteral("SELECT COUNT(*) FROM post_source_inventory")).toInt(), 0);
+    }
+
+    void anEditListsTheSourcesAgain()
+    {
+        Fixture f;
+        QTemporaryDir root;
+        const QString show = makeShow(root);
+        QVERIFY(!show.isEmpty());
+        // Archived under obfuscated names, its sources renamed already: asking
+        // for their deletion only then still lists them.
+        PersistedQueueOptions o = makeOptions(QStringLiteral("edited"), true);
+        o.job.obfuscateFileName = true;
+        o.sources.first().path = show + QStringLiteral("/a.bin");
+        const qint64 a = f.queue->submit(o, Origin::Quick, 0).postIds.value(0);
+        QVERIFY(f.queue->find(a));
+        QVERIFY(listed(*f.store, a, show).isEmpty());
+        o = f.queue->find(a)->options;
+        o.job.delFilesAfterPost = true;
+        QVERIFY(f.queue->edit(a, o, f.queue->view()).ok());
+        QCOMPARE(listed(*f.store, a, show), QStringList{ QStringLiteral("0<-1 /a.bin") });
+        o.sources.first().path = show + QStringLiteral("/sub/b.bin");
+        QVERIFY(f.queue->edit(a, o, f.queue->view()).ok());
+        QCOMPARE(listed(*f.store, a, show), QStringList{ QStringLiteral("0<-1 /sub/b.bin") });
+        o.job.delFilesAfterPost = false;
+        QVERIFY(f.queue->edit(a, o, f.queue->view()).ok());
+        QVERIFY(listed(*f.store, a, show).isEmpty());
+    }
+
+    void sourcesAreInUseUntilTheirToolIsProvenStopped()
+    {
+        Fixture f;
+        const qint64 a = f.add(QStringLiteral("a"), true);
+        const QString run = f.queue->find(a)->runId;
+        QString error;
+        bool inUse = true;
+        QVERIFY2(f.store->sourcesInUse(a, QStringLiteral("set-u"), &inUse, &error),
+                 qPrintable(error));
+        QVERIFY(!inUse);
+        QVERIFY(f.store->createArtifactSet({ QStringLiteral("set-u"),
+                                             a,
+                                             run,
+                                             1,
+                                             0,
+                                             QStringLiteral("/r"),
+                                             QStringLiteral("/r/a"),
+                                             {} },
+                                           &error));
+        auto step = [&](const QString &capability, const QString &state) {
+            return f.store->recordToolSupervision(a,
+                                                  run,
+                                                  QStringLiteral("set-u"),
+                                                  capability,
+                                                  state,
+                                                  {},
+                                                  &error);
+        };
+        QVERIFY(step(QStringLiteral("linux_test"), QStringLiteral("starting")));
+        QVERIFY(step({}, QStringLiteral("running")));
+        QVERIFY(f.store->sourcesInUse(a, QStringLiteral("set-u"), &inUse, &error) && inUse);
+        QVERIFY(step({}, QStringLiteral("quiescing")));
+        QVERIFY(step({}, QStringLiteral("unproven")));
+        QVERIFY(f.store->sourcesInUse(a, QStringLiteral("set-u"), &inUse, &error) && inUse);
+        QVERIFY(step({}, QStringLiteral("stopped_verified")));
+        QVERIFY(f.store->sourcesInUse(a, QStringLiteral("set-u"), &inUse, &error) && !inUse);
+    }
+
+    void onlyTheSetPostedWholeNeedsItsOriginalsNoMore()
+    {
+        Fixture f;
+        QTemporaryDir root;
+        const qint64 a = f.add(QStringLiteral("par2only"), false);
+        const QString run = f.queue->find(a)->runId;
+        QString error;
+        QVERIFY2(f.store->createArtifactSet({ QStringLiteral("set-p"),
+                                              a,
+                                              run,
+                                              1,
+                                              0,
+                                              root.path(),
+                                              root.filePath(QStringLiteral("p-1/archives")),
+                                              {} },
+                                            &error),
+                 qPrintable(error));
+        // A PAR2 alone: the set posts the original itself.
+        f.scalar(QStringLiteral("INSERT INTO post_run_artifacts(artifact_set_id, sequence, path, "
+                                "size, mtime, native_identity_json, role, publish) VALUES(?, 0, "
+                                "?, 1, 'now', '{}', 'source', 1)"),
+                 { QStringLiteral("set-p"),
+                   makeOptions(QStringLiteral("par2only")).sources.first().path });
+        auto inUse = [&](const QString &posted) {
+            bool used = false;
+            return f.store->sourcesInUse(a, posted, &used, &error) && used;
+        };
+        QVERIFY(!inUse(QStringLiteral("set-p"))); // posted whole
+        QVERIFY(inUse(QStringLiteral("set-q")));  // another set posted: this one still needs them
+        // Let go of and kept (keepRar): still needs them; kept by nobody: no more.
+        f.scalar(QStringLiteral("UPDATE post_artifact_sets SET state='invalidated', retained=1"));
+        QVERIFY(inUse(QStringLiteral("set-q")));
+        f.scalar(QStringLiteral("UPDATE post_artifact_sets SET retained=0"));
+        QVERIFY(!inUse(QStringLiteral("set-q")));
+    }
+
     void aResumeReadsItsKeptSetUnderItsOwnFolder()
     {
         Fixture f;
@@ -2322,6 +2494,10 @@ private slots:
             QVERIFY(q.exec(QStringLiteral("PRAGMA table_info(post_artifact_sets)")));
             while (q.next())
                 columns << q.value(1).toString();
+            // Lot C5.11: what a post deleting its sources may delete.
+            QVERIFY(q.exec(QStringLiteral("SELECT COUNT(*) FROM sqlite_master WHERE "
+                                          "name='post_source_inventory'")));
+            QVERIFY(q.next() && q.value(0).toInt() == 1);
         }
         db.close();
         db = QSqlDatabase();

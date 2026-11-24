@@ -305,6 +305,26 @@ private slots:
         QCOMPARE(f.queue.edit(a, del, f.v()).errorCode, QStringLiteral("manifest_engaged"));
     }
 
+    void deletingTheSourcesFromNowPreparesThemAgain()
+    {
+        Fixture f;
+        const qint64 a = f.add(QStringLiteral("a"), true);
+        QVERIFY(f.queue.engineRecordPrepared(a, { QStringLiteral("set1"), 1, 0, 500, QString() }));
+        PersistedQueueOptions del = f.queue.find(a)->options;
+        del.job.delFilesAfterPost = true;
+        QVERIFY(f.queue.edit(a, del, f.v()).ok());
+        QCOMPARE(f.queue.find(a)->lifecycle, Lifecycle::Queued);
+        QVERIFY(f.queue.find(a)->artifacts.isNull());
+        // Deleting no more: the set prepared since stays.
+        QVERIFY(f.queue.engineRecordPrepared(
+            a,
+            { QStringLiteral("set2"), 2, f.queue.find(a)->recipeRevision, 500, QString() }));
+        del.job.delFilesAfterPost = false;
+        QVERIFY(f.queue.edit(a, del, f.v()).ok());
+        QCOMPARE(f.queue.find(a)->lifecycle, Lifecycle::Prepared);
+        QCOMPARE(f.queue.find(a)->artifacts.id, QStringLiteral("set2"));
+    }
+
     void keepRarRetainsInvalidatedArtifacts()
     {
         Fixture f;

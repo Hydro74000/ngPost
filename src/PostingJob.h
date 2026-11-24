@@ -580,6 +580,7 @@ private:
     void _resolveNfoSource();
     void _copyNfoNextToNzb();
     void _publishNfoNextToNzb();
+    void _deleteInventoriedSources();
     bool _recordOutputIdentity(const QString &role,
                                const QString &path,
                                const std::optional<NativeFileIdentity> &identity);

@@ -7055,6 +7055,26 @@ Set PAR2_SOURCE = custom and fix PAR2_PATH in the configuration (PAR2 Settings i
         <source>%1 is not published: the history could not record it (%2)</source>
         <translation>%1 is not published: the history could not record it (%2)</translation>
     </message>
+    <message>
+        <source>Not deleting the posted files: an archive or PAR2 tool, or a rename, may still be using them %1</source>
+        <translation>Not deleting the posted files: an archive or PAR2 tool, or a rename, may still be using them %1</translation>
+    </message>
+    <message>
+        <source>Not deleting the posted files: nothing recorded when the post was queued tells what they were</source>
+        <translation>Not deleting the posted files: nothing recorded when the post was queued tells what they were</translation>
+    </message>
+    <message>
+        <source>Not deleting the posted files: %1</source>
+        <translation>Not deleting the posted files: %1</translation>
+    </message>
+    <message>
+        <source>Deleted %1 posted source entries</source>
+        <translation>Deleted %1 posted source entries</translation>
+    </message>
+    <message>
+        <source>Not deleted, changed or holding something else since the post was queued: %1</source>
+        <translation>Not deleted, changed or holding something else since the post was queued: %1</translation>
+    </message>
 </context>
 <context>
     <name>PostingWidget</name>

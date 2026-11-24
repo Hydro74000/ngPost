@@ -2637,7 +2637,98 @@ void PostingJob::_delOriginalFilesOfCompletePost()
                   "tool, and everything it started, stopped using them."));
         return;
     }
+    if (_queueRuntime) {
+        _deleteInventoriedSources();
+        return;
+    }
     _delOriginalFiles();
+}
+
+//! A queued post's sources, deleted only as they were when it was queued (lot
+//! C5.11): each file of the inventory still that very file, unchanged, under
+//! folders still those very folders; then each listed folder left empty,
+//! deepest first. Never a link followed, never a folder emptied whole:
+//! whatever is not listed, or changed, stays and is said.
+void PostingJob::_deleteInventoriedSources()
+{
+    PostHistoryService *history = _ngPost->historyService();
+    QString err;
+    bool inUse = true;
+    if (!history || !history->sourcesInUse(_historyPostId, _context.setId, &inUse, &err) || inUse) {
+        _error(tr("Not deleting the posted files: an archive or PAR2 tool, or a rename, may "
+                  "still be using them %1")
+                   .arg(err.isEmpty() ? QString() : QStringLiteral("(%1)").arg(err)));
+        return;
+    }
+    const QList<PostHistoryStore::InventoryEntry> inventory = history->sourceInventory(
+        _historyPostId,
+        &err);
+    if (inventory.isEmpty()) {
+        _error(tr("Not deleting the posted files: nothing recorded when the post was queued "
+                  "tells what they were"));
+        return;
+    }
+    // Held by this post, destructively, all along: no other post may use them.
+    for (const PostHistoryStore::InventoryEntry &entry : inventory)
+        if (entry.parent < 0
+            && !history->holdsPlace(_historyPostId, QStringLiteral("source"), entry.path, &err)) {
+            _error(tr("Not deleting the posted files: %1").arg(err));
+            return;
+        }
+    QHash<int, const PostHistoryStore::InventoryEntry *> bySequence;
+    for (const PostHistoryStore::InventoryEntry &entry : inventory)
+        bySequence.insert(entry.sequence, &entry);
+    // Still what it was: a folder the same folder, a file the same file, unchanged.
+    auto still = [](const PostHistoryStore::InventoryEntry &entry) {
+        NativeFileIdentity there;
+        const auto recorded = NativeFileIdentity::fromJson(entry.identityJson);
+        if (!recorded
+            || NativeFileIdentity::probe(entry.path, &there)
+                != NativeFileIdentity::Presence::Present
+            || there.link || there.directory != entry.isDir)
+            return false;
+        return entry.isDir ? recorded->sameFile(there) : recorded->unchanged(there);
+    };
+    auto underItsFolders = [&](const PostHistoryStore::InventoryEntry &entry) {
+        for (int parent = entry.parent; parent >= 0;) {
+            const PostHistoryStore::InventoryEntry *folder = bySequence.value(parent);
+            if (!folder || !still(*folder))
+                return false;
+            parent = folder->parent;
+        }
+        return true;
+    };
+    QStringList kept;
+    // A source never listed (a link, a device...) is never deleted: said so.
+    QSet<QString> roots;
+    for (const PostHistoryStore::InventoryEntry &entry : inventory)
+        if (entry.parent < 0)
+            roots.insert(QDir::cleanPath(entry.path));
+    for (const QFileInfo &source : std::as_const(_options.files))
+        if (!roots.contains(QDir::cleanPath(source.absoluteFilePath())))
+            kept << source.absoluteFilePath();
+    int deleted = 0;
+    for (const PostHistoryStore::InventoryEntry &entry : inventory) {
+        if (entry.isDir)
+            continue;
+        if (underItsFolders(entry) && still(entry) && QFile::remove(entry.path))
+            ++deleted;
+        else
+            kept << entry.path;
+    }
+    // Folders: the deepest first (later in the inventory), only when left empty.
+    for (auto it = inventory.crbegin(); it != inventory.crend(); ++it) {
+        if (!it->isDir)
+            continue;
+        if (underItsFolders(*it) && still(*it) && QDir().rmdir(it->path))
+            ++deleted;
+        else
+            kept << it->path;
+    }
+    _log(tr("Deleted %1 posted source entries").arg(deleted));
+    if (!kept.isEmpty())
+        _warn(tr("Not deleted, changed or holding something else since the post was queued: %1")
+                  .arg(kept.join(QStringLiteral(", "))));
 }
 
 void PostingJob::_closeNzb()
