@@ -9,6 +9,7 @@
 #define RESUMEPLANNER_H
 
 #include "PostingJobOptions.h"
+#include "history/NzbSecret.h"
 #include "history/PostHistoryStore.h"
 
 #include <QCoreApplication>
@@ -61,14 +62,34 @@ public:
     //!    changed since that post was made.
     //! What the original post did is carried separately, as plain facts, for
     //! whoever needs to describe the post rather than redo it.
+    //! The historical engine's: an unstored password is read from whatever NZB
+    //! sits at @p nzbPath.
     static PostingJobOptions jobOptions(PostingJobOptions base,
                                         const PostHistoryStore::PostDetails &details,
                                         const QString &nzbPath,
                                         const QList<QString> &groups,
                                         const JobPlan &plan,
                                         const std::string &fallbackFrom);
+    //! A queued post's (lot C5.10): an unstored password is read back only from
+    //! @p secretFiles, files provably its own (nzbsecret::read), never from the
+    //! NZB path alone; none of them fit, the resume is left without it.
+    static PostingJobOptions queuedJobOptions(PostingJobOptions base,
+                                              const PostHistoryStore::PostDetails &details,
+                                              const QString &nzbPath,
+                                              const QList<QString> &groups,
+                                              const JobPlan &plan,
+                                              const std::string &fallbackFrom,
+                                              const QList<nzbsecret::Candidate> &secretFiles);
 
 private:
+    static PostingJobOptions _jobOptions(PostingJobOptions base,
+                                         const PostHistoryStore::PostDetails &details,
+                                         const QString &nzbPath,
+                                         const QList<QString> &groups,
+                                         const JobPlan &plan,
+                                         const std::string &fallbackFrom,
+                                         const QList<nzbsecret::Candidate> *secretFiles);
+
     PostHistoryStore *_store;
 };
 

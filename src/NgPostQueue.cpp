@@ -420,7 +420,14 @@ bool NgPost::_queuedResumeOptions(qint64 postId,
     QList<QString> groups = details.post.groups.split(',', Qt::SkipEmptyParts);
     if (groups.isEmpty())
         groups = getPostingGroups();
-    *options = ResumePlanner::jobOptions(_baseJobOptions(), details, nzbPath, groups, plan, from());
+    // Its unstored secret only from what provably is its own (lot C5.10).
+    *options = ResumePlanner::queuedJobOptions(_baseJobOptions(),
+                                               details,
+                                               nzbPath,
+                                               groups,
+                                               plan,
+                                               from(),
+                                               _secretFiles(postId));
     // What the post froze at its admission stays its own, not today's
     // configuration (lot C5.8).
     options->removeRarRootFolder = original.removeRarRootFolder;
@@ -443,6 +450,28 @@ bool NgPost::_queuedResumeOptions(qint64 postId,
         }
     }
     return true;
+}
+
+//! The files a queued post wrote that may give its unstored password back:
+//! the NZB it published and the frozen header witnesses of its runs, each
+//! with the identities recorded for it (lot C5.10).
+QList<nzbsecret::Candidate> NgPost::_secretFiles(qint64 postId) const
+{
+    QList<nzbsecret::Candidate> files;
+    if (!_historyService)
+        return files;
+    if (const auto published = _historyService->nzbPublication(postId); published) {
+        QStringList identities;
+        for (const QString &json : { published->identityJson, published->pendingJson })
+            if (!json.isEmpty())
+                identities << json;
+        if (!identities.isEmpty())
+            files << nzbsecret::Candidate{ published->path, identities };
+    }
+    const QList<PostHistoryStore::RunHeader> headers = _historyService->runHeaders(postId);
+    for (const PostHistoryStore::RunHeader &header : headers)
+        files << nzbsecret::Candidate{ header.headPath, { header.headIdentityJson } };
+    return files;
 }
 
 void NgPost::_onQueueRuntimeActivated(qint64 postId, PostingJob *job)

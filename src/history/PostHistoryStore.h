@@ -381,6 +381,20 @@ public:
     //! Where the run streams its NZB before the deliverable is published:
     //! recorded before its first article, so a recovery finds it.
     bool setRunScratchNzb(const QString &runId, const QString &path, QString *error = nullptr);
+    //! What a queued run wrote before its first article (lot C5.10): the
+    //! frozen witness of its NZB header, never written again, and the
+    //! scratch the NZB streams into, each with its native identity.
+    struct RunHeader
+    {
+        QString runId;
+        QString headPath;
+        QString headIdentityJson;
+        QString scratchPath;
+        QString scratchIdentityJson;
+    };
+    bool recordRunHeader(qint64 postId, const RunHeader &header, QString *error = nullptr);
+    //! The headers the runs of @p postId recorded, latest first.
+    QList<RunHeader> runHeaders(qint64 postId, QString *error = nullptr);
     //! Every file and article of the transfer is recorded: from now on the post
     //! is resumed from this manifest, never prepared again.
     bool markTransferManifestComplete(qint64 postId, QString *error = nullptr);

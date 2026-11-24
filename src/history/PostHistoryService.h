@@ -83,6 +83,13 @@ public:
                       QString *error = nullptr);
     bool markPostStarted(qint64 postId, QString *error = nullptr);
     bool setRunScratchNzb(const QString &runId, const QString &path, QString *error = nullptr);
+    //! See PostHistoryStore::recordRunHeader() and runHeaders() (lot C5.10).
+    bool recordRunHeader(qint64 postId,
+                         const PostHistoryStore::RunHeader &header,
+                         QString *error = nullptr);
+    QList<PostHistoryStore::RunHeader> runHeaders(qint64 postId, QString *error = nullptr);
+    std::optional<PostHistoryStore::NzbPublication> nzbPublication(qint64 postId,
+                                                                   QString *error = nullptr);
     bool markTransferManifestComplete(qint64 postId, QString *error = nullptr);
     //! The complete list of what a set prepared: the set becomes verified (lot C5.8).
     bool recordPreparedArtifacts(qint64 postId,

@@ -12,6 +12,8 @@
 #define UTILS_NATIVEFILEIDENTITY_H
 
 #include <QString>
+
+class QFile;
 #include <QtGlobal>
 
 #include <optional>
@@ -37,6 +39,9 @@ struct NativeFileIdentity
     static Presence probe(const QString &path, NativeFileIdentity *identity = nullptr);
     //! The identity of @p path itself, a link never followed.
     static std::optional<NativeFileIdentity> of(const QString &path);
+    //! The identity of what open @p file reads, whatever its path names now
+    //! (lot C5.10): the file actually opened, not the one a path led to before.
+    static std::optional<NativeFileIdentity> ofOpen(const QFile &file);
     static std::optional<NativeFileIdentity> fromJson(const QString &json);
     QString toJson() const;
 

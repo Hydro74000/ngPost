@@ -65,27 +65,34 @@ ResumePlanner::Decision ResumePlanner::check(qint64 postId, QString *error)
 
     bool missingSource = false;
     for (const PostHistoryStore::FileSummary &file : details.files) {
-        if (file.originalPath.isEmpty())
-            missingSource = true;
-        else {
-            QFileInfo fi(file.originalPath);
-            if (!fi.exists()
-                || fi.size() != file.sizeBytes
-                || (file.mtimeEpoch && fi.lastModified().toSecsSinceEpoch() != file.mtimeEpoch))
-                missingSource = true;
-        }
         const QList<PostHistoryStore::ArticleSummary> articles = details.articlesByFile.value(file.id);
+        // Only a file with articles still to send is read again (lot C5.10):
+        // the same rule as buildJobPlan().
+        bool remaining = file.totalArticles > articles.size();
         if (file.totalArticles > articles.size())
             decision.pendingArticles += file.totalArticles - articles.size();
         for (const PostHistoryStore::ArticleSummary &article : articles) {
-            if (article.status == QStringLiteral("posted"))
+            if (article.status == QStringLiteral("posted")) {
                 ++decision.postedArticles;
-            else if (article.status == QStringLiteral("failed"))
+                continue;
+            }
+            remaining = true;
+            if (article.status == QStringLiteral("failed"))
                 ++decision.failedArticles;
             else if (article.status == QStringLiteral("unknown"))
                 ++decision.unknownArticles;
             else
                 ++decision.pendingArticles;
+        }
+        if (!remaining)
+            continue;
+        if (file.originalPath.isEmpty())
+            missingSource = true;
+        else {
+            QFileInfo fi(file.originalPath);
+            if (!fi.exists() || fi.size() != file.sizeBytes
+                || (file.mtimeEpoch && fi.lastModified().toSecsSinceEpoch() != file.mtimeEpoch))
+                missingSource = true;
         }
     }
 
@@ -175,6 +182,28 @@ PostingJobOptions ResumePlanner::jobOptions(PostingJobOptions base,
                                             const JobPlan &plan,
                                             const std::string &fallbackFrom)
 {
+    return _jobOptions(std::move(base), details, nzbPath, groups, plan, fallbackFrom, nullptr);
+}
+
+PostingJobOptions ResumePlanner::queuedJobOptions(PostingJobOptions base,
+                                                  const PostHistoryStore::PostDetails &details,
+                                                  const QString &nzbPath,
+                                                  const QList<QString> &groups,
+                                                  const JobPlan &plan,
+                                                  const std::string &fallbackFrom,
+                                                  const QList<nzbsecret::Candidate> &secretFiles)
+{
+    return _jobOptions(std::move(base), details, nzbPath, groups, plan, fallbackFrom, &secretFiles);
+}
+
+PostingJobOptions ResumePlanner::_jobOptions(PostingJobOptions base,
+                                             const PostHistoryStore::PostDetails &details,
+                                             const QString &nzbPath,
+                                             const QList<QString> &groups,
+                                             const JobPlan &plan,
+                                             const std::string &fallbackFrom,
+                                             const QList<nzbsecret::Candidate> *secretFiles)
+{
     base.nzbFilePath = nzbPath;
     base.files       = plan.files;
     base.grpList     = groups;
@@ -196,7 +225,8 @@ PostingJobOptions ResumePlanner::jobOptions(PostingJobOptions base,
     base.rarPass    = details.rarPass;
     if (base.rarPass.isEmpty() && details.post.hasPassword
         && !details.post.passwordStored)
-        base.rarPass = passwordDeclaredInNzb(nzbPath);
+        base.rarPass = secretFiles ? nzbsecret::read(*secretFiles).value_or(QString())
+                                   : passwordDeclaredInNzb(nzbPath);
     base.resumePasswordUnavailable = details.post.hasPassword && base.rarPass.isEmpty();
     base.keepRar    = false;
 

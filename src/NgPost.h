@@ -8,6 +8,7 @@
 #ifndef NGPOST_H
 #define NGPOST_H
 #include "PostingJobOptions.h"
+#include "history/NzbSecret.h"
 #include "PostingJobOptionsCodec.h"
 #include "history/PostHistoryStore.h"
 #include "queue/QueueTypes.h"
@@ -518,6 +519,7 @@ private:
     void _releaseQueueOwner();
     PersistedQueueOptions _queueRecipe(const PostingJobOptions &options) const;
     void _freezePostInfo(PostingJobOptions &job) const;
+    QList<nzbsecret::Candidate> _secretFiles(qint64 postId) const;
     PostingJob *_createQueueRuntime(const queue::QueueEntry &entry,
                                     const JobExecutionContext &context);
     void _onQueueRuntimeActivated(qint64 postId, PostingJob *job);

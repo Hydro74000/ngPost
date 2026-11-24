@@ -71,6 +71,30 @@ private slots:
         QVERIFY(NativeFileIdentity::of(dir.path())->directory);
     }
 
+    void anOpenFileIsKnownAsWhatWasOpened()
+    {
+        QTemporaryDir dir;
+        const QString path = dir.filePath(QStringLiteral("opened.bin"));
+        QFile file(path);
+        QVERIFY(file.open(QIODevice::WriteOnly) && file.write("x") == 1 && file.flush());
+        const auto opened = NativeFileIdentity::ofOpen(file);
+        const auto named = NativeFileIdentity::of(path);
+        QVERIFY(opened && named);
+        QVERIFY(opened->unchanged(*named)); // one file, one identity, either way
+        file.close();
+        QVERIFY(!NativeFileIdentity::ofOpen(file)); // closed: nothing to tell
+#ifndef Q_OS_WIN
+        // Opened, then another file put at its path: still what was opened.
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        QVERIFY(QFile::rename(path, dir.filePath(QStringLiteral("moved.bin"))));
+        QFile other(path);
+        QVERIFY(other.open(QIODevice::WriteOnly));
+        other.close();
+        QVERIFY(NativeFileIdentity::ofOpen(file)->sameFile(*named));
+        QVERIFY(!NativeFileIdentity::of(path)->sameFile(*named));
+#endif
+    }
+
     void aLinkIsSeenAsALink()
     {
         QTemporaryDir dir;

@@ -129,6 +129,7 @@ SOURCES += \
         $$PWD/FoldersMonitorForNewFiles.cpp \
         $$PWD/history/NzbHistoryRegenerator.cpp \
         $$PWD/history/PostHistoryService.cpp \
+        $$PWD/history/NzbSecret.cpp \
         $$PWD/history/HistoryQueueStore.cpp \
         $$PWD/history/PostHistoryStore.cpp \
         $$PWD/history/PostHistoryStoreQueue.cpp \
@@ -185,6 +186,7 @@ HEADERS += \
     $$PWD/FoldersMonitorForNewFiles.h \
     $$PWD/history/NzbHistoryRegenerator.h \
     $$PWD/history/PostHistoryService.h \
+    $$PWD/history/NzbSecret.h \
     $$PWD/history/HistoryQueueStore.h \
     $$PWD/history/PostHistoryStore.h \
     $$PWD/history/PostHistorySql.h \

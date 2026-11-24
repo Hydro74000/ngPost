@@ -16,11 +16,70 @@
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
+#include <io.h>
 #include <windows.h>
 #else
 #include <cerrno>
 #include <sys/stat.h>
 #endif
+
+namespace
+{
+
+#if defined(Q_OS_WIN)
+NativeFileIdentity fromInformation(const BY_HANDLE_FILE_INFORMATION &info)
+{
+    NativeFileIdentity id;
+    id.device = info.dwVolumeSerialNumber;
+    id.file = (static_cast<quint64>(info.nFileIndexHigh) << 32) | info.nFileIndexLow;
+    id.size = static_cast<qint64>((static_cast<quint64>(info.nFileSizeHigh) << 32)
+                                  | info.nFileSizeLow);
+    // FILETIME counts 100 ns from 1601-01-01; the epoch is 11644473600 s later.
+    const quint64 ticks = (static_cast<quint64>(info.ftLastWriteTime.dwHighDateTime) << 32)
+        | info.ftLastWriteTime.dwLowDateTime;
+    id.mtimeMs = static_cast<qint64>(ticks / 10000) - Q_INT64_C(11644473600000);
+    id.directory = (info.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) != 0;
+    id.link = (info.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) != 0;
+    return id;
+}
+#else
+NativeFileIdentity fromStat(const struct stat &st)
+{
+    NativeFileIdentity id;
+    id.device = static_cast<quint64>(st.st_dev);
+    id.file = static_cast<quint64>(st.st_ino);
+    id.size = static_cast<qint64>(st.st_size);
+#if defined(Q_OS_DARWIN)
+    id.mtimeMs = static_cast<qint64>(st.st_mtimespec.tv_sec) * 1000
+        + st.st_mtimespec.tv_nsec / 1000000;
+#else
+    id.mtimeMs = static_cast<qint64>(st.st_mtim.tv_sec) * 1000 + st.st_mtim.tv_nsec / 1000000;
+#endif
+    id.directory = S_ISDIR(st.st_mode);
+    id.link = S_ISLNK(st.st_mode);
+    return id;
+}
+#endif
+
+} // namespace
+
+std::optional<NativeFileIdentity> NativeFileIdentity::ofOpen(const QFile &file)
+{
+    if (!file.isOpen() || file.handle() < 0)
+        return std::nullopt;
+#if defined(Q_OS_WIN)
+    const auto handle = reinterpret_cast<HANDLE>(::_get_osfhandle(file.handle()));
+    BY_HANDLE_FILE_INFORMATION info = {};
+    if (handle == INVALID_HANDLE_VALUE || !::GetFileInformationByHandle(handle, &info))
+        return std::nullopt;
+    return fromInformation(info);
+#else
+    struct stat st = {};
+    if (::fstat(file.handle(), &st) != 0)
+        return std::nullopt;
+    return fromStat(st);
+#endif
+}
 
 std::optional<NativeFileIdentity> NativeFileIdentity::of(const QString &path)
 {
@@ -57,31 +116,12 @@ NativeFileIdentity::Presence NativeFileIdentity::probe(const QString &path,
     ::CloseHandle(handle);
     if (!ok)
         return Presence::Unknown;
-    id.device = info.dwVolumeSerialNumber;
-    id.file = (static_cast<quint64>(info.nFileIndexHigh) << 32) | info.nFileIndexLow;
-    id.size = static_cast<qint64>((static_cast<quint64>(info.nFileSizeHigh) << 32)
-                                  | info.nFileSizeLow);
-    // FILETIME counts 100 ns from 1601-01-01; the epoch is 11644473600 s later.
-    const quint64 ticks = (static_cast<quint64>(info.ftLastWriteTime.dwHighDateTime) << 32)
-        | info.ftLastWriteTime.dwLowDateTime;
-    id.mtimeMs = static_cast<qint64>(ticks / 10000) - Q_INT64_C(11644473600000);
-    id.directory = (info.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) != 0;
-    id.link = (info.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) != 0;
+    id = fromInformation(info);
 #else
     struct stat st = {};
     if (::lstat(QFile::encodeName(path).constData(), &st) != 0)
         return errno == ENOENT || errno == ENOTDIR ? Presence::Absent : Presence::Unknown;
-    id.device = static_cast<quint64>(st.st_dev);
-    id.file = static_cast<quint64>(st.st_ino);
-    id.size = static_cast<qint64>(st.st_size);
-#if defined(Q_OS_DARWIN)
-    id.mtimeMs = static_cast<qint64>(st.st_mtimespec.tv_sec) * 1000
-        + st.st_mtimespec.tv_nsec / 1000000;
-#else
-    id.mtimeMs = static_cast<qint64>(st.st_mtim.tv_sec) * 1000 + st.st_mtim.tv_nsec / 1000000;
-#endif
-    id.directory = S_ISDIR(st.st_mode);
-    id.link = S_ISLNK(st.st_mode);
+    id = fromStat(st);
 #endif
     if (identity)
         *identity = id;

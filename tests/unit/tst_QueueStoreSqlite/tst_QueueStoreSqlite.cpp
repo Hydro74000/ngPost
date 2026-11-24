@@ -1812,6 +1812,31 @@ private slots:
         QVERIFY(placesOf(*f.store, a, QStringLiteral("source")).isEmpty());
     }
 
+    void aRunHeaderIsRecordedForItsOwnRunOnly()
+    {
+        Fixture f;
+        const qint64 a = f.add(QStringLiteral("a"));
+        const QString run = f.queue->find(a)->runId;
+        PostHistoryStore::RunHeader header{ run,
+                                            QStringLiteral("/w/a.head"),
+                                            QStringLiteral("{}"),
+                                            QStringLiteral("/w/a.nzb"),
+                                            QStringLiteral("{}") };
+        QString error;
+        QVERIFY2(f.store->recordRunHeader(a, header, &error), qPrintable(error));
+        const auto headers = f.store->runHeaders(a);
+        QCOMPARE(headers.size(), 1);
+        QCOMPARE(headers.first().headPath, header.headPath);
+        QCOMPARE(headers.first().scratchPath, header.scratchPath);
+        // Never for another run, nor without its witness.
+        header.runId = QStringLiteral("not-the-run");
+        QVERIFY(!f.store->recordRunHeader(a, header, &error));
+        header.runId = run;
+        header.headIdentityJson.clear();
+        QVERIFY(!f.store->recordRunHeader(a, header, &error));
+        QVERIFY(f.store->runHeaders(f.add(QStringLiteral("b"))).isEmpty());
+    }
+
     void anEditedDestinationIsChosenAndReservedAgain()
     {
         Fixture f;

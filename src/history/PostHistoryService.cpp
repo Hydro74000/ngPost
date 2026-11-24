@@ -1031,6 +1031,44 @@ bool PostHistoryService::recordArtifactMarker(qint64 postId,
     return ok;
 }
 
+bool PostHistoryService::recordRunHeader(qint64 postId,
+                                         const PostHistoryStore::RunHeader &header,
+                                         QString *error)
+{
+    QString err;
+    bool ok = false;
+    _invokeBlocking([&](PostHistoryWorker *worker) {
+        ok = worker->store().recordRunHeader(postId, header, &err);
+    });
+    if (error)
+        *error = err;
+    return ok;
+}
+
+QList<PostHistoryStore::RunHeader> PostHistoryService::runHeaders(qint64 postId, QString *error)
+{
+    QString err;
+    QList<PostHistoryStore::RunHeader> headers;
+    _invokeBlocking(
+        [&](PostHistoryWorker *worker) { headers = worker->store().runHeaders(postId, &err); });
+    if (error)
+        *error = err;
+    return headers;
+}
+
+std::optional<PostHistoryStore::NzbPublication> PostHistoryService::nzbPublication(qint64 postId,
+                                                                                   QString *error)
+{
+    QString err;
+    std::optional<PostHistoryStore::NzbPublication> publication;
+    _invokeBlocking([&](PostHistoryWorker *worker) {
+        publication = worker->store().nzbPublication(postId, &err);
+    });
+    if (error)
+        *error = err;
+    return publication;
+}
+
 bool PostHistoryService::discardArtifactSet(qint64 postId, const QString &setId, QString *error)
 {
     QString err;

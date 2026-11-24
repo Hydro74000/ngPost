@@ -276,6 +276,14 @@ bool PostHistoryStore::_migrateToV6(QSqlDatabase &db, QString *error)
         { "post_info",
           "nzb_publication_json",
           "ALTER TABLE post_info ADD COLUMN nzb_publication_json TEXT" },
+        // Lot C5.10: what a run wrote before its first article, to read its secret back.
+        { "post_runs", "head_path", "ALTER TABLE post_runs ADD COLUMN head_path TEXT" },
+        { "post_runs",
+          "head_identity_json",
+          "ALTER TABLE post_runs ADD COLUMN head_identity_json TEXT" },
+        { "post_runs",
+          "scratch_identity_json",
+          "ALTER TABLE post_runs ADD COLUMN scratch_identity_json TEXT" },
         // Lot C5.9e: the prepared set a workspace reference belongs to, let go with it.
         { "post_path_refs",
           "artifact_set_id",
@@ -542,6 +550,61 @@ bool PostHistoryStore::setRunScratchNzb(const QString &runId, const QString &pat
         return false;
     }
     return true;
+}
+
+bool PostHistoryStore::recordRunHeader(qint64 postId, const RunHeader &header, QString *error)
+{
+    if (header.runId.isEmpty() || header.headPath.isEmpty() || header.headIdentityJson.isEmpty()) {
+        if (error)
+            *error = QStringLiteral("run_header_incomplete");
+        return false;
+    }
+    return _preparationWrite([&](QSqlDatabase &db, QString *err) {
+        int rows = 0;
+        if (!_checkQueuedRun(db, postId, header.runId, err)
+            || !run(db,
+                    QStringLiteral("UPDATE post_runs SET head_path=?, head_identity_json=?, "
+                                   "scratch_nzb_path=?, scratch_identity_json=? WHERE run_id=? AND "
+                                   "post_id=?"),
+                    { header.headPath,
+                      header.headIdentityJson,
+                      header.scratchPath.isEmpty() ? nullString() : QVariant(header.scratchPath),
+                      header.scratchIdentityJson.isEmpty() ? nullString()
+                                                           : QVariant(header.scratchIdentityJson),
+                      header.runId,
+                      postId },
+                    err,
+                    &rows))
+            return false;
+        if (rows != 1 && err)
+            *err = QStringLiteral("unknown run %1").arg(header.runId);
+        return rows == 1;
+    }, error);
+}
+
+QList<PostHistoryStore::RunHeader> PostHistoryStore::runHeaders(qint64 postId, QString *error)
+{
+    QList<RunHeader> headers;
+    if (!initialize(error))
+        return headers;
+    QSqlDatabase db = _database(error);
+    QSqlQuery q(db);
+    q.prepare(QStringLiteral("SELECT run_id, head_path, head_identity_json, "
+                             "COALESCE(scratch_nzb_path, ''), COALESCE(scratch_identity_json, '') "
+                             "FROM post_runs WHERE post_id=? AND head_path IS NOT NULL ORDER BY "
+                             "run_no DESC"));
+    q.addBindValue(postId);
+    if (!q.exec()) {
+        _setQueryError(error, q);
+        return headers;
+    }
+    while (q.next())
+        headers << RunHeader{ q.value(0).toString(),
+                              q.value(1).toString(),
+                              q.value(2).toString(),
+                              q.value(3).toString(),
+                              q.value(4).toString() };
+    return headers;
 }
 
 bool PostHistoryStore::markTransferManifestComplete(qint64 postId, QString *error)

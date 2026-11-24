@@ -7,6 +7,8 @@
 //========================================================================
 
 #include <QtTest>
+#include <QBuffer>
+#include <QElapsedTimer>
 #include <QEventLoop>
 #include <QDir>
 #include <QFile>
@@ -22,12 +24,22 @@
 #include <QXmlStreamReader>
 
 #include "history/NzbHistoryRegenerator.h"
+#include "history/NzbSecret.h"
 #include "history/PostHistoryService.h"
 #include "utils/NativeFileIdentity.h"
 #include "utils/PathKey.h"
 #include "history/PostHistoryStore.h"
 #include "history/ResumePlanner.h"
 #include "NgPost.h"
+
+#ifdef Q_OS_WIN
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#else
+#include <sys/stat.h>
+#endif
 
 class TestPostHistory : public QObject
 {
@@ -173,6 +185,10 @@ private slots:
     void published_nzb_left_unconfirmed_is_still_its_own();
     void published_nzb_meets_a_file_arriving_at_the_last_moment();
     void published_nzb_goes_only_where_its_post_holds_the_place();
+    void a_secret_is_read_only_from_a_file_proven_its_own();
+    void a_secret_needs_one_whole_head();
+    void a_queued_resume_never_reads_its_nzb_path_alone();
+    void a_source_with_nothing_left_to_send_may_be_gone();
     void import_legacy_csv_is_explicit_history_only();
 };
 
@@ -2733,6 +2749,202 @@ void TestPostHistory::published_nzb_goes_only_where_its_post_holds_the_place()
     QVERIFY(QFile::link(dir.filePath(QStringLiteral("real")), dir.filePath(QStringLiteral("sub"))));
     QVERIFY(!service.publishNzb(postId, moved, never, true, &warnings, &error));
 #endif
+}
+
+namespace
+{
+
+//! An NZB head declaring @p passwords, then the start of a body, cut or not.
+QByteArray nzbHead(const QStringList &passwords, bool bodyCut = false)
+{
+    QByteArray xml = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<nzb>\n <head>\n";
+    for (const QString &password : passwords)
+        xml += "  <meta type=\"password\">" + password.toUtf8() + "</meta>\n";
+    xml += " </head>\n <file poster=\"p\" date=\"1\" subject=\"s\">\n";
+    if (!bodyCut)
+        xml += " </file>\n</nzb>\n";
+    return xml;
+}
+
+} // namespace
+
+void TestPostHistory::a_secret_is_read_only_from_a_file_proven_its_own()
+{
+    QTemporaryDir dir;
+    const QString path = dir.filePath(QStringLiteral("post.nzb"));
+    writeFile(path, nzbHead({ QStringLiteral("s3cret") }, true)); // a body cut short is fine
+    const QString recorded = NativeFileIdentity::of(path)->toJson();
+    QCOMPARE(nzbsecret::read({ { path, { recorded } } }).value_or(QString()),
+             QStringLiteral("s3cret"));
+    // The same bytes in another file at that path: not the one recorded.
+    const QString elsewhere = dir.filePath(QStringLiteral("aside.nzb"));
+    QVERIFY(QFile::rename(path, elsewhere));
+    writeFile(path, nzbHead({ QStringLiteral("s3cret") }, true));
+    QStringList why;
+    QVERIFY(!nzbsecret::read({ { path, { recorded } } }, &why));
+    QVERIFY2(why.join(QLatin1Char(' ')).contains(QStringLiteral("not the file recorded")),
+             qPrintable(why.join(QLatin1Char(' '))));
+    // The recorded file, its head rewritten in place: not believed either.
+    QVERIFY(QFile::remove(path));
+    QVERIFY(QFile::rename(elsewhere, path));
+    QTest::qWait(20); // a later modification time
+    {
+        QFile same(path);
+        QVERIFY(same.open(QIODevice::ReadWrite));
+        const QByteArray head = same.readAll().replace("s3cret", "other!");
+        QVERIFY(same.seek(0));
+        QCOMPARE(same.write(head), qint64(head.size()));
+    }
+    QVERIFY(!nzbsecret::read({ { path, { recorded } } }));
+    // Written again while its head is read: what was read is not believed.
+    {
+        QVERIFY(QFile::remove(path));
+        writeFile(path, nzbHead({ QStringLiteral("s3cret") }));
+        const QString now = NativeFileIdentity::of(path)->toJson();
+        QVERIFY(nzbsecret::read({ { path, { now } } }));
+        qputenv("NGPOST_TEST_REWRITE_DURING_READ", "1");
+        QStringList during;
+        const bool readWhileWritten = nzbsecret::read({ { path, { now } } }, &during).has_value();
+        qunsetenv("NGPOST_TEST_REWRITE_DURING_READ");
+        QVERIFY(!readWhileWritten);
+        QVERIFY2(
+            during.join(QLatin1Char(' ')).contains(QStringLiteral("written while it was read")),
+            qPrintable(during.join(QLatin1Char(' '))));
+    }
+#ifndef Q_OS_WIN
+    // A link to the recorded file is no file of its own.
+    const QString link = dir.filePath(QStringLiteral("link.nzb"));
+    QVERIFY(QFile::link(path, link));
+    QVERIFY(!nzbsecret::read({ { link, { NativeFileIdentity::of(path)->toJson() } } }));
+    // Nor a FIFO put at its place: never waited on.
+    const QString fifo = dir.filePath(QStringLiteral("fifo.nzb"));
+    QVERIFY(::mkfifo(QFile::encodeName(fifo).constData(), 0600) == 0);
+    QElapsedTimer waited;
+    waited.start();
+    QVERIFY(!nzbsecret::read({ { fifo, { NativeFileIdentity::of(fifo)->toJson() } } }));
+    QVERIFY(waited.elapsed() < 2000);
+#else
+    // A symbolic link to the recorded file is opened as itself and refused,
+    // where this account may create one (Developer Mode or the privilege).
+    const QString link = dir.filePath(QStringLiteral("link.nzb"));
+    if (::CreateSymbolicLinkW(
+            reinterpret_cast<const wchar_t *>(QDir::toNativeSeparators(link).utf16()),
+            reinterpret_cast<const wchar_t *>(QDir::toNativeSeparators(path).utf16()),
+            SYMBOLIC_LINK_FLAG_ALLOW_UNPRIVILEGED_CREATE))
+        QVERIFY(!nzbsecret::read({ { link, { NativeFileIdentity::of(path)->toJson() } } }));
+    else
+        qInfo("no symbolic link may be created here: the link case is not exercised");
+#endif
+}
+
+void TestPostHistory::a_secret_needs_one_whole_head()
+{
+    auto headOf = [](const QByteArray &xml, QString *password) {
+        QBuffer buffer;
+        buffer.setData(xml);
+        buffer.open(QIODevice::ReadOnly);
+        return nzbsecret::readHead(buffer, password);
+    };
+    QString password;
+    QCOMPARE(headOf(nzbHead({ QStringLiteral("one") }), &password), nzbsecret::Head::Password);
+    QCOMPARE(password, QStringLiteral("one"));
+    QCOMPARE(headOf(nzbHead({}), &password), nzbsecret::Head::NoPassword);
+    QCOMPARE(headOf(nzbHead({ QStringLiteral("a"), QStringLiteral("b") }), &password),
+             nzbsecret::Head::Invalid);
+    // Cut inside its head: nothing is believed of it.
+    QCOMPARE(headOf("<nzb><head><meta type=\"password\">half", &password),
+             nzbsecret::Head::Invalid);
+    QCOMPARE(headOf("<nzb><head><meta type=\"password\">whole</meta>", &password),
+             nzbsecret::Head::Invalid);
+    // Only the head under <nzb>, whole: a nested one leaves the outer open.
+    QCOMPARE(headOf("<nzb><head><head><meta type=\"password\">x</meta></head>", &password),
+             nzbsecret::Head::Invalid);
+    QCOMPARE(headOf("<nzb><head><group><meta type=\"password\">deep</meta></group></head>"
+                    "<file/></nzb>",
+                    &password),
+             nzbsecret::Head::Invalid);
+    QCOMPARE(headOf("<nzb><head><meta type=\"title\">t</meta><meta type=\"password\">ok</meta>"
+                    "</head><file/></nzb>",
+                    &password),
+             nzbsecret::Head::Password);
+    QCOMPARE(password, QStringLiteral("ok"));
+}
+
+void TestPostHistory::a_queued_resume_never_reads_its_nzb_path_alone()
+{
+    QTemporaryDir dir;
+    const QString path = dir.filePath(QStringLiteral("post.nzb"));
+    writeFile(path, nzbHead({ QStringLiteral("anyone's") }));
+    PostHistoryStore::PostDetails details;
+    details.post.id = 7;
+    details.post.hasPassword = true;
+    details.post.passwordStored = false;
+    details.articleSizeBytes = 716800;
+    // The historical engine reads what is there; a queued post only what is its own.
+    QCOMPARE(ResumePlanner::jobOptions({}, details, path, {}, {}, "p").rarPass,
+             QStringLiteral("anyone's"));
+    const PostingJobOptions queued =
+        ResumePlanner::queuedJobOptions({}, details, path, {}, {}, "p", {});
+    QVERIFY(queued.rarPass.isEmpty());
+    QVERIFY(queued.resumePasswordUnavailable);
+    const PostingJobOptions proven = ResumePlanner::queuedJobOptions(
+        {},
+        details,
+        path,
+        {},
+        {},
+        "p",
+        { { path, { NativeFileIdentity::of(path)->toJson() } } });
+    QCOMPARE(proven.rarPass, QStringLiteral("anyone's"));
+    QVERIFY(!proven.resumePasswordUnavailable);
+}
+
+void TestPostHistory::a_source_with_nothing_left_to_send_may_be_gone()
+{
+    QTemporaryDir dir;
+    PostHistoryStore store(dir.filePath(QStringLiteral("history.sqlite")), true);
+    QString err;
+    PostHistoryStore::PostRecord post;
+    post.nzbName = QStringLiteral("two.nzb");
+    post.nzbPath = dir.filePath(QStringLiteral("two.nzb"));
+    post.from = QStringLiteral("poster@example.invalid");
+    post.groups = { QStringLiteral("alt.binaries.test") };
+    const qint64 postId = store.createPost(post, &err);
+    QVERIFY2(postId > 0, qPrintable(err));
+    auto addFile = [&](int ordinal, const QString &name, bool posted) {
+        const QString path = dir.filePath(name);
+        writeFile(path, QByteArray(4, 'x'));
+        const QFileInfo info(path);
+        PostHistoryStore::FileRecord file;
+        file.postId = postId;
+        file.ordinal = ordinal;
+        file.originalPath = info.absoluteFilePath();
+        file.postedName = name;
+        file.sizeBytes = info.size();
+        file.mtimeEpoch = info.lastModified().toSecsSinceEpoch();
+        file.totalArticles = 1;
+        file.groups = post.groups;
+        const qint64 fileId = store.upsertFile(file, &err);
+        PostHistoryStore::ArticleRecord article;
+        article.fileId = fileId;
+        article.part = 1;
+        article.bytes = 4;
+        bool ok = fileId > 0 && store.upsertArticle(article, &err);
+        if (posted)
+            ok = ok && store.markArticlePosted(fileId, 1, QStringLiteral("m@ngpost"), &err);
+        return ok ? path : QString();
+    };
+    const QString sent = addFile(1, QStringLiteral("sent.bin"), true);
+    const QString left = addFile(2, QStringLiteral("left.bin"), false);
+    QVERIFY(!sent.isEmpty() && !left.isEmpty());
+    QVERIFY(QFile::remove(sent)); // posted whole: nothing of it is read again
+    ResumePlanner planner(&store);
+    ResumePlanner::Decision decision = planner.check(postId, &err);
+    QVERIFY2(decision.state != ResumePlanner::ResumeState::NotResumable,
+             qPrintable(decision.reason));
+    QVERIFY(QFile::remove(left)); // still to send: needed
+    decision = planner.check(postId, &err);
+    QCOMPARE(decision.state, ResumePlanner::ResumeState::NotResumable);
 }
 
 void TestPostHistory::published_nzb_meets_a_file_arriving_at_the_last_moment()
