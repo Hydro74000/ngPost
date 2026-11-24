@@ -404,6 +404,12 @@ bool NgPost::_queuedResumeOptions(qint64 postId,
     if (groups.isEmpty())
         groups = getPostingGroups();
     *options = ResumePlanner::jobOptions(_baseJobOptions(), details, nzbPath, groups, plan, from());
+    // What the post froze at its admission stays its own, not today's
+    // configuration (lot C5.8).
+    options->removeRarRootFolder = original.removeRarRootFolder;
+    options->keepNfoExtension = original.keepNfoExtension;
+    options->copyNfoWithNzb = original.copyNfoWithNzb;
+    options->groupPolicyPerFile = original.groupPolicyPerFile;
     // A password the history does not keep is still known to this session.
     if (options->rarPass.isEmpty()) {
         const QString known = original.rarPass.isEmpty() ? original.declaredPassword

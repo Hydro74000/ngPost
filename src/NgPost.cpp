@@ -2270,6 +2270,10 @@ PostingJobOptions NgPost::_baseJobOptions() const
     opt.passwordGenerated = _genPass;
     opt.lengthName = _lengthName;
     opt.keepRar           = _keepRar;
+    opt.removeRarRootFolder = removeRarRootFolder();
+    opt.keepNfoExtension = _keepNfoExtension;
+    opt.copyNfoWithNzb = _copyNfoWithNzb;
+    opt.groupPolicyPerFile = groupPolicyPerFile();
     opt.delFilesAfterPost = _delAuto;
     opt.overwriteNzb      = false;
     opt.meta              = _meta;

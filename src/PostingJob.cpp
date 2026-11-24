@@ -865,7 +865,7 @@ void PostingJob::onStartPosting(bool isActiveJob)
     _logStart();
 
     // Resolve the .nfo before packing changes _files; copy it only after success.
-    if (_ngPost->_copyNfoWithNzb && !_nzbFilePath.isEmpty())
+    if (_options.copyNfoWithNzb && !_nzbFilePath.isEmpty())
         _resolveNfoSource();
 
     // Validate all required executables before doing potentially long packing.
@@ -949,7 +949,7 @@ bool PostingJob::runPreparationStep(queue::PrepStep step)
         _logStart();
         // As onStartPosting(): the .nfo is found before packing changes _files,
         // and every tool is checked before a long compression starts.
-        if (_ngPost->_copyNfoWithNzb && !_nzbFilePath.isEmpty())
+        if (_options.copyNfoWithNzb && !_nzbFilePath.isEmpty())
             _resolveNfoSource();
         if ((_doCompress && !_canCompress(false)) || (_doPar2 && !_canGenPar2(false))) {
             _finishStep(step, false, {}); // the reason is already in the log
@@ -1067,7 +1067,7 @@ bool PostingJob::activateTransfer(const PreparedManifest &manifest)
     _isActiveJob = true;
     _logStart();
     // Like onStartPosting(): the .nfo is looked for among the original sources.
-    if (_ngPost->_copyNfoWithNzb && !_nzbFilePath.isEmpty())
+    if (_options.copyNfoWithNzb && !_nzbFilePath.isEmpty())
         _resolveNfoSource();
     if (_doCompress || _doPar2) {
         if (!manifest.isValid()) {
@@ -1209,7 +1209,7 @@ void PostingJob::_copyNfoToArchive()
 {
     // keep nfo visible: copy any .nfo file into the archive folder so it is
     // posted alongside the rar volumes (named after the archive)
-    if (_ngPost->_keepNfoExtension && _compressDir && _doCompress) {
+    if (_options.keepNfoExtension && _compressDir && _doCompress) {
         int nfoCount = 0;
         for (const QFileInfo &origFi : _originalFiles) {
             if (origFi.suffix().compare("nfo", Qt::CaseInsensitive) != 0)
@@ -1676,8 +1676,7 @@ QString PostingJob::_obfuscateInputFileNames(QString const &tmpFolder, QString c
     _files.clear();
     for (const QFileInfo &fileInfo : _originalFiles) {
         QString randomBase = _ngPost->randomName(_options.lengthName);
-        if (_ngPost->_keepNfoExtension
-            && fileInfo.suffix().compare("nfo", Qt::CaseInsensitive) == 0)
+        if (_options.keepNfoExtension && fileInfo.suffix().compare("nfo", Qt::CaseInsensitive) == 0)
             randomBase += ".nfo";
         if (_queueRuntime) {
             const QString failure = _obfuscateQueuedSource(fileInfo, randomBase);
@@ -2165,8 +2164,7 @@ bool PostingJob::_initPosting()
         if (useResumeState && !resumeState.groups.isEmpty()) {
             fileGroups = resumeState.groups;
         } else {
-            fileGroups = _obfuscateArticles && _ngPost->groupPolicyPerFile()
-                         && nbGroups > 1
+            fileGroups = _obfuscateArticles && _options.groupPolicyPerFile && nbGroups > 1
                 ? QStringList(_grpList.at(QRandomGenerator::global()->bounded(nbGroups)))
                 : _grpList;
         }
@@ -2931,7 +2929,7 @@ bool PostingJob::startCompressFiles(const QString &cmdRar,
 #endif
         if (fileInfo.isDir()) {
             hasDir = true;
-            if (_ngPost->removeRarRootFolder())
+            if (_options.removeRarRootFolder)
                 path += "/";
         }
         args << path;

@@ -399,6 +399,38 @@ private slots:
         QCOMPARE(env.scalar(QStringLiteral("SELECT COUNT(*) FROM post_runs")).toInt(), 2);
     }
 
+    void aResumedPostKeepsWhatItFroze()
+    {
+        Env env;
+        QString error;
+        QVERIFY2(env.start(&error, { QStringLiteral("--slow-mode-ms"), QStringLiteral("20") }),
+                 qPrintable(error));
+        PostingJobOptions options = env.post(QStringLiteral("frozen"), 2 * 1024 * 1024);
+        QVERIFY(QDir().mkpath(env.root + QStringLiteral("/src")));
+        const QString nfo = env.root + QStringLiteral("/src/info.nfo");
+        QFile file(nfo);
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        file.write("nfo");
+        file.close();
+        options.files << QFileInfo(nfo);
+        options.inputPaths << nfo;
+        options.copyNfoWithNzb = true; // frozen with the post; the configuration says no
+        const NgPost::QueueAdmission admission = env.ngPost->admitPost(options, Origin::Cli);
+        QVERIFY(admission.accepted);
+        const qint64 id = admission.postId;
+        QTRY_VERIFY_WITH_TIMEOUT(env.mock.receivedArticles().size() > 20, 20000);
+        queue::PostQueue *queue = env.ngPost->postQueue();
+        QVERIFY(queue->setHeld({ id }, true, queue->view()).ok());
+        QTRY_VERIFY_WITH_TIMEOUT(queue->find(id) && queue->find(id)->lifecycle == Lifecycle::Queued,
+                                 10000);
+        // Resumed from what it froze, not from the configuration of the moment.
+        QVERIFY(queue->setHeld({ id }, false, queue->view()).ok());
+        QTRY_VERIFY_WITH_TIMEOUT(!queue->find(id), 30000);
+        QCOMPARE(env.scalar(QStringLiteral("SELECT status FROM posts")).toString(),
+                 QStringLiteral("success"));
+        QTRY_VERIFY(QFileInfo::exists(env.root + QStringLiteral("/frozen.nfo")));
+    }
+
     void aHeldPostResumesWithAPasswordTheHistoryDoesNotKeep()
     {
         Env env;

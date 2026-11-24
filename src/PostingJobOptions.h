@@ -102,6 +102,15 @@ struct PostingJobOptions
     //! (NgPost::sDefaultLengthName unless the post says otherwise).
     uint lengthName = 17;
     bool    keepRar          = false;
+    // Lot C5.8: what shapes the prepared or posted files, frozen with the post
+    // when its options are built (they were read from the configuration while
+    // the job ran, so a later change of it changed a queued post).
+    bool removeRarRootFolder =
+        false; //!< RAR_NO_ROOT_FOLDER: a single folder archived without itself
+    bool keepNfoExtension =
+        false;                   //!< KEEP_NFO_EXTENSION: an .nfo keeps it, and goes in the archive
+    bool copyNfoWithNzb = false; //!< an .nfo copied next to the NZB
+    bool groupPolicyPerFile = false; //!< GROUP_POLICY each file: one group drawn per file
     bool    delFilesAfterPost = false;
     bool    overwriteNzb      = true;
 

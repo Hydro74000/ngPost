@@ -408,6 +408,26 @@ struct Env
                            : QStringLiteral("DROP TRIGGER refuse_returns"));
     }
 
+    //! Where the journaled moves of @p postId put their sources aside.
+    QStringList stagedPaths(qint64 postId) const
+    {
+        QStringList paths;
+        const QString name = QUuid::createUuid().toString();
+        {
+            QSqlDatabase db = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), name);
+            db.setDatabaseName(dbPath());
+            QSqlQuery q(db);
+            if (db.open()
+                && q.exec(QStringLiteral("SELECT staged_path FROM post_source_moves WHERE "
+                                         "post_id=%1 ORDER BY sequence")
+                              .arg(postId)))
+                while (q.next())
+                    paths << q.value(0).toString();
+        }
+        QSqlDatabase::removeDatabase(name);
+        return paths;
+    }
+
     //! The states of the journaled moves of @p postId, in order (lot C5.7).
     QStringList moveStates(qint64 postId) const
     {
@@ -1308,6 +1328,45 @@ private slots:
     }
 
     // --- one folder per set (lot C5.8) -----------------------------------------------------
+
+    void contentSettingsAreTheOnesFrozenWithThePost()
+    {
+        Env env;
+        QString error;
+        QVERIFY2(env.start(&error), qPrintable(error));
+        // Two posts with an .nfo, frozen with opposite settings: whatever the
+        // configuration says, one of them contradicts it.
+        QHash<bool, qint64> ids;
+        for (const bool keep : { true, false }) {
+            const QString name = keep ? QStringLiteral("keeps") : QStringLiteral("drops");
+            PersistedQueueOptions options = env.post(name, true, false, 64000, true);
+            const QString nfo = env.root + QStringLiteral("/%1.nfo").arg(name);
+            QFile file(nfo);
+            QVERIFY(file.open(QIODevice::WriteOnly));
+            file.write("nfo");
+            file.close();
+            options.job.files << QFileInfo(nfo);
+            options.job.inputPaths << nfo;
+            options.job.keepNfoExtension = keep;
+            const qint64 id = env.submit(options);
+            ids.insert(keep, id);
+            QSignalSpy steps(env.executor.get(), &QueueExecutor::stepFinished);
+            env.executor->prepareStep(id,
+                                      env.queue->find(id)->runId,
+                                      env.beginSet(id),
+                                      PrepStep::Compress);
+            QTRY_COMPARE_WITH_TIMEOUT(steps.size(), 1, 15000);
+            QVERIFY2(steps.first().at(4).toBool(), qPrintable(steps.first().at(5).toString()));
+        }
+        auto keptExtension = [&env](qint64 id) {
+            for (const QString &path : env.stagedPaths(id))
+                if (path.endsWith(QStringLiteral(".nfo")))
+                    return true;
+            return false;
+        };
+        QVERIFY(keptExtension(ids.value(true)));
+        QVERIFY(!keptExtension(ids.value(false)));
+    }
 
     void twoGenerationsLiveSideBySide()
     {

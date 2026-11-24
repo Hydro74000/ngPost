@@ -71,6 +71,10 @@ private:
         j.postInfoTemplate = QStringLiteral("tpl.txt");
         j.postInfoOutput = QStringLiteral("/out/info");
         j.declaredPassword = QStringLiteral("declared-secret");
+        j.removeRarRootFolder = true;
+        j.keepNfoExtension = true;
+        j.copyNfoWithNzb = true;
+        j.groupPolicyPerFile = true;
         o.passwordOrigin = PasswordOrigin::Generated;
         o.passwordLength = 13;
         o.archiverFamily = QStringLiteral("rar");
@@ -109,6 +113,22 @@ private slots:
         QCOMPARE(out.passwordLength, 13);
         QCOMPARE(out.job.meta.value(QStringLiteral("title")).scope, MetaScope::Nzb);
         QVERIFY(out.omittedFields.isEmpty());
+        // Frozen with the post, not read from the configuration again (lot C5.8).
+        QVERIFY(out.job.removeRarRootFolder && out.job.keepNfoExtension);
+        QVERIFY(out.job.copyNfoWithNzb && out.job.groupPolicyPerFile);
+    }
+
+    void frozenContentSettingsAbsentFromAnOlderEntryAreOff()
+    {
+        auto encoded = optionscodec::encode(fullOptions());
+        QVERIFY2(encoded.ok(), qPrintable(encoded.error));
+        for (const char *key :
+             { "removeRarRootFolder", "keepNfoExtension", "copyNfoWithNzb", "groupPolicyPerFile" })
+            encoded.json.remove(QLatin1String(key));
+        const auto decoded = optionscodec::decode(encoded.json);
+        QVERIFY2(decoded.ok(), qPrintable(decoded.error));
+        QVERIFY(!decoded.options.job.removeRarRootFolder && !decoded.options.job.keepNfoExtension);
+        QVERIFY(!decoded.options.job.copyNfoWithNzb && !decoded.options.job.groupPolicyPerFile);
     }
 
     void secretsAndRuntimeFieldsAreNeverWritten()
@@ -258,6 +278,14 @@ private slots:
         QCOMPARE(changed([](PersistedQueueOptions &o) {
             o.job.declaredPassword = QStringLiteral("d");
         }),
+                 QSet<FieldClass>{ FieldClass::Outputs });
+        QCOMPARE(changed([](PersistedQueueOptions &o) { o.job.removeRarRootFolder = true; }),
+                 QSet<FieldClass>{ FieldClass::ArtifactRecipe });
+        QCOMPARE(changed([](PersistedQueueOptions &o) { o.job.keepNfoExtension = true; }),
+                 QSet<FieldClass>{ FieldClass::ArtifactRecipe });
+        QCOMPARE(changed([](PersistedQueueOptions &o) { o.job.groupPolicyPerFile = true; }),
+                 QSet<FieldClass>{ FieldClass::TransferGeometry });
+        QCOMPARE(changed([](PersistedQueueOptions &o) { o.job.copyNfoWithNzb = true; }),
                  QSet<FieldClass>{ FieldClass::Outputs });
     }
 };

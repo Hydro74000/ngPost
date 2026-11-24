@@ -227,6 +227,12 @@ std::vector<Field> recipeFields()
                         &PostingJobOptions::obfuscateFileName));
     f.push_back(
         jobUInt("lengthName", FieldClass::ArtifactRecipe, &PostingJobOptions::lengthName, 255));
+    f.push_back(jobBool("removeRarRootFolder",
+                        FieldClass::ArtifactRecipe,
+                        &PostingJobOptions::removeRarRootFolder));
+    f.push_back(jobBool("keepNfoExtension",
+                        FieldClass::ArtifactRecipe,
+                        &PostingJobOptions::keepNfoExtension));
     return f;
 }
 
@@ -263,6 +269,9 @@ std::vector<Field> transferFields()
         o.job.grpList = groups;
         return true;
     } });
+    f.push_back(jobBool("groupPolicyPerFile",
+                        FieldClass::TransferGeometry,
+                        &PostingJobOptions::groupPolicyPerFile));
     return f;
 }
 
@@ -278,6 +287,7 @@ std::vector<Field> outputAndOperationFields()
         jobString("postInfoTemplate", FieldClass::Outputs, &PostingJobOptions::postInfoTemplate));
     f.push_back(
         jobString("postInfoOutput", FieldClass::Outputs, &PostingJobOptions::postInfoOutput));
+    f.push_back(jobBool("copyNfoWithNzb", FieldClass::Outputs, &PostingJobOptions::copyNfoWithNzb));
     f.push_back(jobBool("keepRar", FieldClass::Operation, &PostingJobOptions::keepRar));
     f.push_back(
         jobBool("delFilesAfterPost", FieldClass::Operation, &PostingJobOptions::delFilesAfterPost));

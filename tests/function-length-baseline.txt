@@ -42,7 +42,7 @@
 39	src/NgPost.cpp	NgPost::_applyPar2Fallback( bool announce)
 19	src/NgPost.cpp	NgPost::_autoIsBundledNfo( const QFileInfo & fileInfo) const
 18	src/NgPost.cpp	NgPost::_autoSiblingNfo( const QFileInfo & fileInfo) const
-37	src/NgPost.cpp	NgPost::_baseJobOptions() const
+41	src/NgPost.cpp	NgPost::_baseJobOptions() const
 71	src/NgPost.cpp	NgPost::_collectCliInputFiles( const QCommandLineParser & parser , QList<QFileInfo> & filesToUpload , QStringList & rawInputPaths)
 30	src/NgPost.cpp	NgPost::_confirmMasterSwitchWithoutVpnProfileIfNeeded()
 8	src/NgPost.cpp	NgPost::_confirmPostingAdmission()
@@ -324,7 +324,7 @@
 9	src/NgPostQueue.cpp	NgPost::_queueHasRuntimes() const
 4	src/NgPostQueue.cpp	NgPost::_queueHasWork() const
 31	src/NgPostQueue.cpp	NgPost::_queueRecipe( const PostingJobOptions & options) const
-41	src/NgPostQueue.cpp	NgPost::_queuedResumeOptions( qint64 postId , const PostingJobOptions & original , PostingJobOptions * options , QString * error)
+47	src/NgPostQueue.cpp	NgPost::_queuedResumeOptions( qint64 postId , const PostingJobOptions & original , PostingJobOptions * options , QString * error)
 7	src/NgPostQueue.cpp	NgPost::_releaseQueueOwner()
 21	src/NgPostQueue.cpp	NgPost::_releaseQueuedPost( qint64 postId , int attempt)
 23	src/NgPostQueue.cpp	NgPost::_removeQueuedPosts( bool monitoredOnly)
@@ -530,14 +530,14 @@
 34	src/PostingJob.cpp	PostingJob::_finishPosting()
 20	src/PostingJob.cpp	PostingJob::_finishStep( queue :: PrepStep step , bool ok , const QString & reported)
 10	src/PostingJob.cpp	PostingJob::_flushHistoryService()
-191	src/PostingJob.cpp	PostingJob::_initPosting()
+190	src/PostingJob.cpp	PostingJob::_initPosting()
 48	src/PostingJob.cpp	PostingJob::_livePostInfoData() const
 16	src/PostingJob.cpp	PostingJob::_loadWorkspace()
 4	src/PostingJob.cpp	PostingJob::_log( const QString & aMsg , bool newline) const
 17	src/PostingJob.cpp	PostingJob::_logStart()
 11	src/PostingJob.cpp	PostingJob::_mergedPauseReason( PauseReason current , PauseReason incoming)
 12	src/PostingJob.cpp	PostingJob::_obfuscateBeforeCompression( QString const & tmpFolder , QString const & archiveName)
-70	src/PostingJob.cpp	PostingJob::_obfuscateInputFileNames( QString const & tmpFolder , QString const & archiveName)
+69	src/PostingJob.cpp	PostingJob::_obfuscateInputFileNames( QString const & tmpFolder , QString const & archiveName)
 49	src/PostingJob.cpp	PostingJob::_obfuscateQueuedSource( const QFileInfo & fileInfo , const QString & randomBase)
 14	src/PostingJob.cpp	PostingJob::_onToolErrorOutput( const QByteArray & output)
 9	src/PostingJob.cpp	PostingJob::_onToolOutput( const QByteArray & output)
@@ -724,16 +724,16 @@
 28	src/PostingJobOptionsCodec.cpp	optionscodec::encode( PersistedQueueOptions options)
 15	src/PostingJobOptionsCodec.cpp	optionscodec::fieldClass( const QString & field , bool * known)
 7	src/PostingJobOptionsCodec.cpp	optionscodec::persistedFields()
-18	src/PostingJobOptionsCodec.cpp	outputAndOperationFields()
+19	src/PostingJobOptionsCodec.cpp	outputAndOperationFields()
 14	src/PostingJobOptionsCodec.cpp	parsePasswordOrigin( const QString & text , PasswordOrigin & origin)
 11	src/PostingJobOptionsCodec.cpp	passwordOriginName( PasswordOrigin origin)
-51	src/PostingJobOptionsCodec.cpp	recipeFields()
+57	src/PostingJobOptionsCodec.cpp	recipeFields()
 10	src/PostingJobOptionsCodec.cpp	sourceOf( const QFileInfo & file)
 23	src/PostingJobOptionsCodec.cpp	sourcesFromJson( PersistedQueueOptions & o , const QJsonValue & v)
 10	src/PostingJobOptionsCodec.cpp	sourcesToJson( const PersistedQueueOptions & o)
 7	src/PostingJobOptionsCodec.cpp	toArray( const QStringList & list)
 12	src/PostingJobOptionsCodec.cpp	toStringList( const QJsonValue & v , QStringList & out)
-35	src/PostingJobOptionsCodec.cpp	transferFields()
+38	src/PostingJobOptionsCodec.cpp	transferFields()
 5	src/PostingJobOptionsCodec.h	PersistedSource::operator ==( const PersistedSource & other) const
 1	src/PostingJobOptionsCodec.h	optionscodec::DecodeResult::ok() const
 1	src/PostingJobOptionsCodec.h	optionscodec::EncodeResult::ok() const
