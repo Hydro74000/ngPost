@@ -1056,6 +1056,170 @@ private slots:
 #endif
     }
 
+    void aResumeFindsItsSecretOnlyInWhatItWrote()
+    {
+        Env env;
+        QString error;
+        QVERIFY2(env.start(&error,
+                           { QStringLiteral("--slow-mode-ms"), QStringLiteral("20") },
+                           QStringLiteral("HISTORY_STORE_PASSWORDS = false\n")),
+                 qPrintable(error));
+        PostingJobOptions options = env.post(QStringLiteral("witnessed"), 1024 * 1024);
+        options.declaredPassword = QStringLiteral("witnessed-42");
+        const NgPost::QueueAdmission admission = env.ngPost->admitPost(options, Origin::Cli);
+        QVERIFY(admission.accepted);
+        const qint64 id = admission.postId;
+        QTRY_VERIFY_WITH_TIMEOUT(env.mock.receivedArticles().size() > 5, 20000);
+        // Before its first article: its header witnessed, owner only, recorded.
+        const QString head = env.scalar(QStringLiteral("SELECT head_path FROM post_runs WHERE "
+                                                       "run_no=1"))
+                                 .toString();
+        QVERIFY(!head.isEmpty());
+        QVERIFY(contentsOf(head).contains("witnessed-42"));
+#ifndef Q_OS_WIN
+        QCOMPARE(QFileInfo(head).permissions() & (QFileDevice::ReadGroup | QFileDevice::ReadOther),
+                 QFileDevice::Permissions());
+#endif
+        queue::PostQueue *queue = env.ngPost->postQueue();
+        QVERIFY(queue->setHeld({ id }, true, queue->view()).ok());
+        QTRY_VERIFY_WITH_TIMEOUT(queue->find(id) && queue->find(id)->lifecycle == Lifecycle::Queued,
+                                 10000);
+        QVERIFY(QFileInfo::exists(head)); // kept with its run
+        // As after a restart: nothing of the secret is known but what it wrote.
+        qputenv("NGPOST_TEST_FORGET_SESSION_SECRETS", "1");
+        QVERIFY(queue->setHeld({ id }, false, queue->view()).ok());
+        QTRY_VERIFY_WITH_TIMEOUT(!queue->find(id), 30000);
+        qunsetenv("NGPOST_TEST_FORGET_SESSION_SECRETS");
+        QCOMPARE(env.scalar(QStringLiteral("SELECT status FROM posts")).toString(),
+                 QStringLiteral("success"));
+        const QString nzb = env.root + QStringLiteral("/witnessed.nzb");
+        QVERIFY(contentsOf(nzb).contains("witnessed-42"));
+        // Published and confirmed: its witnesses served their purpose.
+        QTRY_VERIFY(!QFileInfo::exists(head));
+    }
+
+    void aResumeWhoseWitnessChangedIsLeftWithoutItsSecret()
+    {
+        Env env;
+        QString error;
+        QVERIFY2(env.start(&error,
+                           { QStringLiteral("--slow-mode-ms"), QStringLiteral("20") },
+                           QStringLiteral("HISTORY_STORE_PASSWORDS = false\n")),
+                 qPrintable(error));
+        PostingJobOptions options = env.post(QStringLiteral("tampered"), 1024 * 1024);
+        options.declaredPassword = QStringLiteral("tampered-42");
+        const NgPost::QueueAdmission admission = env.ngPost->admitPost(options, Origin::Cli);
+        QVERIFY(admission.accepted);
+        const qint64 id = admission.postId;
+        QTRY_VERIFY_WITH_TIMEOUT(env.mock.receivedArticles().size() > 5, 20000);
+        queue::PostQueue *queue = env.ngPost->postQueue();
+        QVERIFY(queue->setHeld({ id }, true, queue->view()).ok());
+        QTRY_VERIFY_WITH_TIMEOUT(queue->find(id) && queue->find(id)->lifecycle == Lifecycle::Queued,
+                                 10000);
+        const QString head = env.scalar(QStringLiteral("SELECT head_path FROM post_runs WHERE "
+                                                       "run_no=1"))
+                                 .toString();
+        // Someone writes another secret into it.
+        QTest::qWait(20);
+        QFile witness(head);
+        QVERIFY(witness.open(QIODevice::ReadWrite));
+        QByteArray body = witness.readAll();
+        body.replace("tampered-42", "forged--42!");
+        QVERIFY(witness.seek(0) && witness.write(body) == body.size());
+        witness.close();
+        const int before = env.mock.receivedArticles().size();
+        qputenv("NGPOST_TEST_FORGET_SESSION_SECRETS", "1");
+        QVERIFY(queue->setHeld({ id }, false, queue->view()).ok());
+        QTest::qWait(1500);
+        qunsetenv("NGPOST_TEST_FORGET_SESSION_SECRETS");
+        // Never resumed under another secret: nothing more is sent.
+        QCOMPARE(env.mock.receivedArticles().size(), before);
+        QVERIFY(env.scalar(QStringLiteral("SELECT status FROM posts")).toString()
+                != QStringLiteral("success"));
+    }
+
+    void aGeneratedSecretSurvivesItsRunsBeingRenewed()
+    {
+        Env env;
+        QString error;
+        QVERIFY2(env.start(&error,
+                           { QStringLiteral("--slow-mode-ms"), QStringLiteral("20") },
+                           QStringLiteral("HISTORY_STORE_PASSWORDS = false\n")),
+                 qPrintable(error));
+        PostingJobOptions options = env.post(QStringLiteral("generated"), 2 * 1024 * 1024);
+        options.rarPass = QStringLiteral("generated-7f3");
+        options.passwordGenerated = true;
+        const NgPost::QueueAdmission admission = env.ngPost->admitPost(options, Origin::Cli);
+        QVERIFY(admission.accepted);
+        const qint64 id = admission.postId;
+        queue::PostQueue *queue = env.ngPost->postQueue();
+        // Held twice: three runs, the last one with nothing known but what they wrote.
+        for (int hold = 0; hold < 2; ++hold) {
+            const int before = env.mock.receivedArticles().size();
+            QTRY_VERIFY_WITH_TIMEOUT(env.mock.receivedArticles().size() > before + 5, 20000);
+            QVERIFY(queue->setHeld({ id }, true, queue->view()).ok());
+            QTRY_VERIFY_WITH_TIMEOUT(queue->find(id)
+                                         && queue->find(id)->lifecycle == Lifecycle::Queued,
+                                     10000);
+            qputenv("NGPOST_TEST_FORGET_SESSION_SECRETS", "1");
+            QVERIFY(queue->setHeld({ id }, false, queue->view()).ok());
+        }
+        QTRY_VERIFY_WITH_TIMEOUT(!queue->find(id), 40000);
+        qunsetenv("NGPOST_TEST_FORGET_SESSION_SECRETS");
+        QCOMPARE(env.scalar(QStringLiteral("SELECT status FROM posts")).toString(),
+                 QStringLiteral("success"));
+        QCOMPARE(env.scalar(QStringLiteral("SELECT COUNT(*) FROM post_runs")).toInt(), 3);
+        QVERIFY(contentsOf(env.root + QStringLiteral("/generated.nzb")).contains("generated-7f3"));
+    }
+
+    void aScratchSomeoneReplacedIsNeverRemoved()
+    {
+#ifdef Q_OS_WIN
+        QSKIP("a file open for writing cannot be renamed away on Windows");
+#endif
+        Env env;
+        QString error;
+        QVERIFY2(env.start(&error, { QStringLiteral("--slow-mode-ms"), QStringLiteral("20") }),
+                 qPrintable(error));
+        const NgPost::QueueAdmission admission = env.ngPost->admitPost(
+            env.post(QStringLiteral("swapped"), 1024 * 1024),
+            Origin::Cli);
+        QVERIFY(admission.accepted);
+        QTRY_VERIFY_WITH_TIMEOUT(env.mock.receivedArticles().size() > 5, 20000);
+        const QString scratch = env.scalar(QStringLiteral("SELECT scratch_nzb_path FROM post_runs"))
+                                    .toString();
+        QVERIFY(!scratch.isEmpty());
+        // Its scratch moved away, another file put at its name while it streams.
+        QVERIFY(QFile::rename(scratch, scratch + QStringLiteral(".aside")));
+        QFile foreign(scratch);
+        QVERIFY(foreign.open(QIODevice::WriteOnly) && foreign.write("foreign") == 7);
+        foreign.close();
+        QTRY_VERIFY_WITH_TIMEOUT(!env.ngPost->postQueue()->find(admission.postId), 30000);
+        QCOMPARE(env.scalar(QStringLiteral("SELECT status FROM posts")).toString(),
+                 QStringLiteral("success"));
+        QCOMPARE(contentsOf(scratch), QByteArray("foreign"));
+    }
+
+    void aWitnessNameTakenSendsNothing()
+    {
+        Env env;
+        QString error;
+        QVERIFY2(env.start(&error), qPrintable(error));
+        PostingJobOptions options = env.post(QStringLiteral("blocked"));
+        options.declaredPassword = QStringLiteral("blocked-1");
+        qputenv("NGPOST_TEST_OCCUPY_HEAD", "1");
+        const NgPost::QueueAdmission admission = env.ngPost->admitPost(options, Origin::Cli);
+        QVERIFY(admission.accepted);
+        QTest::qWait(1500);
+        qunsetenv("NGPOST_TEST_OCCUPY_HEAD");
+        QCOMPARE(env.mock.receivedArticles().size(), 0); // never without its witness
+        const QStringList heads = QDir(env.root + QStringLiteral("/.ngpost-work"))
+                                      .entryList({ QStringLiteral("*.head") }, QDir::Files);
+        QCOMPARE(heads.size(), 1);
+        QCOMPARE(contentsOf(env.root + QStringLiteral("/.ngpost-work/") + heads.first()),
+                 QByteArray("theirs")); // left as it was
+    }
+
     void resumeEndsATechnicalPause()
     {
         Env env;

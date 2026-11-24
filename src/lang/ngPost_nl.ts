@@ -7072,6 +7072,14 @@ Stel PAR2_SOURCE = custom in en corrigeer PAR2_PATH in de configuratie (PAR2-ins
         <source>The temporary files of %1 are gone, but the history still holds their folder: %2</source>
         <translation>De tijdelijke bestanden van %1 zijn weg, maar de geschiedenis houdt hun map nog vast: %2</translation>
     </message>
+    <message>
+        <source>the NZB being written cannot be made durable</source>
+        <translation>de NZB die wordt geschreven kan niet duurzaam worden weggeschreven</translation>
+    </message>
+    <message>
+        <source>the NZB header cannot be kept aside: %1</source>
+        <translation>de NZB-kop kan niet apart worden bewaard: %1</translation>
+    </message>
 </context>
 <context>
     <name>PostingWidget</name>

@@ -325,7 +325,7 @@
 9	src/NgPostQueue.cpp	NgPost::_queueHasRuntimes() const
 4	src/NgPostQueue.cpp	NgPost::_queueHasWork() const
 32	src/NgPostQueue.cpp	NgPost::_queueRecipe( const PostingJobOptions & options) const
-60	src/NgPostQueue.cpp	NgPost::_queuedResumeOptions( qint64 postId , const PostingJobOptions & original , PostingJobOptions * options , QString * error)
+63	src/NgPostQueue.cpp	NgPost::_queuedResumeOptions( qint64 postId , const PostingJobOptions & original , PostingJobOptions * options , QString * error)
 7	src/NgPostQueue.cpp	NgPost::_releaseQueueOwner()
 21	src/NgPostQueue.cpp	NgPost::_releaseQueuedPost( qint64 postId , int attempt)
 23	src/NgPostQueue.cpp	NgPost::_removeQueuedPosts( bool monitoredOnly)
@@ -340,6 +340,7 @@
 12	src/NgPostQueue.cpp	NgPost::requestGracefulExit()
 8	src/NgPostQueue.cpp	NgPost::startQueuedWork()
 13	src/NgPostQueue.cpp	capturedSources( const QFileInfoList & files)
+8	src/NgPostQueue.cpp	forgetsSessionSecretsForTest()
 30	src/NntpCheckCon.cpp	NntpCheckCon::NntpCheckCon( NzbCheck * nzbCheck , int id , const NntpServerParams & srvParams)
 48	src/NntpCheckCon.cpp	NntpCheckCon::_checkNextArticle()
 13	src/NntpCheckCon.cpp	NntpCheckCon::_closeConnection()
@@ -527,6 +528,7 @@
 22	src/PostingJob.cpp	PostingJob::_delOriginalFilesOfCompletePost()
 13	src/PostingJob.cpp	PostingJob::_dirSize( const QString & path)
 12	src/PostingJob.cpp	PostingJob::_discardSetIfGone()
+22	src/PostingJob.cpp	PostingJob::_dropRunHeaders()
 12	src/PostingJob.cpp	PostingJob::_dropStagedPostInfo( const QString & staged , const std :: optional<NativeFileIdentity> & identity) const
 4	src/PostingJob.cpp	PostingJob::_error( const QString & error) const
 7	src/PostingJob.cpp	PostingJob::_failToolStep( queue :: PrepStep step , const QString & error)
@@ -551,7 +553,7 @@
 5	src/PostingJob.cpp	PostingJob::_onToolStarted()
 57	src/PostingJob.cpp	PostingJob::_onToolStopped()
 49	src/PostingJob.cpp	PostingJob::_openWorkspace()
-103	src/PostingJob.cpp	PostingJob::_postFiles()
+116	src/PostingJob.cpp	PostingJob::_postFiles()
 5	src/PostingJob.cpp	PostingJob::_postInfoBaseDir() const
 6	src/PostingJob.cpp	PostingJob::_postInfoOutputPattern() const
 17	src/PostingJob.cpp	PostingJob::_postInfoParentSwapForTest( const QString & path)
@@ -568,6 +570,7 @@
 25	src/PostingJob.cpp	PostingJob::_recordHistoricalResult()
 18	src/PostingJob.cpp	PostingJob::_recordHistoryArticleEnd( NntpArticle * article , const QString & reason , bool unknown)
 87	src/PostingJob.cpp	PostingJob::_recordPreparedSet( QString * failure)
+52	src/PostingJob.cpp	PostingJob::_recordRunHeader( QString * error)
 19	src/PostingJob.cpp	PostingJob::_recordToolState( const QString & state , const QString & capability)
 29	src/PostingJob.cpp	PostingJob::_reportUnpostedFiles()
 34	src/PostingJob.cpp	PostingJob::_reservePostInfo()
@@ -585,7 +588,8 @@
 15	src/PostingJob.cpp	PostingJob::_toolStopProven() const
 7	src/PostingJob.cpp	PostingJob::_unrestoredOriginals( QMap<QString,QString> const & stillObfuscated)
 4	src/PostingJob.cpp	PostingJob::_warn( const QString & warning) const
-30	src/PostingJob.cpp	PostingJob::_writeNzbHeader()
+6	src/PostingJob.cpp	PostingJob::_writeNzbHeader()
+29	src/PostingJob.cpp	PostingJob::_writeNzbHeaderTo( QTextStream & stream) const
 36	src/PostingJob.cpp	PostingJob::_writePostInfoFile()
 58	src/PostingJob.cpp	PostingJob::activateTransfer( const PreparedManifest & given)
 7	src/PostingJob.cpp	PostingJob::buildPar2ArgsForTest( const QString & configuredArgs , bool useParPar , bool useMultiPar , uint redundancy)
@@ -609,7 +613,7 @@
 21	src/PostingJob.cpp	PostingJob::pause( PauseReason reason)
 11	src/PostingJob.cpp	PostingJob::postInfoData() const
 9	src/PostingJob.cpp	PostingJob::preparedSetStopProven() const
-41	src/PostingJob.cpp	PostingJob::publishDeliverable( QString * error)
+50	src/PostingJob.cpp	PostingJob::publishDeliverable( QString * error)
 10	src/PostingJob.cpp	PostingJob::quiescePreparation()
 4	src/PostingJob.cpp	PostingJob::recordHistoryArticleFailed( NntpArticle * article , const QString & reason)
 12	src/PostingJob.cpp	PostingJob::recordHistoryArticlePosted( NntpArticle * article)
@@ -635,6 +639,7 @@
 8	src/PostingJob.cpp	isParParAutoSliceLimitArg( const QString & arg)
 5	src/PostingJob.cpp	isSeparateRedundancyArg( const QString & arg , bool useParPar)
 19	src/PostingJob.cpp	normalizeParParSliceSize( QStringList & args)
+12	src/PostingJob.cpp	occupyHeadForTest( const QString & path)
 8	src/PostingJob.cpp	par2RedundancyArg( bool useParPar , bool useMultiPar , uint redundancy)
 13	src/PostingJob.cpp	parParInputSlicesEndIndex( const QStringList & args)
 4	src/PostingJob.cpp	renameNoReplace( QString const & from , QString const & to)

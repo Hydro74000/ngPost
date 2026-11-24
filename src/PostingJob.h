@@ -208,6 +208,7 @@ private:
 
     QString _nfoSrcToCopy; //!< absolute path of the .nfo to copy next to the nzb (resolved at job start, copied on success)
     QString _postInfoFilePath; //!< post info file once written, empty otherwise
+    std::optional<NativeFileIdentity> _scratchIdentity; //!< the scratch this run created
     QString _postInfoReservedPath;   //!< queued post: where F2 reserved it (lot C5.9d)
     bool _postInfoDecided = false;   //!< F2 settled it for this run: reserved, or not written
     PostInfoData _finalPostInfoData; //!< consolidated description, cached
@@ -579,6 +580,9 @@ private:
     void _resolveNfoSource();
     void _copyNfoNextToNzb();
     void _publishNfoNextToNzb();
+    bool _recordRunHeader(QString *error);
+    void _dropRunHeaders();
+    void _writeNzbHeaderTo(QTextStream &stream) const;
     void _discardSetIfGone();
     QString _postInfoTemplatePath() const;
     QString _postInfoOutputPattern() const;

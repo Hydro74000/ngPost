@@ -7058,6 +7058,14 @@ Définissez PAR2_SOURCE = custom et corrigez PAR2_PATH dans la configuration (Pa
         <source>The temporary files of %1 are gone, but the history still holds their folder: %2</source>
         <translation>Les fichiers temporaires de %1 ont disparu, mais l’historique retient encore leur dossier : %2</translation>
     </message>
+    <message>
+        <source>the NZB being written cannot be made durable</source>
+        <translation>le NZB en cours d’écriture ne peut pas être rendu durable</translation>
+    </message>
+    <message>
+        <source>the NZB header cannot be kept aside: %1</source>
+        <translation>l’en-tête du NZB ne peut pas être mis de côté : %1</translation>
+    </message>
 </context>
 <context>
     <name>PostingWidget</name>

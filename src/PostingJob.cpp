@@ -1168,6 +1168,11 @@ void PostingJob::_postFiles()
     } else {
         _writeNzbHeader();
     }
+    // The scratch as this run created it: only that file is ever removed (lot C5.10).
+    if (_queueRuntime) {
+        if (auto *scratch = qobject_cast<QFile *>(_nzb))
+            _scratchIdentity = NativeFileIdentity::ofOpen(*scratch);
+    }
     if (_queueRuntime && _ngPost->historyService()) {
         // Before the first article: where the NZB streams, and the transfer
         // manifest (every file and article of the post) as complete. From then
@@ -1179,10 +1184,18 @@ void PostingJob::_postFiles()
             _abortBeforeTransfer(_resumeFromHistory);
             return;
         }
-        if ((!_scratchNzbPath.isEmpty()
-             && !_ngPost->historyService()->setRunScratchNzb(_context.runId, _scratchNzbPath, &err))
-            || !_ngPost->historyService()->markTransferManifestComplete(_historyPostId, &err)) {
-            _error(tr("History database error: %1").arg(err));
+        PostHistoryService *history = _ngPost->historyService();
+        bool ready = _scratchNzbPath.isEmpty()
+            || history->setRunScratchNzb(_context.runId, _scratchNzbPath, &err);
+        if (!ready)
+            err = tr("History database error: %1").arg(err);
+        ready = ready && _recordRunHeader(&err); // says itself what failed
+        if (ready && !history->markTransferManifestComplete(_historyPostId, &err)) {
+            err = tr("History database error: %1").arg(err);
+            ready = false;
+        }
+        if (!ready) {
+            _error(err);
             _abortBeforeTransfer(_resumeFromHistory);
             return;
         }
@@ -1311,12 +1324,18 @@ void PostingJob::_collectPackedFiles()
 
 void PostingJob::_writeNzbHeader()
 {
-    const QString &tab = _ngPost->space();
     _nzbStream.setDevice(_nzb);
-    _nzbStream << "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
-               << "<!DOCTYPE nzb PUBLIC \"-//newzBin//DTD NZB 1.1//EN\" "
-                  "\"http://www.newzbin.com/DTD/nzb/nzb-1.1.dtd\">\n"
-               << "<nzb xmlns=\"http://www.newzbin.com/DTD/2003/nzb\">\n";
+    _writeNzbHeaderTo(_nzbStream);
+    _nzbStream << MB_FLUSH;
+}
+
+void PostingJob::_writeNzbHeaderTo(QTextStream &stream) const
+{
+    const QString &tab = _ngPost->space();
+    stream << "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
+           << "<!DOCTYPE nzb PUBLIC \"-//newzBin//DTD NZB 1.1//EN\" "
+              "\"http://www.newzbin.com/DTD/nzb/nzb-1.1.dtd\">\n"
+           << "<nzb xmlns=\"http://www.newzbin.com/DTD/2003/nzb\">\n";
 
     // Only the metadata the user chose to publish: an nzb circulates, and
     // a portal link or a private note has no business travelling with it.
@@ -1328,16 +1347,115 @@ void PostingJob::_writeNzbHeader()
     const QString declaredPass = _rarPass.isEmpty() ? _options.declaredPassword : _rarPass;
 
     if (!declaredPass.isEmpty() || !publishedMeta.isEmpty()) {
-        _nzbStream << tab << "<head>\n";
+        stream << tab << "<head>\n";
         for (auto it = publishedMeta.cbegin(); it != publishedMeta.cend(); ++it)
-            _nzbStream << tab << tab << "<meta type=\"" << NgPost::escapeXML(it.key()) << "\">"
-                       << NgPost::escapeXML(it.value().value) << "</meta>\n";
+            stream << tab << tab << "<meta type=\"" << NgPost::escapeXML(it.key()) << "\">"
+                   << NgPost::escapeXML(it.value().value) << "</meta>\n";
         if (!declaredPass.isEmpty())
-            _nzbStream << tab << tab << "<meta type=\"password\">"
-                       << NgPost::escapeXML(declaredPass) << "</meta>\n";
-        _nzbStream << tab << "</head>\n\n";
+            stream << tab << tab << "<meta type=\"password\">" << NgPost::escapeXML(declaredPass)
+                   << "</meta>\n";
+        stream << tab << "</head>\n\n";
     }
-    _nzbStream << MB_FLUSH;
+    stream << MB_FLUSH;
+}
+
+//! Once the NZB holding the secret is published and confirmed: the header
+//! witnesses and streamed copies the runs of this post left, each removed
+//! only where it is still itself; one that changed stays, as does its record.
+void PostingJob::_dropRunHeaders()
+{
+    const QList<PostHistoryStore::RunHeader> headers = _ngPost->historyService()->runHeaders(
+        _historyPostId);
+    for (const PostHistoryStore::RunHeader &header : headers) {
+        NativeFileIdentity there;
+        const auto head = NativeFileIdentity::fromJson(header.headIdentityJson);
+        if (head
+            && NativeFileIdentity::probe(header.headPath, &there)
+                == NativeFileIdentity::Presence::Present
+            && head->unchanged(there))
+            QFile::remove(header.headPath);
+        const auto scratch = NativeFileIdentity::fromJson(header.scratchIdentityJson);
+        if (scratch
+            && NativeFileIdentity::probe(header.scratchPath, &there)
+                == NativeFileIdentity::Presence::Present
+            && !there.link && scratch->sameFile(there))
+            QFile::remove(header.scratchPath);
+        if (!header.scratchPath.isEmpty())
+            QDir().rmdir(QFileInfo(header.scratchPath).absolutePath()); // only if now empty
+    }
+}
+
+//! In tests, a file of someone else's takes the witness's name first
+//! (NGPOST_TEST_OCCUPY_HEAD).
+static void occupyHeadForTest(const QString &path)
+{
+#ifdef NGPOST_TESTING
+    if (!qEnvironmentVariableIsSet("NGPOST_TEST_OCCUPY_HEAD"))
+        return;
+    QFile theirs(path);
+    if (theirs.open(QIODevice::WriteOnly | QIODevice::NewOnly))
+        theirs.write("theirs");
+#else
+    Q_UNUSED(path)
+#endif
+}
+
+//! A queued run whose NZB declares a password, before its first article (lot
+//! C5.10): its header also goes into a witness written once, owner only and
+//! durable, never written again, then recorded with its identity and the
+//! scratch's. That witness alone gives the password back to a resume when
+//! the history does not keep it; any failure here sends nothing.
+bool PostingJob::_recordRunHeader(QString *error)
+{
+    const QString declared = _rarPass.isEmpty() ? _options.declaredPassword : _rarPass;
+    if (declared.isEmpty() || _scratchNzbPath.isEmpty())
+        return true; // no secret to give back
+    _nzbStream.flush();
+    auto *scratch = qobject_cast<QFile *>(_nzb);
+    if (!scratch || !atomicpublish::syncFile(*scratch)) {
+        *error = tr("the NZB being written cannot be made durable");
+        return false;
+    }
+    PostHistoryStore::RunHeader header;
+    header.runId = _context.runId;
+    header.scratchPath = _scratchNzbPath;
+    header.headPath = _scratchNzbPath + QStringLiteral(".head");
+    if (_scratchIdentity)
+        header.scratchIdentityJson = _scratchIdentity->toJson();
+    occupyHeadForTest(header.headPath);
+    QFile witness(header.headPath);
+    // Not created: whatever is there is not ours, and stays.
+    if (!witness.open(QIODevice::WriteOnly | QIODevice::NewOnly)) {
+        *error = tr("the NZB header cannot be kept aside: %1").arg(header.headPath);
+        return false;
+    }
+    if (!PathHelper::restrictToOwner(header.headPath)) {
+        witness.remove(); // ours, still empty
+        *error = tr("the NZB header cannot be kept aside: %1").arg(header.headPath);
+        return false;
+    }
+    QTextStream head(&witness);
+    _writeNzbHeaderTo(head);
+    head << "</nzb>\n";
+    head.flush();
+    // The file, its folder, and that folder's own entry in the NZB folder.
+    const QString work = atomicpublish::folderOf(header.headPath);
+    const bool durable = head.status() == QTextStream::Ok && atomicpublish::syncFile(witness)
+        && noreplace::syncDirectory(work)
+        && noreplace::syncDirectory(atomicpublish::folderOf(work));
+    const auto identity = NativeFileIdentity::ofOpen(witness);
+    witness.close();
+    if (!durable || !identity) {
+        QFile::remove(header.headPath);
+        *error = tr("the NZB header cannot be kept aside: %1").arg(header.headPath);
+        return false;
+    }
+    header.headIdentityJson = identity->toJson();
+    QString err;
+    if (_ngPost->historyService()->recordRunHeader(_historyPostId, header, &err))
+        return true;
+    *error = tr("History database error: %1").arg(err);
+    return false;
 }
 
 void PostingJob::_startPosterThreads(int nbPosters, int nbCon)
@@ -2621,8 +2739,17 @@ bool PostingJob::publishDeliverable(QString *error)
         _error(tr("NZB history warning: %1").arg(warning));
     // Its info file's place, while the post is still queued (lot C5.9d).
     _reservePostInfo();
-    // Published: the streamed copy served its purpose.
-    if (!_scratchNzbPath.isEmpty() && QFile::remove(_scratchNzbPath))
+    // Published and confirmed: the streamed copies and header witnesses of
+    // its runs served their purpose (lot C5.10), each removed only where it
+    // is still the file that run wrote.
+    NativeFileIdentity there;
+    if (_scratchIdentity
+        && NativeFileIdentity::probe(_scratchNzbPath, &there)
+            == NativeFileIdentity::Presence::Present
+        && !there.link && _scratchIdentity->sameFile(there))
+        QFile::remove(_scratchNzbPath);
+    _dropRunHeaders();
+    if (!_scratchNzbPath.isEmpty())
         QDir().rmdir(QFileInfo(_scratchNzbPath).absolutePath()); // only if now empty
     return true;
 }

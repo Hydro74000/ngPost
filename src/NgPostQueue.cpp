@@ -391,6 +391,17 @@ PostingJob *NgPost::_createQueueRuntime(const QueueEntry &entry, const JobExecut
     return new PostingJob(this, options, context, view);
 }
 
+//! In tests, a session that knows no secret of its posts, as after a restart
+//! (NGPOST_TEST_FORGET_SESSION_SECRETS).
+static bool forgetsSessionSecretsForTest()
+{
+#ifdef NGPOST_TESTING
+    return qEnvironmentVariableIsSet("NGPOST_TEST_FORGET_SESSION_SECRETS");
+#else
+    return false;
+#endif
+}
+
 bool NgPost::_queuedResumeOptions(qint64 postId,
                                   const PostingJobOptions &original,
                                   PostingJobOptions *options,
@@ -440,8 +451,11 @@ bool NgPost::_queuedResumeOptions(qint64 postId,
     options->postInfoFrozen = original.postInfoFrozen;
     options->postInfoOutputBaseDir = original.postInfoOutputBaseDir;
     options->postInfoOnlySuccess = original.postInfoOnlySuccess;
+    // Over what is at its destination only as its admission allowed: never
+    // because it is a resume (lot C5.10).
+    options->overwriteNzb = original.overwriteNzb;
     // A password the history does not keep is still known to this session.
-    if (options->rarPass.isEmpty()) {
+    if (options->rarPass.isEmpty() && !forgetsSessionSecretsForTest()) {
         const QString known = original.rarPass.isEmpty() ? original.declaredPassword
                                                          : original.rarPass;
         if (!known.isEmpty()) {
