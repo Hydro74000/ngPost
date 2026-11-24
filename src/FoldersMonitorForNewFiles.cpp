@@ -127,6 +127,14 @@ void FoldersMonitorForNewFiles::onDirectoryChanged(const QString &folderPath)
         fi.setCaching(
             false); // really important to be able to check if the file is finished to be written
 
+        // ngPost's own working names (".ngpost-work", ".ngpost-<id>.tmp"),
+        // whatever instance made them and whenever: never a post, on any
+        // system, a leading dot hiding nothing on Windows (lot C5.11).
+        if (isInternalName(fileName)) {
+            qDebug() << "[directoryChanged] ignoring ngPost's own working entry: " << filePath;
+            continue;
+        }
+
         // Did we put this here ourselves? Checked before anything else so an
         // obfuscation rename never costs a full stability wait. It lands in
         // previousScan at the end of the sweep, so it is seen exactly once.
@@ -213,6 +221,11 @@ void FoldersMonitorForNewFiles::onDirectoryChanged(const QString &folderPath)
 
     folderScan->lastUpdate = currentUpdate;
     folderScan->previousScan = newScan;
+}
+
+bool FoldersMonitorForNewFiles::isInternalName(const QString &fileName)
+{
+    return fileName.startsWith(QLatin1String(".ngpost-"), Qt::CaseInsensitive);
 }
 
 void FoldersMonitorForNewFiles::ignoreNextAppearance(const QString &path)

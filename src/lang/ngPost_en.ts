@@ -4705,6 +4705,14 @@ One thing does change for such a script: the old configuration file has no POST_
         <source>The queue waits: some source files are still under their obfuscated name. They are left as they are until ngPost restarts.</source>
         <translation>The queue waits: some source files are still under their obfuscated name. They are left as they are until ngPost restarts.</translation>
     </message>
+    <message>
+        <source>%1 is already being posted: not queued again</source>
+        <translation>%1 is already being posted: not queued again</translation>
+    </message>
+    <message>
+        <source>%1 could not be queued after %2 attempts: drop it again to post it</source>
+        <translation>%1 could not be queued after %2 attempts: drop it again to post it</translation>
+    </message>
 </context>
 <context>
     <name>NntpCheckCon</name>
@@ -7042,6 +7050,10 @@ Set PAR2_SOURCE = custom and fix PAR2_PATH in the configuration (PAR2 Settings i
     <message>
         <source>the NZB header cannot be kept aside: %1</source>
         <translation>the NZB header cannot be kept aside: %1</translation>
+    </message>
+    <message>
+        <source>%1 is not published: the history could not record it (%2)</source>
+        <translation>%1 is not published: the history could not record it (%2)</translation>
     </message>
 </context>
 <context>

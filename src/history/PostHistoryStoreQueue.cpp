@@ -405,16 +405,21 @@ QueueCommit PostHistoryStore::commitQueueTransaction(const QueueTransaction &tra
     // and takes its own in one go, no other process in between (lot C5.9).
     QueueCommit result;
     QString error;
+    QueueCommit::Refusal refusal = QueueCommit::Refusal::Other;
+    bool busy = false;
     const bool done = _immediateTransaction([&](QSqlDatabase &db, QString *err, bool *) {
         result = QueueCommit{};
+        _refused = QueueCommit::Refusal::Other;
         if (_applyQueueTransaction(db, transaction, result))
             return true;
+        refusal = _refused;
         *err = result.error.isEmpty() ? QStringLiteral("queue_transaction_failed") : result.error;
         return false;
-    }, &error);
+    }, &error, &busy);
     if (!done) {
         result = QueueCommit{};
         result.error = error.isEmpty() ? QStringLiteral("queue_transaction_failed") : error;
+        result.refusal = busy ? QueueCommit::Refusal::Busy : refusal;
     }
     return result;
 }
@@ -768,6 +773,19 @@ bool PostHistoryStore::_releaseQueuedPost(QSqlDatabase &db, qint64 postId, QStri
 
 bool PostHistoryStore::_admitQueueEntry(QSqlDatabase &db, QueueEntry &entry, QString *error)
 {
+    // A file the watcher reports that a live post already stands for, in any
+    // queue or origin: nothing new, decided in this same transaction (C5.11).
+    if (entry.origin == Origin::Auto) {
+        qint64 byPost = 0;
+        if (!_representedBy(db, entry.options, &byPost, error))
+            return false;
+        if (byPost) {
+            _refused = CommitRefusal::Represented;
+            if (error)
+                *error = QStringLiteral("already_represented: post %1").arg(byPost);
+            return false;
+        }
+    }
     // What it reads, and its NZB (and NFO) place, chosen before anything shows
     // its name: reserved together, never one inside the other (lot C5.9e).
     QList<PathRef> sources;

@@ -580,6 +580,9 @@ private:
     void _resolveNfoSource();
     void _copyNfoNextToNzb();
     void _publishNfoNextToNzb();
+    bool _recordOutputIdentity(const QString &role,
+                               const QString &path,
+                               const std::optional<NativeFileIdentity> &identity);
     bool _recordRunHeader(QString *error);
     void _dropRunHeaders();
     void _writeNzbHeaderTo(QTextStream &stream) const;

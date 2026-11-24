@@ -372,8 +372,10 @@ public:
                     bool reservedOnly,
                     QStringList *warnings,
                     QString *error,
-                    const QString &passwordOverride)
+                    const QString &passwordOverride,
+                    bool *published)
     {
+        *published = false;
         if (!flushArticleEventsBlocking(error)
             || (reservedOnly && !holdsPlace(postId, QStringLiteral("nzb"), outPath, error)))
             return false;
@@ -392,7 +394,15 @@ public:
             return false;
         // Known again by what it is, whatever happens once it takes its name.
         const auto identity = NativeFileIdentity::of(staged);
-        if (!identity || !_store.stageNzbPublication(postId, outPath, identity->toJson(), &err)) {
+        // A reserved place knows it too, before it is there: a watcher seeing
+        // it late, in any instance, knows it is a post's own (lot C5.11).
+        if (!identity || !_store.stageNzbPublication(postId, outPath, identity->toJson(), &err)
+            || (reservedOnly
+                && !_store.recordOutputIdentity(postId,
+                                                QStringLiteral("nzb"),
+                                                outPath,
+                                                identity->toJson(),
+                                                &err))) {
             QFile::remove(staged);
             if (error)
                 *error = QObject::tr("Could not record the NZB about to be published: %1")
@@ -405,10 +415,11 @@ public:
             QFile::remove(staged);
             return false;
         }
-        const atomicpublish::Result published = atomicpublish::publish(staged, outPath, replacing);
-        if (published.stagedLeft && warnings)
+        const atomicpublish::Result result = atomicpublish::publish(staged, outPath, replacing);
+        *published = result.published();
+        if (result.stagedLeft && warnings)
             *warnings << QObject::tr("A temporary file was left next to the NZB: %1").arg(staged);
-        if (!publicationEnded(published, outPath, error))
+        if (!publicationEnded(result, outPath, error))
             return false;
         // Unconfirmed, it is still known as ours by its pending identity.
         if (!_store.confirmNzbPublication(postId, outPath, identity->toJson(), &err)) {
@@ -1031,6 +1042,22 @@ bool PostHistoryService::recordArtifactMarker(qint64 postId,
     return ok;
 }
 
+bool PostHistoryService::recordOutputIdentity(qint64 postId,
+                                              const QString &role,
+                                              const QString &path,
+                                              const QString &identityJson,
+                                              QString *error)
+{
+    QString err;
+    bool ok = false;
+    _invokeBlocking([&](PostHistoryWorker *worker) {
+        ok = worker->store().recordOutputIdentity(postId, role, path, identityJson, &err);
+    });
+    if (error)
+        *error = err;
+    return ok;
+}
+
 bool PostHistoryService::recordRunHeader(qint64 postId,
                                          const PostHistoryStore::RunHeader &header,
                                          QString *error)
@@ -1466,10 +1493,12 @@ bool PostHistoryService::publishNzb(qint64 postId,
                                     bool reservedOnly,
                                     QStringList *warnings,
                                     QString *error,
-                                    const QString &passwordOverride)
+                                    const QString &passwordOverride,
+                                    bool *published)
 {
     QString err;
     bool ok = false;
+    bool wasPublished = false;
     _invokeBlocking([&](PostHistoryWorker *worker) {
         ok = worker->publishNzb(postId,
                                 outPath,
@@ -1477,10 +1506,13 @@ bool PostHistoryService::publishNzb(qint64 postId,
                                 reservedOnly,
                                 warnings,
                                 &err,
-                                passwordOverride);
+                                passwordOverride,
+                                &wasPublished);
     });
     if (error)
         *error = err;
+    if (published)
+        *published = wasPublished;
     return ok;
 }
 

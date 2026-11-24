@@ -83,6 +83,12 @@ public:
                       QString *error = nullptr);
     bool markPostStarted(qint64 postId, QString *error = nullptr);
     bool setRunScratchNzb(const QString &runId, const QString &path, QString *error = nullptr);
+    //! See PostHistoryStore::recordOutputIdentity() (lot C5.11).
+    bool recordOutputIdentity(qint64 postId,
+                              const QString &role,
+                              const QString &path,
+                              const QString &identityJson,
+                              QString *error = nullptr);
     //! See PostHistoryStore::recordRunHeader() and runHeaders() (lot C5.10).
     bool recordRunHeader(qint64 postId,
                          const PostHistoryStore::RunHeader &header,
@@ -254,7 +260,8 @@ public:
                     bool reservedOnly,
                     QStringList *warnings,
                     QString *error = nullptr,
-                    const QString &passwordOverride = QString());
+                    const QString &passwordOverride = QString(),
+                    bool *published = nullptr); //!< our file took its name, confirmed or not
 
     void requestHistorySnapshot(const PostHistoryStore::ListFilter &filter,
                                 const QSet<qint64> &ignoredResumeIds,

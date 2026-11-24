@@ -4731,6 +4731,14 @@ Eén ding verandert wel voor zo&apos;n script: het oude configuratiebestand heef
         <source>The queue waits: some source files are still under their obfuscated name. They are left as they are until ngPost restarts.</source>
         <translation>De wachtrij wacht: sommige bronbestanden dragen nog hun versluierde naam. Ze blijven zoals ze zijn tot ngPost opnieuw start.</translation>
     </message>
+    <message>
+        <source>%1 is already being posted: not queued again</source>
+        <translation>%1 wordt al gepost: niet opnieuw in de wachtrij gezet</translation>
+    </message>
+    <message>
+        <source>%1 could not be queued after %2 attempts: drop it again to post it</source>
+        <translation>%1 kon na %2 pogingen niet in de wachtrij worden gezet: zet het opnieuw neer om het te posten</translation>
+    </message>
 </context>
 <context>
     <name>NntpCheckCon</name>
@@ -7079,6 +7087,10 @@ Stel PAR2_SOURCE = custom in en corrigeer PAR2_PATH in de configuratie (PAR2-ins
     <message>
         <source>the NZB header cannot be kept aside: %1</source>
         <translation>de NZB-kop kan niet apart worden bewaard: %1</translation>
+    </message>
+    <message>
+        <source>%1 is not published: the history could not record it (%2)</source>
+        <translation>%1 wordt niet gepubliceerd: de geschiedenis kon het niet vastleggen (%2)</translation>
     </message>
 </context>
 <context>

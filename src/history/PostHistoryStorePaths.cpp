@@ -236,8 +236,11 @@ bool PostHistoryStore::_immediateWrite(
 
 bool PostHistoryStore::_immediateTransaction(
     const std::function<bool(QSqlDatabase &, QString *, bool *)> &work,
-    QString *error)
+    QString *error,
+    bool *busy)
 {
+    if (busy)
+        *busy = false;
     if (!initialize(error))
         return false;
     QSqlDatabase db = _database(error);
@@ -260,6 +263,8 @@ bool PostHistoryStore::_immediateTransaction(
         }
     }
     fail(error, QStringLiteral("database_busy: %1").arg(err));
+    if (busy)
+        *busy = true;
     return false;
 }
 
@@ -295,6 +300,7 @@ bool PostHistoryStore::_reservePathsIn(QSqlDatabase &db,
                 continue;
             }
             if (pathRefsConflict(ref, other.ref)) {
+                _refused = queue::CommitRefusal::Conflict;
                 fail(error,
                      QStringLiteral("path_reserved: %1 (%2 of post %3)")
                          .arg(ref.key, other.ref.role)
@@ -304,6 +310,7 @@ bool PostHistoryStore::_reservePathsIn(QSqlDatabase &db,
         }
         for (const PathRef &mine : std::as_const(added))
             if (pathRefsConflict(ref, mine)) {
+                _refused = queue::CommitRefusal::Conflict;
                 fail(error, QStringLiteral("path_reserved: %1 (twice)").arg(ref.key));
                 return false;
             }
@@ -378,6 +385,126 @@ bool PostHistoryStore::sourcesMutated(const PersistedQueueOptions &options)
         || (options.job.doCompress && options.job.obfuscateFileName);
 }
 
+//! The identity of what @p path names, a link followed: the resource itself,
+//! whichever of its names (hard links, links) a post was given.
+static std::optional<NativeFileIdentity> resourceIdentity(const QString &path)
+{
+    const QString target = QFileInfo(path).canonicalFilePath();
+    return target.isEmpty() ? std::nullopt : NativeFileIdentity::of(target);
+}
+
+bool PostHistoryStore::_representedBy(QSqlDatabase &db,
+                                      const PersistedQueueOptions &options,
+                                      qint64 *byPost,
+                                      QString *error)
+{
+    *byPost = 0;
+    QList<LiveRef> live;
+    if (!readLive(db, &live, error, nullptr))
+        return false;
+    // What the watcher reported decides, not what comes along with it (a
+    // .nfo several posts bundle).
+    for (const PersistedSource &source : options.sources) {
+        if (!options.job.inputPaths.isEmpty() && !options.job.inputPaths.contains(source.path))
+            continue;
+        const auto key = pathkey::of(source.path, error);
+        if (!key)
+            return false;
+        const auto identity = resourceIdentity(source.path);
+        for (const LiveRef &other : std::as_const(live)) {
+            const auto recorded = NativeFileIdentity::fromJson(other.ref.identityJson);
+            const bool sameResource = recorded && identity && recorded->sameFile(*identity);
+            const bool samePlace = other.ref.key == *key;
+            const bool inside = other.ref.scope == QLatin1String("tree")
+                && pathkey::covers(other.ref.key, *key);
+            if (!samePlace && !inside && !sameResource)
+                continue;
+            // Another file or folder put at that very name since: new.
+            if (samePlace && recorded && identity && !sameResource)
+                continue;
+            *byPost = other.postId;
+            return true;
+        }
+        // An output a post published and let go since: still its own while
+        // it is that very file (another instance may report it late).
+        QSqlQuery released(db);
+        released.prepare(QStringLiteral("SELECT post_id, native_identity_json FROM post_path_refs "
+                                        "WHERE released_at IS NOT NULL AND role IN "
+                                        "('nzb','metadata','postinfo') AND path_key=? AND "
+                                        "native_identity_json IS NOT NULL"));
+        released.addBindValue(*key);
+        if (!released.exec())
+            return failed(released, error, nullptr);
+        while (released.next()) {
+            const auto recorded = NativeFileIdentity::fromJson(released.value(1).toString());
+            if (recorded && identity && recorded->sameFile(*identity)) {
+                *byPost = released.value(0).toLongLong();
+                return true;
+            }
+        }
+    }
+    return true;
+}
+
+bool PostHistoryStore::recordOutputIdentity(qint64 postId,
+                                            const QString &role,
+                                            const QString &path,
+                                            const QString &identityJson,
+                                            QString *error)
+{
+    const auto key = pathkey::of(path, error, pathkey::Last::Entry);
+    if (!key)
+        return false;
+    return _immediateTransaction([&](QSqlDatabase &db, QString *err, bool *contention) {
+        // A post this session holds, or none holds: never another's.
+        QSqlQuery place(db);
+        place.prepare(QStringLiteral(
+            "SELECT r.id, r.run_id, r.scope, r.access, COALESCE(r.native_identity_json, '') "
+            "FROM post_path_refs r JOIN posts p ON p.id=r.post_id WHERE r.post_id=? AND "
+            "r.role=? AND r.path_key=? AND r.released_at IS NULL AND (p.owner_id IS NULL OR "
+            "p.owner_id=?)"));
+        place.addBindValue(postId);
+        place.addBindValue(role);
+        place.addBindValue(*key);
+        place.addBindValue(_ownerId);
+        if (!place.exec())
+            return failed(place, err, contention);
+        // Not its place any more (a folder turned into a link, say): nothing recorded.
+        if (!place.next()) {
+            fail(err, QStringLiteral("output_not_reserved: %1").arg(*key));
+            return false;
+        }
+        const QString recorded = place.value(4).toString();
+        if (recorded.isEmpty() || recorded == identityJson)
+            return exec(db,
+                        QStringLiteral("UPDATE post_path_refs SET native_identity_json=? "
+                                       "WHERE id=?"),
+                        { identityJson, place.value(0) },
+                        err,
+                        contention);
+        // Another file about to take that name: the one published there
+        // before keeps its identity on a reference let go, still known.
+        return exec(db,
+                    QStringLiteral("UPDATE post_path_refs SET released_at=? WHERE id=?"),
+                    { _now(), place.value(0) },
+                    err,
+                    contention)
+            && exec(db,
+                    QStringLiteral("INSERT INTO post_path_refs(post_id, run_id, role, "
+                                   "path_key, scope, access, native_identity_json) VALUES(?, "
+                                   "?, ?, ?, ?, ?, ?)"),
+                    { postId,
+                      place.value(1),
+                      role,
+                      *key,
+                      place.value(2),
+                      place.value(3),
+                      identityJson },
+                    err,
+                    contention);
+    }, error);
+}
+
 bool PostHistoryStore::_sourceRefs(const PersistedQueueOptions &options,
                                    QList<PathRef> *refs,
                                    QString *error)
@@ -395,8 +522,10 @@ bool PostHistoryStore::_sourceRefs(const PersistedQueueOptions &options,
         ref.key = *key;
         ref.scope = source.isDir ? QStringLiteral("tree") : QStringLiteral("exact");
         ref.access = mutated ? QStringLiteral("destructive") : QStringLiteral("read");
-        // Another name of the same file, a hard link, is the same source.
-        if (const auto identity = NativeFileIdentity::of(source.path); identity && !source.isDir)
+        // The resource itself, a link followed: another name of it (a hard
+        // link, a link) is the same source; a folder or file put at its name
+        // since is not (lot C5.11).
+        if (const auto identity = resourceIdentity(source.path))
             ref.identityJson = identity->toJson();
         *refs << ref;
         // A link removed or renamed is the link itself, not where it leads.
@@ -438,6 +567,7 @@ bool PostHistoryStore::_chooseDestination(QSqlDatabase &db,
         for (const LiveRef &other : std::as_const(live))
             if (other.ref.scope == QLatin1String("tree")
                 && pathkey::covers(other.ref.key, *folder)) {
+                _refused = queue::CommitRefusal::Conflict;
                 fail(error,
                      QStringLiteral("path_reserved: %1 (%2 of post %3)")
                          .arg(*folder, other.ref.role)

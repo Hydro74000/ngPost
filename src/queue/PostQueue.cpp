@@ -352,6 +352,18 @@ QueueEntry PostQueue::newEntry(const PersistedQueueOptions &options,
     return entry;
 }
 
+//! The stable code of an admission the history refused (lot C5.11).
+static QString refusalCode(CommitRefusal refusal)
+{
+    switch (refusal) {
+    case CommitRefusal::Represented: return QStringLiteral("already_represented");
+    case CommitRefusal::Busy: return QStringLiteral("store_busy");
+    case CommitRefusal::Conflict: return QStringLiteral("path_reserved");
+    case CommitRefusal::Other: break;
+    }
+    return QStringLiteral("store_failed");
+}
+
 QueueCommandResult PostQueue::admitEntry(QueueEntry entry)
 {
     entry.postId = _nextPlaceholder--;
@@ -363,7 +375,7 @@ QueueCommandResult PostQueue::admitEntry(QueueEntry entry)
     tx.orders << orderUpdate(ref, newOrder);
     QueueCommit commit;
     if (!apply(tx, &commit))
-        return QueueCommandResult::rejected(QStringLiteral("store_failed"), commit.error);
+        return QueueCommandResult::rejected(refusalCode(commit.refusal), commit.error);
     return QueueCommandResult::done({ commit.assignedIds.value(entry.postId) });
 }
 

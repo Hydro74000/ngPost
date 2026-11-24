@@ -191,6 +191,15 @@ bool parseOrigin(const QString &text, Origin &origin);
 QString lifecycleName(Lifecycle lifecycle);
 bool parseLifecycle(const QString &text, Lifecycle &lifecycle);
 
+//! Why a queue transaction failed, when that is known (lot C5.11): what a
+//! caller may do next depends on it, never on the text of the error.
+enum class CommitRefusal {
+    Other,      //!< anything else: a technical failure
+    Busy,       //!< another process held the history past every attempt
+    Conflict,   //!< a place another live post holds, for now
+    Represented //!< an Auto admission whose source a live post already stands for
+};
+
 } // namespace queue
 
 Q_DECLARE_METATYPE(queue::Domain)

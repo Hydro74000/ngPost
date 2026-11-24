@@ -96,6 +96,9 @@ public:
     //! used (the rename failed, or the file has left that path for good).
     void stopIgnoringMonitorPath(const QString &path);
 
+    //! A name only ngPost gives its own working files and folders (lot C5.11).
+    static bool isInternalName(const QString &fileName);
+
 signals:
     void newFileToProcess(const QFileInfo &fileInfo);
 

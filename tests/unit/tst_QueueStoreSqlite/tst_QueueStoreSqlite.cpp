@@ -26,6 +26,9 @@
 #include <QTemporaryDir>
 #include <QtTest>
 
+#ifndef Q_OS_WIN
+#include <unistd.h>
+#endif
 #include <chrono>
 #include <cstdio>
 #include <cstring>
@@ -1835,6 +1838,250 @@ private slots:
         header.headIdentityJson.clear();
         QVERIFY(!f.store->recordRunHeader(a, header, &error));
         QVERIFY(f.store->runHeaders(f.add(QStringLiteral("b"))).isEmpty());
+    }
+
+    void aWatchedFileALivePostStandsForIsNotQueuedAgain()
+    {
+        Fixture f;
+        QTemporaryDir root;
+        const QString watched = root.filePath(QStringLiteral("movie.mkv"));
+        auto write = [](const QString &path) {
+            QFile file(path);
+            return file.open(QIODevice::WriteOnly) && file.write("x") == 1;
+        };
+        QVERIFY(write(watched));
+        auto options = [&root](const QString &source, const QString &name) {
+            PersistedQueueOptions o = makeOptions(name);
+            o.sources.first().path = source;
+            o.job.nzbFilePath = root.filePath(name + QStringLiteral(".nzb"));
+            return o;
+        };
+        const QueueCommandResult manual = f.queue->submit(options(watched,
+                                                                  QStringLiteral("manual")),
+                                                          Origin::Quick,
+                                                          0);
+        QVERIFY(manual.ok());
+        // Reported by the watcher: the same file, already stood for.
+        QueueCommandResult again = f.queue->submit(options(watched, QStringLiteral("auto")),
+                                                   Origin::Auto,
+                                                   0);
+        QVERIFY(!again.ok());
+        QCOMPARE(again.errorCode, QStringLiteral("already_represented"));
+        // Even by another session's queue sharing the history.
+        PostHistoryStore other(f.dir.filePath(QStringLiteral("history.sqlite")), true);
+        other.setOwnerId(QStringLiteral("owner-B"));
+        HistoryQueueStore otherAdapter(&other);
+        PostQueue otherQueue(&otherAdapter, QStringLiteral("queue-B"));
+        QCOMPARE(
+            otherQueue.submit(options(watched, QStringLiteral("b")), Origin::Auto, 0).errorCode,
+            QStringLiteral("already_represented"));
+        // An output of a live post is no new file either.
+        QVERIFY(write(root.filePath(QStringLiteral("manual.nzb"))));
+        QCOMPARE(f.queue
+                     ->submit(options(root.filePath(QStringLiteral("manual.nzb")),
+                                      QStringLiteral("nzb")),
+                              Origin::Auto,
+                              0)
+                     .errorCode,
+                 QStringLiteral("already_represented"));
+        // Another file put at its name since: that one is new.
+        QVERIFY(QFile::rename(watched, watched + QStringLiteral(".old")));
+        QVERIFY(write(watched));
+        QVERIFY(f.queue->submit(options(watched, QStringLiteral("auto")), Origin::Auto, 0).ok());
+    }
+
+    void aWatchedFileIsKnownByWhatItIsNotByItsName()
+    {
+        Fixture f;
+        QTemporaryDir root;
+        auto write = [](const QString &path) {
+            QFile file(path);
+            return file.open(QIODevice::WriteOnly) && file.write("x") == 1;
+        };
+        auto watched = [&root](const QStringList &sources, const QString &name) {
+            PersistedQueueOptions o = makeOptions(name);
+            o.sources.clear();
+            for (const QString &path : sources) {
+                PersistedSource source;
+                source.path = path;
+                source.isDir = QFileInfo(path).isDir();
+                o.sources << source;
+            }
+            o.job.inputPaths = { sources.first() };
+            o.job.nzbFilePath = root.filePath(name + QStringLiteral(".nzb"));
+            return o;
+        };
+        const QString film = root.filePath(QStringLiteral("film.mkv"));
+        const QString nfo = root.filePath(QStringLiteral("film.nfo"));
+        const QString subs = root.filePath(QStringLiteral("film.srt"));
+        QVERIFY(write(film) && write(nfo) && write(subs));
+        QVERIFY(
+            f.queue->submit(watched({ film, nfo }, QStringLiteral("film")), Origin::Auto, 0).ok());
+        // A new file bundled with the same .nfo is new all the same.
+        QVERIFY(
+            f.queue->submit(watched({ subs, nfo }, QStringLiteral("subs")), Origin::Auto, 0).ok());
+#ifndef Q_OS_WIN
+        // Another name of the same file: a hard link, a symbolic link.
+        const QString hard = root.filePath(QStringLiteral("hard.mkv"));
+        QVERIFY(::link(QFile::encodeName(film).constData(), QFile::encodeName(hard).constData())
+                == 0);
+        QCOMPARE(
+            f.queue->submit(watched({ hard }, QStringLiteral("hard")), Origin::Auto, 0).errorCode,
+            QStringLiteral("already_represented"));
+        const QString soft = root.filePath(QStringLiteral("soft.mkv"));
+        QVERIFY(QFile::link(film, soft));
+        QCOMPARE(
+            f.queue->submit(watched({ soft }, QStringLiteral("soft")), Origin::Auto, 0).errorCode,
+            QStringLiteral("already_represented"));
+#endif
+        // A folder put at a folder's name since is another folder.
+        const QString show = root.filePath(QStringLiteral("show"));
+        QVERIFY(QDir(root.path()).mkpath(QStringLiteral("show")));
+        QVERIFY(f.queue->submit(watched({ show }, QStringLiteral("show")), Origin::Auto, 0).ok());
+        QCOMPARE(
+            f.queue->submit(watched({ show }, QStringLiteral("again")), Origin::Auto, 0).errorCode,
+            QStringLiteral("already_represented"));
+        // Moved aside, not removed: its inode cannot come back for the new one.
+        QVERIFY(QDir(root.path()).rename(QStringLiteral("show"), QStringLiteral("show.old")));
+        QVERIFY(QDir(root.path()).mkpath(QStringLiteral("show")));
+        QVERIFY(f.queue->submit(watched({ show }, QStringLiteral("new")), Origin::Auto, 0).ok());
+    }
+
+    void anOutputLetGoIsStillKnownAsOurs()
+    {
+        Fixture f;
+        QTemporaryDir root;
+        PersistedQueueOptions o = makeOptions(QStringLiteral("out"));
+        o.job.nzbFilePath = root.filePath(QStringLiteral("out.nzb"));
+        const qint64 a = f.queue->submit(o, Origin::Quick, 0).postIds.value(0);
+        QVERIFY(f.queue->find(a));
+        QFile nzb(o.job.nzbFilePath);
+        QVERIFY(nzb.open(QIODevice::WriteOnly) && nzb.write("<nzb/>") == 6);
+        nzb.close();
+        QString error;
+        QVERIFY2(f.store->recordOutputIdentity(a,
+                                               QStringLiteral("nzb"),
+                                               o.job.nzbFilePath,
+                                               NativeFileIdentity::of(o.job.nzbFilePath)->toJson(),
+                                               &error),
+                 qPrintable(error));
+        QVERIFY(f.queue->remove({ a }, RemovePolicy::Default, f.queue->view()).ok()); // let go
+        // Another instance's watcher reports it late: still the post's own.
+        PostHistoryStore other(f.dir.filePath(QStringLiteral("history.sqlite")), true);
+        other.setOwnerId(QStringLiteral("owner-B"));
+        HistoryQueueStore otherAdapter(&other);
+        PostQueue otherQueue(&otherAdapter, QStringLiteral("queue-B"));
+        PersistedQueueOptions late = makeOptions(QStringLiteral("late"));
+        late.sources.first().path = o.job.nzbFilePath;
+        late.job.inputPaths = { o.job.nzbFilePath };
+        late.job.nzbFilePath = root.filePath(QStringLiteral("late.nzb"));
+        QCOMPARE(otherQueue.submit(late, Origin::Auto, 0).errorCode,
+                 QStringLiteral("already_represented"));
+        // Another file put at its name since is new (the old one kept aside,
+        // so that its inode cannot come back).
+        QVERIFY(QFile::rename(o.job.nzbFilePath, o.job.nzbFilePath + QStringLiteral(".old")));
+        QVERIFY(nzb.open(QIODevice::WriteOnly) && nzb.write("other") == 5);
+        nzb.close();
+        QVERIFY(otherQueue.submit(late, Origin::Auto, 0).ok());
+    }
+
+    void anOutputKeepsEveryIdentityItWasPublishedWith()
+    {
+        Fixture f;
+        QTemporaryDir root;
+        PersistedQueueOptions o = makeOptions(QStringLiteral("kept"));
+        o.job.nzbFilePath = root.filePath(QStringLiteral("kept.nzb"));
+        const qint64 a = f.queue->submit(o, Origin::Quick, 0).postIds.value(0);
+        QVERIFY(f.queue->find(a));
+        auto write = [](const QString &path, const QByteArray &body) {
+            QFile file(path);
+            return file.open(QIODevice::WriteOnly) && file.write(body) == body.size();
+        };
+        // Published (A), then a retry stages another file (B) that never takes the name.
+        QVERIFY(write(o.job.nzbFilePath, "A"));
+        QVERIFY(write(root.filePath(QStringLiteral("staged-b")), "B"));
+        QString error;
+        QVERIFY2(f.store->recordOutputIdentity(a,
+                                               QStringLiteral("nzb"),
+                                               o.job.nzbFilePath,
+                                               NativeFileIdentity::of(o.job.nzbFilePath)->toJson(),
+                                               &error),
+                 qPrintable(error));
+        QVERIFY2(f.store->recordOutputIdentity(
+                     a,
+                     QStringLiteral("nzb"),
+                     o.job.nzbFilePath,
+                     NativeFileIdentity::of(root.filePath(QStringLiteral("staged-b")))->toJson(),
+                     &error),
+                 qPrintable(error));
+        QCOMPARE(placesOf(*f.store, a, QStringLiteral("nzb")).size(), 1); // one place
+        QVERIFY(f.queue->remove({ a }, RemovePolicy::Default, f.queue->view()).ok());
+        // A is still known as the post's own when reported late.
+        PersistedQueueOptions late = makeOptions(QStringLiteral("late"));
+        late.sources.first().path = o.job.nzbFilePath;
+        late.job.inputPaths = { o.job.nzbFilePath };
+        late.job.nzbFilePath = root.filePath(QStringLiteral("late.nzb"));
+        QCOMPARE(f.queue->submit(late, Origin::Auto, 0).errorCode,
+                 QStringLiteral("already_represented"));
+        // Nothing recorded for a place the post does not hold.
+        const qint64 b = f.add(QStringLiteral("b"));
+        QVERIFY(!f.store->recordOutputIdentity(b,
+                                               QStringLiteral("metadata"),
+                                               root.filePath(QStringLiteral("elsewhere.nfo")),
+                                               QStringLiteral("{}"),
+                                               &error));
+        QVERIFY2(error.startsWith(QStringLiteral("output_not_reserved")), qPrintable(error));
+    }
+
+    void aRefusalSaysWhetherAskingAgainMayHelp()
+    {
+        Fixture f;
+        QTemporaryDir root;
+        const qint64 a = f.add(QStringLiteral("a"), true);
+        QString error;
+        QVERIFY2(f.store->createArtifactSet({ QStringLiteral("set-a"),
+                                              a,
+                                              f.queue->find(a)->runId,
+                                              1,
+                                              0,
+                                              root.path(),
+                                              root.filePath(QStringLiteral("a-1/archives")),
+                                              {} },
+                                            &error),
+                 qPrintable(error));
+        // A place another live post holds, for now.
+        PersistedQueueOptions inside = makeOptions(QStringLiteral("b"));
+        inside.job.nzbFilePath = root.filePath(QStringLiteral("a-1/b.nzb"));
+        QCOMPARE(f.queue->submit(inside, Origin::Auto, 0).errorCode,
+                 QStringLiteral("path_reserved"));
+        // A history another process holds past every attempt.
+        struct BusyTimeoutReset
+        {
+            ~BusyTimeoutReset() { PostHistoryStore::resetBusyTimeoutForTest(); }
+        } reset;
+        PostHistoryStore::setBusyTimeoutForTest(50);
+        Fixture h;
+        const QString db = h.dir.filePath(QStringLiteral("history.sqlite"));
+        h.add(QStringLiteral("first"));
+        std::promise<bool> held;
+        std::thread holder([db, &held] {
+            {
+                QSqlDatabase c = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"),
+                                                           QStringLiteral("busy-holder"));
+                c.setDatabaseName(db);
+                held.set_value(c.open() && QSqlQuery(c).exec(QStringLiteral("BEGIN IMMEDIATE")));
+                std::this_thread::sleep_for(std::chrono::milliseconds(2000));
+                QSqlQuery(c).exec(QStringLiteral("COMMIT"));
+            }
+            QSqlDatabase::removeDatabase(QStringLiteral("busy-holder"));
+        });
+        const bool holding = held.get_future().get();
+        const QueueCommandResult busy = h.queue->submit(makeOptions(QStringLiteral("second")),
+                                                        Origin::Auto,
+                                                        0);
+        holder.join();
+        QVERIFY(holding);
+        QCOMPARE(busy.errorCode, QStringLiteral("store_busy"));
     }
 
     void anEditedDestinationIsChosenAndReservedAgain()

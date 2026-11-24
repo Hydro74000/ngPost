@@ -2535,6 +2535,23 @@ void PostingJob::_reportUnpostedFiles()
     _error(tr("you can try to repost only those and concatenate the nzb with the current one ;)"));
 }
 
+//! What this post is about to publish at @p path, by the identity of its
+//! staged file: recorded first, or not published at all (an output its
+//! history cannot tell as its own could be posted again by a watcher).
+bool PostingJob::_recordOutputIdentity(const QString &role,
+                                       const QString &path,
+                                       const std::optional<NativeFileIdentity> &identity)
+{
+    QString err;
+    if (identity
+        && _ngPost->historyService()
+               ->recordOutputIdentity(_historyPostId, role, path, identity->toJson(), &err))
+        return true;
+    _warn(tr("%1 is not published: the history could not record it (%2)")
+              .arg(path, err.isEmpty() ? QStringLiteral("no identity") : err));
+    return false;
+}
+
 //! A queued post's NFO next to its NZB (lot C5.9c): copied whole under a
 //! temporary name, then published over nothing unless overwriting is allowed.
 //! A failure is said and does not fail the post.
@@ -2547,7 +2564,18 @@ void PostingJob::_publishNfoNextToNzb()
         _error(tr("Couldn't copy nfo %1 to %2").arg(_nfoSrcToCopy, destPath));
         return;
     }
+    // Known by what it is before it takes its name (lot C5.11): a watcher
+    // seeing it late, here or in another instance, knows it is ours.
+    if (!_recordOutputIdentity(QStringLiteral("metadata"),
+                               destPath,
+                               NativeFileIdentity::of(staged))) {
+        QFile::remove(staged);
+        return;
+    }
+    _ngPost->ignoreMonitorPath(destPath);
     const atomicpublish::Result result = atomicpublish::publish(staged, destPath, _overwriteNzb);
+    if (!result.published()) // what is there, if anything, is not ours
+        _ngPost->stopIgnoringMonitorPath(destPath);
     if (result.published())
         _log(tr("Copied nfo file %1 next to the nzb: %2").arg(_nfoSrcToCopy, destPath));
     else if (result.outcome == atomicpublish::Outcome::Exists)
@@ -2722,13 +2750,21 @@ bool PostingJob::publishDeliverable(QString *error)
     // NZB this post wrote there itself and nobody changed (lot C5.9c).
     const auto replace = _overwriteNzb ? PostHistoryService::NzbReplace::Always
                                        : PostHistoryService::NzbReplace::Own;
+    // Ours before it appears: a watched folder never posts it (lot C5.11);
+    // left to the watcher to consume once it is there.
+    _ngPost->ignoreMonitorPath(_nzbFilePath);
+    bool published = false;
     if (!_ngPost->historyService()->publishNzb(_historyPostId,
                                                _nzbFilePath,
                                                replace,
                                                true,
                                                &warnings,
                                                &err,
-                                               livePassword)) {
+                                               livePassword,
+                                               &published)) {
+        // Nothing of ours took that name: whatever is there is not ours.
+        if (!published)
+            _ngPost->stopIgnoringMonitorPath(_nzbFilePath);
         for (const QString &warning : warnings)
             _error(tr("NZB history warning: %1").arg(warning));
         if (error)
@@ -3062,7 +3098,15 @@ void PostingJob::_publishPostInfo()
                   .arg(path, err.isEmpty() ? tr("its folder changed") : err));
         return;
     }
+    // Known by what it is before it takes its name (lot C5.11).
+    if (!_recordOutputIdentity(QStringLiteral("postinfo"), path, identity)) {
+        _dropStagedPostInfo(staged, identity);
+        return;
+    }
+    _ngPost->ignoreMonitorPath(path);
     const atomicpublish::Result result = atomicpublish::publish(staged, path, _overwriteNzb);
+    if (!result.published()) // what is there, if anything, is not ours
+        _ngPost->stopIgnoringMonitorPath(path);
     if (result.outcome == atomicpublish::Outcome::Exists)
         _warn(tr("Post info: %1 is already there; it was not replaced").arg(path));
     else if (!result.published())

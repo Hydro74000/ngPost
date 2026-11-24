@@ -18,6 +18,7 @@
 #include "history/PostHistoryService.h"
 #include "queue/PostQueue.h"
 #include "queue/QueueScheduler.h"
+#include "utils/NativeFileIdentity.h"
 #include "utils/PathHelper.h"
 
 #include <QDateTime>
@@ -175,6 +176,25 @@ class tst_NgPostQueue : public QObject
     Q_OBJECT
 
 private slots:
+    void aWatchedFileReportedAgainIsPostedOnce()
+    {
+        Env env;
+        QString error;
+        QVERIFY2(env.start(&error, { QStringLiteral("--slow-mode-ms"), QStringLiteral("20") }),
+                 qPrintable(error));
+        env.ngPost->setAdmissionRetryBaseMsForTest(100);
+        const QFileInfo file = env.source(QStringLiteral("twice"), 1024 * 1024);
+        env.ngPost->postMonitoredForTest(file);
+        // Reported again while its post lives (put back after a rename, say):
+        // already stood for, neither queued again nor retried.
+        env.ngPost->postMonitoredForTest(file);
+        QCOMPARE(env.ngPost->pendingAdmissionRetriesForTest(), 0);
+        QCOMPARE(env.scalar(QStringLiteral("SELECT COUNT(*) FROM posts")).toInt(), 1);
+        QTRY_COMPARE_WITH_TIMEOUT(env.scalar(QStringLiteral("SELECT status FROM posts")).toString(),
+                                  QStringLiteral("success"),
+                                  30000);
+    }
+
     void aRefusedMonitoredFileIsAdmittedLater()
     {
         Env env;
@@ -824,6 +844,50 @@ private slots:
         QCOMPARE(env.scalar(QStringLiteral("SELECT status FROM posts")).toString(),
                  QStringLiteral("success")); // the NFO is not the post
         QCOMPARE(contentsOf(nfo), QByteArray("theirs"));
+    }
+
+    void anNfoIsKnownAsOursBeforeItIsPublished()
+    {
+        for (const bool refused : { false, true }) {
+            Env env;
+            QString error;
+            QVERIFY2(env.start(&error), qPrintable(error));
+            if (refused)
+                QVERIFY(env.sql(QStringLiteral(
+                    "CREATE TRIGGER refuse_identity BEFORE UPDATE OF native_identity_json ON "
+                    "post_path_refs WHEN NEW.role='metadata' BEGIN SELECT RAISE(ABORT, "
+                    "'injected'); END")));
+            PostingJobOptions o = env.post(QStringLiteral("known"));
+            const QString nfoSource = env.root + QStringLiteral("/known-source.nfo");
+            QFile source(nfoSource);
+            QVERIFY(source.open(QIODevice::WriteOnly) && source.write("nfo") == 3);
+            source.close();
+            o.files << QFileInfo(nfoSource);
+            o.inputPaths << nfoSource;
+            o.copyNfoWithNzb = true;
+            const NgPost::QueueAdmission admission = env.ngPost->admitPost(o, Origin::Cli);
+            QVERIFY(admission.accepted);
+            const QString nfo = adjacentNfoPath(
+                env.ngPost->postQueue()->find(admission.postId)->options.job.nzbFilePath);
+            QTRY_VERIFY_WITH_TIMEOUT(!env.ngPost->postQueue()->find(admission.postId), 20000);
+            QTRY_COMPARE_WITH_TIMEOUT(env.scalar(
+                                             QStringLiteral("SELECT COUNT(*) FROM post_path_refs "
+                                                            "WHERE released_at IS NULL"))
+                                          .toInt(),
+                                      0,
+                                      20000);
+            if (refused) {
+                // Its history could not tell it as its own: never published.
+                QVERIFY(!QFileInfo::exists(nfo));
+                continue;
+            }
+            QVERIFY(QFileInfo::exists(nfo));
+            const auto recorded = NativeFileIdentity::fromJson(
+                env.scalar(QStringLiteral("SELECT native_identity_json FROM post_path_refs WHERE "
+                                          "role='metadata'"))
+                    .toString());
+            QVERIFY(recorded && recorded->sameFile(*NativeFileIdentity::of(nfo)));
+        }
     }
 
     void aReadOnlyNfoIsCopiedAllTheSame()

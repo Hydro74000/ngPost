@@ -2062,10 +2062,24 @@ void NgPost::_post(const QFileInfo &fileInfo, const QString &monitorFolder)
         return;
     }
     const QString path = fileInfo.absoluteFilePath();
-    if (admitPost(options, queue::Origin::Auto).accepted || _lastPostingStartCanceled)
-        _admissionRetries.remove(path);
-    else
-        _retryMonitoredAdmission(fileInfo, monitorFolder); // the watcher will not report it again
+    switch (admitPost(options, queue::Origin::Auto).outcome) {
+    case QueueAdmission::Outcome::RetryableFailure:
+        if (!_lastPostingStartCanceled) {
+            _retryMonitoredAdmission(fileInfo,
+                                     monitorFolder); // the watcher will not report it again
+            return;
+        }
+        break;
+    case QueueAdmission::Outcome::AlreadyRepresented:
+        // Ours already (a source put back, an output of a post): never posted twice.
+        if (_debug)
+            _log(tr("%1 is already being posted: not queued again").arg(path));
+        break;
+    case QueueAdmission::Outcome::Accepted:
+    case QueueAdmission::Outcome::Refused: // said already
+        break;
+    }
+    _admissionRetries.remove(path);
 }
 
 #ifdef NGPOST_TESTING

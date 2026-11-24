@@ -160,6 +160,10 @@ struct QueueCommit
     //! admission or an edit: the one asked, or <name>_N.nzb (lot C5.9)
     QHash<qint64, QString> destinations;
 
+    //! Why a failed transaction failed, when that is known (lot C5.11).
+    using Refusal = CommitRefusal;
+    Refusal refusal = Refusal::Other;
+
     bool ok() const { return error.isEmpty(); }
 };
 

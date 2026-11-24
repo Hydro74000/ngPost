@@ -9,6 +9,7 @@
 #define POSTHISTORYSTORE_H
 
 #include "postinfo/PostInfoData.h"
+#include "queue/QueueTypes.h"
 
 #include <QDateTime>
 #include <QList>
@@ -599,6 +600,14 @@ public:
     QList<PathRef> livePathRefs(qint64 postId, QString *error = nullptr);
     //! Whether two references cannot be live together.
     static bool pathRefsConflict(const PathRef &a, const PathRef &b);
+    //! What a post published at @p path under @p role (nzb, metadata,
+    //! postinfo): known by its identity, to be told apart from any file put
+    //! there later, even once its place is let go (lot C5.11).
+    bool recordOutputIdentity(qint64 postId,
+                              const QString &role,
+                              const QString &path,
+                              const QString &identityJson,
+                              QString *error = nullptr);
     //! The NZB a post wrote for publication (lot C5.9c): where, the native
     //! identity of the one published and confirmed there, and that of the one
     //! about to take that name, recorded before it does.
@@ -652,6 +661,8 @@ private:
 
     // Queue manager (PostHistoryStoreQueue.cpp).
     QString _ownerId;
+    //! Why the transaction in progress refused, as its parts found it (lot C5.11).
+    queue::CommitRefusal _refused = queue::CommitRefusal::Other;
     void _widenToolStates(QSqlDatabase &db);
     void _widenArtifactRoles(QSqlDatabase &db);
     void _widenPathRoles(QSqlDatabase &db);
@@ -666,7 +677,8 @@ private:
     //! @p work tells, in its third argument, whether its failure met another
     //! connection's lock. _immediateWrite() also wants an owned session.
     bool _immediateTransaction(const std::function<bool(QSqlDatabase &, QString *, bool *)> &work,
-                               QString *error);
+                               QString *error,
+                               bool *busy = nullptr);
     bool _immediateWrite(const std::function<bool(QSqlDatabase &, QString *, bool *)> &work,
                          QString *error);
     //! What a post writes next to its NZB, reserved together: the NZB, and
@@ -688,6 +700,15 @@ private:
     static bool _sourceRefs(const PersistedQueueOptions &options,
                             QList<PathRef> *refs,
                             QString *error);
+    //! An Auto admission's reported source already stood for (lot C5.11):
+    //! a live reference to the same resource (its place, a folder holding
+    //! it, or another name of it), unless another file or folder was put at
+    //! that name since; or an output a post published and let go, while it
+    //! is that very file. @p byPost says which post.
+    bool _representedBy(QSqlDatabase &db,
+                        const PersistedQueueOptions &options,
+                        qint64 *byPost,
+                        QString *error);
     //! Whether a post deletes or renames its sources (destructive references).
     static bool sourcesMutated(const PersistedQueueOptions &options);
     //! SQL condition: something still needs a post's sources (lot C5.9e).

@@ -338,6 +338,7 @@ bool NgPost::_queueAdmissionConfirmed(QueueAdmission *admission)
     }
     if (!_ensureQueueEngine()) {
         admission->error = tr("history store is not available");
+        admission->outcome = QueueAdmission::Outcome::RetryableFailure; // it may come back
         return false;
     }
     // Before anything is written: a refusal leaves no trace to clean up.
@@ -354,9 +355,20 @@ NgPost::QueueAdmission NgPost::_queueAdmitted(const QueueCommandResult &result, 
     QueueAdmission admission;
     if (!result.ok()) {
         admission.error = result.message.isEmpty() ? result.errorCode : result.message;
+        const QString &code = result.errorCode;
+        if (code == QLatin1String("already_represented")) {
+            admission.outcome = QueueAdmission::Outcome::AlreadyRepresented;
+            return admission; // nothing new, nothing to say
+        }
+        // The history, not the post: worth asking again.
+        admission.outcome = code == QLatin1String("store_busy")
+                || code == QLatin1String("path_reserved") || code == QLatin1String("store_failed")
+            ? QueueAdmission::Outcome::RetryableFailure
+            : QueueAdmission::Outcome::Refused;
         _error(tr("History database error: %1").arg(admission.error), ERROR_CODE::ERR_HISTORY);
         return admission;
     }
+    admission.outcome = QueueAdmission::Outcome::Accepted;
     admission.accepted = true;
     admission.postId = result.postIds.value(0);
 #ifdef __USE_HMI__
@@ -595,8 +607,11 @@ void NgPost::_retryMonitoredAdmission(const QFileInfo &fileInfo, const QString &
     const int attempt = ++_admissionRetries[path];
     if (attempt > kMaxAdmissionRetries) {
         _admissionRetries.remove(path);
+        _error(tr("%1 could not be queued after %2 attempts: drop it again to post it")
+                   .arg(path)
+                   .arg(kMaxAdmissionRetries));
         QMetaObject::invokeMethod(this, &NgPost::maybeFinishApplication, Qt::QueuedConnection);
-        return; // each refusal was already reported
+        return;
     }
     const int delayMs = std::min(_admissionRetryBaseMs << (attempt - 1), 30000);
     const quint64 generation = _monitorGeneration;

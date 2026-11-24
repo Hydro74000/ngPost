@@ -1010,7 +1010,15 @@ public:
     //! Answer of a queue admission: refused, or the post id it now has.
     struct QueueAdmission
     {
-        bool accepted = false;
+        //! What an admission came to (lot C5.11), for the watcher above all.
+        enum class Outcome {
+            Accepted,
+            AlreadyRepresented, //!< a live post already stands for it: nothing new
+            RetryableFailure,   //!< the history could not take it now
+            Refused             //!< it never will, as it is
+        };
+        Outcome outcome = Outcome::Refused;
+        bool accepted = false; //!< outcome == Accepted
         qint64 postId = 0;
         QString error;
     };

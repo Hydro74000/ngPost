@@ -4727,6 +4727,14 @@ Ihre aktive Konfigurationsdatei ist:
         <source>The queue waits: some source files are still under their obfuscated name. They are left as they are until ngPost restarts.</source>
         <translation>Die Warteschlange wartet: Einige Quelldateien tragen noch ihren verschleierten Namen. Sie bleiben bis zum Neustart von ngPost unverändert.</translation>
     </message>
+    <message>
+        <source>%1 is already being posted: not queued again</source>
+        <translation>%1 wird bereits gepostet: nicht erneut eingereiht</translation>
+    </message>
+    <message>
+        <source>%1 could not be queued after %2 attempts: drop it again to post it</source>
+        <translation>%1 konnte nach %2 Versuchen nicht eingereiht werden: legen Sie es erneut ab, um es zu posten</translation>
+    </message>
 </context>
 <context>
     <name>NntpCheckCon</name>
@@ -7075,6 +7083,10 @@ Setzen Sie PAR2_SOURCE = custom und korrigieren Sie PAR2_PATH in der Konfigurati
     <message>
         <source>the NZB header cannot be kept aside: %1</source>
         <translation>der NZB-Kopf kann nicht beiseitegelegt werden: %1</translation>
+    </message>
+    <message>
+        <source>%1 is not published: the history could not record it (%2)</source>
+        <translation>%1 wird nicht veröffentlicht: der Verlauf konnte es nicht erfassen (%2)</translation>
     </message>
 </context>
 <context>

@@ -4727,6 +4727,14 @@ Your active configuration file is:
         <source>The queue waits: some source files are still under their obfuscated name. They are left as they are until ngPost restarts.</source>
         <translation>队列正在等待：部分源文件仍使用混淆后的名称。在 ngPost 重新启动之前，它们保持原样。</translation>
     </message>
+    <message>
+        <source>%1 is already being posted: not queued again</source>
+        <translation>%1 已在发布中：不再重新排队</translation>
+    </message>
+    <message>
+        <source>%1 could not be queued after %2 attempts: drop it again to post it</source>
+        <translation>%1 在 %2 次尝试后仍无法排队：请重新放入以发布</translation>
+    </message>
 </context>
 <context>
     <name>NntpCheckCon</name>
@@ -7075,6 +7083,10 @@ Set PAR2_SOURCE = custom and fix PAR2_PATH in the configuration (PAR2 Settings i
     <message>
         <source>the NZB header cannot be kept aside: %1</source>
         <translation>无法另存 NZB 头部：%1</translation>
+    </message>
+    <message>
+        <source>%1 is not published: the history could not record it (%2)</source>
+        <translation>%1 未发布：历史记录无法记录（%2）</translation>
     </message>
 </context>
 <context>
