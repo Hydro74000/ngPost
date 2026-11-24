@@ -26,6 +26,17 @@ inline QVariant nullString()
     return QVariant(QMetaType::fromType<QString>());
 }
 
+//! Whether @p error is another connection's lock held beyond busy_timeout
+//! (SQLITE_BUSY, SQLITE_LOCKED and their extended codes): worth trying the
+//! same work again, unlike any other failure. Told by SQLite's code, as a
+//! message may quote a path or a value.
+inline bool isContention(const QSqlError &error)
+{
+    bool ok = false;
+    const int code = error.nativeErrorCode().toInt(&ok) & 0xff;
+    return ok && (code == 5 || code == 6);
+}
+
 //! Runs one statement with positional values; false sets @p error.
 inline bool run(QSqlDatabase &db,
                 const QString &sql,

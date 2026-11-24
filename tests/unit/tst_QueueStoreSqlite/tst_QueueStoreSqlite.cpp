@@ -11,8 +11,10 @@
 #include "history/PostHistoryStore.h"
 #include "queue/OwnerLock.h"
 #include "queue/PostQueue.h"
+#include "utils/NativeFileIdentity.h"
 
 #include <QLockFile>
+#include <QProcess>
 
 #include <QSqlDatabase>
 #include <QSqlError>
@@ -20,8 +22,13 @@
 #include <QTemporaryDir>
 #include <QtTest>
 
+#include <chrono>
+#include <cstring>
+#include <future>
 #include <memory>
+#include <thread>
 #include <tuple>
+#include <vector>
 
 using namespace queue;
 using queuetest::makeOptions;
@@ -944,6 +951,332 @@ private slots:
         QSqlDatabase::removeDatabase(QStringLiteral("c51-check"));
     }
 
+    void reservationsKeepPlacesApart()
+    {
+        Fixture f;
+        const qint64 a = f.add(QStringLiteral("a"));
+        const qint64 b = f.add(QStringLiteral("b"));
+        const QString runA = f.queue->find(a)->runId;
+        const QString runB = f.queue->find(b)->runId;
+        auto ref = [](const QString &role,
+                      const QString &key,
+                      const QString &scope,
+                      const QString &access) {
+            PostHistoryStore::PathRef r;
+            r.role = role;
+            r.key = key;
+            r.scope = scope;
+            r.access = access;
+            return r;
+        };
+        const auto nzbA = ref(QStringLiteral("nzb"),
+                              QStringLiteral("/x/a.nzb"),
+                              QStringLiteral("exact"),
+                              QStringLiteral("write"));
+        QString error;
+        QVERIFY2(f.store->reservePaths(a, runA, { nzbA }, &error), qPrintable(error));
+        QVERIFY2(f.store->reservePaths(a, runA, { nzbA }, &error), qPrintable(error)); // again
+        QCOMPARE(f.store->livePathRefs(a).size(), 1);
+        // Another post, or another role, never the same place.
+        QVERIFY(!f.store->reservePaths(b, runB, { nzbA }, &error));
+        auto asMeta = nzbA;
+        asMeta.role = QStringLiteral("metadata");
+        QVERIFY(!f.store->reservePaths(b, runB, { asMeta }, &error));
+        QVERIFY(!f.store->reservePaths(a, runA, { asMeta }, &error)); // not even its own
+        // A folder and what it holds.
+        QVERIFY(f.store->reservePaths(a,
+                                      runA,
+                                      { ref(QStringLiteral("workspace"),
+                                            QStringLiteral("/x/w"),
+                                            QStringLiteral("tree"),
+                                            QStringLiteral("destructive")) },
+                                      &error));
+        QVERIFY(!f.store->reservePaths(b,
+                                       runB,
+                                       { ref(QStringLiteral("metadata"),
+                                             QStringLiteral("/x/w/i.txt"),
+                                             QStringLiteral("exact"),
+                                             QStringLiteral("write")) },
+                                       &error));
+        QVERIFY2(f.store->reservePaths(b,
+                                       runB,
+                                       { ref(QStringLiteral("metadata"),
+                                             QStringLiteral("/x/w2/i.txt"),
+                                             QStringLiteral("exact"),
+                                             QStringLiteral("write")) },
+                                       &error),
+                 qPrintable(error)); // a name that only shares a prefix
+        // Two reads may overlap; a write under a read may not.
+        QVERIFY(f.store->reservePaths(a,
+                                      runA,
+                                      { ref(QStringLiteral("source"),
+                                            QStringLiteral("/x/src"),
+                                            QStringLiteral("tree"),
+                                            QStringLiteral("read")) },
+                                      &error));
+        QVERIFY2(f.store->reservePaths(b,
+                                       runB,
+                                       { ref(QStringLiteral("source"),
+                                             QStringLiteral("/x/src/f"),
+                                             QStringLiteral("exact"),
+                                             QStringLiteral("read")) },
+                                       &error),
+                 qPrintable(error));
+        QVERIFY(!f.store->reservePaths(b,
+                                       runB,
+                                       { ref(QStringLiteral("nzb"),
+                                             QStringLiteral("/x/src/g.nzb"),
+                                             QStringLiteral("exact"),
+                                             QStringLiteral("write")) },
+                                       &error));
+        // SQL patterns mean nothing in a key.
+        QVERIFY(f.store->reservePaths(a,
+                                      runA,
+                                      { ref(QStringLiteral("nzb"),
+                                            QStringLiteral("/x/100%_a.nzb"),
+                                            QStringLiteral("exact"),
+                                            QStringLiteral("write")) },
+                                      &error));
+        QVERIFY2(f.store->reservePaths(b,
+                                       runB,
+                                       { ref(QStringLiteral("nzb"),
+                                             QStringLiteral("/x/100%Xa.nzb"),
+                                             QStringLiteral("exact"),
+                                             QStringLiteral("write")) },
+                                       &error),
+                 qPrintable(error));
+        // All or none: one conflict and nothing of the call is kept.
+        const int before = f.store->livePathRefs(b).size();
+        QVERIFY(!f.store->reservePaths(b,
+                                       runB,
+                                       { ref(QStringLiteral("nzb"),
+                                             QStringLiteral("/x/free.nzb"),
+                                             QStringLiteral("exact"),
+                                             QStringLiteral("write")),
+                                         nzbA },
+                                       &error));
+        QCOMPARE(f.store->livePathRefs(b).size(), before);
+        // Two names of one existing file, as a hard link gives.
+        NativeFileIdentity file;
+        file.device = 7;
+        file.file = 42;
+        auto linkA = ref(QStringLiteral("source"),
+                         QStringLiteral("/x/one"),
+                         QStringLiteral("exact"),
+                         QStringLiteral("destructive"));
+        linkA.identityJson = file.toJson();
+        auto linkB = ref(QStringLiteral("source"),
+                         QStringLiteral("/y/other"),
+                         QStringLiteral("exact"),
+                         QStringLiteral("read"));
+        linkB.identityJson = file.toJson();
+        QVERIFY(f.store->reservePaths(a, runA, { linkA }, &error));
+        QVERIFY(!f.store->reservePaths(b, runB, { linkB }, &error));
+        // A refusal is told by what happened, never by the words of a path.
+        auto locked = ref(QStringLiteral("nzb"),
+                          QStringLiteral("/x/database is locked.nzb"),
+                          QStringLiteral("exact"),
+                          QStringLiteral("write"));
+        QVERIFY(f.store->reservePaths(a, runA, { locked }, &error));
+        QVERIFY(!f.store->reservePaths(b, runB, { locked }, &error));
+        QVERIFY2(error.startsWith(QStringLiteral("path_reserved")), qPrintable(error));
+        // Released once its work is over: the place is free again.
+        QVERIFY2(f.store->releasePaths(a, &error), qPrintable(error));
+        QVERIFY(f.store->livePathRefs(a).isEmpty());
+        QVERIFY2(f.store->reservePaths(b, runB, { nzbA }, &error), qPrintable(error));
+    }
+
+    void aReplayMayAddTheIdentityButNeverChangeIt()
+    {
+        Fixture f;
+        const qint64 a = f.add(QStringLiteral("a"));
+        const qint64 b = f.add(QStringLiteral("b"));
+        PostHistoryStore::PathRef nzb;
+        nzb.role = QStringLiteral("nzb");
+        nzb.key = QStringLiteral("/x/a.nzb");
+        nzb.scope = QStringLiteral("exact");
+        nzb.access = QStringLiteral("write");
+        const QString runA = f.queue->find(a)->runId;
+        QString error;
+        QVERIFY(f.store->reservePaths(a, runA, { nzb }, &error)); // nothing there yet
+        NativeFileIdentity written;
+        written.device = 3;
+        written.file = 9;
+        auto known = nzb;
+        known.identityJson = written.toJson();
+        QVERIFY2(f.store->reservePaths(a, runA, { known }, &error), qPrintable(error));
+        QCOMPARE(f.store->livePathRefs(a).value(0).identityJson, written.toJson());
+        // Its other name, a hard link, is now seen.
+        auto link = nzb;
+        link.key = QStringLiteral("/y/b.nzb");
+        link.identityJson = written.toJson();
+        QVERIFY(!f.store->reservePaths(b, f.queue->find(b)->runId, { link }, &error));
+        // Another file at that place is not taken for it; no identity changes nothing.
+        NativeFileIdentity replaced = written;
+        replaced.file = 10;
+        auto other = nzb;
+        other.identityJson = replaced.toJson();
+        QVERIFY(!f.store->reservePaths(a, runA, { other }, &error));
+        QVERIFY2(error.startsWith(QStringLiteral("path_identity_changed")), qPrintable(error));
+        QVERIFY(f.store->reservePaths(a, runA, { nzb, nzb }, &error));
+        QCOMPARE(f.store->livePathRefs(a).size(), 1);
+        QCOMPARE(f.store->livePathRefs(a).value(0).identityJson, written.toJson());
+        // Given twice in one call: the identity one of them carries is kept...
+        NativeFileIdentity next;
+        next.device = 3;
+        next.file = 11;
+        auto bare = nzb;
+        bare.key = QStringLiteral("/x/c.nzb");
+        auto carried = bare;
+        carried.identityJson = next.toJson();
+        QVERIFY2(f.store->reservePaths(a, runA, { bare, carried }, &error), qPrintable(error));
+        QCOMPARE(f.store->livePathRefs(a).value(1).identityJson, next.toJson());
+        auto nextLink = link;
+        nextLink.identityJson = next.toJson();
+        QVERIFY(!f.store->reservePaths(b, f.queue->find(b)->runId, { nextLink }, &error));
+        // ...and two files for one place are refused, nothing of the call kept.
+        auto twice = bare;
+        twice.key = QStringLiteral("/x/d.nzb");
+        twice.identityJson = written.toJson();
+        auto twiceElse = twice;
+        twiceElse.identityJson = replaced.toJson();
+        QVERIFY(!f.store->reservePaths(a, runA, { twice, twiceElse }, &error));
+        QVERIFY2(error.startsWith(QStringLiteral("path_identity_changed")), qPrintable(error));
+        QCOMPARE(f.store->livePathRefs(a).size(), 2);
+    }
+
+    void aHeldDatabaseIsWaitedForThenGivenUp()
+    {
+        struct BusyTimeoutReset
+        {
+            ~BusyTimeoutReset() { PostHistoryStore::resetBusyTimeoutForTest(); }
+        } reset;
+        PostHistoryStore::setBusyTimeoutForTest(100);
+        Fixture f;
+        const qint64 a = f.add(QStringLiteral("a"));
+        const QString runA = f.queue->find(a)->runId;
+        const QString db = f.dir.filePath(QStringLiteral("history.sqlite"));
+        // Another writer holding the database for @p ms.
+        auto holdFor = [db](int ms, std::promise<bool> *held) {
+            const QString name = QStringLiteral("holder-%1").arg(ms);
+            {
+                QSqlDatabase c = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), name);
+                c.setDatabaseName(db);
+                held->set_value(c.open() && QSqlQuery(c).exec(QStringLiteral("BEGIN IMMEDIATE")));
+                std::this_thread::sleep_for(std::chrono::milliseconds(ms));
+                QSqlQuery(c).exec(QStringLiteral("COMMIT"));
+            }
+            QSqlDatabase::removeDatabase(name);
+        };
+        PostHistoryStore::PathRef nzb;
+        nzb.role = QStringLiteral("nzb");
+        nzb.key = QStringLiteral("/x/held.nzb");
+        nzb.scope = QStringLiteral("exact");
+        nzb.access = QStringLiteral("write");
+        QString error;
+        {
+            std::promise<bool> held;
+            std::thread holder(holdFor, 300, &held); // longer than one busy_timeout
+            const bool holding = held.get_future().get();
+            const bool reserved = f.store->reservePaths(a, runA, { nzb }, &error);
+            holder.join();
+            QVERIFY(holding);
+            QVERIFY2(reserved, qPrintable(error));
+        }
+        nzb.key = QStringLiteral("/x/never.nzb");
+        {
+            std::promise<bool> held;
+            std::thread holder(holdFor, 3000, &held); // longer than every attempt
+            const bool holding = held.get_future().get();
+            const bool reserved = f.store->reservePaths(a, runA, { nzb }, &error);
+            holder.join();
+            QVERIFY(holding);
+            QVERIFY(!reserved);
+            QVERIFY2(error.startsWith(QStringLiteral("database_busy")), qPrintable(error));
+        }
+        QCOMPARE(f.store->livePathRefs(a).size(), 1);
+    }
+
+    void aCommitRefusedForContentionIsTriedAgain()
+    {
+        Fixture f;
+        const qint64 a = f.add(QStringLiteral("a"));
+        const QString runA = f.queue->find(a)->runId;
+        PostHistoryStore::PathRef nzb;
+        nzb.role = QStringLiteral("nzb");
+        nzb.key = QStringLiteral("/x/commit.nzb");
+        nzb.scope = QStringLiteral("exact");
+        nzb.access = QStringLiteral("write");
+        QString error;
+        qputenv("NGPOST_TEST_PATH_COMMIT_BUSY", "2");
+        const bool second = f.store->reservePaths(a, runA, { nzb }, &error);
+        qputenv("NGPOST_TEST_PATH_COMMIT_BUSY", "99");
+        nzb.key = QStringLiteral("/x/lost.nzb");
+        const bool never = f.store->reservePaths(a, runA, { nzb }, &error);
+        qunsetenv("NGPOST_TEST_PATH_COMMIT_BUSY");
+        QVERIFY(second);
+        QVERIFY(!never);
+        QVERIFY2(error.startsWith(QStringLiteral("database_busy")), qPrintable(error));
+        QCOMPARE(f.store->livePathRefs(a).size(), 1); // nothing of the lost one kept
+    }
+
+    void processesRacingForOnePlaceLeaveItToOne()
+    {
+        Fixture f;
+        QList<qint64> posts;
+        for (int i = 0; i < 5; ++i)
+            posts << f.add(QStringLiteral("p%1").arg(i));
+        const QString db = f.dir.filePath(QStringLiteral("history.sqlite"));
+        std::vector<std::unique_ptr<QProcess>> racers;
+        for (const qint64 post : std::as_const(posts)) {
+            racers.push_back(std::make_unique<QProcess>());
+            racers.back()->setProcessChannelMode(QProcess::ForwardedErrorChannel);
+            racers.back()->start(QCoreApplication::applicationFilePath(),
+                                 { QStringLiteral("--reserve"),
+                                   db,
+                                   QString::number(post),
+                                   f.queue->find(post)->runId,
+                                   QStringLiteral("/x/race.nzb") });
+        }
+        int won = 0;
+        int lost = 0;
+        for (auto &racer : racers) {
+            QVERIFY(racer->waitForFinished(30000));
+            QCOMPARE(racer->exitStatus(), QProcess::NormalExit);
+            won += racer->exitCode() == 0 ? 1 : 0;
+            lost += racer->exitCode() == 3 ? 1 : 0;
+        }
+        QCOMPARE(won, 1);
+        QCOMPARE(lost, 4);
+        QCOMPARE(f.scalar(QStringLiteral("SELECT COUNT(*) FROM post_path_refs WHERE "
+                                         "path_key='/x/race.nzb' AND released_at IS NULL"))
+                     .toInt(),
+                 1);
+    }
+
+    void anotherProcessNeverTakesAReservedPlace()
+    {
+        Fixture f;
+        const qint64 a = f.add(QStringLiteral("a"));
+        const qint64 b = f.add(QStringLiteral("b"));
+        PostHistoryStore::PathRef nzb;
+        nzb.role = QStringLiteral("nzb");
+        nzb.key = QStringLiteral("/x/same.nzb");
+        nzb.scope = QStringLiteral("exact");
+        nzb.access = QStringLiteral("write");
+        QString error;
+        QVERIFY(f.store->reservePaths(a, f.queue->find(a)->runId, { nzb }, &error));
+        // Another connection to the same file, as another ngPost would hold.
+        PostHistoryStore other(f.dir.filePath(QStringLiteral("history.sqlite")), true);
+        other.setOwnerId(QStringLiteral("owner-A"));
+        QVERIFY(!other.reservePaths(b, f.queue->find(b)->runId, { nzb }, &error));
+        QVERIFY2(error.startsWith(QStringLiteral("path_reserved")), qPrintable(error));
+        // Nor does a session that does not own the post let it go.
+        other.setOwnerId(QStringLiteral("owner-B"));
+        QVERIFY(!other.releasePaths(a, &error));
+        QCOMPARE(f.store->livePathRefs(a).size(), 1);
+    }
+
     void anEarlierV6DatabaseAcceptsPostedOriginals()
     {
         // Lot C5.8: role 'source' (an original a PAR2 alone posts) widened in place.
@@ -1411,5 +1744,36 @@ private slots:
     }
 };
 
+namespace store_test_main
+{
 QTEST_GUILESS_MAIN(tst_QueueStoreSqlite)
+}
+
+//! Another ngPost reserving a place: --reserve <db> <post> <run> <key>.
+//! 0 reserved, 3 held by another post, 4 any other failure.
+static int reserveAsAnotherProcess(int argc, char *argv[])
+{
+    QCoreApplication app(argc, argv);
+    const QStringList args = app.arguments();
+    PostHistoryStore store(args.at(2), true);
+    store.setOwnerId(QStringLiteral("owner-A"));
+    PostHistoryStore::PathRef ref;
+    ref.role = QStringLiteral("nzb");
+    ref.key = args.at(5);
+    ref.scope = QStringLiteral("exact");
+    ref.access = QStringLiteral("write");
+    QString error;
+    if (store.reservePaths(args.at(3).toLongLong(), args.at(4), { ref }, &error))
+        return 0;
+    qWarning("%s", qPrintable(error));
+    return error.startsWith(QStringLiteral("path_reserved")) ? 3 : 4;
+}
+
+int main(int argc, char *argv[])
+{
+    if (argc == 6 && std::strcmp(argv[1], "--reserve") == 0)
+        return reserveAsAnotherProcess(argc, argv);
+    return store_test_main::main(argc, argv);
+}
+
 #include "tst_QueueStoreSqlite.moc"

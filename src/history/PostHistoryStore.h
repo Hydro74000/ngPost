@@ -547,6 +547,36 @@ public:
                                  const QList<ArtifactRecord> &artifacts,
                                  QString *error = nullptr);
     std::optional<ArtifactSetRecord> artifactSet(const QString &setId, QString *error = nullptr);
+    //! A destination, or a resource, a post uses (lot C5.9, post_path_refs).
+    struct PathRef
+    {
+        QString role;         //!< nzb, metadata, source, workspace
+        QString key;          //!< utils/PathKey: one key per place
+        QString scope;        //!< exact, or tree (the folder and all it holds)
+        QString access;       //!< read, write, destructive
+        QString identityJson; //!< NativeFileIdentity of what is there, when known
+        //! The same reference, whatever identity it carries.
+        bool operator==(const PathRef &o) const
+        {
+            return role == o.role && key == o.key && scope == o.scope && access == o.access;
+        }
+    };
+    //! All or none, in one write transaction: refused when one of @p refs
+    //! overlaps another live reference (or another of @p refs) and they are
+    //! not both reads, this post's own references included. The same ones
+    //! again change nothing, but for an identity now given where none was
+    //! recorded; another identity than the recorded one is refused
+    //! (path_identity_changed). Tried again, whole, while another process
+    //! holds the database, a bounded number of times.
+    bool reservePaths(qint64 postId,
+                      const QString &runId,
+                      const QList<PathRef> &refs,
+                      QString *error = nullptr);
+    //! Every live reference of @p postId released, once its work is over.
+    bool releasePaths(qint64 postId, QString *error = nullptr);
+    QList<PathRef> livePathRefs(qint64 postId, QString *error = nullptr);
+    //! Whether two references cannot be live together.
+    static bool pathRefsConflict(const PathRef &a, const PathRef &b);
     //! What may be renamed back or deleted for a set: only what its tool is
     //! proven not to touch any more (no tool ran, or its stop is proven). A tool
     //! that only "exited" (capability unavailable) never qualifies.
@@ -587,6 +617,20 @@ private:
                      const QString &added);
     // Recoverable preparation (PostHistoryStorePreparation.cpp).
     //! Runs @p work in one SQL transaction, or changes nothing.
+    //! @p work in a BEGIN IMMEDIATE transaction, the whole of it tried again a
+    //! few times while another process holds the database (lot C5.9).
+    //! @p work tells, in its third argument, whether its failure met another
+    //! connection's lock.
+    bool _immediateWrite(const std::function<bool(QSqlDatabase &, QString *, bool *)> &work,
+                         QString *error);
+    //! reservePaths() inside a write transaction the caller holds, such as
+    //! an admission's.
+    bool _reservePathsIn(QSqlDatabase &db,
+                         qint64 postId,
+                         const QString &runId,
+                         const QList<PathRef> &refs,
+                         QString *error,
+                         bool *contention = nullptr);
     bool _preparationWrite(const std::function<bool(QSqlDatabase &, QString *)> &work,
                            QString *error);
     //! The set is the post's, opened by @p runId; its states are returned.

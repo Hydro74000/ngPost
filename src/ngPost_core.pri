@@ -133,12 +133,14 @@ SOURCES += \
         $$PWD/history/PostHistoryStore.cpp \
         $$PWD/history/PostHistoryStoreQueue.cpp \
         $$PWD/history/PostHistoryStorePreparation.cpp \
+        $$PWD/history/PostHistoryStorePaths.cpp \
         $$PWD/tools/PreparationWorkspace.cpp \
         $$PWD/tools/ExternalToolProcess.cpp \
         $$PWD/tools/ToolSupervisor.cpp \
         $$PWD/tools/SourceMoves.cpp \
         $$PWD/utils/NativeFileIdentity.cpp \
         $$PWD/utils/NoReplaceRename.cpp \
+        $$PWD/utils/PathKey.cpp \
         $$PWD/history/ServiceQueueStore.cpp \
         $$PWD/history/ResumePlanner.cpp \
         $$PWD/NgPost.cpp \
@@ -191,6 +193,7 @@ HEADERS += \
     $$PWD/tools/SourceMoves.h \
     $$PWD/utils/NativeFileIdentity.h \
     $$PWD/utils/NoReplaceRename.h \
+    $$PWD/utils/PathKey.h \
     $$PWD/history/ResumePlanner.h \
     $$PWD/NgPost.h \
     $$PWD/tools/ExternalToolResolver.h \

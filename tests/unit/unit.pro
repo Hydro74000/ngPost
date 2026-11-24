@@ -30,5 +30,6 @@ SUBDIRS = \
     tst_PostingJobExecutor \
     tst_PreparationWorkspace \
     tst_SourceMoves \
+    tst_PathKey \
     tst_ExternalToolProcess \
     tst_NgPostQueue

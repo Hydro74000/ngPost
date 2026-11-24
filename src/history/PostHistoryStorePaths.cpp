@@ -1,0 +1,347 @@
+// Copyright (C) 2026 Hydro74000 <acymap@gmail.com>
+//========================================================================
+//
+// What a post reserves (plan_queue.md lot C5.9): its NZB, the files next to
+// it, the resources it reads or deletes. A reservation proves nothing about
+// a file already there: it only keeps two posts of this history from taking
+// the same place.
+//
+//========================================================================
+
+#include "history/PostHistorySql.h"
+#include "history/PostHistoryStore.h"
+#include "utils/NativeFileIdentity.h"
+#include "utils/PathKey.h"
+
+#include <QSqlError>
+#include <QSqlQuery>
+#include <QThread>
+
+#include <algorithm>
+
+namespace
+{
+
+constexpr int kContentionAttempts = 4;
+
+void fail(QString *error, const QString &text)
+{
+    if (error)
+        *error = text;
+}
+
+//! A failed statement: its text in @p error, whether it met another
+//! connection's lock in @p contention (told by SQLite's code, never by text).
+bool failed(const QSqlQuery &q, QString *error, bool *contention)
+{
+    fail(error, q.lastError().text());
+    if (contention)
+        *contention = historysql::isContention(q.lastError());
+    return false;
+}
+
+bool exec(QSqlDatabase &db,
+          const QString &sql,
+          const QVariantList &values,
+          QString *error,
+          bool *contention)
+{
+    QSqlQuery q(db);
+    q.prepare(sql);
+    for (const QVariant &value : values)
+        q.addBindValue(value);
+    return q.exec() || failed(q, error, contention);
+}
+
+struct LiveRef
+{
+    qint64 rowId = 0;
+    qint64 postId = 0;
+    PostHistoryStore::PathRef ref;
+};
+
+bool readLive(QSqlDatabase &db, QList<LiveRef> *live, QString *error, bool *contention)
+{
+    QSqlQuery q(db);
+    if (!q.exec(QStringLiteral("SELECT id, post_id, role, path_key, scope, access, "
+                               "native_identity_json FROM post_path_refs WHERE released_at IS "
+                               "NULL")))
+        return failed(q, error, contention);
+    while (q.next()) {
+        LiveRef r;
+        r.rowId = q.value(0).toLongLong();
+        r.postId = q.value(1).toLongLong();
+        r.ref.role = q.value(2).toString();
+        r.ref.key = q.value(3).toString();
+        r.ref.scope = q.value(4).toString();
+        r.ref.access = q.value(5).toString();
+        r.ref.identityJson = q.value(6).toString();
+        *live << r;
+    }
+    return !q.lastError().isValid() || failed(q, error, contention);
+}
+
+//! Whether two recorded identities are one file (size and time may differ).
+bool sameFile(const QString &a, const QString &b)
+{
+    const auto ia = NativeFileIdentity::fromJson(a);
+    const auto ib = NativeFileIdentity::fromJson(b);
+    return ia && ib && ia->sameFile(*ib);
+}
+
+//! @p refs with the same reference given twice made one, keeping the identity
+//! one of them carries; two files for one reference are refused.
+bool merged(const QList<PostHistoryStore::PathRef> &refs,
+            QList<PostHistoryStore::PathRef> *wanted,
+            QString *error)
+{
+    for (const PostHistoryStore::PathRef &ref : refs) {
+        if (ref.key.isEmpty() || ref.role.isEmpty() || ref.scope.isEmpty()
+            || ref.access.isEmpty()) {
+            fail(error, QStringLiteral("path_ref_incomplete"));
+            return false;
+        }
+        const auto it = std::find(wanted->begin(), wanted->end(), ref);
+        if (it == wanted->end()) {
+            *wanted << ref;
+            continue;
+        }
+        if (ref.identityJson.isEmpty() || ref.identityJson == it->identityJson)
+            continue;
+        if (!it->identityJson.isEmpty() && !sameFile(it->identityJson, ref.identityJson)) {
+            fail(error, QStringLiteral("path_identity_changed: %1").arg(ref.key));
+            return false;
+        }
+        it->identityJson = ref.identityJson;
+    }
+    return true;
+}
+
+//! @p again, a reference @p recorded already: nothing to do, but for an
+//! identity given where none was recorded. Another file at that place is
+//! refused: a reservation is not moved to whatever appeared there.
+bool replay(QSqlDatabase &db,
+            const LiveRef &recorded,
+            const PostHistoryStore::PathRef &again,
+            QString *error,
+            bool *contention)
+{
+    if (again.identityJson.isEmpty() || again.identityJson == recorded.ref.identityJson)
+        return true;
+    if (!recorded.ref.identityJson.isEmpty()
+        && !sameFile(recorded.ref.identityJson, again.identityJson)) {
+        fail(error, QStringLiteral("path_identity_changed: %1").arg(again.key));
+        return false;
+    }
+    return exec(db,
+                QStringLiteral("UPDATE post_path_refs SET native_identity_json=? WHERE id=?"),
+                { again.identityJson, recorded.rowId },
+                error,
+                contention);
+}
+
+//! In tests, a COMMIT a reader keeps waiting outside WAL mode: the next n of
+//! them with NGPOST_TEST_PATH_COMMIT_BUSY=n.
+bool commitHeldForTest()
+{
+#ifdef NGPOST_TESTING
+    const int busy = qEnvironmentVariableIntValue("NGPOST_TEST_PATH_COMMIT_BUSY");
+    if (busy > 0) {
+        qputenv("NGPOST_TEST_PATH_COMMIT_BUSY", QByteArray::number(busy - 1));
+        return true;
+    }
+#endif
+    return false;
+}
+
+//! One try of @p work between BEGIN IMMEDIATE and COMMIT, rolled back on any
+//! failure; @p contention says whether that failure was another connection's lock.
+bool immediateOnce(QSqlDatabase &db,
+                   const std::function<bool(QSqlDatabase &, QString *, bool *)> &work,
+                   QString *error,
+                   bool *contention)
+{
+    *contention = false;
+    QSqlQuery begin(db);
+    if (!begin.exec(QStringLiteral("BEGIN IMMEDIATE")))
+        return failed(begin, error, contention);
+    bool done = work(db, error, contention);
+    if (done && commitHeldForTest()) {
+        fail(error, QStringLiteral("database is locked (test)"));
+        *contention = true;
+        done = false;
+    }
+    if (done) {
+        QSqlQuery commit(db);
+        done = commit.exec(QStringLiteral("COMMIT")) || failed(commit, error, contention);
+    }
+    if (!done)
+        QSqlQuery(db).exec(QStringLiteral("ROLLBACK"));
+    return done;
+}
+
+} // namespace
+
+bool PostHistoryStore::pathRefsConflict(const PathRef &a, const PathRef &b)
+{
+    // The same place by its key, by the folder holding it, or by what exists there.
+    bool overlap = a.key == b.key
+        || (a.scope == QLatin1String("tree") && pathkey::covers(a.key, b.key))
+        || (b.scope == QLatin1String("tree") && pathkey::covers(b.key, a.key));
+    if (!overlap && !a.identityJson.isEmpty() && !b.identityJson.isEmpty()) {
+        const auto ia = NativeFileIdentity::fromJson(a.identityJson);
+        const auto ib = NativeFileIdentity::fromJson(b.identityJson);
+        overlap = ia && ib && ia->sameFile(*ib);
+    }
+    return overlap && (a.access != QLatin1String("read") || b.access != QLatin1String("read"));
+}
+
+bool PostHistoryStore::_immediateWrite(
+    const std::function<bool(QSqlDatabase &, QString *, bool *)> &work,
+    QString *error)
+{
+    if (_ownerId.isEmpty()) {
+        fail(error, QStringLiteral("not_owner: no session"));
+        return false;
+    }
+    if (!initialize(error))
+        return false;
+    QSqlDatabase db = _database(error);
+    if (!db.isOpen())
+        return false;
+    // Read and write in one transaction no other process can interleave. A
+    // database held elsewhere beyond busy_timeout (at BEGIN, during the work
+    // or at COMMIT) has the whole of it tried again; any other failure ends it.
+    QString err;
+    for (int attempt = 0; attempt < kContentionAttempts; ++attempt) {
+        if (attempt > 0)
+            QThread::msleep(50UL * static_cast<unsigned long>(attempt));
+        err.clear();
+        bool contention = false;
+        if (immediateOnce(db, work, &err, &contention))
+            return true;
+        if (!contention) {
+            fail(error, err);
+            return false;
+        }
+    }
+    fail(error, QStringLiteral("database_busy: %1").arg(err));
+    return false;
+}
+
+bool PostHistoryStore::reservePaths(qint64 postId,
+                                    const QString &runId,
+                                    const QList<PathRef> &refs,
+                                    QString *error)
+{
+    return _immediateWrite([&](QSqlDatabase &db, QString *err, bool *contention) {
+        return _reservePathsIn(db, postId, runId, refs, err, contention);
+    }, error);
+}
+
+bool PostHistoryStore::_reservePathsIn(QSqlDatabase &db,
+                                       qint64 postId,
+                                       const QString &runId,
+                                       const QList<PathRef> &refs,
+                                       QString *error,
+                                       bool *contention)
+{
+    QList<PathRef> wanted;
+    if (!merged(refs, &wanted, error) || !_checkQueuedRun(db, postId, runId, error))
+        return false;
+    QList<LiveRef> live;
+    if (!readLive(db, &live, error, contention))
+        return false;
+    QList<PathRef> added;
+    for (const PathRef &ref : std::as_const(wanted)) {
+        const LiveRef *same = nullptr;
+        for (const LiveRef &other : std::as_const(live)) {
+            if (other.postId == postId && other.ref == ref) {
+                same = &other; // the same one again
+                continue;
+            }
+            if (pathRefsConflict(ref, other.ref)) {
+                fail(error,
+                     QStringLiteral("path_reserved: %1 (%2 of post %3)")
+                         .arg(ref.key, other.ref.role)
+                         .arg(other.postId));
+                return false;
+            }
+        }
+        for (const PathRef &mine : std::as_const(added))
+            if (pathRefsConflict(ref, mine)) {
+                fail(error, QStringLiteral("path_reserved: %1 (twice)").arg(ref.key));
+                return false;
+            }
+        added << ref;
+        if (same) {
+            if (!replay(db, *same, ref, error, contention))
+                return false;
+            continue;
+        }
+        if (!exec(db,
+                  QStringLiteral(
+                      "INSERT INTO post_path_refs(post_id, run_id, role, path_key, "
+                      "scope, access, native_identity_json) VALUES(?, ?, ?, ?, ?, ?, ?)"),
+                  { postId,
+                    runId,
+                    ref.role,
+                    ref.key,
+                    ref.scope,
+                    ref.access,
+                    ref.identityJson.isEmpty() ? historysql::nullString()
+                                               : QVariant(ref.identityJson) },
+                  error,
+                  contention))
+            return false;
+    }
+    return true;
+}
+
+bool PostHistoryStore::releasePaths(qint64 postId, QString *error)
+{
+    return _immediateWrite([&](QSqlDatabase &db, QString *err, bool *contention) {
+        // Only the session that owns the post lets go of what it reserved.
+        QSqlQuery owner(db);
+        owner.prepare(QStringLiteral("SELECT owner_id FROM posts WHERE id=?"));
+        owner.addBindValue(postId);
+        if (!owner.exec())
+            return failed(owner, err, contention);
+        if (!owner.next() || owner.value(0).toString() != _ownerId) {
+            fail(err, QStringLiteral("not_owner: post %1").arg(postId));
+            return false;
+        }
+        return exec(db,
+                    QStringLiteral("UPDATE post_path_refs SET released_at=? WHERE post_id=? "
+                                   "AND released_at IS NULL"),
+                    { _now(), postId },
+                    err,
+                    contention);
+    }, error);
+}
+
+QList<PostHistoryStore::PathRef> PostHistoryStore::livePathRefs(qint64 postId, QString *error)
+{
+    QList<PathRef> refs;
+    if (!initialize(error))
+        return refs;
+    QSqlDatabase db = _database(error);
+    QSqlQuery q(db);
+    q.prepare(QStringLiteral("SELECT role, path_key, scope, access, native_identity_json FROM "
+                             "post_path_refs WHERE post_id=? AND released_at IS NULL ORDER BY id"));
+    q.addBindValue(postId);
+    if (!q.exec()) {
+        fail(error, q.lastError().text());
+        return refs;
+    }
+    while (q.next()) {
+        PathRef ref;
+        ref.role = q.value(0).toString();
+        ref.key = q.value(1).toString();
+        ref.scope = q.value(2).toString();
+        ref.access = q.value(3).toString();
+        ref.identityJson = q.value(4).toString();
+        refs << ref;
+    }
+    return refs;
+}
