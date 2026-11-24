@@ -21,6 +21,7 @@
 #ifndef POSTINGJOB_H
 #define POSTINGJOB_H
 #include "PostingJobExecution.h"
+#include "utils/NativeFileIdentity.h"
 #include "PostingJobOptions.h"
 #include "history/PostHistoryStore.h"
 #include "queue/QueueTypes.h"
@@ -207,6 +208,8 @@ private:
 
     QString _nfoSrcToCopy; //!< absolute path of the .nfo to copy next to the nzb (resolved at job start, copied on success)
     QString _postInfoFilePath; //!< post info file once written, empty otherwise
+    QString _postInfoReservedPath;   //!< queued post: where F2 reserved it (lot C5.9d)
+    bool _postInfoDecided = false;   //!< F2 settled it for this run: reserved, or not written
     PostInfoData _finalPostInfoData; //!< consolidated description, cached
     bool _finalPostInfoDataReady = false;
     //! The streamed NZB remains authoritative when the history could not be
@@ -576,6 +579,20 @@ private:
     void _resolveNfoSource();
     void _copyNfoNextToNzb();
     void _publishNfoNextToNzb();
+    QString _postInfoTemplatePath() const;
+    QString _postInfoOutputPattern() const;
+    QString _postInfoBaseDir() const;
+    bool _postInfoWanted() const;
+    void _reservePostInfo();
+    void _publishPostInfo();
+    static void _postInfoParentSwapForTest(const QString &path);
+    bool _stagePostInfo(const QString &staged,
+                        const QString &body,
+                        bool secret,
+                        std::optional<NativeFileIdentity> *identity,
+                        QString *error) const;
+    void _dropStagedPostInfo(const QString &staged,
+                             const std::optional<NativeFileIdentity> &identity) const;
     static bool _stageCopy(const QString &source, const QString &staged);
 
     inline NntpFile *_getNextFile();

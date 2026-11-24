@@ -2619,6 +2619,8 @@ bool PostingJob::publishDeliverable(QString *error)
     }
     for (const QString &warning : warnings)
         _error(tr("NZB history warning: %1").arg(warning));
+    // Its info file's place, while the post is still queued (lot C5.9d).
+    _reservePostInfo();
     // Published: the streamed copy served its purpose.
     if (!_scratchNzbPath.isEmpty() && QFile::remove(_scratchNzbPath))
         QDir().rmdir(QFileInfo(_scratchNzbPath).absolutePath()); // only if now empty
@@ -2764,43 +2766,28 @@ bool PostingJob::_buildFinalPostInfoData()
 
 void PostingJob::_writePostInfoFile()
 {
-    if (!_options.writePostInfoFile)
-        return; // this post was told not to
-
-    // The post may bring its own model; otherwise the configured one applies.
-    const QString templatePath = _options.postInfoTemplate.isEmpty()
-                                     ? _ngPost->postInfoTemplatePath()
-                                     : _options.postInfoTemplate;
-    if (templatePath.isEmpty())
-        return; // feature off: nothing written, nothing said
-
-    if (_ngPost->_postInfoOnlySuccess && !hasPostFinishedSuccessfully()) {
-        if (_ngPost->debugMode())
-            _log(tr("Post info: skipped, the post did not fully succeed "
-                    "(POST_INFO_ONLY_ON_SUCCESS)"));
+    if (_queueRuntime) {
+        _publishPostInfo();
         return;
     }
-
+    if (!_postInfoWanted())
+        return;
     if (!_finalPostInfoDataReady) {
         _warn(tr("Post info: no post info file was written, the post could not be described."));
         return;
     }
 
     QStringList protectedPaths = _protectedPaths();
-    protectedPaths << templatePath;
+    protectedPaths << _postInfoTemplatePath();
 
     // A destination chosen for this post wins over the configured one. A
     // relative path is understood the same way either came: from the folder
     // of the configuration file, never from wherever the process was started.
-    const QString outputPattern =
-        _options.postInfoOutput.isEmpty() ? _ngPost->_postInfoOutput : _options.postInfoOutput;
-
-    const PostInfoTemplate::Result result =
-        PostInfoTemplate::renderToFile(templatePath,
-                                       outputPattern,
-                                       _finalPostInfoData,
-                                       protectedPaths,
-                                       _ngPost->postInfoOutputBaseDir());
+    const PostInfoTemplate::Result result = PostInfoTemplate::renderToFile(_postInfoTemplatePath(),
+                                                                           _postInfoOutputPattern(),
+                                                                           _finalPostInfoData,
+                                                                           protectedPaths,
+                                                                           _postInfoBaseDir());
 
     for (const QString &warning : result.warnings)
         _warn(tr("Post info: %1").arg(warning));
@@ -2812,6 +2799,223 @@ void PostingJob::_writePostInfoFile()
 
     _postInfoFilePath = result.outPath;
     _log(tr("Post info file written: %1").arg(result.outPath));
+}
+
+// --- post info choices: frozen with a queued post (lot C5.9d), else the configuration ---
+
+QString PostingJob::_postInfoTemplatePath() const
+{
+    if (_options.postInfoFrozen || !_options.postInfoTemplate.isEmpty())
+        return _options.postInfoTemplate;
+    return _ngPost->postInfoTemplatePath();
+}
+
+QString PostingJob::_postInfoOutputPattern() const
+{
+    if (_options.postInfoFrozen || !_options.postInfoOutput.isEmpty())
+        return _options.postInfoOutput;
+    return _ngPost->_postInfoOutput;
+}
+
+QString PostingJob::_postInfoBaseDir() const
+{
+    return _options.postInfoFrozen ? _options.postInfoOutputBaseDir
+                                   : _ngPost->postInfoOutputBaseDir();
+}
+
+//! Whether this post writes its info file: asked, with a model, and
+//! successful when only success counts.
+bool PostingJob::_postInfoWanted() const
+{
+    if (!_options.writePostInfoFile)
+        return false; // this post was told not to
+    if (_postInfoTemplatePath().isEmpty())
+        return false; // feature off: nothing written, nothing said
+    const bool onlySuccess = _options.postInfoFrozen ? _options.postInfoOnlySuccess
+                                                     : _ngPost->_postInfoOnlySuccess;
+    if (onlySuccess && !hasPostFinishedSuccessfully()) {
+        if (_ngPost->debugMode())
+            _log(tr("Post info: skipped, the post did not fully succeed "
+                    "(POST_INFO_ONLY_ON_SUCCESS)"));
+        return false;
+    }
+    return true;
+}
+
+//! A queued post's info file, at F2 once its NZB is published (lot C5.9d):
+//! its place resolved with the final facts and reserved while the post is
+//! still queued, nothing created. Said and given up when that fails: the
+//! file is optional, the post is not.
+void PostingJob::_reservePostInfo()
+{
+    // Decided once for the run: a replayed F2 neither moves nor revives it.
+    if (_postInfoDecided)
+        return;
+    _postInfoDecided = true;
+    if (!_postInfoWanted())
+        return;
+    if (!_buildFinalPostInfoData()) {
+        _warn(tr("Post info: no post info file was written, the post could not be described."));
+        return;
+    }
+    QStringList protectedPaths = _protectedPaths();
+    protectedPaths << _postInfoTemplatePath();
+    const PostInfoTemplate::Result resolved = PostInfoTemplate::resolveOutputPath(
+        _postInfoOutputPattern(),
+        _finalPostInfoData,
+        protectedPaths,
+        _postInfoBaseDir());
+    if (!resolved.ok) {
+        _warn(tr("Post info: %1").arg(resolved.error));
+        return;
+    }
+    QString err;
+    if (!_ngPost->historyService()->reservePlace(_historyPostId,
+                                                 _context.runId,
+                                                 QStringLiteral("postinfo"),
+                                                 resolved.outPath,
+                                                 &err)) {
+        _warn(tr("Post info: %1 is not written: %2").arg(resolved.outPath, err));
+        return;
+    }
+    _postInfoReservedPath = resolved.outPath;
+}
+
+//! A queued post's info file, after F3, at the place reserved at F2 only:
+//! written whole under a temporary name, owner-only before its body when it
+//! holds a secret, then published over nothing unless overwriting is allowed.
+void PostingJob::_publishPostInfo()
+{
+    const QString path = _postInfoReservedPath;
+    if (path.isEmpty())
+        return; // not wanted, or already said at F2
+    const PostInfoTemplate::RenderResult rendered = PostInfoTemplate::renderTemplateFile(
+        _postInfoTemplatePath(),
+        _finalPostInfoData);
+    for (const QString &warning : rendered.warnings)
+        _warn(tr("Post info: %1").arg(warning));
+    if (!rendered.ok) {
+        _warn(tr("Post info: %1").arg(rendered.error));
+        return;
+    }
+    // Its place checked again before each step that touches the disk.
+    QString err;
+    auto held = [this, &path, &err] {
+        return _ngPost->historyService()->holdsPlace(_historyPostId,
+                                                     QStringLiteral("postinfo"),
+                                                     path,
+                                                     &err);
+    };
+    if (held() && !QDir().mkpath(atomicpublish::folderOf(path)))
+        err = tr("its folder cannot be created");
+    if (!err.isEmpty() || !held()) {
+        _warn(tr("Post info: %1 is not written: %2").arg(path, err));
+        return;
+    }
+    const QString staged = atomicpublish::stagingPath(path);
+    std::optional<NativeFileIdentity> identity;
+    const bool secret = PostInfoTemplate::bodyHoldsSecret(rendered.text,
+                                                          _finalPostInfoData,
+                                                          rendered.escape);
+    if (!_stagePostInfo(staged, rendered.text, secret, &identity, &err)) {
+        _dropStagedPostInfo(staged, identity);
+        _warn(tr("Post info: %1 is not written: %2").arg(path, err));
+        return;
+    }
+    // Still the place reserved, its temporary still there, now that it is
+    // about to take its name.
+    _postInfoParentSwapForTest(path);
+    NativeFileIdentity there;
+    const bool stagedThere = identity
+        && NativeFileIdentity::probe(staged, &there) == NativeFileIdentity::Presence::Present
+        && there.sameFile(*identity);
+    if (!held() || !stagedThere) {
+        _dropStagedPostInfo(staged, identity);
+        _warn(tr("Post info: %1 is not written: %2")
+                  .arg(path, err.isEmpty() ? tr("its folder changed") : err));
+        return;
+    }
+    const atomicpublish::Result result = atomicpublish::publish(staged, path, _overwriteNzb);
+    if (result.outcome == atomicpublish::Outcome::Exists)
+        _warn(tr("Post info: %1 is already there; it was not replaced").arg(path));
+    else if (!result.published())
+        _warn(tr("Post info: %1 is not written: %2").arg(path, qt_error_string(result.error)));
+    if (result.outcome == atomicpublish::Outcome::PublishedUnsynced)
+        _warn(tr("Post info: %1 was written, but its folder could not be made durable").arg(path));
+    if (result.stagedLeft)
+        _warn(tr("A temporary file was left next to the nzb: %1").arg(staged));
+    if (!result.published())
+        return;
+    _postInfoFilePath = path;
+    _log(tr("Post info file written: %1").arg(path));
+}
+
+//! The temporary file of a post info not published, removed only where it is
+//! still itself; one that its folder took away is said, never searched for.
+void PostingJob::_dropStagedPostInfo(const QString &staged,
+                                     const std::optional<NativeFileIdentity> &identity) const
+{
+    NativeFileIdentity there;
+    const auto presence = NativeFileIdentity::probe(staged, &there);
+    if (!identity && presence == NativeFileIdentity::Presence::Absent)
+        return; // never created
+    if (presence == NativeFileIdentity::Presence::Present && identity && there.sameFile(*identity)
+        && QFile::remove(staged))
+        return;
+    _warn(tr("Post info: a temporary file could not be removed: %1").arg(staged));
+}
+
+//! In tests, the folder of @p path is moved away right before the publication
+//! (NGPOST_TEST_SWAP_PARENT_BEFORE_PUBLISH): "link" leaves a link to it in its
+//! place, anything else a new folder of the same name.
+void PostingJob::_postInfoParentSwapForTest(const QString &path)
+{
+#if defined(NGPOST_TESTING) && !defined(Q_OS_WIN)
+    if (!qEnvironmentVariableIsSet("NGPOST_TEST_SWAP_PARENT_BEFORE_PUBLISH"))
+        return;
+    const QString folder = atomicpublish::folderOf(path);
+    const QString moved = folder + QStringLiteral(".moved");
+    if (!QDir().rename(folder, moved))
+        return;
+    if (qgetenv("NGPOST_TEST_SWAP_PARENT_BEFORE_PUBLISH") == "link")
+        QFile::link(moved, folder); // the same folder, reached another way
+    else
+        QDir().mkpath(folder); // another folder, under the same name
+#else
+    Q_UNUSED(path)
+#endif
+}
+
+//! @p body in new file @p staged, readable by its owner only before a byte of
+//! it is written when it holds a secret, and made durable.
+bool PostingJob::_stagePostInfo(const QString &staged,
+                                const QString &body,
+                                bool secret,
+                                std::optional<NativeFileIdentity> *identity,
+                                QString *error) const
+{
+    QFile file(staged);
+    if (!file.open(QIODevice::WriteOnly | QIODevice::NewOnly)) {
+        *error = file.errorString();
+        return false;
+    }
+    *identity = NativeFileIdentity::of(staged);
+    if (!*identity) {
+        *error = tr("its temporary file cannot be identified");
+        return false;
+    }
+    // Owner only, its DACL too on Windows, before a byte of a secret is in it.
+    if (secret && !PathHelper::restrictToOwner(staged)) {
+        *error = tr("it would hold the archive password and its permissions cannot be "
+                    "restricted");
+        return false;
+    }
+    const QByteArray encoded = body.toUtf8(); // UTF-8, no BOM
+    if (file.write(encoded) != encoded.size() || !atomicpublish::syncFile(file)) {
+        *error = file.errorString();
+        return false;
+    }
+    return true;
 }
 
 //! Everything a generated file must never overwrite: the nzb, and every source

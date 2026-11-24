@@ -455,8 +455,8 @@ bool PostHistoryStore::_releaseDestination(QSqlDatabase &db, qint64 postId, QStr
 {
     return exec(db,
                 QStringLiteral("UPDATE post_path_refs SET released_at=? WHERE post_id=? AND "
-                               "released_at IS NULL AND role IN ('nzb','metadata') AND NOT "
-                               "EXISTS (SELECT 1 FROM post_queue WHERE post_id=?) AND EXISTS "
+                               "released_at IS NULL AND role IN ('nzb','metadata','postinfo') AND "
+                               "NOT EXISTS (SELECT 1 FROM post_queue WHERE post_id=?) AND EXISTS "
                                "(SELECT 1 FROM posts WHERE id=? AND owner_id IS NULL)"),
                 { _now(), postId, postId, postId },
                 error,

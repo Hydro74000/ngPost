@@ -375,7 +375,7 @@ public:
                     const QString &passwordOverride)
     {
         if (!flushArticleEventsBlocking(error)
-            || (reservedOnly && !holdsDestination(postId, outPath, error)))
+            || (reservedOnly && !holdsPlace(postId, QStringLiteral("nzb"), outPath, error)))
             return false;
         QString err;
         const auto recorded = settledPublication(postId, outPath, &err);
@@ -400,6 +400,11 @@ public:
             return false;
         }
         occupyBeforePublishForTest(outPath);
+        // Still the place reserved, now that it is about to take its name.
+        if (reservedOnly && !holdsPlace(postId, QStringLiteral("nzb"), outPath, error)) {
+            QFile::remove(staged);
+            return false;
+        }
         const atomicpublish::Result published = atomicpublish::publish(staged, outPath, replacing);
         if (published.stagedLeft && warnings)
             *warnings << QObject::tr("A temporary file was left next to the NZB: %1").arg(staged);
@@ -416,23 +421,42 @@ public:
         return true;
     }
 
-    //! The place @p outPath names now is still the one reserved for this post:
-    //! no link nor folder changed under it since its admission.
-    bool holdsDestination(qint64 postId, const QString &outPath, QString *error)
+    //! The place @p path names now is still the one reserved for this post
+    //! under @p role: no link nor folder changed under it since.
+    bool holdsPlace(qint64 postId, const QString &role, const QString &path, QString *error)
     {
         QString err;
-        const auto key = pathkey::of(outPath, &err, pathkey::Last::Entry);
+        const auto key = pathkey::of(path, &err, pathkey::Last::Entry);
         if (key) {
             const auto refs = _store.livePathRefs(postId, &err);
             for (const PostHistoryStore::PathRef &ref : refs)
-                if (ref.role == QLatin1String("nzb") && ref.key == *key)
+                if (ref.role == role && ref.key == *key)
                     return true;
         }
         if (error)
-            *error = QObject::tr("The NZB destination %1 is no longer the place reserved for this "
-                                 "post: nothing was published (%2)")
-                         .arg(outPath, err.isEmpty() ? QStringLiteral("path_not_reserved") : err);
+            *error = QObject::tr("%1 is no longer the place reserved for this post: nothing was "
+                                 "written there (%2)")
+                         .arg(path, err.isEmpty() ? QStringLiteral("path_not_reserved") : err);
         return false;
+    }
+
+    //! @p path, as the entry a rename replaces, reserved for @p postId's run
+    //! @p runId under @p role, for writing.
+    bool reservePlace(qint64 postId,
+                      const QString &runId,
+                      const QString &role,
+                      const QString &path,
+                      QString *error)
+    {
+        const auto key = pathkey::of(path, error, pathkey::Last::Entry);
+        if (!key)
+            return false;
+        PostHistoryStore::PathRef ref;
+        ref.role = role;
+        ref.key = *key;
+        ref.scope = QStringLiteral("exact");
+        ref.access = QStringLiteral("write");
+        return _store.reservePaths(postId, runId, { ref }, error);
     }
 
     //! What the history knows of this post's NZB, a pending one found published
@@ -1405,6 +1429,36 @@ bool PostHistoryService::publishNzb(qint64 postId,
                                 &err,
                                 passwordOverride);
     });
+    if (error)
+        *error = err;
+    return ok;
+}
+
+bool PostHistoryService::reservePlace(qint64 postId,
+                                      const QString &runId,
+                                      const QString &role,
+                                      const QString &path,
+                                      QString *error)
+{
+    QString err;
+    bool ok = false;
+    _invokeBlocking([&](PostHistoryWorker *worker) {
+        ok = worker->reservePlace(postId, runId, role, path, &err);
+    });
+    if (error)
+        *error = err;
+    return ok;
+}
+
+bool PostHistoryService::holdsPlace(qint64 postId,
+                                    const QString &role,
+                                    const QString &path,
+                                    QString *error)
+{
+    QString err;
+    bool ok = false;
+    _invokeBlocking(
+        [&](PostHistoryWorker *worker) { ok = worker->holdsPlace(postId, role, path, &err); });
     if (error)
         *error = err;
     return ok;

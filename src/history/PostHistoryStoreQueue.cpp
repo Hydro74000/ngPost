@@ -155,7 +155,8 @@ QStringList v6ArtifactStatements()
                        "id INTEGER PRIMARY KEY,"
                        "post_id INTEGER NOT NULL REFERENCES posts(id) ON DELETE CASCADE,"
                        "run_id TEXT,"
-                       "role TEXT NOT NULL CHECK(role IN ('source','nzb','workspace','metadata')),"
+                       "role TEXT NOT NULL CHECK(role IN ('source','nzb','workspace','metadata',"
+                       "'postinfo')),"
                        "path_key TEXT NOT NULL,"
                        "scope TEXT NOT NULL CHECK(scope IN ('exact','tree')),"
                        "access TEXT NOT NULL CHECK(access IN ('read','destructive','write')),"
@@ -287,6 +288,7 @@ bool PostHistoryStore::_migrateToV6(QSqlDatabase &db, QString *error)
     }
     _widenToolStates(db);
     _widenArtifactRoles(db);
+    _widenPathRoles(db);
     return run(db,
                QStringLiteral("CREATE INDEX IF NOT EXISTS idx_posts_owner ON posts(owner_id)"),
                {},
@@ -316,6 +318,17 @@ void PostHistoryStore::_widenArtifactRoles(QSqlDatabase &db)
                 QStringLiteral("post_run_artifacts"),
                 QStringLiteral("'nfo','staged_source'"),
                 QStringLiteral("'source'"));
+}
+
+//! Lot C5.9d tells a post's info file ('postinfo') from the NFO next to its
+//! NZB ('metadata'): one post may never put both at one place. Widened in
+//! place as above; refused, a post info file is simply not reserved.
+void PostHistoryStore::_widenPathRoles(QSqlDatabase &db)
+{
+    _widenCheck(db,
+                QStringLiteral("post_path_refs"),
+                QStringLiteral("'workspace','metadata'"),
+                QStringLiteral("'postinfo'"));
 }
 
 //! Adds @p added after @p anchor in the CHECK of @p table, once.

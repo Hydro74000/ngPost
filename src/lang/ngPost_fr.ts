@@ -6416,6 +6416,10 @@ Enregistrer le modèle maintenant ?</translation>
         <source>on Windows the post info file inherits the permissions of its folder; it holds the archive password, so keep it in a restricted folder</source>
         <translation>sous Windows la fiche de post hérite des droits de son dossier ; elle contient le mot de passe de l&apos;archive, gardez-la donc dans un dossier restreint</translation>
     </message>
+    <message>
+        <source>cannot tell where %1 leads (%2)</source>
+        <translation>impossible de savoir où mène %1 (%2)</translation>
+    </message>
 </context>
 <context>
     <name>PostingJob</name>
@@ -7018,6 +7022,38 @@ Définissez PAR2_SOURCE = custom et corrigez PAR2_PATH dans la configuration (Pa
         <source>A temporary file was left next to the nzb: %1</source>
         <translation>Un fichier temporaire est resté à côté du nzb : %1</translation>
     </message>
+    <message>
+        <source>Post info: %1 is not written: %2</source>
+        <translation>Fiche de post : %1 n’est pas écrite : %2</translation>
+    </message>
+    <message>
+        <source>Post info: %1 is already there; it was not replaced</source>
+        <translation>Fiche de post : %1 existe déjà ; elle n’a pas été remplacée</translation>
+    </message>
+    <message>
+        <source>Post info: %1 was written, but its folder could not be made durable</source>
+        <translation>Fiche de post : %1 a été écrite, mais son dossier n’a pas pu être rendu durable</translation>
+    </message>
+    <message>
+        <source>its folder cannot be created</source>
+        <translation>son dossier ne peut pas être créé</translation>
+    </message>
+    <message>
+        <source>it would hold the archive password and its permissions cannot be restricted</source>
+        <translation>elle contiendrait le mot de passe de l’archive et ses permissions ne peuvent pas être restreintes</translation>
+    </message>
+    <message>
+        <source>Post info: a temporary file could not be removed: %1</source>
+        <translation>Fiche de post : un fichier temporaire n’a pas pu être supprimé : %1</translation>
+    </message>
+    <message>
+        <source>its folder changed</source>
+        <translation>son dossier a changé</translation>
+    </message>
+    <message>
+        <source>its temporary file cannot be identified</source>
+        <translation>son fichier temporaire ne peut pas être identifié</translation>
+    </message>
 </context>
 <context>
     <name>PostingWidget</name>
@@ -7405,8 +7441,8 @@ Certains index Usenet en demandent un.</translation>
         <translation>Impossible de publier le NZB dans %1 : %2</translation>
     </message>
     <message>
-        <source>The NZB destination %1 is no longer the place reserved for this post: nothing was published (%2)</source>
-        <translation>La destination du NZB %1 n’est plus l’emplacement réservé à ce post : rien n’a été publié (%2)</translation>
+        <source>%1 is no longer the place reserved for this post: nothing was written there (%2)</source>
+        <translation>%1 n’est plus l’emplacement réservé à ce post : rien n’y a été écrit (%2)</translation>
     </message>
 </context>
 <context>

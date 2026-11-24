@@ -517,6 +517,7 @@ private:
     void _stopQueueRuntimes();
     void _releaseQueueOwner();
     PersistedQueueOptions _queueRecipe(const PostingJobOptions &options) const;
+    void _freezePostInfo(PostingJobOptions &job) const;
     PostingJob *_createQueueRuntime(const queue::QueueEntry &entry,
                                     const JobExecutionContext &context);
     void _onQueueRuntimeActivated(qint64 postId, PostingJob *job);
@@ -892,9 +893,10 @@ public:
     //! database read, which nobody should pay for when unused.
     bool needsPostInfoData(const PostingJobOptions &options) const
     {
-        const bool wantsSheet =
-            options.writePostInfoFile
-            && !(options.postInfoTemplate.isEmpty() && _postInfoTemplate.isEmpty());
+        // Frozen at its admission, a post's own choice is the only one.
+        const bool wantsSheet = options.writePostInfoFile
+            && !(options.postInfoTemplate.isEmpty()
+                 && (options.postInfoFrozen || _postInfoTemplate.isEmpty()));
         return wantsSheet || !_nzbPostCmd.isEmpty() || _urlNzbUpload != nullptr;
     }
 

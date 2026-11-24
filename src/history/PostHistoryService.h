@@ -213,6 +213,19 @@ public:
                              QString *error = nullptr,
                              const QString &passwordOverride = QString());
 
+    //! @p path, as the entry a rename replaces, reserved for writing under
+    //! @p role by @p postId's run @p runId, still queued (lot C5.9d).
+    bool reservePlace(qint64 postId,
+                      const QString &runId,
+                      const QString &role,
+                      const QString &path,
+                      QString *error = nullptr);
+    //! Whether @p path still names the place @p postId holds under @p role.
+    bool holdsPlace(qint64 postId,
+                    const QString &role,
+                    const QString &path,
+                    QString *error = nullptr);
+
     //! What a publication may replace at its destination (lot C5.9c).
     enum class NzbReplace {
         Never, //!< nothing: a file there fails the publication

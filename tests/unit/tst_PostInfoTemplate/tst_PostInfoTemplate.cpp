@@ -85,6 +85,8 @@ private slots:
 
     //! Round trip through a real file, including UTF-8 and a missing folder.
     void render_to_file_creates_parent_folder_and_keeps_utf8();
+    void a_queued_destination_is_kept_as_written_and_creates_nothing();
+    void a_queued_destination_never_reaches_a_protected_path_by_another_name();
 
     //! An unknown variable in the destination is fatal: writing to an
     //! approximate location is worse than not writing.
@@ -1434,6 +1436,56 @@ void TestPostInfoTemplate::file_uploader_release_handles_synchronous_abort()
     QCOMPARE(reply->abortCalls, 1);
     QCOMPARE(readySpy.count(), 0); // release detached finished before aborting
     QVERIFY(QFile::rename(nzbPath, dir.filePath(QStringLiteral("moved.nzb"))));
+}
+
+void TestPostInfoTemplate::a_queued_destination_is_kept_as_written_and_creates_nothing()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    QVERIFY(QDir(dir.path()).mkpath(QStringLiteral("sheets")));
+    const PostInfoData data = sampleData();
+    const PostInfoTemplate::Result res = PostInfoTemplate::resolveOutputPath(
+        QStringLiteral("sheets/../sheets/new/__nzbName__.txt"),
+        data,
+        {},
+        dir.path());
+    QVERIFY2(res.ok, qPrintable(res.error));
+    // Relative to its base, never cleaned, and nothing made on the way.
+    QCOMPARE(res.outPath,
+             dir.path() + QStringLiteral("/sheets/../sheets/new/") + data.nzbName
+                 + QStringLiteral(".txt"));
+    QVERIFY(!QFileInfo::exists(dir.filePath(QStringLiteral("sheets/new"))));
+    // A ".." after a folder that does not exist yet says nothing sure.
+    QVERIFY(!PostInfoTemplate::resolveOutputPath(QStringLiteral("absent/../x.txt"),
+                                                 data,
+                                                 {},
+                                                 dir.path())
+                 .ok);
+    // What renderToFile refuses, refused alike.
+    QVERIFY(
+        !PostInfoTemplate::resolveOutputPath(QStringLiteral("__nope__.txt"), data, {}, dir.path())
+             .ok);
+    QVERIFY(!PostInfoTemplate::resolveOutputPath(QString(), data, {}, dir.path()).ok);
+}
+
+void TestPostInfoTemplate::a_queued_destination_never_reaches_a_protected_path_by_another_name()
+{
+#ifdef Q_OS_WIN
+    QSKIP("symbolic links need a privilege the test runners do not have");
+#else
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    QVERIFY(QDir(dir.path()).mkpath(QStringLiteral("sources")));
+    QVERIFY(QFile::link(dir.filePath(QStringLiteral("sources")),
+                        dir.filePath(QStringLiteral("alias"))));
+    const PostInfoTemplate::Result res = PostInfoTemplate::resolveOutputPath(
+        QStringLiteral("alias/sheet.txt"),
+        sampleData(),
+        { dir.filePath(QStringLiteral("sources")) },
+        dir.path());
+    QVERIFY(!res.ok); // under the protected folder, through its link
+    QVERIFY(res.error.contains(QStringLiteral("refusing to overwrite")));
+#endif
 }
 
 QTEST_MAIN(TestPostInfoTemplate)

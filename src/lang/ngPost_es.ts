@@ -6426,6 +6426,10 @@ La publicación usa el archivo, así que estos cambios se perderían.
         <source>on Windows the post info file inherits the permissions of its folder; it holds the archive password, so keep it in a restricted folder</source>
         <translation>en Windows la ficha hereda los permisos de su carpeta; contiene la contraseña del archivo, así que manténgala en una carpeta restringida</translation>
     </message>
+    <message>
+        <source>cannot tell where %1 leads (%2)</source>
+        <translation>no se puede saber adónde lleva %1 (%2)</translation>
+    </message>
 </context>
 <context>
     <name>PostingJob</name>
@@ -7028,6 +7032,38 @@ Establezca PAR2_SOURCE = custom y corrija PAR2_PATH en la configuración (Ajuste
         <source>A temporary file was left next to the nzb: %1</source>
         <translation>Quedó un archivo temporal junto al nzb: %1</translation>
     </message>
+    <message>
+        <source>Post info: %1 is not written: %2</source>
+        <translation>Ficha: %1 no se escribe: %2</translation>
+    </message>
+    <message>
+        <source>Post info: %1 is already there; it was not replaced</source>
+        <translation>Ficha: %1 ya existe; no se ha reemplazado</translation>
+    </message>
+    <message>
+        <source>Post info: %1 was written, but its folder could not be made durable</source>
+        <translation>Ficha: %1 se escribió, pero su carpeta no pudo hacerse duradera</translation>
+    </message>
+    <message>
+        <source>its folder cannot be created</source>
+        <translation>no se puede crear su carpeta</translation>
+    </message>
+    <message>
+        <source>it would hold the archive password and its permissions cannot be restricted</source>
+        <translation>contendría la contraseña del archivo y sus permisos no pueden restringirse</translation>
+    </message>
+    <message>
+        <source>Post info: a temporary file could not be removed: %1</source>
+        <translation>Ficha: no se pudo eliminar un archivo temporal: %1</translation>
+    </message>
+    <message>
+        <source>its folder changed</source>
+        <translation>su carpeta ha cambiado</translation>
+    </message>
+    <message>
+        <source>its temporary file cannot be identified</source>
+        <translation>no se puede identificar su archivo temporal</translation>
+    </message>
 </context>
 <context>
     <name>PostingWidget</name>
@@ -7416,8 +7452,8 @@ Algunos índices de Usenet lo piden.</translation>
         <translation>No se pudo publicar el NZB en %1: %2</translation>
     </message>
     <message>
-        <source>The NZB destination %1 is no longer the place reserved for this post: nothing was published (%2)</source>
-        <translation>El destino del NZB %1 ya no es el lugar reservado para esta publicación: no se publicó nada (%2)</translation>
+        <source>%1 is no longer the place reserved for this post: nothing was written there (%2)</source>
+        <translation>%1 ya no es el lugar reservado para esta publicación: no se escribió nada allí (%2)</translation>
     </message>
 </context>
 <context>

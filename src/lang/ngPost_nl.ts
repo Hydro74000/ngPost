@@ -6430,6 +6430,10 @@ Het model nu opslaan?</translation>
         <source>on Windows the post info file inherits the permissions of its folder; it holds the archive password, so keep it in a restricted folder</source>
         <translation>op Windows erft het infobestand de rechten van zijn map; het bevat het archiefwachtwoord, houd het dus in een afgeschermde map</translation>
     </message>
+    <message>
+        <source>cannot tell where %1 leads (%2)</source>
+        <translation>kan niet bepalen waar %1 naartoe leidt (%2)</translation>
+    </message>
 </context>
 <context>
     <name>PostingJob</name>
@@ -7032,6 +7036,38 @@ Stel PAR2_SOURCE = custom in en corrigeer PAR2_PATH in de configuratie (PAR2-ins
         <source>A temporary file was left next to the nzb: %1</source>
         <translation>Er is een tijdelijk bestand naast de nzb achtergebleven: %1</translation>
     </message>
+    <message>
+        <source>Post info: %1 is not written: %2</source>
+        <translation>Infobestand: %1 wordt niet geschreven: %2</translation>
+    </message>
+    <message>
+        <source>Post info: %1 is already there; it was not replaced</source>
+        <translation>Infobestand: %1 bestaat al; het is niet vervangen</translation>
+    </message>
+    <message>
+        <source>Post info: %1 was written, but its folder could not be made durable</source>
+        <translation>Infobestand: %1 is geschreven, maar de map kon niet duurzaam worden weggeschreven</translation>
+    </message>
+    <message>
+        <source>its folder cannot be created</source>
+        <translation>de map kan niet worden aangemaakt</translation>
+    </message>
+    <message>
+        <source>it would hold the archive password and its permissions cannot be restricted</source>
+        <translation>het zou het archiefwachtwoord bevatten en de rechten kunnen niet worden beperkt</translation>
+    </message>
+    <message>
+        <source>Post info: a temporary file could not be removed: %1</source>
+        <translation>Infobestand: een tijdelijk bestand kon niet worden verwijderd: %1</translation>
+    </message>
+    <message>
+        <source>its folder changed</source>
+        <translation>de map is gewijzigd</translation>
+    </message>
+    <message>
+        <source>its temporary file cannot be identified</source>
+        <translation>het tijdelijke bestand kan niet worden geïdentificeerd</translation>
+    </message>
 </context>
 <context>
     <name>PostingWidget</name>
@@ -7420,8 +7456,8 @@ Sommige Usenet-indexen vragen erom.</translation>
         <translation>Kon de NZB niet naar %1 publiceren: %2</translation>
     </message>
     <message>
-        <source>The NZB destination %1 is no longer the place reserved for this post: nothing was published (%2)</source>
-        <translation>De NZB-bestemming %1 is niet langer de plek die voor deze post is gereserveerd: er is niets gepubliceerd (%2)</translation>
+        <source>%1 is no longer the place reserved for this post: nothing was written there (%2)</source>
+        <translation>%1 is niet langer de plek die voor deze post is gereserveerd: daar is niets geschreven (%2)</translation>
     </message>
 </context>
 <context>

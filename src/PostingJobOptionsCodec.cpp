@@ -287,6 +287,13 @@ std::vector<Field> outputAndOperationFields()
         jobString("postInfoTemplate", FieldClass::Outputs, &PostingJobOptions::postInfoTemplate));
     f.push_back(
         jobString("postInfoOutput", FieldClass::Outputs, &PostingJobOptions::postInfoOutput));
+    f.push_back(jobBool("postInfoFrozen", FieldClass::Outputs, &PostingJobOptions::postInfoFrozen));
+    f.push_back(jobString("postInfoOutputBaseDir",
+                          FieldClass::Outputs,
+                          &PostingJobOptions::postInfoOutputBaseDir));
+    f.push_back(jobBool("postInfoOnlySuccess",
+                        FieldClass::Outputs,
+                        &PostingJobOptions::postInfoOnlySuccess));
     f.push_back(jobBool("copyNfoWithNzb", FieldClass::Outputs, &PostingJobOptions::copyNfoWithNzb));
     f.push_back(jobBool("keepRar", FieldClass::Operation, &PostingJobOptions::keepRar));
     f.push_back(

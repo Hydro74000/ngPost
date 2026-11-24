@@ -264,7 +264,24 @@ PersistedQueueOptions NgPost::_queueRecipe(const PostingJobOptions &options) con
         recipe.par2Family = par2::toolName(tool);
     }
     recipe.sources = capturedSources(options.files);
+    _freezePostInfo(recipe.job);
     return recipe;
+}
+
+//! The post info choices of a queued post, settled when it is admitted: what
+//! it writes, from which model, where and when, whatever the configuration
+//! says by the time it ends (lot C5.9d).
+void NgPost::_freezePostInfo(PostingJobOptions &job) const
+{
+    if (job.postInfoFrozen)
+        return;
+    if (job.postInfoTemplate.isEmpty())
+        job.postInfoTemplate = postInfoTemplatePath();
+    if (job.postInfoOutput.isEmpty())
+        job.postInfoOutput = _postInfoOutput;
+    job.postInfoOutputBaseDir = postInfoOutputBaseDir();
+    job.postInfoOnlySuccess = _postInfoOnlySuccess;
+    job.postInfoFrozen = true;
 }
 
 NgPost::QueueAdmission NgPost::admitPost(const PostingJobOptions &options,
@@ -410,6 +427,12 @@ bool NgPost::_queuedResumeOptions(qint64 postId,
     options->keepNfoExtension = original.keepNfoExtension;
     options->copyNfoWithNzb = original.copyNfoWithNzb;
     options->groupPolicyPerFile = original.groupPolicyPerFile;
+    options->writePostInfoFile = original.writePostInfoFile;
+    options->postInfoTemplate = original.postInfoTemplate;
+    options->postInfoOutput = original.postInfoOutput;
+    options->postInfoFrozen = original.postInfoFrozen;
+    options->postInfoOutputBaseDir = original.postInfoOutputBaseDir;
+    options->postInfoOnlySuccess = original.postInfoOnlySuccess;
     // A password the history does not keep is still known to this session.
     if (options->rarPass.isEmpty()) {
         const QString known = original.rarPass.isEmpty() ? original.declaredPassword

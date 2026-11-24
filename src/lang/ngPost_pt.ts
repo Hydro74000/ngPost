@@ -6425,6 +6425,10 @@ Guardar o modelo agora?</translation>
         <source>on Windows the post info file inherits the permissions of its folder; it holds the archive password, so keep it in a restricted folder</source>
         <translation>no Windows a ficha herda as permissões da sua pasta; contém a palavra-passe do arquivo, por isso mantenha-a numa pasta restrita</translation>
     </message>
+    <message>
+        <source>cannot tell where %1 leads (%2)</source>
+        <translation>não é possível saber para onde %1 leva (%2)</translation>
+    </message>
 </context>
 <context>
     <name>PostingJob</name>
@@ -7027,6 +7031,38 @@ Defina PAR2_SOURCE = custom e corrija PAR2_PATH na configuração (Configuraçõ
         <source>A temporary file was left next to the nzb: %1</source>
         <translation>Ficou um ficheiro temporário junto ao nzb: %1</translation>
     </message>
+    <message>
+        <source>Post info: %1 is not written: %2</source>
+        <translation>Ficha: %1 não é escrita: %2</translation>
+    </message>
+    <message>
+        <source>Post info: %1 is already there; it was not replaced</source>
+        <translation>Ficha: %1 já existe; não foi substituída</translation>
+    </message>
+    <message>
+        <source>Post info: %1 was written, but its folder could not be made durable</source>
+        <translation>Ficha: %1 foi escrita, mas a sua pasta não pôde ser tornada durável</translation>
+    </message>
+    <message>
+        <source>its folder cannot be created</source>
+        <translation>não é possível criar a sua pasta</translation>
+    </message>
+    <message>
+        <source>it would hold the archive password and its permissions cannot be restricted</source>
+        <translation>conteria a palavra-passe do arquivo e as suas permissões não podem ser restringidas</translation>
+    </message>
+    <message>
+        <source>Post info: a temporary file could not be removed: %1</source>
+        <translation>Ficha: não foi possível remover um ficheiro temporário: %1</translation>
+    </message>
+    <message>
+        <source>its folder changed</source>
+        <translation>a sua pasta mudou</translation>
+    </message>
+    <message>
+        <source>its temporary file cannot be identified</source>
+        <translation>não é possível identificar o seu ficheiro temporário</translation>
+    </message>
 </context>
 <context>
     <name>PostingWidget</name>
@@ -7415,8 +7451,8 @@ Alguns índices Usenet pedem um.</translation>
         <translation>Não foi possível publicar o NZB em %1: %2</translation>
     </message>
     <message>
-        <source>The NZB destination %1 is no longer the place reserved for this post: nothing was published (%2)</source>
-        <translation>O destino do NZB %1 já não é o local reservado para esta publicação: nada foi publicado (%2)</translation>
+        <source>%1 is no longer the place reserved for this post: nothing was written there (%2)</source>
+        <translation>%1 já não é o local reservado para esta publicação: nada foi escrito aí (%2)</translation>
     </message>
 </context>
 <context>

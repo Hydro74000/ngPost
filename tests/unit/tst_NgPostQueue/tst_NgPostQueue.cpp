@@ -851,6 +851,211 @@ private slots:
         QCOMPARE(contentsOf(nfo), QByteArray("kept"));
     }
 
+    //! A model and a pattern for post info files, as POST_INFO_* would set them.
+    static QString postInfoConfig(const QString &dir, const QString &pattern)
+    {
+        const QString model = dir + QStringLiteral("/sheet-model.txt");
+        QFile file(model);
+        if (file.open(QIODevice::WriteOnly))
+            file.write("post __nzbName__\n");
+        return QStringLiteral("POST_INFO_TEMPLATE = %1\nPOST_INFO_OUTPUT = %2\n")
+            .arg(model, pattern);
+    }
+
+    void aPostInfoGoesWhereItsAdmissionSaid()
+    {
+        Env env;
+        QString error;
+        const QString dir = QDir::tempPath() + QStringLiteral("/ngpost-c59d-")
+            + QUuid::createUuid().toString(QUuid::Id128).left(8);
+        QVERIFY(QDir().mkpath(dir));
+        QVERIFY2(env.start(&error,
+                           {},
+                           postInfoConfig(dir, dir + QStringLiteral("/__nzbName__.info"))),
+                 qPrintable(error));
+        const NgPost::QueueAdmission admission = env.ngPost->admitPost(env.post(QStringLiteral(
+                                                                           "frozen")),
+                                                                       Origin::Cli);
+        QVERIFY(admission.accepted);
+        // Changed once the post is queued: not for it.
+        env.ngPost->setPostInfoOutput(dir + QStringLiteral("/elsewhere-__nzbName__.info"));
+        queue::PostQueue *queue = env.ngPost->postQueue();
+        QTRY_VERIFY_WITH_TIMEOUT(!queue->find(admission.postId), 20000);
+        QCOMPARE(contentsOf(dir + QStringLiteral("/frozen.info")), QByteArray("post frozen\n"));
+        QVERIFY(!QFileInfo::exists(dir + QStringLiteral("/elsewhere-frozen.info")));
+        // Its place, reserved at F2, went with the post.
+        QCOMPARE(env.scalar(QStringLiteral("SELECT COUNT(*) FROM post_path_refs WHERE "
+                                           "role='postinfo'"))
+                     .toInt(),
+                 1);
+        QCOMPARE(env.scalar(QStringLiteral("SELECT COUNT(*) FROM post_path_refs WHERE "
+                                           "released_at IS NULL"))
+                     .toInt(),
+                 0);
+        QDir(dir).removeRecursively();
+    }
+
+    void aPostInfoNeverTakesTheNfoOfItsPost()
+    {
+        Env env;
+        QString error;
+        // The sheet asked right where the NFO of the post goes.
+        QVERIFY2(env.start(&error,
+                           {},
+                           postInfoConfig(QDir::tempPath(),
+                                          QStringLiteral("__nzbDir__/__nzbName__.nfo"))),
+                 qPrintable(error));
+        PostingJobOptions o = env.post(QStringLiteral("clash"));
+        const QString nfoSource = env.root + QStringLiteral("/clash-source.nfo");
+        QFile source(nfoSource);
+        QVERIFY(source.open(QIODevice::WriteOnly) && source.write("the nfo") == 7);
+        source.close();
+        o.files << QFileInfo(nfoSource);
+        o.inputPaths << nfoSource;
+        o.copyNfoWithNzb = true;
+        const NgPost::QueueAdmission admission = env.ngPost->admitPost(o, Origin::Cli);
+        QVERIFY(admission.accepted);
+        queue::PostQueue *queue = env.ngPost->postQueue();
+        const QString nfo = adjacentNfoPath(queue->find(admission.postId)->options.job.nzbFilePath);
+        QTRY_VERIFY_WITH_TIMEOUT(!queue->find(admission.postId), 20000);
+        QCOMPARE(env.scalar(QStringLiteral("SELECT status FROM posts")).toString(),
+                 QStringLiteral("success"));
+        QCOMPARE(contentsOf(nfo), QByteArray("the nfo")); // the sheet never went there
+        QCOMPARE(env.scalar(QStringLiteral("SELECT COUNT(*) FROM post_path_refs WHERE "
+                                           "role='postinfo'"))
+                     .toInt(),
+                 0);
+    }
+
+    void aPostInfoNeverReplacesAFileItDidNotWrite()
+    {
+        Env env;
+        QString error;
+        const QString dir = QDir::tempPath() + QStringLiteral("/ngpost-c59d-")
+            + QUuid::createUuid().toString(QUuid::Id128).left(8);
+        QVERIFY(QDir().mkpath(dir));
+        QVERIFY2(env.start(&error, {}, postInfoConfig(dir, dir + QStringLiteral("/sheet.txt"))),
+                 qPrintable(error));
+        PostingJobOptions o = env.post(QStringLiteral("late"));
+        o.overwriteNzb = false;
+        // Someone else's F2 runs first: the NZB publication fails, then is retried.
+        qputenv("NGPOST_TEST_OCCUPY_BEFORE_PUBLISH", "1");
+        const NgPost::QueueAdmission admission = env.ngPost->admitPost(o, Origin::Cli);
+        QVERIFY(admission.accepted);
+        queue::PostQueue *queue = env.ngPost->postQueue();
+        const qint64 id = admission.postId;
+        QTRY_VERIFY_WITH_TIMEOUT(queue->find(id)
+                                     && queue->find(id)->blocked.code
+                                         == QStringLiteral("finalization_failed"),
+                                 20000);
+        qunsetenv("NGPOST_TEST_OCCUPY_BEFORE_PUBLISH");
+        QVERIFY(QFile::remove(queue->find(id)->options.job.nzbFilePath));
+        // A file comes at the sheet's place before it is written.
+        QFile theirs(dir + QStringLiteral("/sheet.txt"));
+        QVERIFY(theirs.open(QIODevice::WriteOnly) && theirs.write("theirs") == 6);
+        theirs.close();
+        QVERIFY(queue->retryFinalization(id, queue->view()).status
+                != QueueCommandResult::Status::Rejected);
+        QTRY_VERIFY_WITH_TIMEOUT(!queue->find(id), 20000);
+        // Its local work over (the sheet tried), its places go.
+        QTRY_COMPARE_WITH_TIMEOUT(env.scalar(QStringLiteral("SELECT COUNT(*) FROM post_path_refs "
+                                                            "WHERE released_at IS NULL"))
+                                      .toInt(),
+                                  0,
+                                  20000);
+        QCOMPARE(contentsOf(dir + QStringLiteral("/sheet.txt")), QByteArray("theirs"));
+        QCOMPARE(env.scalar(QStringLiteral("SELECT COUNT(*) FROM post_path_refs WHERE "
+                                           "role='postinfo'"))
+                     .toInt(),
+                 1); // reserved once, whatever the retries
+        QDir(dir).removeRecursively();
+    }
+
+    void aPostInfoWhoseFolderTurnsIntoALinkIsNotWritten()
+    {
+#ifdef Q_OS_WIN
+        QSKIP("symbolic links need a privilege the test runners do not have");
+#else
+        Env env;
+        QString error;
+        const QString dir = QDir::tempPath() + QStringLiteral("/ngpost-c59d-")
+            + QUuid::createUuid().toString(QUuid::Id128).left(8);
+        QVERIFY(QDir().mkpath(dir + QStringLiteral("/sheets")));
+        QVERIFY2(env.start(&error,
+                           {},
+                           postInfoConfig(dir, dir + QStringLiteral("/sheets/__nzbName__.txt"))),
+                 qPrintable(error));
+        // Right before the sheet takes its name, its folder becomes a link.
+        qputenv("NGPOST_TEST_SWAP_PARENT_BEFORE_PUBLISH", "link");
+        const NgPost::QueueAdmission admission = env.ngPost->admitPost(env.post(QStringLiteral(
+                                                                           "swapped")),
+                                                                       Origin::Cli);
+        QVERIFY(admission.accepted);
+        QTRY_VERIFY_WITH_TIMEOUT(!env.ngPost->postQueue()->find(admission.postId), 20000);
+        QTRY_COMPARE_WITH_TIMEOUT(env.scalar(QStringLiteral("SELECT COUNT(*) FROM post_path_refs "
+                                                            "WHERE released_at IS NULL"))
+                                      .toInt(),
+                                  0,
+                                  20000);
+        qunsetenv("NGPOST_TEST_SWAP_PARENT_BEFORE_PUBLISH");
+        QVERIFY(QFileInfo(dir + QStringLiteral("/sheets")).isSymLink());
+        // Nothing went through the link, and nothing of ours was left behind.
+        QVERIFY(!QFileInfo::exists(dir + QStringLiteral("/sheets.moved/swapped.txt")));
+        QVERIFY(QDir(dir + QStringLiteral("/sheets.moved"))
+                    .entryList({ QStringLiteral(".ngpost-*.tmp") }, QDir::Files | QDir::Hidden)
+                    .isEmpty());
+        QDir(dir).removeRecursively();
+#endif
+    }
+
+    void aPostInfoWhoseFolderIsReplacedIsNotWritten()
+    {
+#ifdef Q_OS_WIN
+        QSKIP("a folder holding an open handle cannot be moved away on Windows");
+#else
+        Env env;
+        QString error;
+        const QString dir = QDir::tempPath() + QStringLiteral("/ngpost-c59d-")
+            + QUuid::createUuid().toString(QUuid::Id128).left(8);
+        QVERIFY(QDir().mkpath(dir + QStringLiteral("/sheets")));
+        QVERIFY2(env.start(&error,
+                           {},
+                           postInfoConfig(dir, dir + QStringLiteral("/sheets/__nzbName__.txt"))),
+                 qPrintable(error));
+        // Right before the sheet takes its name, its folder goes away and
+        // another one comes under the same name: the same key, not the place.
+        qputenv("NGPOST_TEST_SWAP_PARENT_BEFORE_PUBLISH", "replaced");
+        QSignalSpy logged(env.ngPost.get(), &NgPost::log);
+        const NgPost::QueueAdmission admission = env.ngPost->admitPost(env.post(QStringLiteral(
+                                                                           "replaced")),
+                                                                       Origin::Cli);
+        QVERIFY(admission.accepted);
+        QTRY_VERIFY_WITH_TIMEOUT(!env.ngPost->postQueue()->find(admission.postId), 20000);
+        QTRY_COMPARE_WITH_TIMEOUT(env.scalar(QStringLiteral("SELECT COUNT(*) FROM post_path_refs "
+                                                            "WHERE released_at IS NULL"))
+                                      .toInt(),
+                                  0,
+                                  20000);
+        qunsetenv("NGPOST_TEST_SWAP_PARENT_BEFORE_PUBLISH");
+        QVERIFY(!QFileInfo::exists(dir + QStringLiteral("/sheets/replaced.txt")));
+        QVERIFY(!QFileInfo::exists(dir + QStringLiteral("/sheets.moved/replaced.txt")));
+        // Its temporary went with the folder: left there, never looked for elsewhere.
+        QCOMPARE(QDir(dir + QStringLiteral("/sheets.moved"))
+                     .entryList({ QStringLiteral(".ngpost-*.tmp") }, QDir::Files | QDir::Hidden)
+                     .size(),
+                 1);
+        QVERIFY(QDir(dir + QStringLiteral("/sheets"))
+                    .isEmpty(QDir::AllEntries | QDir::Hidden | QDir::NoDotAndDotDot));
+        bool said = false;
+        for (const QList<QVariant> &line : std::as_const(logged))
+            said = said
+                || line.value(0).toString().contains(
+                    QStringLiteral("a temporary file could not be removed"));
+        QVERIFY(said);
+        QDir(dir).removeRecursively();
+#endif
+    }
+
     void resumeEndsATechnicalPause()
     {
         Env env;

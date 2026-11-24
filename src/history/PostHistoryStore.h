@@ -633,6 +633,7 @@ private:
     QString _ownerId;
     void _widenToolStates(QSqlDatabase &db);
     void _widenArtifactRoles(QSqlDatabase &db);
+    void _widenPathRoles(QSqlDatabase &db);
     void _widenCheck(QSqlDatabase &db,
                      const QString &table,
                      const QString &anchor,

@@ -6426,6 +6426,10 @@ Save the model now?</source>
         <source>on Windows the post info file inherits the permissions of its folder; it holds the archive password, so keep it in a restricted folder</source>
         <translation>在 Windows 上，信息文件会继承其所在文件夹的权限；它含有压缩包密码，因此请把它放在受限的文件夹中</translation>
     </message>
+    <message>
+        <source>cannot tell where %1 leads (%2)</source>
+        <translation>无法确定 %1 指向何处（%2）</translation>
+    </message>
 </context>
 <context>
     <name>PostingJob</name>
@@ -7028,6 +7032,38 @@ Set PAR2_SOURCE = custom and fix PAR2_PATH in the configuration (PAR2 Settings i
         <source>A temporary file was left next to the nzb: %1</source>
         <translation>nzb 旁边留下了一个临时文件：%1</translation>
     </message>
+    <message>
+        <source>Post info: %1 is not written: %2</source>
+        <translation>信息文件：未写入 %1：%2</translation>
+    </message>
+    <message>
+        <source>Post info: %1 is already there; it was not replaced</source>
+        <translation>信息文件：%1 已存在；未替换</translation>
+    </message>
+    <message>
+        <source>Post info: %1 was written, but its folder could not be made durable</source>
+        <translation>信息文件：已写入 %1，但其文件夹无法持久保存</translation>
+    </message>
+    <message>
+        <source>its folder cannot be created</source>
+        <translation>无法创建其文件夹</translation>
+    </message>
+    <message>
+        <source>it would hold the archive password and its permissions cannot be restricted</source>
+        <translation>它将包含压缩包密码，且无法限制其权限</translation>
+    </message>
+    <message>
+        <source>Post info: a temporary file could not be removed: %1</source>
+        <translation>信息文件：无法删除临时文件：%1</translation>
+    </message>
+    <message>
+        <source>its folder changed</source>
+        <translation>其文件夹已更改</translation>
+    </message>
+    <message>
+        <source>its temporary file cannot be identified</source>
+        <translation>无法识别其临时文件</translation>
+    </message>
 </context>
 <context>
     <name>PostingWidget</name>
@@ -7416,8 +7452,8 @@ Some Usenet indexes ask for one.</source>
         <translation>无法将 NZB 发布到 %1：%2</translation>
     </message>
     <message>
-        <source>The NZB destination %1 is no longer the place reserved for this post: nothing was published (%2)</source>
-        <translation>NZB 目标 %1 已不再是为此发布保留的位置：未发布任何内容（%2）</translation>
+        <source>%1 is no longer the place reserved for this post: nothing was written there (%2)</source>
+        <translation>%1 已不再是为此发布保留的位置：未在此写入任何内容（%2）</translation>
     </message>
 </context>
 <context>

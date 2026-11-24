@@ -141,6 +141,16 @@ struct PostingJobOptions
     //! nzb folder unless that was changed.
     QString postInfoOutput;
 
+    //! A queued post settles its sheet when it is admitted (lot C5.9d): the
+    //! model and pattern above become the effective ones, with the folder a
+    //! relative pattern is read from and POST_INFO_ONLY_ON_SUCCESS. Once
+    //! frozen, an empty model or pattern means none, never the configuration
+    //! of the day; a post without it (older snapshot, historical engine)
+    //! still falls back on the configuration.
+    bool postInfoFrozen = false;
+    QString postInfoOutputBaseDir;
+    bool postInfoOnlySuccess = false;
+
     //! Password announced with -m "password=...", when ngPost did not compress
     //! itself and therefore has no rarPass of its own. It is stored, purged and
     //! published exactly like an archive password, never as a metadata.

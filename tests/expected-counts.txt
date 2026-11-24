@@ -59,7 +59,7 @@ tst_Par2Settings              17  Linux
 tst_PathHelper                45  Linux
 tst_PostFlow                  39  Linux
 tst_PostHistory               54  Linux
-tst_PostInfoTemplate          37  Linux
+tst_PostInfoTemplate          39  Linux
 tst_PostQueue                 27  Linux
 tst_PostingJobOptionsCodec    28  Linux
 tst_QueuePanel                10  Linux
@@ -71,7 +71,7 @@ tst_SourceMoves               23  Linux
 tst_PathKey                   11  Linux
 tst_AtomicPublish             11  Linux
 tst_ExternalToolProcess       18  Linux
-tst_NgPostQueue               26  Linux
+tst_NgPostQueue               31  Linux
 tst_RandomToken                3  Linux
 tst_SecretMasker              22  Linux
 tst_UpdateChecker             46  Linux
@@ -103,7 +103,7 @@ tst_Par2Settings              17  Darwin
 tst_PathHelper                45  Darwin
 tst_PostFlow                  34  Darwin
 tst_PostHistory               54  Darwin
-tst_PostInfoTemplate          37  Darwin
+tst_PostInfoTemplate          39  Darwin
 tst_PostQueue                 27  Darwin
 tst_PostingJobOptionsCodec    28  Darwin
 tst_QueuePanel                10  Darwin
@@ -115,7 +115,7 @@ tst_SourceMoves               23  Darwin
 tst_PathKey                   11  Darwin
 tst_AtomicPublish             11  Darwin
 tst_ExternalToolProcess       10  Darwin
-tst_NgPostQueue               26  Darwin
+tst_NgPostQueue               31  Darwin
 tst_RandomToken                3  Darwin
 tst_SecretMasker              22  Darwin
 tst_UpdateChecker             46  Darwin
@@ -148,7 +148,7 @@ tst_Par2Settings              18  Windows
 tst_PathHelper                38  Windows
 tst_PostFlow                  30  Windows
 tst_PostHistory               54  Windows
-tst_PostInfoTemplate          35  Windows
+tst_PostInfoTemplate          36  Windows
 tst_PostQueue                 27  Windows
 tst_PostingJobOptionsCodec    28  Windows
 tst_QueuePanel                10  Windows
@@ -160,7 +160,7 @@ tst_SourceMoves               22  Windows
 tst_PathKey                    7  Windows
 tst_AtomicPublish              8  Windows
 tst_ExternalToolProcess       17  Windows
-tst_NgPostQueue               25  Windows
+tst_NgPostQueue               28  Windows
 tst_RandomToken                3  Windows
 tst_SecretMasker              22  Windows
 tst_UpdateChecker             46  Windows

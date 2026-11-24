@@ -220,6 +220,20 @@ struct Result
     QStringList warnings;
 };
 
+//! Lot C5.9d: where \a outputPattern puts the file for \a data, checked as
+//! renderToFile() does but nothing created. Absolute as written (a relative
+//! one from \a outputBaseDir, never cleaned: a ".." after a link is the
+//! system's to follow), refused when it is or lies under one of
+//! \a protectedPaths, compared by where they really are (links, aliases).
+Result resolveOutputPath(QString const &outputPattern,
+                         PostInfoData const &data,
+                         QStringList const &protectedPaths,
+                         QString const &outputBaseDir);
+
+//! Whether \a body holds one of the secrets of \a data, raw or escaped as
+//! \a escape writes it: its file must then be readable by its owner only.
+bool bodyHoldsSecret(QString const &body, PostInfoData const &data, Escape escape);
+
 //! Reads \a templatePath, expands \a outputPattern to get the destination,
 //! renders and writes it atomically. Never throws, never aborts a post: every
 //! failure is reported in the returned Result.

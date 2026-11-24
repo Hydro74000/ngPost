@@ -6399,6 +6399,10 @@ Save the model now?</translation>
         <source>on Windows the post info file inherits the permissions of its folder; it holds the archive password, so keep it in a restricted folder</source>
         <translation>on Windows the post info file inherits the permissions of its folder; it holds the archive password, so keep it in a restricted folder</translation>
     </message>
+    <message>
+        <source>cannot tell where %1 leads (%2)</source>
+        <translation>cannot tell where %1 leads (%2)</translation>
+    </message>
 </context>
 <context>
     <name>PostingJob</name>
@@ -6995,6 +6999,38 @@ Set PAR2_SOURCE = custom and fix PAR2_PATH in the configuration (PAR2 Settings i
         <source>A temporary file was left next to the nzb: %1</source>
         <translation>A temporary file was left next to the nzb: %1</translation>
     </message>
+    <message>
+        <source>Post info: %1 is not written: %2</source>
+        <translation>Post info: %1 is not written: %2</translation>
+    </message>
+    <message>
+        <source>Post info: %1 is already there; it was not replaced</source>
+        <translation>Post info: %1 is already there; it was not replaced</translation>
+    </message>
+    <message>
+        <source>Post info: %1 was written, but its folder could not be made durable</source>
+        <translation>Post info: %1 was written, but its folder could not be made durable</translation>
+    </message>
+    <message>
+        <source>its folder cannot be created</source>
+        <translation>its folder cannot be created</translation>
+    </message>
+    <message>
+        <source>it would hold the archive password and its permissions cannot be restricted</source>
+        <translation>it would hold the archive password and its permissions cannot be restricted</translation>
+    </message>
+    <message>
+        <source>Post info: a temporary file could not be removed: %1</source>
+        <translation>Post info: a temporary file could not be removed: %1</translation>
+    </message>
+    <message>
+        <source>its folder changed</source>
+        <translation>its folder changed</translation>
+    </message>
+    <message>
+        <source>its temporary file cannot be identified</source>
+        <translation>its temporary file cannot be identified</translation>
+    </message>
 </context>
 <context>
     <name>PostingWidget</name>
@@ -7382,8 +7418,8 @@ Some Usenet indexes ask for one.</translation>
         <translation>Could not publish the NZB to %1: %2</translation>
     </message>
     <message>
-        <source>The NZB destination %1 is no longer the place reserved for this post: nothing was published (%2)</source>
-        <translation>The NZB destination %1 is no longer the place reserved for this post: nothing was published (%2)</translation>
+        <source>%1 is no longer the place reserved for this post: nothing was written there (%2)</source>
+        <translation>%1 is no longer the place reserved for this post: nothing was written there (%2)</translation>
     </message>
 </context>
 <context>
