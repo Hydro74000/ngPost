@@ -69,19 +69,28 @@ void PostQueue::setRevalidateFunction(std::function<BlockReason(const QueueEntry
     _revalidate = std::move(revalidate);
 }
 
-bool PostQueue::load()
+bool PostQueue::load(QString *error)
 {
+    QString err;
+    const std::optional<QueueSnapshot> snapshot = _store->loadSnapshot(_sessionQueueId, &err);
+    if (!snapshot) {
+        // A read that failed never leaves a queue emptied or cut short: the
+        // model stays as it was (lot C6.1).
+        if (error)
+            *error = err.isEmpty() ? QStringLiteral("queue_unreadable") : err;
+        return false;
+    }
     _entries.clear();
     _orders.clear();
     _orderRevisions.clear();
-    for (const QueueEntry &entry : _store->loadEntries(_sessionQueueId))
+    for (const QueueEntry &entry : snapshot->entries)
         _entries.insert(entry.postId, entry);
-    for (Domain domain : { Domain::Session, Domain::Deferred }) {
-        const QList<qint64> ids = _store->loadOrder(_sessionQueueId, domain);
-        if (!ids.isEmpty())
-            _orders.insert(orderKey(_sessionQueueId, domain), ids);
-    }
-    _intent = _store->loadIntent(_sessionQueueId).value_or(PostNowIntent{});
+    for (auto it = snapshot->orders.cbegin(); it != snapshot->orders.cend(); ++it)
+        if (!it.value().isEmpty())
+            _orders.insert(orderKey(_sessionQueueId, it.key()), it.value());
+    for (auto it = snapshot->orderRevisions.cbegin(); it != snapshot->orderRevisions.cend(); ++it)
+        _orderRevisions.insert(orderKey(_sessionQueueId, it.key()), it.value());
+    _intent = snapshot->intent.value_or(PostNowIntent{});
     emit changed();
     return true;
 }

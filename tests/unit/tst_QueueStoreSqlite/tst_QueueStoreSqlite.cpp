@@ -170,7 +170,8 @@ private slots:
         QString error;
         QVERIFY2(store.initialize(&error), qPrintable(error));
         HistoryQueueStore adapter(&store);
-        QCOMPARE(adapter.loadEntries(QStringLiteral("any")).size(), 0);
+        QString read;
+        QCOMPARE(adapter.loadSnapshot(QStringLiteral("any"), &read)->entries.size(), 0);
         QSqlDatabase db = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"),
                                                     QStringLiteral("check"));
         db.setDatabaseName(path);
@@ -243,6 +244,66 @@ private slots:
         QCOMPARE(reloaded.find(b)->name, QStringLiteral("b"));
         QCOMPARE(reloaded.intent().targetPostId, b);
         QCOMPARE(reloaded.intent().activeRunId, f.queue->find(c)->runId);
+        // The order's revision too: a view taken before the reload still
+        // matches, one taken from a stale order does not (lot C6.1).
+        QCOMPARE(reloaded.view().orderRevision, f.queue->view().orderRevision);
+        QVERIFY(reloaded.view().orderRevision > 0);
+        const QueueCommandResult moved = reloaded.move({ b }, 1, f.queue->view());
+        QVERIFY2(moved.ok(), qPrintable(moved.errorCode));
+    }
+
+    void aQueueIsReadBackWholeOrNotAtAll_data()
+    {
+        QTest::addColumn<QStringList>("broken");
+        QTest::newRow("its entries") << QStringList{ QStringLiteral(
+            "ALTER TABLE post_artifact_sets RENAME TO broken_sets") };
+        QTest::newRow("its orders") << QStringList{ QStringLiteral(
+            "ALTER TABLE post_queue_orders RENAME TO broken_orders") };
+        QTest::newRow("its intent") << QStringList{ QStringLiteral(
+            "ALTER TABLE post_queue_intents RENAME TO broken_intents") };
+        // Read, then a row that cannot be fetched: the loop ends early, in error.
+        QTest::newRow("a row of its orders") << QStringList{
+            QStringLiteral("ALTER TABLE post_queue_orders RENAME TO real_orders"),
+            QStringLiteral("CREATE VIEW post_queue_orders AS SELECT queue_id, restore_state, "
+                           "order_revision FROM real_orders UNION ALL SELECT queue_id, "
+                           "'deferred', json('{') FROM real_orders")
+        };
+    }
+
+    void aQueueIsReadBackWholeOrNotAtAll()
+    {
+        QFETCH(QStringList, broken);
+        Fixture f;
+        const qint64 a = f.add(QStringLiteral("a"));
+        const qint64 b = f.add(QStringLiteral("b"));
+        QVERIFY(f.queue->move({ b }, 0, f.queue->view()).ok());
+        PostQueue loaded(f.adapter.get(), QStringLiteral("queue-A"));
+        QVERIFY(loaded.load());
+        QCOMPARE(loaded.order(), (QList<qint64>{ b, a }));
+        // One part of it cannot be read: nothing of it is taken.
+        for (const QString &statement : broken)
+            f.scalar(statement);
+        PostQueue fresh(f.adapter.get(), QStringLiteral("queue-A"));
+        QString error;
+        QVERIFY(!fresh.load(&error));
+        QVERIFY2(!error.isEmpty(), "a failed read says why");
+        QVERIFY(fresh.order().isEmpty() && !fresh.find(a));
+        // Read again over a queue already there: it stays as it was.
+        QVERIFY(!loaded.load(&error));
+        QCOMPARE(loaded.order(), (QList<qint64>{ b, a }));
+        QVERIFY(loaded.find(a) && loaded.find(b));
+    }
+
+    void anEntryWhoseRecipeCannotBeReadStaysBlocked()
+    {
+        Fixture f;
+        const qint64 a = f.add(QStringLiteral("a"));
+        f.scalar(QStringLiteral("UPDATE post_queue SET options_json='{\"version\":999}'"));
+        PostQueue reloaded(f.adapter.get(), QStringLiteral("queue-A"));
+        QVERIFY(reloaded.load());
+        QVERIFY(reloaded.find(a));
+        QCOMPARE(reloaded.find(a)->blocked.code, QStringLiteral("options_unreadable"));
+        QCOMPARE(reloaded.order(), QList<qint64>{ a });
     }
 
     void anInterruptionRenewsTheRunOnce()

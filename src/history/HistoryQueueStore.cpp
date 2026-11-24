@@ -11,17 +11,8 @@ QueueCommit HistoryQueueStore::commit(const QueueTransaction &transaction)
     return _store->commitQueueTransaction(transaction);
 }
 
-QList<QueueEntry> HistoryQueueStore::loadEntries(const QString &queueId) const
+std::optional<QueueSnapshot> HistoryQueueStore::loadSnapshot(const QString &queueId,
+                                                             QString *error) const
 {
-    return _store->loadQueueEntries(queueId);
-}
-
-QList<qint64> HistoryQueueStore::loadOrder(const QString &queueId, Domain domain) const
-{
-    return _store->loadQueueOrder(queueId, domain);
-}
-
-std::optional<PostNowIntent> HistoryQueueStore::loadIntent(const QString &queueId) const
-{
-    return _store->loadQueueIntent(queueId);
+    return _store->loadQueueSnapshot(queueId, error);
 }

@@ -181,6 +181,11 @@ struct QueueCommandResult
     }
 };
 
+inline size_t qHash(Domain value, size_t seed = 0) noexcept
+{
+    return ::qHash(static_cast<int>(value), seed);
+}
+
 inline size_t qHash(FieldClass value, size_t seed = 0) noexcept
 {
     return ::qHash(static_cast<int>(value), seed);

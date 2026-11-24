@@ -45,8 +45,9 @@ public:
     PostQueue(QueueStore *store, const QString &sessionQueueId, QObject *parent = nullptr);
 
     //! Reads what the store holds for this session queue (and its deferred lot)
-    //! into memory. Used once, at start, before any command.
-    bool load();
+    //! into memory, in one consistent read. Used at start, before any command;
+    //! false, the model untouched, when any part of it cannot be read.
+    bool load(QString *error = nullptr);
 
     // --- reading ---------------------------------------------------------------
     QString sessionQueueId() const { return _sessionQueueId; }

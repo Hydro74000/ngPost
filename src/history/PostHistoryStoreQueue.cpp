@@ -1312,15 +1312,18 @@ bool PostHistoryStore::_writeQueueIntent(QSqlDatabase &db,
 namespace
 {
 
-void readArtifacts(QSqlDatabase &db, QueueEntry &e, const QString &currentId)
+bool readArtifacts(QSqlDatabase &db, QueueEntry &e, const QString &currentId, QString *error)
 {
     QSqlQuery q(db);
     q.prepare(QStringLiteral(
         "SELECT artifact_set_id, generation, recipe_revision, bytes, root, state, retained "
         "FROM post_artifact_sets WHERE post_id=? ORDER BY generation"));
     q.addBindValue(e.postId);
-    if (!q.exec())
-        return;
+    if (!q.exec()) {
+        if (error)
+            *error = q.lastError().text();
+        return false;
+    }
     while (q.next()) {
         const ArtifactSetRef set{ q.value(0).toString(),
                                   q.value(1).toInt(),
@@ -1333,6 +1336,13 @@ void readArtifacts(QSqlDatabase &db, QueueEntry &e, const QString &currentId)
         else if (q.value(6).toInt() != 0 && q.value(5).toString() == QStringLiteral("invalidated"))
             e.retainedSets << set;
     }
+    // A row that could not be fetched ends the loop as the last one would.
+    if (q.lastError().isValid()) {
+        if (error)
+            *error = q.lastError().text();
+        return false;
+    }
+    return true;
 }
 
 QueueEntry entryFromRow(const QSqlQuery &q, const QString &queueId)
@@ -1372,12 +1382,28 @@ QueueEntry entryFromRow(const QSqlQuery &q, const QString &queueId)
 
 } // namespace
 
-QList<QueueEntry> PostHistoryStore::loadQueueEntries(const QString &queueId, QString *error)
+std::optional<QueueSnapshot> PostHistoryStore::loadQueueSnapshot(const QString &queueId,
+                                                                 QString *error)
 {
-    QList<QueueEntry> entries;
     if (!initialize(error))
-        return entries;
+        return std::nullopt;
     QSqlDatabase db = _database(error);
+    // One read transaction: entries, orders and intent as one commit left them.
+    if (!db.isOpen() || !db.transaction()) {
+        if (error && db.isOpen())
+            *error = db.lastError().text();
+        return std::nullopt;
+    }
+    const auto read = _readQueueSnapshot(db, queueId, error);
+    db.rollback(); // nothing written
+    return read;
+}
+
+std::optional<QueueSnapshot> PostHistoryStore::_readQueueSnapshot(QSqlDatabase &db,
+                                                                  const QString &queueId,
+                                                                  QString *error)
+{
+    QueueSnapshot snapshot;
     QSqlQuery q(db);
     q.prepare(QStringLiteral(
         "SELECT q.post_id, q.run_id, r.run_no, q.restore_state, q.origin, q.tab_number, q.held,"
@@ -1393,62 +1419,63 @@ QList<QueueEntry> PostHistoryStore::loadQueueEntries(const QString &queueId, QSt
     q.addBindValue(queueId);
     if (!q.exec()) {
         _setQueryError(error, q);
-        return entries;
+        return std::nullopt;
     }
     while (q.next()) {
         QueueEntry e = entryFromRow(q, queueId);
-        readArtifacts(db, e, q.value(13).toString());
-        entries << e;
+        if (!readArtifacts(db, e, q.value(13).toString(), error))
+            return std::nullopt;
+        snapshot.orders[e.domain] << e.postId; // the order the rows were read in
+        snapshot.entries << e;
     }
-    return entries;
-}
-
-QList<qint64> PostHistoryStore::loadQueueOrder(const QString &queueId,
-                                               Domain domain,
-                                               QString *error)
-{
-    QList<qint64> ids;
-    if (!initialize(error))
-        return ids;
-    QSqlDatabase db = _database(error);
-    QSqlQuery q(db);
-    q.prepare(QStringLiteral("SELECT post_id FROM post_queue WHERE queue_id=? AND restore_state=? "
-                             "ORDER BY position, post_id"));
-    q.addBindValue(queueId);
-    q.addBindValue(restoreState(domain));
-    if (!q.exec())
+    // A row that could not be fetched ends each loop as the last one would.
+    if (q.lastError().isValid()) {
         _setQueryError(error, q);
-    while (q.next())
-        ids << q.value(0).toLongLong();
-    return ids;
-}
-
-std::optional<PostNowIntent> PostHistoryStore::loadQueueIntent(const QString &queueId,
-                                                               QString *error)
-{
-    if (!initialize(error))
         return std::nullopt;
-    QSqlDatabase db = _database(error);
-    QSqlQuery q(db);
-    q.prepare(QStringLiteral(
+    }
+    QSqlQuery revisions(db);
+    revisions.prepare(QStringLiteral(
+        "SELECT restore_state, order_revision FROM post_queue_orders WHERE queue_id=?"));
+    revisions.addBindValue(queueId);
+    if (!revisions.exec()) {
+        _setQueryError(error, revisions);
+        return std::nullopt;
+    }
+    while (revisions.next())
+        snapshot.orderRevisions.insert(revisions.value(0).toString() == QStringLiteral("deferred")
+                                           ? Domain::Deferred
+                                           : Domain::Session,
+                                       static_cast<quint64>(revisions.value(1).toLongLong()));
+    if (revisions.lastError().isValid()) {
+        _setQueryError(error, revisions);
+        return std::nullopt;
+    }
+    QSqlQuery intent(db);
+    intent.prepare(QStringLiteral(
         "SELECT intent_id, target_post_id, target_recipe_revision, active_run_id, state "
         "FROM post_queue_intents WHERE queue_id=?"));
-    q.addBindValue(queueId);
-    if (!q.exec() || !q.next()) {
-        if (q.lastError().isValid())
-            _setQueryError(error, q);
+    intent.addBindValue(queueId);
+    if (!intent.exec()) {
+        _setQueryError(error, intent);
         return std::nullopt;
     }
-    PostNowIntent intent;
-    intent.intentId = q.value(0).toString();
-    intent.queueId = queueId;
-    intent.targetPostId = q.value(1).toLongLong();
-    intent.targetRecipeRevision = static_cast<quint64>(q.value(2).toLongLong());
-    intent.activeRunId = q.value(3).toString();
-    intent.state = q.value(4).toString() == QStringLiteral("switching")
-        ? PostNowIntent::State::Switching
-        : PostNowIntent::State::Pending;
-    return intent;
+    if (intent.next()) {
+        PostNowIntent found;
+        found.intentId = intent.value(0).toString();
+        found.queueId = queueId;
+        found.targetPostId = intent.value(1).toLongLong();
+        found.targetRecipeRevision = static_cast<quint64>(intent.value(2).toLongLong());
+        found.activeRunId = intent.value(3).toString();
+        found.state = intent.value(4).toString() == QStringLiteral("switching")
+            ? PostNowIntent::State::Switching
+            : PostNowIntent::State::Pending;
+        snapshot.intent = found;
+    }
+    if (intent.lastError().isValid()) {
+        _setQueryError(error, intent);
+        return std::nullopt;
+    }
+    return snapshot;
 }
 
 QHash<QString, int> PostHistoryStore::queueIds(QString *error)

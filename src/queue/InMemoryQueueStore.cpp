@@ -5,6 +5,8 @@
 #include <QSet>
 #include <QUuid>
 
+#include <utility>
+
 namespace queue
 {
 
@@ -154,6 +156,7 @@ QueueCommit InMemoryQueueStore::commit(const QueueTransaction &transaction)
         for (qint64 id : order.ids)
             ids << result.assignedIds.value(id, id);
         _orders.insert(orderKey(order.queueId, order.domain), ids);
+        _orderRevisions.insert(orderKey(order.queueId, order.domain), order.revision);
     }
     if (!transaction.dropIntentId.isEmpty()) {
         for (auto it = _intents.begin(); it != _intents.end();) {
@@ -166,25 +169,28 @@ QueueCommit InMemoryQueueStore::commit(const QueueTransaction &transaction)
     return result;
 }
 
-QList<QueueEntry> InMemoryQueueStore::loadEntries(const QString &queueId) const
+std::optional<QueueSnapshot> InMemoryQueueStore::loadSnapshot(const QString &queueId,
+                                                              QString *error) const
 {
-    QList<QueueEntry> entries;
+    if (!_loadFailure.isEmpty()) {
+        if (error)
+            *error = std::exchange(_loadFailure, QString());
+        return std::nullopt;
+    }
+    QueueSnapshot snapshot;
     for (const QueueEntry &entry : _entries)
         if (entry.queueId == queueId)
-            entries << entry;
-    return entries;
-}
-
-QList<qint64> InMemoryQueueStore::loadOrder(const QString &queueId, Domain domain) const
-{
-    return _orders.value(orderKey(queueId, domain));
-}
-
-std::optional<PostNowIntent> InMemoryQueueStore::loadIntent(const QString &queueId) const
-{
-    if (!_intents.contains(queueId))
-        return std::nullopt;
-    return _intents.value(queueId);
+            snapshot.entries << entry;
+    for (Domain domain : { Domain::Session, Domain::Deferred }) {
+        const QString key = orderKey(queueId, domain);
+        if (_orders.contains(key))
+            snapshot.orders.insert(domain, _orders.value(key));
+        if (_orderRevisions.contains(key))
+            snapshot.orderRevisions.insert(domain, _orderRevisions.value(key));
+    }
+    if (_intents.contains(queueId))
+        snapshot.intent = _intents.value(queueId);
+    return snapshot;
 }
 
 } // namespace queue

@@ -1661,35 +1661,18 @@ queue::QueueCommit PostHistoryService::commitQueueTransaction(
     return result;
 }
 
-QList<queue::QueueEntry> PostHistoryService::loadQueueEntries(const QString &queueId,
-                                                              QString *error)
+std::optional<queue::QueueSnapshot> PostHistoryService::loadQueueSnapshot(const QString &queueId,
+                                                                          QString *error)
 {
-    QList<queue::QueueEntry> entries;
+    std::optional<queue::QueueSnapshot> snapshot;
+    QString err = QStringLiteral("history service unavailable");
     _invokeBlocking([&](PostHistoryWorker *worker) {
-        entries = worker->store().loadQueueEntries(queueId, error);
+        err.clear();
+        snapshot = worker->store().loadQueueSnapshot(queueId, &err);
     });
-    return entries;
-}
-
-QList<qint64> PostHistoryService::loadQueueOrder(const QString &queueId,
-                                                 queue::Domain domain,
-                                                 QString *error)
-{
-    QList<qint64> ids;
-    _invokeBlocking([&](PostHistoryWorker *worker) {
-        ids = worker->store().loadQueueOrder(queueId, domain, error);
-    });
-    return ids;
-}
-
-std::optional<queue::PostNowIntent> PostHistoryService::loadQueueIntent(const QString &queueId,
-                                                                        QString *error)
-{
-    std::optional<queue::PostNowIntent> intent;
-    _invokeBlocking([&](PostHistoryWorker *worker) {
-        intent = worker->store().loadQueueIntent(queueId, error);
-    });
-    return intent;
+    if (error)
+        *error = err;
+    return snapshot;
 }
 
 QHash<QString, int> PostHistoryService::queueIds(QString *error)

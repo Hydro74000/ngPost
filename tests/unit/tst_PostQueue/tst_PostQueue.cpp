@@ -325,6 +325,24 @@ private slots:
         QCOMPARE(f.queue.find(a)->artifacts.id, QStringLiteral("set2"));
     }
 
+    void aFailedLoadLeavesTheQueueAsItWas()
+    {
+        Fixture f;
+        const qint64 a = f.add(QStringLiteral("a"));
+        const qint64 b = f.add(QStringLiteral("b"));
+        QVERIFY(f.queue.move({ b }, 0, f.v()).ok());
+        const quint64 revision = f.v().orderRevision;
+        f.store.failNextLoad();
+        QString error;
+        QVERIFY(!f.queue.load(&error));
+        QCOMPARE(error, QStringLiteral("injected_failure"));
+        QCOMPARE(f.queue.order(), (QList<qint64>{ b, a }));
+        // Read back: the same entries, order and revision.
+        QVERIFY(f.queue.load());
+        QCOMPARE(f.queue.order(), (QList<qint64>{ b, a }));
+        QCOMPARE(f.v().orderRevision, revision);
+    }
+
     void aRecipeItsGuardRefusesIsNeverWritten()
     {
         Fixture f;

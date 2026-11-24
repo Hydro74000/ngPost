@@ -25,9 +25,13 @@ class InMemoryQueueStore : public QueueStore
 public:
     QueueCommit commit(const QueueTransaction &transaction) override;
 
-    QList<QueueEntry> loadEntries(const QString &queueId) const override;
-    QList<qint64> loadOrder(const QString &queueId, Domain domain) const override;
-    std::optional<PostNowIntent> loadIntent(const QString &queueId) const override;
+    std::optional<QueueSnapshot> loadSnapshot(const QString &queueId,
+                                              QString *error) const override;
+    //! The next load fails with @p error and reads nothing.
+    void failNextLoad(const QString &error = QStringLiteral("injected_failure"))
+    {
+        _loadFailure = error;
+    }
 
     //! The next @p count commits fail with @p error and change nothing.
     void failNextCommits(int count, const QString &error = QStringLiteral("injected_failure"));
@@ -68,6 +72,8 @@ private:
 
     QHash<qint64, QueueEntry> _entries;
     QHash<QString, QList<qint64>> _orders;
+    QHash<QString, quint64> _orderRevisions;
+    mutable QString _loadFailure;
     QHash<QString, PostNowIntent> _intents; //!< queue id -> intent
     QHash<qint64, RunOutcome> _outcomes;
     QHash<QString, AttemptResult> _results;                //!< run id -> F1

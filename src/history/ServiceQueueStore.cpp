@@ -13,17 +13,8 @@ QueueCommit ServiceQueueStore::commit(const QueueTransaction &transaction)
     return _service->commitQueueTransaction(transaction);
 }
 
-QList<QueueEntry> ServiceQueueStore::loadEntries(const QString &queueId) const
+std::optional<QueueSnapshot> ServiceQueueStore::loadSnapshot(const QString &queueId,
+                                                             QString *error) const
 {
-    return _service->loadQueueEntries(queueId);
-}
-
-QList<qint64> ServiceQueueStore::loadOrder(const QString &queueId, Domain domain) const
-{
-    return _service->loadQueueOrder(queueId, domain);
-}
-
-std::optional<PostNowIntent> ServiceQueueStore::loadIntent(const QString &queueId) const
-{
-    return _service->loadQueueIntent(queueId);
+    return _service->loadQueueSnapshot(queueId, error);
 }

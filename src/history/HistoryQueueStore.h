@@ -28,9 +28,8 @@ public:
     }
 
     queue::QueueCommit commit(const queue::QueueTransaction &transaction) override;
-    QList<queue::QueueEntry> loadEntries(const QString &queueId) const override;
-    QList<qint64> loadOrder(const QString &queueId, queue::Domain domain) const override;
-    std::optional<queue::PostNowIntent> loadIntent(const QString &queueId) const override;
+    std::optional<queue::QueueSnapshot> loadSnapshot(const QString &queueId,
+                                                     QString *error) const override;
 
 private:
     PostHistoryStore *_store;
@@ -45,9 +44,8 @@ public:
     }
 
     queue::QueueCommit commit(const queue::QueueTransaction &transaction) override;
-    QList<queue::QueueEntry> loadEntries(const QString &queueId) const override;
-    QList<qint64> loadOrder(const QString &queueId, queue::Domain domain) const override;
-    std::optional<queue::PostNowIntent> loadIntent(const QString &queueId) const override;
+    std::optional<queue::QueueSnapshot> loadSnapshot(const QString &queueId,
+                                                     QString *error) const override;
 
 private:
     PostHistoryService *_service;

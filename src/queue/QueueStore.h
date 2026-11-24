@@ -167,6 +167,16 @@ struct QueueCommit
     bool ok() const { return error.isEmpty(); }
 };
 
+//! All a queue holds, read at once (lot C6.1): its entries, the order of each
+//! domain with its revision, and its "post now" intent.
+struct QueueSnapshot
+{
+    QList<QueueEntry> entries;
+    QHash<Domain, QList<qint64>> orders;
+    QHash<Domain, quint64> orderRevisions;
+    std::optional<PostNowIntent> intent;
+};
+
 class QueueStore
 {
 public:
@@ -174,10 +184,10 @@ public:
 
     virtual QueueCommit commit(const QueueTransaction &transaction) = 0;
 
-    // Restoration (lot C2): what a claimed queue holds.
-    virtual QList<QueueEntry> loadEntries(const QString &queueId) const = 0;
-    virtual QList<qint64> loadOrder(const QString &queueId, Domain domain) const = 0;
-    virtual std::optional<PostNowIntent> loadIntent(const QString &queueId) const = 0;
+    //! What a queue holds, in one consistent read; nothing at all when any part
+    //! of it cannot be read (@p error says why): never a queue cut short.
+    virtual std::optional<QueueSnapshot> loadSnapshot(const QString &queueId,
+                                                      QString *error) const = 0;
 };
 
 } // namespace queue

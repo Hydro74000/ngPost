@@ -83,7 +83,14 @@ bool NgPost::_ensureQueueEngine()
     _postQueue = new PostQueue(_queueStore,
                                QUuid::createUuid().toString(QUuid::WithoutBraces),
                                this);
-    _postQueue->load();
+    if (!_postQueue->load(&error)) {
+        _error(tr("History database error: %1").arg(error), ERROR_CODE::ERR_HISTORY);
+        delete _postQueue;
+        _postQueue = nullptr;
+        delete _queueStore;
+        _queueStore = nullptr;
+        return false;
+    }
     // Where no stop of a tool can be proven (macOS), a compression renaming its
     // sources aside could never give them back: refused before anything is
     // written (lot C5.12).

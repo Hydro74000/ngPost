@@ -31,6 +31,7 @@ namespace queue
 {
 struct QueueEntry;
 struct QueueTransaction;
+struct QueueSnapshot;
 struct RunOutcome;
 struct AttemptResult;
 struct FinalizationStep;
@@ -438,12 +439,9 @@ public:
     QString ownerId() const { return _ownerId; }
     //! Applies a whole queue transaction in one SQL transaction, or nothing.
     queue::QueueCommit commitQueueTransaction(const queue::QueueTransaction &transaction);
-    QList<queue::QueueEntry> loadQueueEntries(const QString &queueId, QString *error = nullptr);
-    QList<qint64> loadQueueOrder(const QString &queueId,
-                                 queue::Domain domain,
-                                 QString *error = nullptr);
-    std::optional<queue::PostNowIntent> loadQueueIntent(const QString &queueId,
-                                                        QString *error = nullptr);
+    //! See queue::QueueStore::loadSnapshot() (lot C6.1).
+    std::optional<queue::QueueSnapshot> loadQueueSnapshot(const QString &queueId,
+                                                          QString *error = nullptr);
     //! Start-up normalization of interrupted posts, limited to posts no live
     //! owner holds (legacy rows have none). A post still in a queue is never
     //! declared cancelled: its recovery decides from the facts.
@@ -795,6 +793,9 @@ private:
     bool _applyQueueTransaction(QSqlDatabase &db,
                                 const queue::QueueTransaction &transaction,
                                 queue::QueueCommit &result);
+    std::optional<queue::QueueSnapshot> _readQueueSnapshot(QSqlDatabase &db,
+                                                           const QString &queueId,
+                                                           QString *error);
     bool _admitQueueEntry(QSqlDatabase &db, queue::QueueEntry &entry, QString *error);
     bool _admitExistingQueueEntry(QSqlDatabase &db, queue::QueueEntry &entry, QString *error);
     bool _checkPreconditions(QSqlDatabase &db,
