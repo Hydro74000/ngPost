@@ -570,6 +570,7 @@ private:
     bool _obfuscateBeforeCompression(QString const &tmpFolder, QString const &archiveName);
     bool _openWorkspace();
     bool _loadWorkspace(const PostHistoryStore::ArtifactSetRecord *known = nullptr);
+    bool _syncPreparedFiles(QString *failure);
     bool _recordPreparedSet(QString *failure);
     PreparedManifest _loadPreparedSet(QString *failure);
     void _freezeGroups(const QList<PostHistoryStore::ArtifactRecord> &artifacts);

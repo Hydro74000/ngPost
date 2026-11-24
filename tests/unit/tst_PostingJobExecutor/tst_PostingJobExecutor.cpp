@@ -9,6 +9,7 @@
 //
 //========================================================================
 
+#include "FakeTools.h"
 #include "MockNntpServer.h"
 #include "NgPost.h"
 #include "PostingJob.h"
@@ -16,12 +17,19 @@
 #include "TestEnv.h"
 #include "TestMain.h"
 #include "history/HistoryQueueStore.h"
+#include "history/NzbSecret.h"
 #include "history/PostHistoryService.h"
+#include "history/ResumePlanner.h"
 #include "queue/PostQueue.h"
 #include "queue/QueueScheduler.h"
 #include "tools/ExternalToolProcess.h"
+#include "tools/PreparationWorkspace.h"
+#include "tools/SourceMoves.h"
+#include "tools/ToolProofs.h"
 #include "utils/PathHelper.h"
 
+#include <QProcess>
+#include <QScopeGuard>
 #include <QSignalSpy>
 #include <QSqlDatabase>
 #include <QSqlError>
@@ -33,7 +41,9 @@
 #include <QJsonObject>
 #include <QtTest>
 
+#include <cerrno>
 #include <chrono>
+#include <cstdlib>
 #include <cstring>
 #include <memory>
 #include <thread>
@@ -61,127 +71,6 @@ using ngpost::tests::MockNntpServer;
 
 namespace
 {
-
-// --- the fake tools ---------------------------------------------------------------------
-//
-// The test binary stands for rar and par2 (lot C5.6), on every platform: run
-// with NGPOST_FAKE_TOOLS set, it does what NGPOST_FAKE_RAR (or NGPOST_FAKE_PAR2,
-// when given a .par2 file) says, as ';'-separated actions run in order:
-//   touch=<path>   pid=<path>   late=<path> (a descendant creates it 1 s later)
-//   args=<path> (its arguments, one per line)   extra=<name> (a file next to its output)
-//   ignoreterm (POSIX)   sleep=<ms>   write=<bytes> (into its archive or .par2)
-//   exit=<code>
-
-constexpr const char *kLateSwitch = "--fake-late";
-
-void createFile(const QString &path)
-{
-    QFile f(path);
-    if (f.open(QIODevice::WriteOnly))
-        f.close();
-}
-
-//! A descendant of the fake tool, outliving it unless its tree is stopped.
-void spawnLateWriter(const QString &path)
-{
-#ifdef Q_OS_WIN
-    wchar_t self[MAX_PATH] = {};
-    ::GetModuleFileNameW(nullptr, self, MAX_PATH);
-    std::wstring command = L"\"" + std::wstring(self) + L"\" "
-        + QString::fromLatin1(kLateSwitch).toStdWString() + L" \"" + path.toStdWString() + L"\"";
-    STARTUPINFOW startup = {};
-    startup.cb = sizeof startup;
-    PROCESS_INFORMATION info = {};
-    if (::CreateProcessW(nullptr,
-                         command.data(),
-                         nullptr,
-                         nullptr,
-                         FALSE,
-                         CREATE_NO_WINDOW,
-                         nullptr,
-                         nullptr,
-                         &startup,
-                         &info)) {
-        ::CloseHandle(info.hThread);
-        ::CloseHandle(info.hProcess);
-    }
-#else
-    const QByteArray target = QFile::encodeName(path);
-    if (::fork() == 0) {
-        ::sleep(1);
-        const int fd = ::open(target.constData(), O_CREAT | O_WRONLY, 0644);
-        if (fd >= 0)
-            ::close(fd);
-        ::_exit(0);
-    }
-#endif
-}
-
-int fakeTool(int argc, char *argv[])
-{
-    QString rarTarget;
-    QString par2Target;
-    for (int i = 1; i < argc; ++i) {
-        const QString arg = QString::fromLocal8Bit(argv[i]);
-        if (par2Target.isEmpty() && arg.endsWith(QLatin1String(".par2")))
-            par2Target = arg;
-        else if (rarTarget.isEmpty()
-                 && (arg.endsWith(QLatin1String(".rar")) || arg.endsWith(QLatin1String(".7z"))))
-            rarTarget = arg;
-    }
-    const bool par2 = !par2Target.isEmpty();
-    const QString script = par2
-        ? qEnvironmentVariable("NGPOST_FAKE_PAR2", QStringLiteral("write=4000"))
-        : qEnvironmentVariable("NGPOST_FAKE_RAR", QStringLiteral("write=40000"));
-    for (const QString &action : script.split(QLatin1Char(';'), Qt::SkipEmptyParts)) {
-        const QString name = action.section(QLatin1Char('='), 0, 0);
-        const QString value = action.section(QLatin1Char('='), 1);
-        if (name == QLatin1String("touch")) {
-            createFile(value);
-        } else if (name == QLatin1String("pid")) {
-            QFile f(value);
-            if (f.open(QIODevice::WriteOnly))
-                f.write(QByteArray::number(QCoreApplication::applicationPid()));
-        } else if (name == QLatin1String("extra")) {
-            createFile(QFileInfo(par2 ? par2Target : rarTarget).absolutePath() + QLatin1Char('/')
-                       + value); // an output nobody asked for
-        } else if (name == QLatin1String("args")) {
-            QFile f(value);
-            if (f.open(QIODevice::WriteOnly | QIODevice::Text))
-                for (int i = 1; i < argc; ++i)
-                    f.write(QByteArray(argv[i]) + '\n');
-        } else if (name == QLatin1String("late")) {
-            spawnLateWriter(value);
-        } else if (name == QLatin1String("ignoreterm")) {
-#ifndef Q_OS_WIN
-            ::signal(SIGTERM, SIG_IGN);
-#endif
-        } else if (name == QLatin1String("sleep")) {
-            std::this_thread::sleep_for(std::chrono::milliseconds(value.toInt()));
-        } else if (name == QLatin1String("write")) {
-            QFile f(par2 ? par2Target : rarTarget);
-            if (!f.open(QIODevice::WriteOnly))
-                return 2;
-            f.write(QByteArray(value.toInt(), '\0'));
-        } else if (name == QLatin1String("exit")) {
-            return value.toInt();
-        }
-    }
-    return 0;
-}
-
-//! Before the test application: the fake tools and their descendants.
-int fakeToolsMain(int argc, char *argv[])
-{
-    if (argc == 3 && std::strcmp(argv[1], kLateSwitch) == 0) {
-        std::this_thread::sleep_for(std::chrono::seconds(1));
-        createFile(QString::fromLocal8Bit(argv[2]));
-        return 0;
-    }
-    if (qEnvironmentVariableIsSet("NGPOST_FAKE_TOOLS"))
-        return fakeTool(argc, argv);
-    return -1;
-}
 
 void killPid(qint64 pid)
 {
@@ -257,6 +146,10 @@ struct Env
     //! The tool posts run as rar and par2: this binary, as fake tools.
     QString rarProgram = QCoreApplication::applicationFilePath();
     QString par2Program = QCoreApplication::applicationFilePath();
+    //! A server already running elsewhere (a crashing controller's, lot C5.12).
+    quint16 externalPort = 0;
+    //! Extra lines of the configuration.
+    QString extraConfig;
 
     ~Env()
     {
@@ -272,7 +165,7 @@ struct Env
                const QStringList &mockArgs = {},
                const QString &par2Script = {})
     {
-        if (!mock.start(mockArgs)) {
+        if (externalPort == 0 && !mock.start(mockArgs)) {
             *error = QStringLiteral("the mock NNTP server did not start");
             return false;
         }
@@ -284,8 +177,10 @@ struct Env
             return false;
         }
         QTextStream(&conf) << "GROUPS = alt.binaries.test\nthread = 1\nnzbPath = " << root
-                           << "\nPOST_DB = " << dbPath() << "\n[server]\nhost = 127.0.0.1\n"
-                           << "port = " << mock.port() << "\nssl = false\nconnection = 1\n";
+                           << "\nPOST_DB = " << dbPath() << "\n"
+                           << extraConfig << "[server]\nhost = 127.0.0.1\n"
+                           << "port = " << (externalPort ? externalPort : mock.port())
+                           << "\nssl = false\nconnection = 1\n";
         conf.close();
         *error = ngPost->parseDefaultConfig();
         if (!error->isEmpty())
@@ -534,6 +429,144 @@ struct Env
     }
 };
 
+qint64 readPid(const QString &path)
+{
+    QFile f(path);
+    return f.open(QIODevice::ReadOnly) ? f.readAll().trimmed().toLongLong() : 0;
+}
+
+bool alive(qint64 pid)
+{
+    if (pid <= 0)
+        return false;
+#ifdef Q_OS_WIN
+    HANDLE process = ::OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, DWORD(pid));
+    if (!process)
+        return false;
+    DWORD code = 0;
+    const bool running = ::GetExitCodeProcess(process, &code) && code == STILL_ACTIVE;
+    ::CloseHandle(process);
+    return running;
+#else
+    return ::kill(pid_t(pid), 0) == 0 || errno != ESRCH;
+#endif
+}
+
+//! One value of the database at @p dbPath, through a connection of its own.
+QVariant sqlValue(const QString &dbPath, const QString &sql)
+{
+    const QString name = QUuid::createUuid().toString();
+    QVariant value;
+    {
+        QSqlDatabase db = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), name);
+        db.setDatabaseName(dbPath);
+        QSqlQuery q(db);
+        if (db.open() && q.exec(sql) && q.next())
+            value = q.value(0);
+    }
+    QSqlDatabase::removeDatabase(name);
+    return value;
+}
+
+// --- a controller that crashes (lot C5.12) ----------------------------------------------
+//
+// --crash-fixture <facts> <port> <mode>: an NgPost of its own, on the mock
+// server the test runs at <port>, queues a compressed, obfuscated post and
+// prepares it ("prep", "prep-keep": keepRar) until its sources are aside,
+// its tool runs and that tool's descendant lives; or prepares it whole and
+// posts it ("transfer") until an article is confirmed in the history. Then
+// it writes what it knows to <facts>/facts.json and ends at once, no
+// destructor run: its tool's supervisor and the history are left as a crash
+// leaves them.
+
+constexpr const char *kCrashSwitch = "--crash-fixture";
+constexpr const char *kCrashSecret = "crash-secret";
+
+bool crashFactsReady(const Env &env,
+                     qint64 id,
+                     const QString &set,
+                     const QString &facts,
+                     bool transfer)
+{
+    const QString db = env.dbPath();
+    if (transfer)
+        return sqlValue(db,
+                        QStringLiteral("SELECT COUNT(*) FROM post_articles a JOIN post_files f ON "
+                                       "f.id=a.file_id WHERE f.post_id=%1 AND a.status='posted'")
+                            .arg(id))
+                   .toInt()
+            > 0;
+    return sqlValue(db,
+                    QStringLiteral("SELECT COUNT(*) FROM post_source_moves WHERE post_id=%1 AND "
+                                   "state='moved'")
+                        .arg(id))
+               .toInt()
+        > 0
+        && sqlValue(db,
+                    QStringLiteral("SELECT tool_state FROM post_artifact_sets WHERE "
+                                   "artifact_set_id='%1'")
+                        .arg(set))
+               .toString()
+        == QLatin1String("running")
+        && readPid(facts + QStringLiteral("/descendant.pid")) > 0;
+}
+
+int crashFixture(int argc, char *argv[])
+{
+    QCoreApplication app(argc, argv);
+    const QString facts = QString::fromLocal8Bit(argv[2]);
+    const QString mode = QString::fromLocal8Bit(argv[4]);
+    const bool transfer = mode == QLatin1String("transfer");
+    Env env;
+    env.externalPort = static_cast<quint16>(QByteArray(argv[3]).toUInt());
+    env.extraConfig = QStringLiteral("HISTORY_STORE_PASSWORDS = false\n");
+    QString error;
+    const QString rarScript = transfer
+        ? QString()
+        : QStringLiteral("linger=%1/descendant.pid;sleep=60000").arg(facts);
+    if (!env.start(&error, rarScript))
+        return 3;
+    PersistedQueueOptions options = env.post(QStringLiteral("crashed"), true, false, 400000, true);
+    options.job.keepRar = mode == QLatin1String("prep-keep");
+    options.job.rarPass = QString::fromLatin1(kCrashSecret);
+    options.passwordOrigin = PasswordOrigin::Generated;
+    const qint64 id = env.submit(options);
+    if (!env.queue->find(id))
+        return 4;
+    const QString run = env.queue->find(id)->runId;
+    const QString set = env.beginSet(id);
+    if (transfer) {
+        if (!env.prepare(id, run, set, &error))
+            return 5;
+        env.executor->activate(id, run, set);
+    } else {
+        env.executor->prepareStep(id, run, set, PrepStep::Compress);
+    }
+    if (!QTest::qWaitFor([&] { return crashFactsReady(env, id, set, facts, transfer); }, 30000))
+        return 6;
+    QFile out(facts + QStringLiteral("/facts.json"));
+    if (!out.open(QIODevice::WriteOnly))
+        return 7;
+    out.write(QJsonDocument(QJsonObject{ { QStringLiteral("root"), env.root },
+                                         { QStringLiteral("db"), env.dbPath() },
+                                         { QStringLiteral("post"), id },
+                                         { QStringLiteral("run"), run },
+                                         { QStringLiteral("set"), set },
+                                         { QStringLiteral("source"),
+                                           env.source(QStringLiteral("crashed")) } })
+                  .toJson());
+    out.close();
+    std::_Exit(9);
+}
+
+//! Before the test application: the fake tools, or a controller that crashes.
+int beforeTests(int argc, char *argv[])
+{
+    if (argc == 5 && std::strcmp(argv[1], kCrashSwitch) == 0)
+        return crashFixture(argc, argv);
+    return faketools::main(argc, argv);
+}
+
 } // namespace
 
 class tst_PostingJobExecutor : public QObject
@@ -541,6 +574,25 @@ class tst_PostingJobExecutor : public QObject
     Q_OBJECT
 
 private:
+    //! A controller run as crashFixture() in @p mode, crashed: what it knew.
+    static QJsonObject crashController(const QString &mode, const QString &facts, quint16 port)
+    {
+        QProcess controller;
+        QProcessEnvironment environment = QProcessEnvironment::systemEnvironment();
+        environment.insert(QStringLiteral("QT_QPA_PLATFORM"), QStringLiteral("offscreen"));
+        controller.setProcessEnvironment(environment);
+        controller.setProcessChannelMode(QProcess::ForwardedChannels);
+        controller.start(QCoreApplication::applicationFilePath(),
+                         { QLatin1String(kCrashSwitch), facts, QString::number(port), mode });
+        if (!controller.waitForFinished(90000) || controller.exitCode() != 9) {
+            qWarning("the controller ended with %d instead of crashing", controller.exitCode());
+            return {};
+        }
+        QFile known(facts + QStringLiteral("/facts.json"));
+        return known.open(QIODevice::ReadOnly) ? QJsonDocument::fromJson(known.readAll()).object()
+                                               : QJsonObject();
+    }
+
     //! @p path written with @p bytes, its modification time @p mtime when valid.
     static bool writeFile(const QString &path, const QByteArray &bytes, const QDateTime &mtime = {})
     {
@@ -1674,6 +1726,52 @@ private slots:
                  qPrintable(roles(env.set(set)).join(QLatin1Char(','))));
     }
 
+    void aReadOnlyNfoIsPreparedAllTheSame()
+    {
+        Env env;
+        QString error;
+        QVERIFY2(env.start(&error), qPrintable(error));
+        PersistedQueueOptions options = env.post(QStringLiteral("readonly"), true);
+        const QString nfo = env.root + QStringLiteral("/readonly.nfo");
+        QFile file(nfo);
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        file.write("nfo");
+        file.close();
+        QVERIFY(file.setPermissions(QFileDevice::ReadOwner | QFileDevice::ReadUser));
+        const auto writable = qScopeGuard(
+            [&file] { file.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner); });
+        options.job.files << QFileInfo(nfo);
+        options.job.inputPaths << nfo;
+        options.job.keepNfoExtension = true;
+        const qint64 id = env.submit(options);
+        const QString run = env.queue->find(id)->runId;
+        const QString set = env.beginSet(id);
+        // Its copy is ours: made durable all the same.
+        QVERIFY2(env.prepare(id, run, set, &error, { PrepStep::Compress, PrepStep::Collect }),
+                 qPrintable(error));
+        QVERIFY(roles(env.set(set)).contains(QStringLiteral("nfo")));
+    }
+
+    void aVolumeGoneBeforeItsCollectionIsNeverCreatedAgain()
+    {
+        Env env;
+        QString error;
+        QVERIFY2(env.start(&error), qPrintable(error));
+        const qint64 id = env.submit(env.post(QStringLiteral("vanished"), true));
+        const QString run = env.queue->find(id)->runId;
+        const QString set = env.beginSet(id);
+        // Listed by the collection, then removed by someone else before it is
+        // made durable: refused, never created again empty to be posted.
+        qputenv("NGPOST_TEST_REMOVE_BEFORE_SYNC", "vanished-arch.rar");
+        const auto unset = qScopeGuard([] { qunsetenv("NGPOST_TEST_REMOVE_BEFORE_SYNC"); });
+        QVERIFY(!env.prepare(id, run, set, &error, { PrepStep::Compress, PrepStep::Collect }));
+        QVERIFY2(error.contains(QStringLiteral("could not be made durable")), qPrintable(error));
+        QVERIFY(!QFileInfo::exists(env.archiveDir(QStringLiteral("vanished"))
+                                   + QStringLiteral("/vanished-arch.rar")));
+        QVERIFY(env.set(set).state != QStringLiteral("verified"));
+        QVERIFY(env.set(set).artifacts.isEmpty());
+    }
+
     void aPreparationWithoutVolumesFailsItsCollection()
     {
         Env env;
@@ -1686,7 +1784,10 @@ private slots:
         QVERIFY2(error.contains(QStringLiteral("did not make every file"))
                      && !error.contains(QLatin1String(kStepStoreFailed)),
                  qPrintable(error));
-        QCOMPARE(env.set(set).state, QStringLiteral("preparing")); // never verified
+        QVERIFY(env.set(set).state != QStringLiteral("verified")); // never verified
+#ifdef PROVEN_SUPERVISION
+        QVERIFY(!QDir(env.setDir(QStringLiteral("empty"))).exists()); // its tool proven stopped
+#endif
     }
 
     void anOutputNobodyAskedForIsNeverPosted()
@@ -1700,7 +1801,11 @@ private slots:
         const QString set = env.beginSet(id);
         QVERIFY(!env.prepare(id, run, set, &error, { PrepStep::Compress, PrepStep::Collect }));
         QVERIFY2(error.contains(QStringLiteral("debug.log")), qPrintable(error));
-        QCOMPARE(env.set(set).state, QStringLiteral("preparing"));
+        QVERIFY(env.set(set).state != QStringLiteral("verified"));
+#ifdef PROVEN_SUPERVISION
+        QVERIFY(!QFileInfo::exists(env.archiveDir(QStringLiteral("stray"))
+                                   + QStringLiteral("/debug.log"))); // ours: gone with the set
+#endif
     }
 
     void everyNfoAskedForMustBeCopied()
@@ -2045,6 +2150,187 @@ private slots:
 #endif
     }
 
+    void preparedFilesThatCannotBeMadeDurableAreNeverPosted_data()
+    {
+        QTest::addColumn<bool>("keepRar");
+        QTest::newRow("archives deleted") << false;
+        QTest::newRow("archives kept") << true;
+    }
+
+    void preparedFilesThatCannotBeMadeDurableAreNeverPosted()
+    {
+        QFETCH(bool, keepRar);
+        Env env;
+        QString error;
+        QVERIFY2(env.start(&error), qPrintable(error));
+        PersistedQueueOptions options = env.post(QStringLiteral("undurable"), true);
+        options.job.keepRar = keepRar;
+        const qint64 id = env.submit(options);
+        const QString run = env.queue->find(id)->runId;
+        const QString set = env.beginSet(id);
+        // What the tool wrote cannot be flushed: the manifest is never recorded.
+        qputenv("NGPOST_TEST_FAIL_PREPARED_SYNC", "1");
+        const auto unset = qScopeGuard([] { qunsetenv("NGPOST_TEST_FAIL_PREPARED_SYNC"); });
+        QVERIFY(!env.prepare(id, run, set, &error));
+        QVERIFY2(error.contains(QStringLiteral("could not be made durable")), qPrintable(error));
+        QVERIFY(env.set(set).state != QStringLiteral("verified"));
+        QVERIFY(env.set(set).artifacts.isEmpty());
+        QTest::qWait(300);
+        QCOMPARE(env.mock.receivedArticles().size(), 0);
+#ifdef PROVEN_SUPERVISION
+        // Its tool proven stopped: its archives go, unless keepRar keeps them.
+        QTRY_VERIFY(!env.executor->runtime(id));
+        if (keepRar)
+            QVERIFY(QDir(env.archiveDir(QStringLiteral("undurable"))).exists());
+        else
+            QTRY_VERIFY(!QDir(env.archiveDir(QStringLiteral("undurable"))).exists());
+#else
+        // Nothing proves its tool gone: everything stays.
+        QVERIFY(QDir(env.archiveDir(QStringLiteral("undurable"))).exists());
+#endif
+    }
+
+    void aCrashedPreparationGoesBackOnlyOnItsRecordedProof_data()
+    {
+        QTest::addColumn<bool>("keepRar");
+        QTest::newRow("archives deleted") << false;
+        QTest::newRow("archives kept") << true;
+    }
+
+    void aCrashedPreparationGoesBackOnlyOnItsRecordedProof()
+    {
+#ifndef PROVEN_SUPERVISION
+        QSKIP("nothing proves the stop of a tool here (lot C5.12b)");
+#else
+        QFETCH(bool, keepRar);
+        MockNntpServer mock;
+        QVERIFY(mock.start());
+        QTemporaryDir facts;
+        const QJsonObject known = crashController(keepRar ? QStringLiteral("prep-keep")
+                                                          : QStringLiteral("prep"),
+                                                  facts.path(),
+                                                  mock.port());
+        QVERIFY(!known.isEmpty());
+        const QString root = known.value(QStringLiteral("root")).toString();
+        const auto removeRoot = qScopeGuard([&root] { QDir(root).removeRecursively(); });
+        const qint64 post = known.value(QStringLiteral("post")).toInteger();
+        const QString setId = known.value(QStringLiteral("set")).toString();
+        const QString source = known.value(QStringLiteral("source")).toString();
+        // Reopened for the session that crashed, as its claim will (lot C6).
+        PostHistoryStore store(known.value(QStringLiteral("db")).toString(), false);
+        store.setOwnerId(QStringLiteral("owner-test"));
+        QString error;
+        const auto set = store.artifactSet(setId, &error);
+        QVERIFY2(set, qPrintable(error));
+        QCOMPARE(set->state, QStringLiteral("preparing"));
+        QCOMPARE(set->toolState, QStringLiteral("running"));
+        const auto moves = store.unsettledSourceMoves(post, &error);
+        QVERIFY(!moves.isEmpty());
+        for (const PostHistoryStore::SourceMove &move : moves)
+            QCOMPARE(move.state, QStringLiteral("moved"));
+        QVERIFY(!QFileInfo::exists(source));
+        // The lifeline ended: its supervisor stopped the whole tree and proved it.
+        const qint64 descendant = readPid(facts.filePath(QStringLiteral("descendant.pid")));
+        QVERIFY(descendant > 0);
+        QTRY_COMPARE_WITH_TIMEOUT(ExternalToolProcess::proofState(set->toolIdentityJson),
+                                  ExternalToolProcess::State::StoppedVerified,
+                                  20000);
+        QTRY_VERIFY(!alive(descendant));
+        // Proven on disk, not yet in the history: nothing goes back nor away.
+        QCOMPARE(sourcemoves::settle(store, post, &error).restored, 0);
+        QVERIFY(!QFileInfo::exists(source));
+        QVERIFY(QDir(set->plan.archiveDir).exists());
+        // Read back for that very supervision, and recorded, once.
+        QCOMPARE(toolproofs::settle(store, post, &error).proven, 1);
+        QCOMPARE(store.artifactSet(setId)->toolState, QStringLiteral("stopped_verified"));
+        QCOMPARE(toolproofs::settle(store, post, &error).proven, 0);
+        // Then its sources come back, once.
+        QCOMPARE(sourcemoves::settle(store, post, &error).restored, static_cast<int>(moves.size()));
+        QVERIFY(QFileInfo::exists(source));
+        QCOMPARE(sourcemoves::settle(store, post, &error).restored, 0);
+        QVERIFY(store.unsettledSourceMoves(post).isEmpty());
+        // Its folder goes only as proven ours, and as keepRar says.
+        const auto workspace = PreparationWorkspace::plan(set->plan.root,
+                                                          post,
+                                                          set->plan.generation);
+        QVERIFY(workspace);
+        QCOMPARE(workspace->verify(setId, set->markerIdentityJson),
+                 PreparationWorkspace::Status::Ours);
+        if (keepRar) {
+            QVERIFY(!workspace->removeArchives(setId, set->markerIdentityJson, true, &error));
+            QVERIFY(QDir(set->plan.archiveDir).exists());
+        } else {
+            QVERIFY2(workspace->removeArchives(setId, set->markerIdentityJson, false, &error),
+                     qPrintable(error));
+            QVERIFY(!QDir(workspace->setDir).exists());
+            QVERIFY2(store.discardArtifactSet(post, setId, &error), qPrintable(error));
+        }
+#endif
+    }
+
+    void aCrashedTransferKeepsWhatItsResumeNeeds()
+    {
+#ifndef PROVEN_SUPERVISION
+        QSKIP("nothing proves the stop of a tool here (lot C5.12b)");
+#else
+        MockNntpServer mock;
+        QVERIFY(mock.start({ QStringLiteral("--slow-mode-ms"), QStringLiteral("400") }));
+        QTemporaryDir facts;
+        const QJsonObject known = crashController(QStringLiteral("transfer"),
+                                                  facts.path(),
+                                                  mock.port());
+        QVERIFY(!known.isEmpty());
+        const QString root = known.value(QStringLiteral("root")).toString();
+        const auto removeRoot = qScopeGuard([&root] { QDir(root).removeRecursively(); });
+        const qint64 post = known.value(QStringLiteral("post")).toInteger();
+        const QString db = known.value(QStringLiteral("db")).toString();
+        const QString articles = QStringLiteral(
+                                     "SELECT COUNT(*) FROM post_articles a JOIN post_files f ON "
+                                     "f.id=a.file_id WHERE f.post_id=%1")
+                                     .arg(post);
+        const int confirmed = sqlValue(db, articles + QStringLiteral(" AND a.status='posted'"))
+                                  .toInt();
+        QVERIFY(confirmed > 0);
+        // Its manifest, more than what was confirmed, and the Message-ID of
+        // every article it recorded.
+        QVERIFY(sqlValue(db,
+                         QStringLiteral("SELECT SUM(total_articles) FROM post_files WHERE "
+                                        "post_id=%1")
+                             .arg(post))
+                    .toInt()
+                > confirmed);
+        QCOMPARE(sqlValue(db, articles + QStringLiteral(" AND (a.msg_id IS NULL OR a.msg_id='')"))
+                     .toInt(),
+                 0);
+        PostHistoryStore store(db, false);
+        store.setOwnerId(QStringLiteral("owner-test"));
+        QString error;
+        // Its archives, each still the very file the manifest recorded.
+        const auto set = store.artifactSet(known.value(QStringLiteral("set")).toString(), &error);
+        QVERIFY2(set, qPrintable(error));
+        QCOMPARE(set->state, QStringLiteral("verified"));
+        QVERIFY(!set->artifacts.isEmpty());
+        for (const PostHistoryStore::ArtifactRecord &artifact : set->artifacts) {
+            const auto recorded = NativeFileIdentity::fromJson(artifact.identityJson);
+            const auto now = NativeFileIdentity::of(artifact.path);
+            QVERIFY2(recorded && now && recorded->unchanged(*now), qPrintable(artifact.path));
+        }
+        // Its secret, never kept by the history, read back from what it wrote.
+        QList<nzbsecret::Candidate> candidates;
+        const auto headers = store.runHeaders(post, &error);
+        for (const PostHistoryStore::RunHeader &header : headers)
+            candidates << nzbsecret::Candidate{ header.headPath, { header.headIdentityJson } };
+        QCOMPARE(nzbsecret::read(candidates).value_or(QString()), QLatin1String(kCrashSecret));
+        // A resume posts again only what was not confirmed.
+        ResumePlanner planner(&store);
+        const ResumePlanner::Decision decision = planner.check(post, &error);
+        QVERIFY2(decision.state != ResumePlanner::ResumeState::NotResumable,
+                 qPrintable(decision.reason));
+        QCOMPARE(decision.postedArticles, confirmed);
+        QVERIFY(decision.pendingArticles + decision.unknownArticles > 0);
+#endif
+    }
+
     void aConfirmedArticleIsRecordedBeforeTheUiHearsOfIt()
     {
         Env env;
@@ -2222,5 +2508,5 @@ private slots:
     }
 };
 
-NGPOST_TEST_MAIN_WITH(tst_PostingJobExecutor, fakeToolsMain)
+NGPOST_TEST_MAIN_WITH(tst_PostingJobExecutor, beforeTests)
 #include "tst_PostingJobExecutor.moc"

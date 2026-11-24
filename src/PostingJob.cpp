@@ -1000,7 +1000,12 @@ bool PostingJob::runPreparationStep(queue::PrepStep step)
         // The explicit list, durable before the step is acknowledged (lot C5.8).
         if (_queueRuntime && (_doCompress || _doPar2)) {
             QString failure;
-            if (!_recordPreparedSet(&failure)) {
+            if (!_syncPreparedFiles(&failure) || !_recordPreparedSet(&failure)) {
+                // Never trusted, never posted: its tool proven stopped, what it
+                // wrote goes as keepRar says (lot C5.12). A refusal of the
+                // history keeps it all for the step tried again.
+                if (!queue::stepErrorIs(failure, queue::kStepStoreFailed))
+                    _cleanCompressDir();
                 _finishStep(step, false, failure);
                 return false;
             }
@@ -1266,6 +1271,10 @@ void PostingJob::_copyNfoToArchive()
                     : QString("%1_%2.nfo").arg(_rarName).arg(nfoCount);
             QString destPath = _compressDir->filePath(destName);
             if (QFile::copy(srcPath, destPath)) {
+                // Our copy, whatever the rights of its source: writable, as
+                // Windows asks to make it durable (_syncPreparedFiles()).
+                QFile::setPermissions(destPath,
+                                      QFile::permissions(destPath) | QFileDevice::WriteOwner);
                 // remembered, not guessed from the extension later: this is what
                 // keeps __postSize__ on "rar + par2" only
                 _copiedNfoPaths.insert(QFileInfo(destPath).absoluteFilePath());
@@ -4026,6 +4035,47 @@ void PostingJob::_cleanCompressDir()
         _compressDir->removeRecursively();
     if (_ngPost->debugMode())
         _log(tr("Compressed files deleted."));
+}
+
+//! What the tools wrote, durable before it is recorded as verified (lot
+//! C5.12): each file of the set's folder, then the folder itself, so that no
+//! manifest outlives the contents it describes. A file gone since it was
+//! listed is never created again; nothing is written. Windows asks for write
+//! access to flush a file, POSIX for none. Test builds only:
+//! NGPOST_TEST_FAIL_PREPARED_SYNC, and NGPOST_TEST_REMOVE_BEFORE_SYNC (the name
+//! of a file removed once listed).
+bool PostingJob::_syncPreparedFiles(QString *failure)
+{
+    const QString archives = _compressDir ? _compressDir->absolutePath() : QString();
+    bool durable = true;
+#ifdef NGPOST_TESTING
+    durable = !qEnvironmentVariableIsSet("NGPOST_TEST_FAIL_PREPARED_SYNC");
+    const QString removedForTest = qEnvironmentVariable("NGPOST_TEST_REMOVE_BEFORE_SYNC");
+#endif
+    for (const QFileInfo &file : std::as_const(_files)) {
+        const QString path = file.absoluteFilePath();
+        if (!durable || archives.isEmpty() || !path.startsWith(archives + QLatin1Char('/')))
+            continue; // a source a PAR2 alone posts is not ours to write
+#ifdef NGPOST_TESTING
+        if (!removedForTest.isEmpty() && file.fileName() == removedForTest)
+            QFile::remove(path);
+#endif
+        QFile prepared(path);
+#ifdef Q_OS_WIN
+        const QIODevice::OpenMode mode = QIODevice::ReadWrite | QIODevice::ExistingOnly;
+#else
+        const QIODevice::OpenMode mode = QIODevice::ReadOnly | QIODevice::ExistingOnly;
+#endif
+        durable = prepared.open(mode) && atomicpublish::syncFile(prepared);
+    }
+    if (durable && !archives.isEmpty())
+        durable = noreplace::syncDirectory(archives);
+    if (!durable) {
+        *failure = tr("The prepared files of %1 could not be made durable: nothing is posted.")
+                       .arg(_nzbName);
+        _error(*failure);
+    }
+    return durable;
 }
 
 //! Queue runtime (lot C5.8): the explicit list of what the preparation made,

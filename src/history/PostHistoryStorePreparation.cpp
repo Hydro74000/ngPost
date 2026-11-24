@@ -727,6 +727,52 @@ bool PostHistoryStore::recordPreparedArtifacts(qint64 postId,
     }, error);
 }
 
+QStringList PostHistoryStore::artifactSetIds(qint64 postId, QString *error)
+{
+    QStringList ids;
+    if (!initialize(error))
+        return ids;
+    QSqlDatabase db = _database(error);
+    QSqlQuery q(db);
+    q.prepare(QStringLiteral("SELECT artifact_set_id FROM post_artifact_sets WHERE post_id=? AND "
+                             "state<>'discarded' ORDER BY generation"));
+    q.addBindValue(postId);
+    if (!q.exec()) {
+        fail(error, q.lastError().text());
+        return ids;
+    }
+    while (q.next())
+        ids << q.value(0).toString();
+    return ids;
+}
+
+bool PostHistoryStore::recordToolProof(qint64 postId,
+                                       const QString &setId,
+                                       const QString &identityJson,
+                                       QString *error)
+{
+    return _preparationWrite([&](QSqlDatabase &db, QString *err) {
+        int rows = 0;
+        // Only the supervision the proof is about, only a stop not proven yet,
+        // and never under a session that owns the post now.
+        if (identityJson.isEmpty()
+            || !run(db,
+                    QStringLiteral(
+                        "UPDATE post_artifact_sets SET tool_state='stopped_verified' WHERE "
+                        "artifact_set_id=? AND post_id=? AND tool_identity_json=? AND tool_state "
+                        "IN ('starting','running','quiescing','unproven','stopped_verified') AND "
+                        "state<>'discarded' AND EXISTS (SELECT 1 FROM posts WHERE id=? AND "
+                        "(owner_id IS NULL OR owner_id=?))"),
+                    { setId, postId, identityJson, postId, _ownerId },
+                    err,
+                    &rows))
+            return false;
+        if (rows != 1)
+            fail(err, QStringLiteral("tool_proof_refused: %1").arg(setId));
+        return rows == 1;
+    }, error);
+}
+
 std::optional<PostHistoryStore::ArtifactSetRecord> PostHistoryStore::artifactSet(
     const QString &setId,
     QString *error)

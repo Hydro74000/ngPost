@@ -7075,6 +7075,10 @@ Set PAR2_SOURCE = custom and fix PAR2_PATH in the configuration (PAR2 Settings i
         <source>Not deleted, changed or holding something else since the post was queued: %1</source>
         <translation>Not deleted, changed or holding something else since the post was queued: %1</translation>
     </message>
+    <message>
+        <source>The prepared files of %1 could not be made durable: nothing is posted.</source>
+        <translation>The prepared files of %1 could not be made durable: nothing is posted.</translation>
+    </message>
 </context>
 <context>
     <name>PostingWidget</name>

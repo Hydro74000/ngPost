@@ -569,6 +569,16 @@ public:
                                  const QList<ArtifactRecord> &artifacts,
                                  QString *error = nullptr);
     std::optional<ArtifactSetRecord> artifactSet(const QString &setId, QString *error = nullptr);
+    //! The sets of @p postId not discarded, oldest generation first.
+    QStringList artifactSetIds(qint64 postId, QString *error = nullptr);
+    //! A stop its supervisor proved after its controller went (lot C5.12):
+    //! recorded only for the supervision @p identityJson the set holds, a tool
+    //! not proven stopped yet (or already so: idempotent), a set not discarded
+    //! and a post no other session owns. Never "exited": nothing proves it.
+    bool recordToolProof(qint64 postId,
+                         const QString &setId,
+                         const QString &identityJson,
+                         QString *error = nullptr);
     //! A destination, or a resource, a post uses (lot C5.9, post_path_refs).
     struct PathRef
     {

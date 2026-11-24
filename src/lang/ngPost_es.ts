@@ -7108,6 +7108,10 @@ Establezca PAR2_SOURCE = custom y corrija PAR2_PATH en la configuración (Ajuste
         <source>Not deleted, changed or holding something else since the post was queued: %1</source>
         <translation>No eliminados, modificados o con otro contenido desde que la publicación se puso en cola: %1</translation>
     </message>
+    <message>
+        <source>The prepared files of %1 could not be made durable: nothing is posted.</source>
+        <translation>Los archivos preparados de %1 no se pudieron escribir de forma duradera: no se publica nada.</translation>
+    </message>
 </context>
 <context>
     <name>PostingWidget</name>

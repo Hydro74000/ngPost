@@ -7112,6 +7112,10 @@ Stel PAR2_SOURCE = custom in en corrigeer PAR2_PATH in de configuratie (PAR2-ins
         <source>Not deleted, changed or holding something else since the post was queued: %1</source>
         <translation>Niet verwijderd, gewijzigd of met andere inhoud sinds de post in de wachtrij werd gezet: %1</translation>
     </message>
+    <message>
+        <source>The prepared files of %1 could not be made durable: nothing is posted.</source>
+        <translation>De voorbereide bestanden van %1 konden niet duurzaam worden weggeschreven: er wordt niets gepost.</translation>
+    </message>
 </context>
 <context>
     <name>PostingWidget</name>

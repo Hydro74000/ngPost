@@ -669,6 +669,66 @@ private slots:
         QCOMPARE(set->toolIdentityJson, QStringLiteral("{\"pid\":42}"));
     }
 
+    void aProofIsRecordedOnlyForItsOwnSupervision()
+    {
+        Fixture f;
+        const qint64 a = f.add(QStringLiteral("a"), true);
+        const QString run = f.queue->find(a)->runId;
+        QString error;
+        QVERIFY(f.store->createArtifactSet({ QStringLiteral("set-x"),
+                                             a,
+                                             run,
+                                             1,
+                                             0,
+                                             QStringLiteral("/r"),
+                                             QStringLiteral("/r/a"),
+                                             {} },
+                                           &error));
+        const QString mine = QStringLiteral("{\"pid\":\"42\",\"nonce\":\"n1\"}");
+        QVERIFY(f.store->recordToolSupervision(a,
+                                               run,
+                                               QStringLiteral("set-x"),
+                                               QStringLiteral("linux_test"),
+                                               QStringLiteral("starting"),
+                                               mine,
+                                               &error));
+        QVERIFY(f.store->recordToolSupervision(a,
+                                               run,
+                                               QStringLiteral("set-x"),
+                                               {},
+                                               QStringLiteral("running"),
+                                               mine,
+                                               &error));
+        auto state = [&] { return f.store->artifactSet(QStringLiteral("set-x"))->toolState; };
+        // Another supervision's proof is not this one's.
+        QVERIFY(!f.store->recordToolProof(a,
+                                          QStringLiteral("set-x"),
+                                          QStringLiteral("{\"pid\":\"7\"}"),
+                                          &error));
+        QVERIFY2(error.startsWith(QStringLiteral("tool_proof_refused")), qPrintable(error));
+        QCOMPARE(state(), QStringLiteral("running"));
+        // Nor is it taken under another session, nor without one.
+        PostHistoryStore other(f.dir.filePath(QStringLiteral("history.sqlite")), true);
+        other.setOwnerId(QStringLiteral("owner-B"));
+        QVERIFY(!other.recordToolProof(a, QStringLiteral("set-x"), mine, &error));
+        PostHistoryStore nobody(f.dir.filePath(QStringLiteral("history.sqlite")), true);
+        QVERIFY(!nobody.recordToolProof(a, QStringLiteral("set-x"), mine, &error));
+        QCOMPARE(state(), QStringLiteral("running"));
+        // Its own: recorded, and again without harm.
+        QVERIFY2(f.store->recordToolProof(a, QStringLiteral("set-x"), mine, &error),
+                 qPrintable(error));
+        QCOMPARE(state(), QStringLiteral("stopped_verified"));
+        QVERIFY(f.store->recordToolProof(a, QStringLiteral("set-x"), mine, &error));
+        QCOMPARE(f.store->artifactSetIds(a), QStringList{ QStringLiteral("set-x") });
+        // "exited" is never proven, a discarded set never touched again.
+        f.scalar(QStringLiteral("UPDATE post_artifact_sets SET tool_state='exited'"));
+        QVERIFY(!f.store->recordToolProof(a, QStringLiteral("set-x"), mine, &error));
+        f.scalar(QStringLiteral("UPDATE post_artifact_sets SET tool_state='running', "
+                                "state='discarded'"));
+        QVERIFY(!f.store->recordToolProof(a, QStringLiteral("set-x"), mine, &error));
+        QVERIFY(f.store->artifactSetIds(a).isEmpty());
+    }
+
     void anUnsettledJournalKeepsItsPostFromDeletion()
     {
         Fixture f;

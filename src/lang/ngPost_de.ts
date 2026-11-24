@@ -7108,6 +7108,10 @@ Setzen Sie PAR2_SOURCE = custom und korrigieren Sie PAR2_PATH in der Konfigurati
         <source>Not deleted, changed or holding something else since the post was queued: %1</source>
         <translation>Nicht gelöscht, seit dem Einreihen des Posts geändert oder mit anderem Inhalt: %1</translation>
     </message>
+    <message>
+        <source>The prepared files of %1 could not be made durable: nothing is posted.</source>
+        <translation>Die vorbereiteten Dateien von %1 konnten nicht dauerhaft gespeichert werden: es wird nichts gepostet.</translation>
+    </message>
 </context>
 <context>
     <name>PostingWidget</name>

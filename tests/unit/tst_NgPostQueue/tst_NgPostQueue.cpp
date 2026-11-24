@@ -9,6 +9,7 @@
 //
 //========================================================================
 
+#include "FakeTools.h"
 #include "MockNntpServer.h"
 #include "NgPost.h"
 #include "PostingJobOptionsCodec.h"
@@ -23,6 +24,9 @@
 
 #include <QDateTime>
 #include <QDir>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QScopeGuard>
 #include <QSignalSpy>
 #include <QSqlDatabase>
 #include <QSqlError>
@@ -30,7 +34,14 @@
 #include <QUuid>
 #include <QtTest>
 
+#include <cerrno>
 #include <memory>
+
+// Where a supervisor proves the stop of a tool and all its descendants (lot
+// C5.6); macOS runs tools without ever proving anything.
+#if defined(Q_OS_LINUX) || defined(Q_OS_WIN)
+#define PROVEN_SUPERVISION 1
+#endif
 
 using namespace queue;
 using ngpost::tests::HomeSandbox;
@@ -162,6 +173,73 @@ struct Env
         return value;
     }
 };
+
+qint64 readPid(const QString &path)
+{
+    QFile f(path);
+    return f.open(QIODevice::ReadOnly) ? f.readAll().trimmed().toLongLong() : 0;
+}
+
+bool alive(qint64 pid)
+{
+    if (pid <= 0)
+        return false;
+#ifdef Q_OS_WIN
+    HANDLE process = ::OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, DWORD(pid));
+    if (!process)
+        return false;
+    DWORD code = 0;
+    const bool running = ::GetExitCodeProcess(process, &code) && code == STILL_ACTIVE;
+    ::CloseHandle(process);
+    return running;
+#else
+    return ::kill(pid_t(pid), 0) == 0 || errno != ESRCH;
+#endif
+}
+
+void killPid(qint64 pid)
+{
+    if (pid <= 0)
+        return;
+#ifdef Q_OS_WIN
+    if (HANDLE process = ::OpenProcess(PROCESS_TERMINATE, FALSE, DWORD(pid))) {
+        ::TerminateProcess(process, 1);
+        ::CloseHandle(process);
+    }
+#else
+    ::kill(pid_t(pid), SIGKILL);
+#endif
+}
+
+//! The fake tools run as rar (lot C5.12, see FakeTools.h) while it lives.
+struct FakeRar
+{
+    explicit FakeRar(const QString &script)
+    {
+        qputenv("NGPOST_FAKE_TOOLS", "1");
+        qputenv("NGPOST_FAKE_RAR", script.toLocal8Bit());
+    }
+    ~FakeRar()
+    {
+        qunsetenv("NGPOST_FAKE_TOOLS");
+        qunsetenv("NGPOST_FAKE_RAR");
+    }
+};
+
+//! A compressed post, its sources renamed aside first, whose rar is this
+//! binary as a fake tool.
+PostingJobOptions packedPost(const Env &env, const QString &name)
+{
+    PostingJobOptions options = env.post(name);
+    options.doCompress = true;
+    options.obfuscateFileName = true;
+    options.rarPath = QCoreApplication::applicationFilePath();
+    options.rarTool = QStringLiteral("rar");
+    options.rarName = name + QStringLiteral("-arch");
+    options.tmpPath = env.root + QStringLiteral("/tmp");
+    QDir().mkpath(options.tmpPath);
+    return options;
+}
 
 QByteArray contentsOf(const QString &path)
 {
@@ -646,6 +724,127 @@ private slots:
         QTRY_COMPARE_WITH_TIMEOUT(closed.count(), 2, 20000);
         QVERIFY(closed.at(1).at(0).toBool());
         QCOMPARE(env.ngPost->postQueue()->find(admission.postId)->lifecycle, Lifecycle::Queued);
+    }
+
+    void aCloseDuringAToolStopsItsTreeAndBringsTheSourcesBack()
+    {
+#ifndef PROVEN_SUPERVISION
+        QSKIP("nothing proves the stop of a tool here (lot C5.12b)");
+#else
+        Env env;
+        QString error;
+        QVERIFY2(env.start(&error), qPrintable(error));
+        const QString pidFile = env.root + QStringLiteral("/descendant.pid");
+        FakeRar rar(QStringLiteral("linger=%1;sleep=60000").arg(pidFile));
+        const PostingJobOptions options = packedPost(env, QStringLiteral("packed"));
+        const QString source = options.files.first().absoluteFilePath();
+        const NgPost::QueueAdmission admission = env.ngPost->admitPost(options, Origin::Cli);
+        QVERIFY(admission.accepted);
+        // Its sources aside, its tool running, a descendant of that tool alive.
+        QTRY_VERIFY_WITH_TIMEOUT(readPid(pidFile) > 0, 20000);
+        const qint64 descendant = readPid(pidFile);
+        QVERIFY(!QFileInfo::exists(source));
+        QSignalSpy closed(env.ngPost.get(), &NgPost::queueClosed);
+        env.ngPost->closeQueueKeeping();
+        QTRY_COMPARE_WITH_TIMEOUT(closed.count(), 1, 20000);
+        QVERIFY(closed.at(0).at(0).toBool());
+        QTRY_VERIFY(!alive(descendant));
+        // Back under its name, and recorded so; the stop is the history's.
+        QVERIFY(QFileInfo::exists(source));
+        QCOMPARE(env.scalar(QStringLiteral("SELECT COUNT(*) FROM post_source_moves WHERE "
+                                           "state<>'restored'"))
+                     .toInt(),
+                 0);
+        QCOMPARE(env.scalar(QStringLiteral("SELECT tool_state FROM post_artifact_sets")).toString(),
+                 QStringLiteral("stopped_verified"));
+        const QueueEntry *entry = env.ngPost->postQueue()->find(admission.postId);
+        QVERIFY(entry);
+        QCOMPARE(entry->lifecycle, Lifecycle::Queued);
+        QCOMPARE(env.mock.receivedArticles().size(), 0);
+#endif
+    }
+
+    void aCloseWhoseToolStopIsNotRecordedReleasesNothing()
+    {
+#ifndef PROVEN_SUPERVISION
+        QSKIP("nothing proves the stop of a tool here (lot C5.12b)");
+#else
+        Env env;
+        QString error;
+        QVERIFY2(env.start(&error), qPrintable(error));
+        const QString pidFile = env.root + QStringLiteral("/descendant.pid");
+        FakeRar rar(QStringLiteral("linger=%1;sleep=60000").arg(pidFile));
+        const PostingJobOptions options = packedPost(env, QStringLiteral("unrecorded"));
+        const QString source = options.files.first().absoluteFilePath();
+        const NgPost::QueueAdmission admission = env.ngPost->admitPost(options, Origin::Cli);
+        QVERIFY(admission.accepted);
+        QTRY_VERIFY_WITH_TIMEOUT(readPid(pidFile) > 0, 20000);
+        const qint64 descendant = readPid(pidFile);
+        // Its proof comes, the history refuses to hold it.
+        QVERIFY(env.sql(QStringLiteral(
+            "CREATE TRIGGER refuse_proof BEFORE UPDATE OF tool_state ON post_artifact_sets WHEN "
+            "NEW.tool_state='stopped_verified' BEGIN SELECT RAISE(ABORT, 'injected'); END")));
+        QSignalSpy closed(env.ngPost.get(), &NgPost::queueClosed);
+        env.ngPost->closeQueueKeeping();
+        QTRY_COMPARE_WITH_TIMEOUT(closed.count(), 1, 20000);
+        QVERIFY(!closed.at(0).at(0).toBool()); // never announced as kept
+        QTRY_VERIFY(!alive(descendant));
+        // Nothing comes back nor goes on a stop the history does not hold.
+        QVERIFY(!QFileInfo::exists(source));
+        QVERIFY(QDir(QFileInfo(env.root + QStringLiteral("/tmp")).canonicalFilePath()
+                     + QStringLiteral("/ngpost-%1-g1").arg(admission.postId))
+                    .exists());
+        QVERIFY(env.ngPost->postQueue()->find(admission.postId));
+        QCOMPARE(env.mock.receivedArticles().size(), 0);
+#endif
+    }
+
+    void aCloseAfterAnUnprovenStopReleasesNothing()
+    {
+#ifndef PROVEN_SUPERVISION
+        QSKIP("nothing proves the stop of a tool here (lot C5.12b)");
+#else
+        Env env;
+        QString error;
+        QVERIFY2(env.start(&error), qPrintable(error));
+        const QString pidFile = env.root + QStringLiteral("/descendant.pid");
+        FakeRar rar(QStringLiteral("linger=%1;sleep=60000").arg(pidFile));
+        const PostingJobOptions options = packedPost(env, QStringLiteral("unproven"));
+        const QString source = options.files.first().absoluteFilePath();
+        const NgPost::QueueAdmission admission = env.ngPost->admitPost(options, Origin::Cli);
+        QVERIFY(admission.accepted);
+        QTRY_VERIFY_WITH_TIMEOUT(readPid(pidFile) > 0, 20000);
+        const qint64 descendant = readPid(pidFile);
+        const auto leftBehind = qScopeGuard([descendant] { killPid(descendant); });
+        // Its supervisor killed: nothing can prove its tree stopped any more.
+        const qint64 supervisor = QJsonDocument::fromJson(
+                                      env
+                                          .scalar(QStringLiteral(
+                                              "SELECT tool_identity_json FROM post_artifact_sets"))
+                                          .toString()
+                                          .toUtf8())
+                                      .object()
+                                      .value(QStringLiteral("pid"))
+                                      .toString()
+                                      .toLongLong();
+        QVERIFY(supervisor > 0);
+        killPid(supervisor);
+        QTRY_COMPARE_WITH_TIMEOUT(
+            env.scalar(QStringLiteral("SELECT tool_state FROM post_artifact_sets")).toString(),
+            QStringLiteral("unproven"),
+            20000);
+        QSignalSpy closed(env.ngPost.get(), &NgPost::queueClosed);
+        env.ngPost->closeQueueKeeping();
+        // Never announced as kept; nothing renamed back nor deleted.
+        QTRY_COMPARE_WITH_TIMEOUT(closed.count(), 1, 20000);
+        QVERIFY(!closed.at(0).at(0).toBool());
+        QVERIFY(!QFileInfo::exists(source));
+        QVERIFY(QDir(QFileInfo(env.root + QStringLiteral("/tmp")).canonicalFilePath()
+                     + QStringLiteral("/ngpost-%1-g1").arg(admission.postId))
+                    .exists());
+        QVERIFY(env.ngPost->postQueue()->find(admission.postId));
+        QCOMPARE(env.mock.receivedArticles().size(), 0);
+#endif
     }
 
     void aCloseNeverStopsAPostWhoseResultWaits()
@@ -1310,5 +1509,5 @@ private slots:
     }
 };
 
-NGPOST_TEST_MAIN(tst_NgPostQueue)
+NGPOST_TEST_MAIN_WITH(tst_NgPostQueue, faketools::main)
 #include "tst_NgPostQueue.moc"
