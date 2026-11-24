@@ -118,6 +118,22 @@ struct Env
 
     QString dbPath() const { return root + QStringLiteral("/history.sqlite"); }
 
+    //! What the mock received once the articles already on their way have
+    //! landed: the same count twice, 300 ms apart, or -1. A transfer going on
+    //! never settles: its articles keep coming every few milliseconds.
+    int settledArticles() const
+    {
+        int count = static_cast<int>(mock.receivedArticles().size());
+        for (int tries = 0; tries < 20; ++tries) {
+            QTest::qWait(300);
+            const int now = static_cast<int>(mock.receivedArticles().size());
+            if (now == count)
+                return count;
+            count = now;
+        }
+        return -1;
+    }
+
     QFileInfo source(const QString &name, int bytes = 20000) const
     {
         const QString path = root + QStringLiteral("/%1.bin").arg(name);
@@ -391,7 +407,8 @@ private slots:
         env.ngPost->closeAllMonitoringJobs();
         QVERIFY(env.ngPost->postQueue()->isPaused());
         QTest::qWait(500); // what was in flight lands
-        const int received = env.mock.receivedArticles().size();
+        const int received = env.settledArticles(); // what was on its way has landed
+        QVERIFY(received >= 0);
         QTest::qWait(1000);
         QCOMPARE(env.mock.receivedArticles().size(), received); // held, not going on
 
@@ -663,7 +680,8 @@ private slots:
                      .toString(),
                  QStringLiteral("interrupted"));
         QCOMPARE(queue->find(second.postId)->lifecycle, Lifecycle::Queued);
-        const int received = env.mock.receivedArticles().size();
+        const int received = env.settledArticles(); // what was on its way has landed
+        QVERIFY(received >= 0);
         QTest::qWait(500);
         QCOMPARE(env.mock.receivedArticles().size(), received); // nothing goes on or starts
         QCOMPARE(env.scalar(QStringLiteral("SELECT COUNT(*) FROM posts")).toInt(), 2);
@@ -923,7 +941,8 @@ private slots:
         // What the exit tears down: the transfer stops first, its confirmed
         // articles recorded, and nothing is sent after.
         env.ngPost.reset();
-        const int received = env.mock.receivedArticles().size();
+        const int received = env.settledArticles(); // what was on its way has landed
+        QVERIFY(received >= 0);
         QTest::qWait(500);
         QCOMPARE(env.mock.receivedArticles().size(), received);
         const int posted = env
