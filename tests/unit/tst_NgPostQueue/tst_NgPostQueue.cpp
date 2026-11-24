@@ -12,6 +12,7 @@
 #include "FakeTools.h"
 #include "MockNntpServer.h"
 #include "NgPost.h"
+#include "PostingJob.h"
 #include "PostingJobOptionsCodec.h"
 #include "queue/QueueEntry.h"
 #include "TestEnv.h"
@@ -742,6 +743,36 @@ private slots:
         QTRY_COMPARE_WITH_TIMEOUT(closed.count(), 2, 20000);
         QVERIFY(closed.at(1).at(0).toBool());
         QCOMPARE(env.ngPost->postQueue()->find(admission.postId)->lifecycle, Lifecycle::Queued);
+    }
+
+    void obfuscatedCompressionIsRefusedWhereNoStopCanBeProven()
+    {
+        Env env;
+        QString error;
+        QVERIFY2(env.start(&error), qPrintable(error));
+        // As on macOS: nothing would ever prove its tool gone.
+        qputenv("NGPOST_TEST_UNPROVEN_TOOLS", "1");
+        const auto proven = qScopeGuard([] { qunsetenv("NGPOST_TEST_UNPROVEN_TOOLS"); });
+        const PostingJobOptions options = packedPost(env, QStringLiteral("refused"));
+        const QString source = options.files.first().absoluteFilePath();
+        const QByteArray before = contentsOf(source);
+        const NgPost::QueueAdmission refused = env.ngPost->admitPost(options, Origin::Cli);
+        QVERIFY(!refused.accepted);
+        QCOMPARE(refused.outcome, NgPost::QueueAdmission::Outcome::Refused);
+        QCOMPARE(refused.error, PostingJob::sourceMovesRefusal());
+        // Nothing written, nothing reserved, the source as it was.
+        QCOMPARE(env.scalar(QStringLiteral("SELECT COUNT(*) FROM posts")).toInt(), 0);
+        QCOMPARE(env.scalar(QStringLiteral("SELECT COUNT(*) FROM post_path_refs")).toInt(), 0);
+        QCOMPARE(contentsOf(source), before);
+        // Compression alone, or obfuscation alone, is still posted.
+        PostingJobOptions compressed = options;
+        compressed.obfuscateFileName = false;
+        compressed.nzbFilePath = env.root + QStringLiteral("/compressed.nzb");
+        const NgPost::QueueAdmission accepted = env.ngPost->admitPost(compressed, Origin::Cli);
+        QVERIFY2(accepted.accepted, qPrintable(accepted.error));
+        env.ngPost->postQueue()->setHeld({ accepted.postId },
+                                         true,
+                                         env.ngPost->postQueue()->view());
     }
 
     void aCloseDuringAToolStopsItsTreeAndBringsTheSourcesBack()

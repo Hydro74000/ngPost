@@ -189,6 +189,7 @@ private:
     JobExecutionContext _context;
     bool _preparationStopped = false; //!< quiescePreparation() ran: no tool end counts
     bool _artifactCleanupAllowed = false; //!< see allowArtifactCleanup()
+    bool _keptNoticeGiven = false;        //!< see noticeArtifactsKept()
     qint64 _activeMsAtEnd = -1;           //!< transfer time frozen by _stopProducers()
     bool _postActionsQueued = false;
     bool _manifestEngaged = false;   //!< see transferManifestEngaged()
@@ -439,6 +440,11 @@ public:
     bool activationStoreFailed() const { return _activationStoreFailed; }
     //! What a verified set publishes, from its durable record (lot C5.8).
     static PreparedManifest manifestOf(const PostHistoryStore::ArtifactSetRecord &set);
+    //! Why a compression with obfuscated names is refused where no stop of a
+    //! tool can be proven (lot C5.12).
+    static QString sourceMovesRefusal();
+    //! Says where the files of a set stay when no stop can be proven here.
+    void noticeArtifactsKept();
     //! A history write of this run failed: its local end is not reliable.
     bool historyDataUnreliable() const { return _historyDataUnreliable; }
     const JobExecutionContext &executionContext() const { return _context; }
@@ -527,6 +533,7 @@ private slots:
 private:
     //! TMP_RAM when the post fits in it, for an archive or a parity-only post.
     void _chooseTmpPath(bool par2Only);
+    bool _refuseUnprovableMoves(queue::PrepStep step);
     //! Reports the end of a preparation step, queued so the caller's decision
     //! is never re-entered.
     void _finishStep(queue::PrepStep step, bool ok, const QString &reported);

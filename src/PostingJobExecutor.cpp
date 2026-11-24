@@ -283,6 +283,8 @@ void PostingJobExecutor::completeLocalWork(qint64 postId, const QString &runId)
     PostingJob *job = it->job;
     // Only archives whose tool is proven stopped may go (an "exited" one is not).
     job->allowArtifactCleanup(job->hasPostFinishedSuccessfully() && job->preparedSetStopProven());
+    if (!job->preparedSetStopProven())
+        job->noticeArtifactsKept(); // nothing proves them unused (lot C5.12)
     // F2 published something only if articles were sent: no sheet, script or
     // upload for a post that produced no NZB.
     job->runPostFinalizationWork(job->hasTransferStarted());

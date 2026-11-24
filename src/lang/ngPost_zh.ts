@@ -7112,6 +7112,14 @@ Set PAR2_SOURCE = custom and fix PAR2_PATH in the configuration (PAR2 Settings i
         <source>The prepared files of %1 could not be made durable: nothing is posted.</source>
         <translation>%1 的准备文件无法持久写入磁盘：不发布任何内容。</translation>
     </message>
+    <message>
+        <source>Compression with obfuscated file names is not available on this system: ngPost cannot prove here that the archive tool has stopped, so it could never give the source files their names back. Post without obfuscating the names, or without compression.</source>
+        <translation>此系统不支持使用混淆文件名进行压缩：ngPost 无法在此证明归档工具已停止，因此永远无法恢复源文件的名称。请不混淆文件名或不压缩后再发布。</translation>
+    </message>
+    <message>
+        <source>The temporary files of %1 are kept in %2: this system cannot prove that the tool that wrote them has stopped. Delete that folder once you are sure it has.</source>
+        <translation>%1 的临时文件保留在 %2 中：此系统无法证明写入它们的工具已停止。确认其已停止后，请删除该文件夹。</translation>
+    </message>
 </context>
 <context>
     <name>PostingWidget</name>

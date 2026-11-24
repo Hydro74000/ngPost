@@ -959,6 +959,8 @@ bool PostingJob::runPreparationStep(queue::PrepStep step)
     }
     switch (step) {
     case queue::PrepStep::Compress:
+        if (_refuseUnprovableMoves(step))
+            return false;
         // A queue runtime prepares in the folder of its set: its root was
         // chosen (TMP_RAM or TMP_DIR) before the set was recorded.
         if (!_openWorkspace()) {
@@ -1015,6 +1017,39 @@ bool PostingJob::runPreparationStep(queue::PrepStep step)
         return true;
     }
     return false;
+}
+
+//! Where no stop of a tool can be proven (macOS, lot C5.12), what a set's
+//! tools wrote stays: said once, with the folder to delete by hand once that
+//! tool is known to have stopped.
+void PostingJob::noticeArtifactsKept()
+{
+    if (!_queueRuntime || !_workspace || _keepRar || _keptNoticeGiven
+        || ExternalToolProcess::provesStops())
+        return;
+    _keptNoticeGiven = true;
+    _log(tr("The temporary files of %1 are kept in %2: this system cannot prove that the tool "
+            "that wrote them has stopped. Delete that folder once you are sure it has.")
+             .arg(_nzbName, _workspace->setDir));
+}
+
+QString PostingJob::sourceMovesRefusal()
+{
+    return tr("Compression with obfuscated file names is not available on this system: "
+              "ngPost cannot prove here that the archive tool has stopped, so it could never "
+              "give the source files their names back. Post without obfuscating the names, or "
+              "without compression.");
+}
+
+//! An entry queued before (lot C5.12): where no stop can be proven, nothing
+//! is renamed aside, not even its set's folder is made.
+bool PostingJob::_refuseUnprovableMoves(queue::PrepStep step)
+{
+    if (!_queueRuntime || !_doCompress || !_obfuscateFileName || ExternalToolProcess::provesStops())
+        return false;
+    _error(sourceMovesRefusal());
+    _finishStep(step, false, sourceMovesRefusal());
+    return true;
 }
 
 void PostingJob::_finishStep(queue::PrepStep step, bool ok, const QString &reported)
@@ -4016,8 +4051,10 @@ void PostingJob::_cleanCompressDir()
     // A queue runtime deletes only its own set, proven by its marker (lot
     // C5.8); keepRar retains it. Without its workspace, nothing at all.
     if (_queueRuntime) {
-        if (!_toolStopProven())
+        if (!_toolStopProven()) {
+            noticeArtifactsKept();
             return;
+        }
         QString err;
         if (_workspace && !_workspace->removeArchives(_context.setId, _markerJson, _keepRar, &err)
             && !_keepRar)

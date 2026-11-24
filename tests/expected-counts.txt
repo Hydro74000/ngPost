@@ -60,18 +60,18 @@ tst_PathHelper                45  Linux
 tst_PostFlow                  39  Linux
 tst_PostHistory               58  Linux
 tst_PostInfoTemplate          39  Linux
-tst_PostQueue                 28  Linux
+tst_PostQueue                 29  Linux
 tst_PostingJobOptionsCodec    28  Linux
 tst_QueuePanel                10  Linux
 tst_QueueScheduler            43  Linux
 tst_QueueStoreSqlite          80  Linux
-tst_PostingJobExecutor        68  Linux
+tst_PostingJobExecutor        69  Linux
 tst_PreparationWorkspace      13  Linux
 tst_SourceMoves               23  Linux
 tst_PathKey                   11  Linux
 tst_AtomicPublish             11  Linux
 tst_ExternalToolProcess       18  Linux
-tst_NgPostQueue               41  Linux
+tst_NgPostQueue               42  Linux
 tst_RandomToken                3  Linux
 tst_SecretMasker              22  Linux
 tst_UpdateChecker             46  Linux
@@ -92,6 +92,8 @@ tst_Yenc                      30  Linux
 # Lower than Linux where the platform decides: tst_CliParser skips the five
 # cases that isolate the Qt TLS plugins with bwrap, tst_MainWindow skips the
 # GPU probe and the bundled-tool case, tst_VpnProfile skips one install check.
+# tst_PostingJobExecutor skips what needs a proven stop of a tool: crashes,
+# stops, and every compression with obfuscated names, refused there (C5.12b).
 tst_CliParser                 63  Darwin
 tst_FoldersMonitor            10  Darwin
 tst_GoldenNzb                  4  Darwin
@@ -104,18 +106,18 @@ tst_PathHelper                45  Darwin
 tst_PostFlow                  34  Darwin
 tst_PostHistory               58  Darwin
 tst_PostInfoTemplate          39  Darwin
-tst_PostQueue                 28  Darwin
+tst_PostQueue                 29  Darwin
 tst_PostingJobOptionsCodec    28  Darwin
 tst_QueuePanel                10  Darwin
 tst_QueueScheduler            43  Darwin
 tst_QueueStoreSqlite          80  Darwin
-tst_PostingJobExecutor        51  Darwin
+tst_PostingJobExecutor        37  Darwin
 tst_PreparationWorkspace      13  Darwin
 tst_SourceMoves               23  Darwin
 tst_PathKey                   11  Darwin
 tst_AtomicPublish             11  Darwin
 tst_ExternalToolProcess       10  Darwin
-tst_NgPostQueue               38  Darwin
+tst_NgPostQueue               39  Darwin
 tst_RandomToken                3  Darwin
 tst_SecretMasker              22  Darwin
 tst_UpdateChecker             46  Darwin
@@ -149,18 +151,18 @@ tst_PathHelper                38  Windows
 tst_PostFlow                  30  Windows
 tst_PostHistory               58  Windows
 tst_PostInfoTemplate          36  Windows
-tst_PostQueue                 28  Windows
+tst_PostQueue                 29  Windows
 tst_PostingJobOptionsCodec    28  Windows
 tst_QueuePanel                10  Windows
 tst_QueueScheduler            43  Windows
 tst_QueueStoreSqlite          77  Windows
-tst_PostingJobExecutor        64  Windows
+tst_PostingJobExecutor        65  Windows
 tst_PreparationWorkspace      13  Windows
 tst_SourceMoves               22  Windows
 tst_PathKey                    7  Windows
 tst_AtomicPublish              8  Windows
 tst_ExternalToolProcess       17  Windows
-tst_NgPostQueue               37  Windows
+tst_NgPostQueue               38  Windows
 tst_RandomToken                3  Windows
 tst_SecretMasker              22  Windows
 tst_UpdateChecker             46  Windows

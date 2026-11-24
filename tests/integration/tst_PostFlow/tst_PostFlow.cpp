@@ -2232,8 +2232,15 @@ void TestPostFlow::unavailable_compressor_stops_and_preserves_input()
                                sandbox.rootPath(),
                                out);
     QVERIFY2(code > 0, qPrintable(out));
-    QVERIFY2(out.contains(brokenInterpreter ? "Could not start external tool"
-                                            : "Compression tool unavailable"),
+    // Where no stop of a tool can be proven (macOS), the queue engine refuses
+    // the obfuscated compression itself, before any tool or rename (C5.12b).
+    bool refusedUpfront = false;
+#ifdef Q_OS_MACOS
+    refusedUpfront = qgetenv("NGPOST_QUEUE_ENGINE") == "1";
+#endif
+    QVERIFY2(out.contains(refusedUpfront ? "Compression with obfuscated file names is not available"
+                              : brokenInterpreter ? "Could not start external tool"
+                                                  : "Compression tool unavailable"),
              qPrintable(out));
     QVERIFY(!out.contains("Configured NNTP"));
     QVERIFY(input.open(QIODevice::ReadOnly));

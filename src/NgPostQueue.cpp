@@ -26,6 +26,7 @@
 #include "queue/OwnerLock.h"
 #include "queue/PostQueue.h"
 #include "queue/QueueScheduler.h"
+#include "tools/ExternalToolProcess.h"
 #include "tools/ExternalToolResolver.h"
 #include "vpn/VpnManager.h"
 #ifdef __USE_HMI__
@@ -83,6 +84,15 @@ bool NgPost::_ensureQueueEngine()
                                QUuid::createUuid().toString(QUuid::WithoutBraces),
                                this);
     _postQueue->load();
+    // Where no stop of a tool can be proven (macOS), a compression renaming its
+    // sources aside could never give them back: refused before anything is
+    // written (lot C5.12).
+    _postQueue->setRecipeGuard([](const PersistedQueueOptions &options) {
+        return options.job.doCompress && options.job.obfuscateFileName
+                && !ExternalToolProcess::provesStops()
+            ? QStringLiteral("source_moves_unprovable")
+            : QString();
+    });
     _queueExecutor = new PostingJobExecutor(_postQueue,
                                             [this](const QueueEntry &entry,
                                                    const JobExecutionContext &context) {
@@ -359,6 +369,12 @@ NgPost::QueueAdmission NgPost::_queueAdmitted(const QueueCommandResult &result, 
         if (code == QLatin1String("already_represented")) {
             admission.outcome = QueueAdmission::Outcome::AlreadyRepresented;
             return admission; // nothing new, nothing to say
+        }
+        if (code == QLatin1String("source_moves_unprovable")) {
+            admission.outcome = QueueAdmission::Outcome::Refused;
+            admission.error = PostingJob::sourceMovesRefusal();
+            _error(admission.error);
+            return admission;
         }
         // The history, not the post: worth asking again.
         admission.outcome = code == QLatin1String("store_busy")

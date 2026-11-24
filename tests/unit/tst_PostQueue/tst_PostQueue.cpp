@@ -325,6 +325,31 @@ private slots:
         QCOMPARE(f.queue.find(a)->artifacts.id, QStringLiteral("set2"));
     }
 
+    void aRecipeItsGuardRefusesIsNeverWritten()
+    {
+        Fixture f;
+        f.queue.setRecipeGuard([](const PersistedQueueOptions &o) {
+            return o.job.obfuscateFileName ? QStringLiteral("refused_here") : QString();
+        });
+        PersistedQueueOptions refused = makeOptions(QStringLiteral("r"), true);
+        refused.job.obfuscateFileName = true;
+        QCOMPARE(f.queue.submit(refused, Origin::Quick).errorCode, QStringLiteral("refused_here"));
+        QVERIFY(f.queue.order().isEmpty());
+        QCOMPARE(f.store.commitCount(), 0); // nothing written
+        // Edited into what it refuses: the entry stays as it was.
+        const qint64 a = f.add(QStringLiteral("a"), true);
+        PersistedQueueOptions edited = f.queue.find(a)->options;
+        edited.job.obfuscateFileName = true;
+        QCOMPARE(f.queue.edit(a, edited, f.v()).errorCode, QStringLiteral("refused_here"));
+        QVERIFY(!f.queue.find(a)->options.job.obfuscateFileName);
+        // An entry it would refuse now is not duplicated either.
+        f.queue.setRecipeGuard([](const PersistedQueueOptions &o) {
+            return o.job.doCompress ? QStringLiteral("refused_here") : QString();
+        });
+        QCOMPARE(f.queue.duplicate(a, f.v()).errorCode, QStringLiteral("refused_here"));
+        QCOMPARE(f.queue.order(), QList<qint64>{ a });
+    }
+
     void keepRarRetainsInvalidatedArtifacts()
     {
         Fixture f;

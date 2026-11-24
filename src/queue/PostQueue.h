@@ -67,6 +67,10 @@ public:
     void setRerollFunction(std::function<void(PersistedQueueOptions &)> reroll);
     //! Checks again a blocked entry; returns an empty reason when it can run.
     void setRevalidateFunction(std::function<BlockReason(const QueueEntry &)> revalidate);
+    //! What no recipe may ask for here (set by NgPost, lot C5.12): the code of
+    //! a refusal, or empty. Asked before a submission, an edit or a duplicate
+    //! writes anything.
+    void setRecipeGuard(std::function<QString(const PersistedQueueOptions &)> guard);
 
     // --- user commands (plan_queue.md §3.5) ---------------------------------------
     QueueCommandResult submit(const PersistedQueueOptions &options,
@@ -167,6 +171,7 @@ private:
     bool apply(const QueueTransaction &transaction, QueueCommit *result = nullptr);
     QueueTransaction::Order orderUpdate(const OrderRef &ref, const QList<qint64> &ids) const;
     QueueCommandResult commitOrder(const OrderRef &ref, const QList<qint64> &ids, bool dropsIntent);
+    QString refusedRecipe(const PersistedQueueOptions &options) const;
     void releaseArtifacts(QueueEntry &entry, bool keepCurrent) const;
     QueueCommandResult holdOrRelease(const QList<qint64> &ids, bool held);
     //! Order updates and intent drop of entries leaving; true if the intent goes.
@@ -189,6 +194,7 @@ private:
     qint64 _nextPlaceholder = -1;
 
     std::function<void(PersistedQueueOptions &)> _reroll;
+    std::function<QString(const PersistedQueueOptions &)> _recipeGuard;
     std::function<BlockReason(const QueueEntry &)> _revalidate;
 };
 

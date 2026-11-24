@@ -45,6 +45,9 @@ public:
     //! How this platform proves a stop: "linux_subreaper", "windows_job", or
     //! "unavailable" (macOS: tools run, nothing is ever proven, see Exited).
     static QString capability();
+    //! Whether a stop can be proven here: any capability but "unavailable".
+    //! Test builds: NGPOST_TEST_UNPROVEN_TOOLS says no, as on macOS (lot C5.12).
+    static bool provesStops();
 
     explicit ExternalToolProcess(QObject *parent = nullptr);
     //! A tool still running when its controller goes is stopped by its

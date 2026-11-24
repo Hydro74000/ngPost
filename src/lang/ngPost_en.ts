@@ -7079,6 +7079,14 @@ Set PAR2_SOURCE = custom and fix PAR2_PATH in the configuration (PAR2 Settings i
         <source>The prepared files of %1 could not be made durable: nothing is posted.</source>
         <translation>The prepared files of %1 could not be made durable: nothing is posted.</translation>
     </message>
+    <message>
+        <source>Compression with obfuscated file names is not available on this system: ngPost cannot prove here that the archive tool has stopped, so it could never give the source files their names back. Post without obfuscating the names, or without compression.</source>
+        <translation>Compression with obfuscated file names is not available on this system: ngPost cannot prove here that the archive tool has stopped, so it could never give the source files their names back. Post without obfuscating the names, or without compression.</translation>
+    </message>
+    <message>
+        <source>The temporary files of %1 are kept in %2: this system cannot prove that the tool that wrote them has stopped. Delete that folder once you are sure it has.</source>
+        <translation>The temporary files of %1 are kept in %2: this system cannot prove that the tool that wrote them has stopped. Delete that folder once you are sure it has.</translation>
+    </message>
 </context>
 <context>
     <name>PostingWidget</name>

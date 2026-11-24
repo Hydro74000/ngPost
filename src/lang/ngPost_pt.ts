@@ -7111,6 +7111,14 @@ Defina PAR2_SOURCE = custom e corrija PAR2_PATH na configuração (Configuraçõ
         <source>The prepared files of %1 could not be made durable: nothing is posted.</source>
         <translation>Os ficheiros preparados de %1 não puderam ser gravados de forma duradoura: nada é publicado.</translation>
     </message>
+    <message>
+        <source>Compression with obfuscated file names is not available on this system: ngPost cannot prove here that the archive tool has stopped, so it could never give the source files their names back. Post without obfuscating the names, or without compression.</source>
+        <translation>A compressão com nomes de ficheiro ofuscados não está disponível neste sistema: o ngPost não consegue provar aqui que a ferramenta de arquivo parou, pelo que nunca poderia devolver os nomes aos ficheiros de origem. Publique sem ofuscar os nomes ou sem compressão.</translation>
+    </message>
+    <message>
+        <source>The temporary files of %1 are kept in %2: this system cannot prove that the tool that wrote them has stopped. Delete that folder once you are sure it has.</source>
+        <translation>Os ficheiros temporários de %1 são mantidos em %2: este sistema não consegue provar que a ferramenta que os escreveu parou. Elimine essa pasta quando tiver a certeza de que parou.</translation>
+    </message>
 </context>
 <context>
     <name>PostingWidget</name>

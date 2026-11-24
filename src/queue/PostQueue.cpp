@@ -54,6 +54,16 @@ void PostQueue::setRerollFunction(std::function<void(PersistedQueueOptions &)> r
     _reroll = std::move(reroll);
 }
 
+void PostQueue::setRecipeGuard(std::function<QString(const PersistedQueueOptions &)> guard)
+{
+    _recipeGuard = std::move(guard);
+}
+
+QString PostQueue::refusedRecipe(const PersistedQueueOptions &options) const
+{
+    return _recipeGuard ? _recipeGuard(options) : QString();
+}
+
 void PostQueue::setRevalidateFunction(std::function<BlockReason(const QueueEntry &)> revalidate)
 {
     _revalidate = std::move(revalidate);
@@ -385,6 +395,8 @@ QueueCommandResult PostQueue::submit(const PersistedQueueOptions &options,
 {
     if (options.sources.isEmpty())
         return QueueCommandResult::rejected(QStringLiteral("no_source"));
+    if (const QString refused = refusedRecipe(options); !refused.isEmpty())
+        return QueueCommandResult::rejected(refused);
     return admitEntry(newEntry(options, origin, tabNumber));
 }
 
@@ -435,6 +447,8 @@ QueueCommandResult PostQueue::duplicate(qint64 postId, const QueueView &seen)
         return QueueCommandResult::rejected(error);
     const QueueEntry &source = _entries[postId];
     PersistedQueueOptions options = source.options;
+    if (const QString refused = refusedRecipe(options); !refused.isEmpty())
+        return QueueCommandResult::rejected(refused);
     options.job.nzbFilePath = duplicateNzbPath(options.job.nzbFilePath);
     if (_reroll)
         _reroll(options);
@@ -609,6 +623,8 @@ QueueCommandResult PostQueue::edit(qint64 postId,
     const QSet<FieldClass> changedClass = optionscodec::changedClasses(entry.options, options);
     if (changedClass.isEmpty())
         return QueueCommandResult::done({ postId });
+    if (const QString refused = refusedRecipe(options); !refused.isEmpty())
+        return QueueCommandResult::rejected(refused);
     if (entry.transferManifestEngaged) {
         // Only keepRar: ResumePlanner forces the other operation options.
         if (changedClass != QSet<FieldClass>{ FieldClass::Operation }

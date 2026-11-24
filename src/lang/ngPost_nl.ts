@@ -7116,6 +7116,14 @@ Stel PAR2_SOURCE = custom in en corrigeer PAR2_PATH in de configuratie (PAR2-ins
         <source>The prepared files of %1 could not be made durable: nothing is posted.</source>
         <translation>De voorbereide bestanden van %1 konden niet duurzaam worden weggeschreven: er wordt niets gepost.</translation>
     </message>
+    <message>
+        <source>Compression with obfuscated file names is not available on this system: ngPost cannot prove here that the archive tool has stopped, so it could never give the source files their names back. Post without obfuscating the names, or without compression.</source>
+        <translation>Comprimeren met verhulde bestandsnamen is op dit systeem niet beschikbaar: ngPost kan hier niet aantonen dat het archiefprogramma is gestopt, en zou de bronbestanden dus nooit hun namen kunnen teruggeven. Post zonder de namen te verhullen, of zonder compressie.</translation>
+    </message>
+    <message>
+        <source>The temporary files of %1 are kept in %2: this system cannot prove that the tool that wrote them has stopped. Delete that folder once you are sure it has.</source>
+        <translation>De tijdelijke bestanden van %1 blijven bewaard in %2: dit systeem kan niet aantonen dat het programma dat ze schreef is gestopt. Verwijder die map zodra u zeker weet dat dat zo is.</translation>
+    </message>
 </context>
 <context>
     <name>PostingWidget</name>

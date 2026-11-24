@@ -152,6 +152,15 @@ QString ExternalToolProcess::capability()
 #endif
 }
 
+bool ExternalToolProcess::provesStops()
+{
+#ifdef NGPOST_TESTING
+    if (qEnvironmentVariableIsSet("NGPOST_TEST_UNPROVEN_TOOLS"))
+        return false;
+#endif
+    return capability() != QLatin1String("unavailable");
+}
+
 ExternalToolProcess::ExternalToolProcess(QObject *parent)
     : QObject(parent)
     , _supervisorProgram(QCoreApplication::applicationFilePath())

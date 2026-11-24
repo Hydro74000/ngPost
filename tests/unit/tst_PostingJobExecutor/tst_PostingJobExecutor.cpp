@@ -65,6 +65,16 @@
 #define PROVEN_SUPERVISION 1
 #endif
 
+// A compression with obfuscated names is refused where no stop of its tool can
+// be proven (macOS, lot C5.12b): the tests of those renames run elsewhere, and
+// anEntryQueuedBeforeIsNeverRenamedWhereNoStopCanBeProven tells the refusal.
+#ifdef PROVEN_SUPERVISION
+#define SKIP_WITHOUT_SOURCE_MOVES() (void)0
+#else
+#define SKIP_WITHOUT_SOURCE_MOVES()                                                                \
+    QSKIP("a compression with obfuscated names is refused here (lot C5.12b)")
+#endif
+
 using namespace queue;
 using ngpost::tests::HomeSandbox;
 using ngpost::tests::MockNntpServer;
@@ -773,6 +783,7 @@ private slots:
 
     void aRefusedSupervisionRunsNoTool()
     {
+        SKIP_WITHOUT_SOURCE_MOVES();
         Env env;
         QString error;
         const QString ran = env.sandbox.rootPath() + QStringLiteral("/rar-ran");
@@ -824,6 +835,7 @@ private slots:
 
     void aToolThatCannotStartFailsItsStep()
     {
+        SKIP_WITHOUT_SOURCE_MOVES();
         Env env;
         QString error;
         QVERIFY2(env.start(&error), qPrintable(error));
@@ -852,6 +864,7 @@ private slots:
 
     void aFailingToolFailsItsStep()
     {
+        SKIP_WITHOUT_SOURCE_MOVES();
         Env env;
         QString error;
         QVERIFY2(env.start(&error, QStringLiteral("exit=3")), qPrintable(error));
@@ -864,17 +877,9 @@ private slots:
         const QString stepErr = steps.first().at(5).toString();
         QVERIFY2(stepErr.contains(QStringLiteral("compression: 3")), qPrintable(stepErr));
         QVERIFY(!stepErrorIs(stepErr, kStepToolUnproven)); // a failure, not a stuck tool
-#ifdef PROVEN_SUPERVISION
         QVERIFY(QFileInfo::exists(env.source(QStringLiteral("failing")))); // name back
         QVERIFY(!QDir(env.archiveDir(QStringLiteral("failing"))).exists());
         QTRY_VERIFY(!env.executor->runtime(id));
-#else
-        // Ended on its own (Exited), but nothing proves its descendants gone:
-        // nothing renamed back or deleted, and the runtime keeps the map back.
-        QVERIFY(!QFileInfo::exists(env.source(QStringLiteral("failing"))));
-        QVERIFY(QDir(env.archiveDir(QStringLiteral("failing"))).exists());
-        QVERIFY(env.executor->runtime(id));
-#endif
     }
 
     void anEmptyPar2FailsItsStep()
@@ -900,6 +905,7 @@ private slots:
 
     void stoppingBeforeTheToolRunsProvesItNeverRan()
     {
+        SKIP_WITHOUT_SOURCE_MOVES();
         Env env;
         QString error;
         const QString ran = env.sandbox.rootPath() + QStringLiteral("/rar-ran");
@@ -925,6 +931,7 @@ private slots:
 
     void stoppingARunningToolStopsItsDescendants()
     {
+        SKIP_WITHOUT_SOURCE_MOVES();
         Env env;
         QString error;
         const QString late = env.sandbox.rootPath() + QStringLiteral("/late-write");
@@ -940,18 +947,10 @@ private slots:
         env.executor->interrupt(id, run, Disposition::Keep);
         env.executor->interrupt(id, run, Disposition::Keep); // the same stop, under way
         QTRY_COMPARE_WITH_TIMEOUT(quiesced.size(), 1, 10000);
-#ifdef PROVEN_SUPERVISION
         QVERIFY(quiesced.first().at(2).toBool());
         QVERIFY(!env.executor->runtime(id));
         QVERIFY(QFileInfo::exists(env.source(QStringLiteral("stopped")))); // name back
         QCOMPARE(env.set(set).toolState, QStringLiteral("stopped_verified"));
-#else
-        // Stopped, but never proven: everything stays where it is.
-        QVERIFY(!quiesced.first().at(2).toBool());
-        QVERIFY(env.executor->runtime(id));
-        QVERIFY(!QFileInfo::exists(env.source(QStringLiteral("stopped"))));
-        QCOMPARE(env.set(set).toolState, QStringLiteral("unproven"));
-#endif
         QTest::qWait(1500);
         QCOMPARE(quiesced.size(), 1);      // one answer for the stop asked twice
         QCOMPARE(steps.size(), 0);         // the killed tool's end is not a step end
@@ -1016,41 +1015,25 @@ private slots:
 
     void aPreparedPostIsReleasedOnlyOnceItsToolsAreProven()
     {
+        SKIP_WITHOUT_SOURCE_MOVES();
         Env env;
         QString error;
         QVERIFY2(env.start(&error), qPrintable(error));
         const qint64 id = env.submit(env.post(QStringLiteral("held"), true, true, 64000, true));
         const QString run = env.queue->find(id)->runId;
         const QString set = env.beginSet(id);
-#ifdef PROVEN_SUPERVISION
         QVERIFY2(env.prepare(id, run, set, &error), qPrintable(error));
-#else
-        // Its sources never come back: the collection refuses to go on.
-        QVERIFY(!env.prepare(id, run, set, &error));
-        QVERIFY2(error.contains(QLatin1String(kStepSourcesPending)), qPrintable(error));
-#endif
         QSignalSpy quiesced(env.executor.get(), &QueueExecutor::quiesced);
-#ifdef PROVEN_SUPERVISION
         QTRY_VERIFY(!env.executor->runtime(id));
         QVERIFY(QFileInfo::exists(env.source(QStringLiteral("held")))); // name back
         env.executor->interrupt(id, run, Disposition::Keep);
         QTRY_COMPARE(quiesced.size(), 1);
         QVERIFY(quiesced.first().at(2).toBool());
-#else
-        // Only "exited": its sources keep their names, the runtime its guard,
-        // and a stop of the prepared post is never taken as proven.
-        QTest::qWait(200);
-        QVERIFY(env.executor->runtime(id));
-        QVERIFY(!QFileInfo::exists(env.source(QStringLiteral("held"))));
-        env.executor->interrupt(id, run, Disposition::Keep);
-        QTRY_COMPARE(quiesced.size(), 1);
-        QVERIFY(!quiesced.first().at(2).toBool());
-        QVERIFY(env.executor->runtime(id));
-#endif
     }
 
     void aLostSupervisorLeavesEverythingInPlace()
     {
+        SKIP_WITHOUT_SOURCE_MOVES();
         Env env;
         QString error;
         const QString pidFile = env.sandbox.rootPath() + QStringLiteral("/rar-pid");
@@ -1082,6 +1065,7 @@ private slots:
 
     void aStopThatCannotBeProvenKeepsEverything()
     {
+        SKIP_WITHOUT_SOURCE_MOVES();
 #ifdef Q_OS_WIN
         QSKIP("a job object ends its tree at once: no stop can be lost on its way");
 #else
@@ -1118,6 +1102,7 @@ private slots:
 
     void destroyingAPreparingRuntimeKeepsItsFiles()
     {
+        SKIP_WITHOUT_SOURCE_MOVES();
         Env env;
         QString error;
         const QString late = env.sandbox.rootPath() + QStringLiteral("/late-write");
@@ -1132,11 +1117,9 @@ private slots:
         // Nothing proves it stopped yet: names and files stay.
         QVERIFY(!QFileInfo::exists(env.source(QStringLiteral("dropped"))));
         QVERIFY(QDir(env.archiveDir(QStringLiteral("dropped"))).exists());
-#ifdef PROVEN_SUPERVISION
         // The end of its lifeline: the supervisor stops the tree, then proves it.
         const QDir proofs(PathHelper::configDir() + QStringLiteral("/tool-proofs"));
         QTRY_VERIFY_WITH_TIMEOUT(!proofs.entryList(QDir::Files).isEmpty(), 10000);
-#endif
         QTest::qWait(1500);
         QVERIFY(!QFileInfo::exists(late));
     }
@@ -1145,6 +1128,7 @@ private slots:
 
     void obfuscatedSourcesAreJournaled()
     {
+        SKIP_WITHOUT_SOURCE_MOVES();
         Env env;
         QString error;
         QVERIFY2(env.start(&error), qPrintable(error));
@@ -1155,18 +1139,35 @@ private slots:
         env.executor->prepareStep(id, run, env.beginSet(id), PrepStep::Compress);
         QTRY_COMPARE_WITH_TIMEOUT(steps.size(), 1, 15000);
         QVERIFY(steps.first().at(4).toBool());
-#ifdef PROVEN_SUPERVISION
         QCOMPARE(env.moveStates(id), QStringList{ QStringLiteral("restored") });
         QVERIFY(QFileInfo::exists(env.source(QStringLiteral("journaled"))));
-#else
-        // Only "exited": still aside, and the journal says where.
-        QCOMPARE(env.moveStates(id), QStringList{ QStringLiteral("moved") });
-        QVERIFY(!QFileInfo::exists(env.source(QStringLiteral("journaled"))));
-#endif
+    }
+
+    void anEntryQueuedBeforeIsNeverRenamedWhereNoStopCanBeProven()
+    {
+        Env env;
+        QString error;
+        QVERIFY2(env.start(&error), qPrintable(error));
+        const qint64 id = env.submit(env.post(QStringLiteral("unmoved"), true, false, 64000, true));
+        const QString run = env.queue->find(id)->runId;
+        const QString set = env.beginSet(id);
+        // Queued before; launched where nothing would prove its tool gone.
+        qputenv("NGPOST_TEST_UNPROVEN_TOOLS", "1");
+        const auto proven = qScopeGuard([] { qunsetenv("NGPOST_TEST_UNPROVEN_TOOLS"); });
+        QVERIFY(!env.prepare(id, run, set, &error, { PrepStep::Compress }));
+        QVERIFY2(error.contains(PostingJob::sourceMovesRefusal()), qPrintable(error));
+        // Not a source renamed, not a folder made, not a tool started.
+        QVERIFY(QFileInfo::exists(env.source(QStringLiteral("unmoved"))));
+        QCOMPARE(sqlValue(env.dbPath(), QStringLiteral("SELECT COUNT(*) FROM post_source_moves"))
+                     .toInt(),
+                 0);
+        QVERIFY(!QDir(env.setDir(QStringLiteral("unmoved"))).exists());
+        QCOMPARE(env.set(set).toolState, QStringLiteral("idle"));
     }
 
     void aRefusedJournalMovesNoSource()
     {
+        SKIP_WITHOUT_SOURCE_MOVES();
         Env env;
         QString error;
         const QString ran = env.sandbox.rootPath() + QStringLiteral("/rar-ran");
@@ -1200,6 +1201,7 @@ private slots:
 
     void withoutAnAtomicRenameNoSourceIsPostedUnderItsName()
     {
+        SKIP_WITHOUT_SOURCE_MOVES();
         Env env;
         QString error;
         const QString ran = env.sandbox.rootPath() + QStringLiteral("/rar-ran");
@@ -1280,6 +1282,7 @@ private slots:
 
     void anUnrecordedRollbackComesBeforeAFailedObfuscation()
     {
+        SKIP_WITHOUT_SOURCE_MOVES();
 #ifdef Q_OS_WIN
         QSKIP("a source that cannot be moved aside is a symbolic link here");
 #else
@@ -1463,6 +1466,7 @@ private slots:
 
     void contentSettingsAreTheOnesFrozenWithThePost()
     {
+        SKIP_WITHOUT_SOURCE_MOVES();
         Env env;
         QString error;
         QVERIFY2(env.start(&error), qPrintable(error));
@@ -1561,6 +1565,7 @@ private slots:
 
     void markersAndStagingAreNeverPosted()
     {
+        SKIP_WITHOUT_SOURCE_MOVES();
         Env env;
         QString error;
         const QString par2Args = env.sandbox.rootPath() + QStringLiteral("/par2-args");
@@ -1579,7 +1584,6 @@ private slots:
         QVERIFY(args.open(QIODevice::ReadOnly));
         const QByteArray given = args.readAll();
         QVERIFY2(!given.contains(".ngpost-set") && !given.contains("/staging"), given.constData());
-#ifdef PROVEN_SUPERVISION
         const PreparedManifest manifest = PostingJob::manifestOf(env.set(set));
         QVERIFY(manifest.isValid());
         for (const QString &file : manifest.files) {
@@ -1587,7 +1591,6 @@ private slots:
                      qPrintable(file));
             QVERIFY(!file.endsWith(QStringLiteral(".ngpost-set")));
         }
-#endif
     }
 
     void aSetFolderAlreadyThereIsNeverTouched()
