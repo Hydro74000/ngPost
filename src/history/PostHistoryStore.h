@@ -20,6 +20,7 @@ class QSqlDatabase;
 class QSqlQuery;
 class QTextStream;
 struct PostingJobOptions;
+struct PersistedQueueOptions;
 
 #include <QHash>
 #include <functional>
@@ -501,8 +502,13 @@ public:
         QString runId;
         QString setId;
     };
-    //! The places of a new set (or of the one the queue just opened for the run).
+    //! The places of a new set (or of the one the queue just opened for the run),
+    //! its folder reserved with it (lot C5.9e).
     bool createArtifactSet(const ArtifactSetPlan &plan, QString *error = nullptr);
+    //! A set whose folder is proven gone: discarded, and its folder's
+    //! reservation let go with it, atomically; its post's sources too once
+    //! nothing needs them (lot C5.9e).
+    bool discardArtifactSet(qint64 postId, const QString &setId, QString *error = nullptr);
     //! The marker that proves a folder is the set's, once created.
     bool recordArtifactMarker(qint64 postId,
                               const QString &runId,
@@ -556,6 +562,7 @@ public:
         QString scope;        //!< exact, or tree (the folder and all it holds)
         QString access;       //!< read, write, destructive
         QString identityJson; //!< NativeFileIdentity of what is there, when known
+        QString artifactSetId; //!< a workspace: the prepared set it is the folder of
         //! The same reference, whatever identity it carries.
         bool operator==(const PathRef &o) const
         {
@@ -659,8 +666,18 @@ private:
     //! the path in @p job, the references to reserve in @p refs.
     bool _chooseDestination(QSqlDatabase &db,
                             PostingJobOptions &job,
+                            const QList<PathRef> &ownSources,
                             QList<PathRef> *refs,
                             QString *error);
+    //! What a post reads, and deletes or renames when it says so (lot C5.9e):
+    //! one reference per source, a folder whole, where it leads.
+    static bool _sourceRefs(const PersistedQueueOptions &options,
+                            QList<PathRef> *refs,
+                            QString *error);
+    //! Whether a post deletes or renames its sources (destructive references).
+    static bool sourcesMutated(const PersistedQueueOptions &options);
+    //! SQL condition: something still needs a post's sources (lot C5.9e).
+    static QString sourcesNeeded();
     //! Before an upsert: a post not transferred yet whose destination (path,
     //! or NFO asked) differs from what it holds lets its places go and has
     //! another chosen; @p chosen says so.
@@ -672,6 +689,14 @@ private:
     //! The NZB and NFO places of @p postId released, once it is out of the
     //! queue and belongs to no session (its local work is over).
     bool _releaseDestination(QSqlDatabase &db, qint64 postId, QString *error);
+    bool _releaseSources(QSqlDatabase &db, qint64 postId, QString *error);
+    bool _reserveWorkspace(QSqlDatabase &db, const ArtifactSetPlan &plan, QString *error);
+    bool _reserveMoveTarget(QSqlDatabase &db,
+                            qint64 postId,
+                            const QString &runId,
+                            const QString &setId,
+                            const QString &target,
+                            QString *error);
     bool _reserveOwnDestination(QSqlDatabase &db, const queue::QueueEntry &entry, QString *error);
     bool _writeNzbPublication(qint64 postId, const NzbPublication &publication, QString *error);
     //! reservePaths() inside a write transaction the caller holds, such as

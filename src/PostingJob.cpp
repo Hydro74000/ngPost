@@ -3720,6 +3720,22 @@ void PostingJob::_failToolStep(queue::PrepStep step, const QString &error)
         _abortBeforeTransfer();
 }
 
+//! A queued post's set whose folder is gone, proven absent, its sources
+//! settled: discarded, and its folder's reservation let go (lot C5.9e). A
+//! folder still there (staging left, keepRar) keeps both.
+void PostingJob::_discardSetIfGone()
+{
+    if (!_workspace || _context.setId.isEmpty() || !_unsettledMoves.isEmpty()
+        || NativeFileIdentity::probe(_workspace->setDir) != NativeFileIdentity::Presence::Absent)
+        return;
+    QString err;
+    if (_historyPostId && _ngPost->historyService()
+        && !_ngPost->historyService()->discardArtifactSet(_historyPostId, _context.setId, &err))
+        _log(tr("The temporary files of %1 are gone, but the history still holds their "
+                "folder: %2")
+                 .arg(_nzbName, err));
+}
+
 void PostingJob::_cleanCompressDir()
 {
     // Nothing is deleted while a source move is not recorded: its record
@@ -3735,6 +3751,8 @@ void PostingJob::_cleanCompressDir()
         if (_workspace && !_workspace->removeArchives(_context.setId, _markerJson, _keepRar, &err)
             && !_keepRar)
             _log(tr("The temporary files of %1 are kept: %2").arg(_nzbName, err));
+        else if (_workspace)
+            _discardSetIfGone();
         return;
     }
     if (!_toolStopProven()) {

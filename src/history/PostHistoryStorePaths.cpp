@@ -8,6 +8,7 @@
 //
 //========================================================================
 
+#include "PostingJobOptionsCodec.h"
 #include "history/PostHistorySql.h"
 #include "history/PostHistoryStore.h"
 #include "queue/QueueEntry.h"
@@ -315,7 +316,8 @@ bool PostHistoryStore::_reservePathsIn(QSqlDatabase &db,
         if (!exec(db,
                   QStringLiteral(
                       "INSERT INTO post_path_refs(post_id, run_id, role, path_key, "
-                      "scope, access, native_identity_json) VALUES(?, ?, ?, ?, ?, ?, ?)"),
+                      "scope, access, native_identity_json, artifact_set_id) VALUES(?, ?, ?, ?, "
+                      "?, ?, ?, ?)"),
                   { postId,
                     runId,
                     ref.role,
@@ -323,7 +325,9 @@ bool PostHistoryStore::_reservePathsIn(QSqlDatabase &db,
                     ref.scope,
                     ref.access,
                     ref.identityJson.isEmpty() ? historysql::nullString()
-                                               : QVariant(ref.identityJson) },
+                                               : QVariant(ref.identityJson),
+                    ref.artifactSetId.isEmpty() ? historysql::nullString()
+                                                : QVariant(ref.artifactSetId) },
                   error,
                   contention))
             return false;
@@ -355,8 +359,67 @@ bool PostHistoryStore::_destinationRefs(const PostingJobOptions &job,
     return true;
 }
 
+QString PostHistoryStore::sourcesNeeded()
+{
+    // A set not discarded that posts originals (a PAR2 alone) or whose tool is
+    // not proven stopped (its descendants may still read them), or a source
+    // move not settled. Binds the post id twice.
+    return QStringLiteral(
+        "EXISTS (SELECT 1 FROM post_artifact_sets s WHERE s.post_id=? AND "
+        "s.state<>'discarded' AND (s.tool_state NOT IN ('idle','stopped_verified') OR EXISTS "
+        "(SELECT 1 FROM post_run_artifacts a WHERE a.artifact_set_id=s.artifact_set_id AND "
+        "a.role='source'))) OR EXISTS (SELECT 1 FROM post_source_moves m WHERE m.post_id=? AND "
+        "m.state IN ('planned','moved','blocked'))");
+}
+
+bool PostHistoryStore::sourcesMutated(const PersistedQueueOptions &options)
+{
+    return options.job.delFilesAfterPost
+        || (options.job.doCompress && options.job.obfuscateFileName);
+}
+
+bool PostHistoryStore::_sourceRefs(const PersistedQueueOptions &options,
+                                   QList<PathRef> *refs,
+                                   QString *error)
+{
+    refs->clear();
+    // Deleted after the post, or renamed aside by an obfuscation: no reader
+    // nor writer of another post may meet them.
+    const bool mutated = sourcesMutated(options);
+    for (const PersistedSource &source : options.sources) {
+        const auto key = pathkey::of(source.path, error);
+        if (!key)
+            return false;
+        PathRef ref;
+        ref.role = QStringLiteral("source");
+        ref.key = *key;
+        ref.scope = source.isDir ? QStringLiteral("tree") : QStringLiteral("exact");
+        ref.access = mutated ? QStringLiteral("destructive") : QStringLiteral("read");
+        // Another name of the same file, a hard link, is the same source.
+        if (const auto identity = NativeFileIdentity::of(source.path); identity && !source.isDir)
+            ref.identityJson = identity->toJson();
+        *refs << ref;
+        // A link removed or renamed is the link itself, not where it leads.
+        if (!mutated)
+            continue;
+        const auto entry = pathkey::of(source.path, error, pathkey::Last::Entry);
+        if (!entry)
+            return false;
+        if (*entry != *key) {
+            PathRef link;
+            link.role = ref.role;
+            link.key = *entry;
+            link.scope = QStringLiteral("exact");
+            link.access = ref.access;
+            *refs << link;
+        }
+    }
+    return true;
+}
+
 bool PostHistoryStore::_chooseDestination(QSqlDatabase &db,
                                           PostingJobOptions &job,
+                                          const QList<PathRef> &ownSources,
                                           QList<PathRef> *refs,
                                           QString *error)
 {
@@ -365,7 +428,25 @@ bool PostHistoryStore::_chooseDestination(QSqlDatabase &db,
     QList<LiveRef> live;
     if (!readLive(db, &live, error, nullptr))
         return false;
+    for (const PathRef &source : ownSources)
+        live << LiveRef{ 0, 0, source };
     const QString asked = absoluteAsWritten(job.nzbFilePath);
+    // A folder another post (or this one) reads or deletes whole: no name in
+    // it would do, nothing is tried.
+    const qsizetype slash = asked.lastIndexOf(QLatin1Char('/'));
+    if (const auto folder = pathkey::of(slash > 0 ? asked.left(slash) : asked, error); folder) {
+        for (const LiveRef &other : std::as_const(live))
+            if (other.ref.scope == QLatin1String("tree")
+                && pathkey::covers(other.ref.key, *folder)) {
+                fail(error,
+                     QStringLiteral("path_reserved: %1 (%2 of post %3)")
+                         .arg(*folder, other.ref.role)
+                         .arg(other.postId));
+                return false;
+            }
+    } else {
+        return false;
+    }
     PostingJobOptions candidate;
     candidate.copyNfoWithNzb = job.copyNfoWithNzb;
     for (int n = 0; n <= kDestinationSuffixes; ++n) {
@@ -414,16 +495,17 @@ bool PostHistoryStore::_settleDestination(QSqlDatabase &db,
     *chosen = false;
     refs->clear();
     QSqlQuery post(db);
-    post.prepare(QStringLiteral("SELECT status, nzb_path FROM posts WHERE id=?"));
+    post.prepare(QStringLiteral("SELECT p.status, p.nzb_path, q.options_json FROM posts p LEFT "
+                                "JOIN post_queue q ON q.post_id=p.id WHERE p.id=?"));
     post.addBindValue(entry.postId);
     if (!post.exec())
         return failed(post, error, nullptr);
-    // Once transferred, a post keeps the destination it was given.
+    // Once transferred, a post keeps the places it was given.
     if (!post.next() || post.value(0).toString() != QLatin1String("queued"))
         return true;
     QSqlQuery held(db);
     held.prepare(QStringLiteral("SELECT DISTINCT role FROM post_path_refs WHERE post_id=? AND "
-                                "released_at IS NULL AND role IN ('nzb','metadata')"));
+                                "released_at IS NULL AND role IN ('nzb','metadata','source')"));
     held.addBindValue(entry.postId);
     if (!held.exec())
         return failed(held, error, nullptr);
@@ -436,19 +518,58 @@ bool PostHistoryStore::_settleDestination(QSqlDatabase &db,
         wanted.insert(QStringLiteral("nzb"));
     if (!job.nzbFilePath.isEmpty() && job.copyNfoWithNzb)
         wanted.insert(QStringLiteral("metadata"));
-    if (post.value(1).toString() == job.nzbFilePath && roles == wanted)
+    const bool destinationKept = post.value(1).toString() == job.nzbFilePath
+        && (roles - QSet<QString>{ QStringLiteral("source") }) == wanted;
+    // Its sources as recorded with the entry, or none recorded (an older base).
+    const auto stored = optionscodec::decode(
+        QJsonDocument::fromJson(post.value(2).toString().toUtf8()).object());
+    const bool sourcesKept = (entry.options.sources.isEmpty()
+                              || roles.contains(QStringLiteral("source")))
+        && stored.ok() && stored.options.sources == entry.options.sources
+        && sourcesMutated(stored.options) == sourcesMutated(entry.options);
+    if (destinationKept && sourcesKept)
         return true;
-    if (!exec(db,
-              QStringLiteral("UPDATE post_path_refs SET released_at=? WHERE post_id=? AND "
-                             "released_at IS NULL AND role IN ('nzb','metadata')"),
-              { _now(), entry.postId },
-              error,
-              nullptr)
-        || !_chooseDestination(db, entry.options.job, refs, error))
+    QList<PathRef> sources;
+    // The sources of the recipe change; those a kept set or a tool still uses stay.
+    if (!sourcesKept
+        && (!exec(db,
+                  QStringLiteral("UPDATE post_path_refs SET released_at=? WHERE post_id=? AND "
+                                 "released_at IS NULL AND role='source' AND NOT (%1)")
+                      .arg(sourcesNeeded()),
+                  { _now(), entry.postId, entry.postId, entry.postId },
+                  error,
+                  nullptr)
+            || !_sourceRefs(entry.options, &sources, error)))
         return false;
-    entry.name = QFileInfo(entry.options.job.nzbFilePath).completeBaseName();
-    *chosen = true;
+    if (!destinationKept) {
+        if (!exec(db,
+                  QStringLiteral("UPDATE post_path_refs SET released_at=? WHERE post_id=? AND "
+                                 "released_at IS NULL AND role IN ('nzb','metadata')"),
+                  { _now(), entry.postId },
+                  error,
+                  nullptr)
+            || !_chooseDestination(db, entry.options.job, sources, refs, error))
+            return false;
+        entry.name = QFileInfo(entry.options.job.nzbFilePath).completeBaseName();
+        *chosen = true;
+    }
+    *refs << sources;
     return true;
+}
+
+bool PostHistoryStore::_releaseSources(QSqlDatabase &db, qint64 postId, QString *error)
+{
+    // Out of the queue, owned by no session, and nothing still needs them
+    // (sourcesNeeded()): only then (lot C5.9e).
+    return exec(db,
+                QStringLiteral("UPDATE post_path_refs SET released_at=? WHERE post_id=? AND "
+                               "role='source' AND released_at IS NULL AND NOT EXISTS (SELECT 1 "
+                               "FROM post_queue WHERE post_id=?) AND EXISTS (SELECT 1 FROM posts "
+                               "WHERE id=? AND owner_id IS NULL) AND NOT (%1)")
+                    .arg(sourcesNeeded()),
+                { _now(), postId, postId, postId, postId, postId },
+                error,
+                nullptr);
 }
 
 bool PostHistoryStore::_releaseDestination(QSqlDatabase &db, qint64 postId, QString *error)
@@ -460,7 +581,8 @@ bool PostHistoryStore::_releaseDestination(QSqlDatabase &db, qint64 postId, QStr
                                "(SELECT 1 FROM posts WHERE id=? AND owner_id IS NULL)"),
                 { _now(), postId, postId, postId },
                 error,
-                nullptr);
+                nullptr)
+        && _releaseSources(db, postId, error);
 }
 
 bool PostHistoryStore::releasePaths(qint64 postId, QString *error)
@@ -476,10 +598,14 @@ bool PostHistoryStore::releasePaths(qint64 postId, QString *error)
             fail(err, QStringLiteral("not_owner: post %1").arg(postId));
             return false;
         }
+        // A set's folder goes with its set, never with the post's other places;
+        // sources something still uses stay.
         return exec(db,
                     QStringLiteral("UPDATE post_path_refs SET released_at=? WHERE post_id=? "
-                                   "AND released_at IS NULL"),
-                    { _now(), postId },
+                                   "AND released_at IS NULL AND role<>'workspace' AND NOT "
+                                   "(role='source' AND (%1))")
+                        .arg(sourcesNeeded()),
+                    { _now(), postId, postId, postId },
                     err,
                     contention);
     }, error);

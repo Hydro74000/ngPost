@@ -459,6 +459,26 @@ struct Env
         return states;
     }
 
+    //! The roles of the live path references of @p postId (lot C5.9e).
+    QStringList liveRoles(qint64 postId) const
+    {
+        QStringList roles;
+        const QString name = QUuid::createUuid().toString();
+        {
+            QSqlDatabase db = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), name);
+            db.setDatabaseName(dbPath());
+            QSqlQuery q(db);
+            if (db.open()
+                && q.exec(QStringLiteral("SELECT role FROM post_path_refs WHERE post_id=%1 AND "
+                                         "released_at IS NULL ORDER BY role")
+                              .arg(postId)))
+                while (q.next())
+                    roles << q.value(0).toString();
+        }
+        QSqlDatabase::removeDatabase(name);
+        return roles;
+    }
+
     //! The pid of the supervisor recorded for @p setId.
     qint64 supervisorPid(const QString &setId) const
     {
@@ -1868,14 +1888,19 @@ private slots:
         QTRY_COMPARE_WITH_TIMEOUT(finalized.size(), 1, 10000);
         env.executor->completeLocalWork(id, run);
         QTRY_VERIFY(!env.executor->runtime(id));
+        QVERIFY(env.liveRoles(id).contains(QStringLiteral("workspace")));
 #ifdef PROVEN_SUPERVISION
         QTRY_VERIFY(!QDir(env.archiveDir(QStringLiteral("cleaned"))).exists());
         QVERIFY(!QFileInfo::exists(env.source(QStringLiteral("cleaned")))); // posted, then gone
+        // Its folder gone, the set is discarded and its folder's reservation goes too.
+        QTRY_COMPARE(env.set(set).state, QStringLiteral("discarded"));
+        QVERIFY(!env.liveRoles(id).contains(QStringLiteral("workspace")));
 #else
         // Only "exited": nothing proves no descendant still uses them.
         QTest::qWait(500);
         QVERIFY(QDir(env.archiveDir(QStringLiteral("cleaned"))).exists());
         QVERIFY(QFileInfo::exists(env.source(QStringLiteral("cleaned"))));
+        QVERIFY(env.liveRoles(id).contains(QStringLiteral("workspace"))); // kept with its set
 #endif
     }
 

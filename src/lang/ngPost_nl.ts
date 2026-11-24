@@ -7068,6 +7068,10 @@ Stel PAR2_SOURCE = custom in en corrigeer PAR2_PATH in de configuratie (PAR2-ins
         <source>its temporary file cannot be identified</source>
         <translation>het tijdelijke bestand kan niet worden geïdentificeerd</translation>
     </message>
+    <message>
+        <source>The temporary files of %1 are gone, but the history still holds their folder: %2</source>
+        <translation>De tijdelijke bestanden van %1 zijn weg, maar de geschiedenis houdt hun map nog vast: %2</translation>
+    </message>
 </context>
 <context>
     <name>PostingWidget</name>

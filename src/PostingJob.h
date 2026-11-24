@@ -579,6 +579,7 @@ private:
     void _resolveNfoSource();
     void _copyNfoNextToNzb();
     void _publishNfoNextToNzb();
+    void _discardSetIfGone();
     QString _postInfoTemplatePath() const;
     QString _postInfoOutputPattern() const;
     QString _postInfoBaseDir() const;

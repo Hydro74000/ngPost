@@ -839,9 +839,16 @@ private slots:
             const qint64 post = f.add(name, true);
             const QString run = f.queue->find(post)->runId;
             const QString set = QStringLiteral("set-") + name;
-            bool ok = f.store->createArtifactSet(
-                { set, post, run, 1, 0, QStringLiteral("/r"), QStringLiteral("/r/") + name, {} },
-                &error);
+            bool ok = f.store->createArtifactSet({ set,
+                                                   post,
+                                                   run,
+                                                   1,
+                                                   0,
+                                                   QStringLiteral("/r"),
+                                                   QStringLiteral("/r/") + name
+                                                       + QStringLiteral("/archives"),
+                                                   {} },
+                                                 &error);
             for (const char *state : { "starting", "running" })
                 ok = ok
                     && f.store->recordToolSupervision(post,
@@ -991,7 +998,7 @@ private slots:
         QString error;
         QVERIFY2(f.store->reservePaths(a, runA, { nzbA }, &error), qPrintable(error));
         QVERIFY2(f.store->reservePaths(a, runA, { nzbA }, &error), qPrintable(error)); // again
-        QCOMPARE(f.store->livePathRefs(a).size(), 2);
+        QCOMPARE(f.store->livePathRefs(a).size(), 3);
         // Another post, or another role, never the same place.
         QVERIFY(!f.store->reservePaths(b, runB, { nzbA }, &error));
         auto asMeta = nzbA;
@@ -1095,9 +1102,11 @@ private slots:
         QVERIFY(f.store->reservePaths(a, runA, { locked }, &error));
         QVERIFY(!f.store->reservePaths(b, runB, { locked }, &error));
         QVERIFY2(error.startsWith(QStringLiteral("path_reserved")), qPrintable(error));
-        // Released once its work is over: the place is free again.
+        // Released once its work is over: the place is free again; a set's
+        // folder only goes with its set.
         QVERIFY2(f.store->releasePaths(a, &error), qPrintable(error));
-        QVERIFY(f.store->livePathRefs(a).isEmpty());
+        QCOMPARE(f.store->livePathRefs(a).size(), 1);
+        QCOMPARE(f.store->livePathRefs(a).value(0).role, QStringLiteral("workspace"));
         QVERIFY2(f.store->reservePaths(b, runB, { nzbA }, &error), qPrintable(error));
     }
 
@@ -1134,7 +1143,7 @@ private slots:
         QVERIFY(!f.store->reservePaths(a, runA, { other }, &error));
         QVERIFY2(error.startsWith(QStringLiteral("path_identity_changed")), qPrintable(error));
         QVERIFY(f.store->reservePaths(a, runA, { nzb, nzb }, &error));
-        QCOMPARE(f.store->livePathRefs(a).size(), 2);
+        QCOMPARE(f.store->livePathRefs(a).size(), 3);
         QCOMPARE(identityOf(*f.store, a, nzb.key), written.toJson());
         // Given twice in one call: the identity one of them carries is kept...
         NativeFileIdentity next;
@@ -1157,7 +1166,7 @@ private slots:
         twiceElse.identityJson = replaced.toJson();
         QVERIFY(!f.store->reservePaths(a, runA, { twice, twiceElse }, &error));
         QVERIFY2(error.startsWith(QStringLiteral("path_identity_changed")), qPrintable(error));
-        QCOMPARE(f.store->livePathRefs(a).size(), 3);
+        QCOMPARE(f.store->livePathRefs(a).size(), 4);
     }
 
     void aHeldDatabaseIsWaitedForThenGivenUp()
@@ -1209,7 +1218,7 @@ private slots:
             QVERIFY(!reserved);
             QVERIFY2(error.startsWith(QStringLiteral("database_busy")), qPrintable(error));
         }
-        QCOMPARE(f.store->livePathRefs(a).size(), 2);
+        QCOMPARE(f.store->livePathRefs(a).size(), 3);
     }
 
     void aCommitRefusedForContentionIsTriedAgain()
@@ -1232,7 +1241,7 @@ private slots:
         QVERIFY(second);
         QVERIFY(!never);
         QVERIFY2(error.startsWith(QStringLiteral("database_busy")), qPrintable(error));
-        QCOMPARE(f.store->livePathRefs(a).size(), 2); // nothing of the lost one kept
+        QCOMPARE(f.store->livePathRefs(a).size(), 3); // nothing of the lost one kept
     }
 
     void twoAdmissionsOfOnePlaceGetTwoPlaces()
@@ -1260,7 +1269,7 @@ private slots:
         QVERIFY(reloaded.load());
         QVERIFY(reloaded.find(b));
         QCOMPARE(reloaded.find(b)->options.job.nzbFilePath, renamed);
-        QCOMPARE(f.store->livePathRefs(b).size(), 1);
+        QCOMPARE(f.store->livePathRefs(b).size(), 2);
         QCOMPARE(f.store->livePathRefs(b).value(0).role, QStringLiteral("nzb"));
     }
 
@@ -1405,6 +1414,404 @@ private slots:
 #endif
     }
 
+    //! The live references of @p post with @p role, as "scope/access key".
+    static QStringList placesOf(PostHistoryStore &store, qint64 post, const QString &role)
+    {
+        QStringList places;
+        const auto refs = store.livePathRefs(post);
+        for (const PostHistoryStore::PathRef &ref : refs)
+            if (ref.role == role)
+                places << ref.scope + QLatin1Char('/') + ref.access + QLatin1Char(' ') + ref.key;
+        return places;
+    }
+
+    void sourcesAreReservedWithTheirPost()
+    {
+        Fixture f;
+        QTemporaryDir root;
+        QVERIFY(QDir(root.path()).mkpath(QStringLiteral("show")));
+        const QString show = root.filePath(QStringLiteral("show"));
+        auto submit = [&f, &show](const QString &name, const QString &nzb, bool deleted) {
+            PersistedQueueOptions o = makeOptions(name);
+            o.sources.clear();
+            PersistedSource folder;
+            folder.path = show;
+            folder.isDir = true;
+            o.sources << folder;
+            o.job.nzbFilePath = nzb;
+            o.job.delFilesAfterPost = deleted;
+            return f.queue->submit(o, Origin::Quick, 0);
+        };
+        const QueueCommandResult a = submit(QStringLiteral("a"),
+                                            root.filePath(QStringLiteral("a.nzb")),
+                                            false);
+        QVERIFY2(a.ok(), qPrintable(a.message));
+        const QString key = *pathkey::of(show);
+        QCOMPARE(placesOf(*f.store, a.postIds.value(0), QStringLiteral("source")),
+                 QStringList{ QStringLiteral("tree/read ") + key });
+        // Read by two: fine. Deleted by one of them: not while the other reads it.
+        QVERIFY(submit(QStringLiteral("b"), root.filePath(QStringLiteral("b.nzb")), false).ok());
+        const QueueCommandResult deleting = submit(QStringLiteral("c"),
+                                                   root.filePath(QStringLiteral("c.nzb")),
+                                                   true);
+        QVERIFY(!deleting.ok());
+        QVERIFY2(deleting.message.contains(QStringLiteral("path_reserved")),
+                 qPrintable(deleting.message));
+        // Nothing written inside a folder a post reads, not even by that post:
+        // refused at once, no suffix tried.
+        const QueueCommandResult inside = submit(QStringLiteral("d"),
+                                                 show + QStringLiteral("/d.nzb"),
+                                                 false);
+        QVERIFY(!inside.ok());
+        QVERIFY2(inside.message.contains(QStringLiteral("path_reserved")),
+                 qPrintable(inside.message));
+        QCOMPARE(f.scalar(QStringLiteral("SELECT COUNT(*) FROM posts")).toInt(), 2);
+    }
+
+    void sourcesARunRenamesOrDeletesAreItsAlone()
+    {
+        Fixture f;
+        PersistedQueueOptions o = makeOptions(QStringLiteral("hidden"), true);
+        o.job.obfuscateFileName = true;
+        const qint64 a = f.queue->submit(o, Origin::Quick, 0).postIds.value(0);
+        QVERIFY(f.queue->find(a));
+        const QStringList places = placesOf(*f.store, a, QStringLiteral("source"));
+        QCOMPARE(places.size(), 1);
+        QVERIFY2(places.first().startsWith(QStringLiteral("exact/destructive ")),
+                 qPrintable(places.first()));
+        // Another post reading it waits for nothing: it is refused.
+        QVERIFY(!f.queue->submit(makeOptions(QStringLiteral("hidden")), Origin::Quick, 0).ok());
+        // Left the queue, its sources go with it.
+        QVERIFY(f.queue->remove({ a }, RemovePolicy::Default, f.queue->view()).ok());
+        QVERIFY(placesOf(*f.store, a, QStringLiteral("source")).isEmpty());
+        QVERIFY(f.queue->submit(makeOptions(QStringLiteral("hidden")), Origin::Quick, 0).ok());
+    }
+
+    void editedSourcesAreReservedAgain()
+    {
+        Fixture f;
+        const qint64 a = f.add(QStringLiteral("a"));
+        PersistedQueueOptions o = f.queue->find(a)->options;
+        o.sources.first().path = QStringLiteral("/nonexistent/ngpost-queue-tests/other.bin");
+        QVERIFY(f.queue->edit(a, o, f.queue->view()).ok());
+        QCOMPARE(placesOf(*f.store, a, QStringLiteral("source")),
+                 QStringList{
+                     QStringLiteral("exact/read ")
+                     + *pathkey::of(QStringLiteral("/nonexistent/ngpost-queue-tests/other.bin")) });
+    }
+
+    void aWorkspaceGoesOnlyWithItsSet()
+    {
+        Fixture f;
+        QTemporaryDir root;
+        const qint64 a = f.add(QStringLiteral("a"), true);
+        const QString run = f.queue->find(a)->runId;
+        const QString setDir = root.filePath(QStringLiteral("a-1"));
+        PostHistoryStore::ArtifactSetPlan plan{ QStringLiteral("set-1"),
+                                                a,
+                                                run,
+                                                1,
+                                                0,
+                                                root.path(),
+                                                setDir + QStringLiteral("/archives"),
+                                                setDir + QStringLiteral("/staging") };
+        QString error;
+        QVERIFY2(f.store->createArtifactSet(plan, &error), qPrintable(error));
+        QVERIFY2(f.store->createArtifactSet(plan, &error), qPrintable(error)); // replayed
+        QCOMPARE(placesOf(*f.store, a, QStringLiteral("workspace")),
+                 QStringList{ QStringLiteral("tree/destructive ") + *pathkey::of(setDir) });
+        // Nobody's output inside it.
+        PersistedQueueOptions inside = makeOptions(QStringLiteral("b"));
+        inside.job.nzbFilePath = setDir + QStringLiteral("/archives/b.nzb");
+        QVERIFY(!f.queue->submit(inside, Origin::Quick, 0).ok());
+        // Neither a release of the post nor its leaving the queue lets it go.
+        QVERIFY(f.store->releasePaths(a, &error));
+        QVERIFY(f.queue->remove({ a }, RemovePolicy::Default, f.queue->view()).ok());
+        QCOMPARE(placesOf(*f.store, a, QStringLiteral("workspace")).size(), 1);
+        // Its set discarded, its folder gone with it.
+        QVERIFY2(f.store->discardArtifactSet(a, QStringLiteral("set-1"), &error),
+                 qPrintable(error));
+        QVERIFY(placesOf(*f.store, a, QStringLiteral("workspace")).isEmpty());
+        QCOMPARE(f.store->artifactSet(QStringLiteral("set-1"))->state, QStringLiteral("discarded"));
+        QVERIFY(f.queue->submit(inside, Origin::Quick, 0).ok());
+        // Another session never discards what is not its own.
+        const qint64 c = f.add(QStringLiteral("c"), true);
+        PostHistoryStore::ArtifactSetPlan other{ QStringLiteral("set-c"),
+                                                 c,
+                                                 f.queue->find(c)->runId,
+                                                 1,
+                                                 0,
+                                                 root.path(),
+                                                 root.filePath(QStringLiteral("c-1/archives")),
+                                                 {} };
+        QVERIFY2(f.store->createArtifactSet(other, &error), qPrintable(error));
+        f.store->setOwnerId(QStringLiteral("owner-B"));
+        QVERIFY(!f.store->discardArtifactSet(c, QStringLiteral("set-c"), &error));
+        f.store->setOwnerId(QStringLiteral("owner-A"));
+        QCOMPARE(placesOf(*f.store, c, QStringLiteral("workspace")).size(), 1);
+    }
+
+    void sourcesAKeptSetPostsStayReserved()
+    {
+        Fixture f;
+        QTemporaryDir root;
+        const qint64 a = f.add(QStringLiteral("par2only"), false);
+        const QString run = f.queue->find(a)->runId;
+        PostHistoryStore::ArtifactSetPlan plan{ QStringLiteral("set-p"),
+                                                a,
+                                                run,
+                                                1,
+                                                0,
+                                                root.path(),
+                                                root.filePath(QStringLiteral("p-1/archives")),
+                                                {} };
+        QString error;
+        QVERIFY2(f.store->createArtifactSet(plan, &error), qPrintable(error));
+        // A PAR2 alone: the set posts the original itself.
+        f.scalar(QStringLiteral("INSERT INTO post_run_artifacts(artifact_set_id, sequence, path, "
+                                "size, mtime, native_identity_json, role, publish) VALUES(?, 0, "
+                                "?, 1, 'now', '{}', 'source', 1)"),
+                 { QStringLiteral("set-p"),
+                   makeOptions(QStringLiteral("par2only")).sources.first().path });
+        QVERIFY(f.queue->remove({ a }, RemovePolicy::Default, f.queue->view()).ok());
+        // Out of the queue and of any session, its source is still posted by the kept set.
+        QCOMPARE(placesOf(*f.store, a, QStringLiteral("source")).size(), 1);
+        QVERIFY(placesOf(*f.store, a, QStringLiteral("nzb")).isEmpty());
+        QVERIFY2(f.store->discardArtifactSet(a, QStringLiteral("set-p"), &error),
+                 qPrintable(error));
+        QVERIFY(placesOf(*f.store, a, QStringLiteral("source")).isEmpty());
+        QVERIFY(placesOf(*f.store, a, QStringLiteral("workspace")).isEmpty());
+    }
+
+    void anEditThatWillDeleteASourceIsCheckedAgain()
+    {
+        Fixture f;
+        const qint64 a = f.add(QStringLiteral("shared"));
+        const qint64 b = f.add(QStringLiteral("shared")); // the same source, read by both
+        PersistedQueueOptions o = f.queue->find(b)->options;
+        o.job.delFilesAfterPost = true;
+        const QueueCommandResult edited = f.queue->edit(b, o, f.queue->view());
+        QVERIFY(!edited.ok());
+        QVERIFY2(edited.message.contains(QStringLiteral("path_reserved")),
+                 qPrintable(edited.message));
+        QVERIFY(placesOf(*f.store, b, QStringLiteral("source"))
+                    .first()
+                    .startsWith(QStringLiteral("exact/read ")));
+        // Alone, it may.
+        QVERIFY(f.queue->remove({ a }, RemovePolicy::Default, f.queue->view()).ok());
+        QVERIFY(f.queue->edit(b, o, f.queue->view()).ok());
+        QVERIFY(placesOf(*f.store, b, QStringLiteral("source"))
+                    .first()
+                    .startsWith(QStringLiteral("exact/destructive ")));
+    }
+
+    void aDeletedLinkIsProtectedAsWhatIsDeleted()
+    {
+#ifdef Q_OS_WIN
+        QSKIP("symbolic links need a privilege the test runners do not have");
+#else
+        Fixture f;
+        QTemporaryDir root;
+        QFile target(root.filePath(QStringLiteral("target.bin")));
+        QVERIFY(target.open(QIODevice::WriteOnly));
+        target.close();
+        QVERIFY(QFile::link(root.filePath(QStringLiteral("target.bin")),
+                            root.filePath(QStringLiteral("link.bin"))));
+        PersistedQueueOptions o = makeOptions(QStringLiteral("linked"));
+        o.sources.first().path = root.filePath(QStringLiteral("link.bin"));
+        o.job.delFilesAfterPost = true;
+        const qint64 a = f.queue->submit(o, Origin::Quick, 0).postIds.value(0);
+        QVERIFY(f.queue->find(a));
+        const QStringList places = placesOf(*f.store, a, QStringLiteral("source"));
+        QVERIFY2(places.contains(QStringLiteral("exact/destructive ")
+                                 + *pathkey::of(root.filePath(QStringLiteral("link.bin")),
+                                                nullptr,
+                                                pathkey::Last::Entry)),
+                 qPrintable(places.join(QLatin1Char(','))));
+        // An output over that link, overwriting allowed: never.
+        PersistedQueueOptions over = makeOptions(QStringLiteral("over"));
+        over.job.nzbFilePath = root.filePath(QStringLiteral("link.bin"));
+        over.job.overwriteNzb = true;
+        QVERIFY(f.queue->find(f.queue->submit(over, Origin::Quick, 0).postIds.value(0))
+                    ->options.job.nzbFilePath
+                != root.filePath(QStringLiteral("link.bin")));
+#endif
+    }
+
+    void aResumeReadsItsKeptSetUnderItsOwnFolder()
+    {
+        Fixture f;
+        QTemporaryDir root;
+        const qint64 a = f.add(QStringLiteral("again"), true);
+        const QString archive = root.filePath(QStringLiteral("again-1/archives/again.part1.rar"));
+        PostHistoryStore::ArtifactSetPlan plan{ QStringLiteral("set-again"),
+                                                a,
+                                                f.queue->find(a)->runId,
+                                                1,
+                                                0,
+                                                root.path(),
+                                                root.filePath(QStringLiteral("again-1/archives")),
+                                                {} };
+        QString error;
+        QVERIFY2(f.store->createArtifactSet(plan, &error), qPrintable(error));
+        f.scalar(QStringLiteral("INSERT INTO post_run_artifacts(artifact_set_id, sequence, path, "
+                                "size, mtime, native_identity_json, role, publish) VALUES(?, 0, "
+                                "?, 1, 'now', '{}', 'archive', 1)"),
+                 { QStringLiteral("set-again"), archive });
+        QVERIFY(f.queue->remove({ a }, RemovePolicy::Default, f.queue->view()).ok());
+        f.scalar(QStringLiteral("UPDATE posts SET status='partial' WHERE id=?"), { a });
+        // Its resume posts what is left: archives of its own kept set.
+        PersistedQueueOptions o = makeOptions(QStringLiteral("again"), true);
+        o.job.resumeHistoryPostId = a;
+        o.sources.clear();
+        PersistedSource left;
+        left.path = archive;
+        o.sources << left;
+        const QueueCommandResult resumed = f.queue->enqueueExisting(a, o, Origin::Resume);
+        QVERIFY2(resumed.ok(), qPrintable(resumed.message));
+        QVERIFY(placesOf(*f.store, a, QStringLiteral("source")).isEmpty()); // its set holds them
+        // Another post still may not touch them.
+        PersistedQueueOptions other = makeOptions(QStringLiteral("other"));
+        other.sources.first().path = archive;
+        QVERIFY(!f.queue->submit(other, Origin::Quick, 0).ok());
+    }
+
+    void aResumeOfAnOlderSetReservesWhatItReads()
+    {
+        Fixture f;
+        QTemporaryDir root;
+        const qint64 a = f.add(QStringLiteral("older"), true);
+        const QString archive = root.filePath(QStringLiteral("older-1/archives/older.part1.rar"));
+        QString error;
+        QVERIFY2(f.store->createArtifactSet({ QStringLiteral("set-old"),
+                                              a,
+                                              f.queue->find(a)->runId,
+                                              1,
+                                              0,
+                                              root.path(),
+                                              root.filePath(QStringLiteral("older-1/archives")),
+                                              {} },
+                                            &error),
+                 qPrintable(error));
+        f.scalar(QStringLiteral("INSERT INTO post_run_artifacts(artifact_set_id, sequence, path, "
+                                "size, mtime, native_identity_json, role, publish) VALUES(?, 0, "
+                                "?, 1, 'now', '{}', 'archive', 1)"),
+                 { QStringLiteral("set-old"), archive });
+        // As a base written before its folder was reserved.
+        f.scalar(QStringLiteral("DELETE FROM post_path_refs WHERE role='workspace'"));
+        QVERIFY(f.queue->remove({ a }, RemovePolicy::Default, f.queue->view()).ok());
+        f.scalar(QStringLiteral("UPDATE posts SET status='partial' WHERE id=?"), { a });
+        PersistedQueueOptions o = makeOptions(QStringLiteral("older"), true);
+        o.job.resumeHistoryPostId = a;
+        o.sources.clear();
+        PersistedSource left;
+        left.path = archive;
+        o.sources << left;
+        QVERIFY(f.queue->enqueueExisting(a, o, Origin::Resume).ok());
+        QCOMPARE(placesOf(*f.store, a, QStringLiteral("source")),
+                 QStringList{ QStringLiteral("exact/read ") + *pathkey::of(archive) });
+        // So a post deleting it is refused.
+        PersistedQueueOptions other = makeOptions(QStringLiteral("other"));
+        other.sources.first().path = archive;
+        other.job.delFilesAfterPost = true;
+        QVERIFY(!f.queue->submit(other, Origin::Quick, 0).ok());
+    }
+
+    void aRenameOutsideItsSetIsReservedFirst()
+    {
+        Fixture f;
+        QTemporaryDir root;
+        const qint64 a = f.add(QStringLiteral("hidden"), true);
+        const QString run = f.queue->find(a)->runId;
+        PostHistoryStore::ArtifactSetPlan plan{ QStringLiteral("set-h"),
+                                                a,
+                                                run,
+                                                1,
+                                                0,
+                                                root.path(),
+                                                root.filePath(QStringLiteral("h-1/archives")),
+                                                root.filePath(QStringLiteral("h-1/staging")) };
+        QString error;
+        QVERIFY2(f.store->createArtifactSet(plan, &error), qPrintable(error));
+        PostHistoryStore::SourceMove inSet;
+        inSet.sequence = 0;
+        inSet.sourcePath = root.filePath(QStringLiteral("src/a.bin"));
+        inSet.stagedPath = root.filePath(QStringLiteral("h-1/staging/x1"));
+        inSet.identityJson = QStringLiteral("{}");
+        PostHistoryStore::SourceMove where = inSet;
+        where.sequence = 1;
+        where.stagedPath = root.filePath(QStringLiteral("src/x2")); // renamed where it is
+        QVERIFY2(
+            f.store->planSourceMoves(a, run, QStringLiteral("set-h"), { inSet, where }, &error),
+            qPrintable(error));
+        // In its set's folder: held by the set; where it is: held on its own.
+        const QStringList places = placesOf(*f.store, a, QStringLiteral("source"));
+        QVERIFY(places.contains(QStringLiteral("exact/destructive ")
+                                + *pathkey::of(where.stagedPath, nullptr, pathkey::Last::Entry)));
+        QVERIFY(!places.contains(QStringLiteral("exact/destructive ")
+                                 + *pathkey::of(inSet.stagedPath, nullptr, pathkey::Last::Entry)));
+        PersistedQueueOptions over = makeOptions(QStringLiteral("over"));
+        over.job.nzbFilePath = where.stagedPath;
+        over.job.overwriteNzb = true;
+        QVERIFY(f.queue->find(f.queue->submit(over, Origin::Quick, 0).postIds.value(0))
+                    ->options.job.nzbFilePath
+                != where.stagedPath);
+    }
+
+    void sourcesAToolMayStillReadStayReserved()
+    {
+        Fixture f;
+        QTemporaryDir root;
+        const qint64 a = f.add(QStringLiteral("mac"), true);
+        const QString run = f.queue->find(a)->runId;
+        QString error;
+        QVERIFY2(f.store->createArtifactSet({ QStringLiteral("set-m"),
+                                              a,
+                                              run,
+                                              1,
+                                              0,
+                                              root.path(),
+                                              root.filePath(QStringLiteral("m-1/archives")),
+                                              {} },
+                                            &error),
+                 qPrintable(error));
+        // A tool that ended alone: its descendants may still read the sources.
+        QVERIFY(f.store->recordToolSupervision(a,
+                                               run,
+                                               QStringLiteral("set-m"),
+                                               QStringLiteral("unavailable"),
+                                               QStringLiteral("starting"),
+                                               {},
+                                               &error));
+        QVERIFY(f.store->recordToolSupervision(a,
+                                               run,
+                                               QStringLiteral("set-m"),
+                                               {},
+                                               QStringLiteral("running"),
+                                               {},
+                                               &error));
+        QVERIFY(f.store->recordToolSupervision(a,
+                                               run,
+                                               QStringLiteral("set-m"),
+                                               {},
+                                               QStringLiteral("exited"),
+                                               {},
+                                               &error));
+        QVERIFY(f.store->releasePaths(a, &error)); // never those
+        QCOMPARE(placesOf(*f.store, a, QStringLiteral("source")).size(), 1);
+        // An edit of its sources keeps them too.
+        PersistedQueueOptions o = f.queue->find(a)->options;
+        o.sources.first().path = QStringLiteral("/nonexistent/ngpost-queue-tests/next.bin");
+        QVERIFY(f.queue->edit(a, o, f.queue->view()).ok());
+        QCOMPARE(placesOf(*f.store, a, QStringLiteral("source")).size(), 2);
+        QVERIFY(f.queue->remove({ a }, RemovePolicy::Default, f.queue->view()).ok());
+        QCOMPARE(placesOf(*f.store, a, QStringLiteral("source")).size(), 2);
+        // Its set discarded once its tool and folder are settled: they go.
+        QVERIFY2(f.store->discardArtifactSet(a, QStringLiteral("set-m"), &error),
+                 qPrintable(error));
+        QVERIFY(placesOf(*f.store, a, QStringLiteral("source")).isEmpty());
+    }
+
     void anEditedDestinationIsChosenAndReservedAgain()
     {
         Fixture f;
@@ -1418,9 +1825,9 @@ private slots:
         QCOMPARE(
             f.scalar(QStringLiteral("SELECT nzb_path FROM posts WHERE id=?"), { b }).toString(),
             moved);
-        const auto refs = f.store->livePathRefs(b);
-        QCOMPARE(refs.size(), 1); // b.nzb let go
-        QCOMPARE(refs.value(0).key, *pathkey::of(moved));
+        // b.nzb let go, the new place held.
+        QCOMPARE(placesOf(*f.store, b, QStringLiteral("nzb")),
+                 QStringList{ QStringLiteral("exact/write ") + *pathkey::of(moved) });
         // b.nzb is free again.
         const qint64 c = f.add(QStringLiteral("b"));
         QCOMPARE(f.queue->find(c)->options.job.nzbFilePath,
@@ -1448,7 +1855,7 @@ private slots:
         PersistedQueueOptions o = makeOptions(QStringLiteral("a"));
         o.job.resumeHistoryPostId = a;
         QVERIFY(f.queue->enqueueExisting(a, o, Origin::Resume).ok());
-        QCOMPARE(f.store->livePathRefs(a).size(), 1);
+        QCOMPARE(f.store->livePathRefs(a).size(), 2);
         QCOMPARE(f.queue->find(a)->options.job.nzbFilePath, o.job.nzbFilePath); // never renamed
         QCOMPARE(f.queue->find(f.add(QStringLiteral("a")))->options.job.nzbFilePath,
                  QStringLiteral("/nonexistent/ngpost-queue-tests/a_1.nzb"));
@@ -1547,7 +1954,7 @@ private slots:
         // Nor does a session that does not own the post let it go.
         other.setOwnerId(QStringLiteral("owner-B"));
         QVERIFY(!other.releasePaths(a, &error));
-        QCOMPARE(f.store->livePathRefs(a).size(), 2);
+        QCOMPARE(f.store->livePathRefs(a).size(), 3);
     }
 
     void anEarlierV6DatabaseAcceptsPostedOriginals()

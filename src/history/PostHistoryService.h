@@ -92,6 +92,8 @@ public:
                                  QString *error = nullptr);
     //! The places of an artifact set, then its marker (lot C5.8, see PostHistoryStore).
     bool createArtifactSet(const PostHistoryStore::ArtifactSetPlan &plan, QString *error = nullptr);
+    //! See PostHistoryStore::discardArtifactSet().
+    bool discardArtifactSet(qint64 postId, const QString &setId, QString *error = nullptr);
     bool recordArtifactMarker(qint64 postId,
                               const QString &runId,
                               const QString &setId,

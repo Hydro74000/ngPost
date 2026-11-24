@@ -414,8 +414,10 @@ private slots:
     void aMoveWithoutItsSetProvesNothing()
     {
         Fixture f;
+        // Outside the set's folder: inside, a move not attached to it is refused (lot C5.9e).
+        QTemporaryDir elsewhere;
         const QString source = f.path(QStringLiteral("movie.mkv"));
-        const QString staged = f.path(QStringLiteral("staging/x1"));
+        const QString staged = elsewhere.filePath(QStringLiteral("x1"));
         QVERIFY(writeFile(source, "ours"));
         QVERIFY2(f.plan(0, source, staged, {}), qPrintable(f.error));
         QVERIFY(QFile::rename(source, staged));

@@ -17,15 +17,20 @@
 #include "PostingJobOptionsCodec.h"
 #include "history/PostHistorySql.h"
 #include "queue/QueueStore.h"
+#include "utils/PathKey.h"
 
 #include <QFileInfo>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QMultiHash>
+#include <QSet>
 #include <QSqlDatabase>
 #include <QSqlError>
 #include <QSqlQuery>
 #include <QUuid>
 #include <QVariant>
+
+#include <algorithm>
 
 using namespace queue;
 using historysql::nullString;
@@ -271,6 +276,10 @@ bool PostHistoryStore::_migrateToV6(QSqlDatabase &db, QString *error)
         { "post_info",
           "nzb_publication_json",
           "ALTER TABLE post_info ADD COLUMN nzb_publication_json TEXT" },
+        // Lot C5.9e: the prepared set a workspace reference belongs to, let go with it.
+        { "post_path_refs",
+          "artifact_set_id",
+          "ALTER TABLE post_path_refs ADD COLUMN artifact_set_id TEXT" },
     };
     for (const Column &c : columns) {
         QString columnError;
@@ -418,12 +427,12 @@ bool PostHistoryStore::_applyQueueTransaction(QSqlDatabase &db,
             result.destinations.insert(entry.postId, entry.options.job.nzbFilePath);
             continue;
         }
-        QList<PathRef> destination;
+        QList<PathRef> places;
         bool chosen = false;
-        if (!_settleDestination(db, entry, &destination, &chosen, &result.error)
+        if (!_settleDestination(db, entry, &places, &chosen, &result.error)
             || !_writeQueueEntry(db, entry, false, &result.error)
-            || (chosen
-                && !_reservePathsIn(db, entry.postId, entry.runId, destination, &result.error)))
+            || (!places.isEmpty()
+                && !_reservePathsIn(db, entry.postId, entry.runId, places, &result.error)))
             return false;
         if (chosen)
             result.destinations.insert(entry.postId, entry.options.job.nzbFilePath);
@@ -696,10 +705,14 @@ bool PostHistoryStore::_releaseQueuedPost(QSqlDatabase &db, qint64 postId, QStri
 
 bool PostHistoryStore::_admitQueueEntry(QSqlDatabase &db, QueueEntry &entry, QString *error)
 {
-    // Its NZB (and NFO) place, chosen before anything shows its name.
+    // What it reads, and its NZB (and NFO) place, chosen before anything shows
+    // its name: reserved together, never one inside the other (lot C5.9e).
+    QList<PathRef> sources;
     QList<PathRef> destination;
-    if (!_chooseDestination(db, entry.options.job, &destination, error))
+    if (!_sourceRefs(entry.options, &sources, error)
+        || !_chooseDestination(db, entry.options.job, sources, &destination, error))
         return false;
+    destination << sources;
     entry.name = QFileInfo(entry.options.job.nzbFilePath).completeBaseName();
     const PostingJobOptions &job = entry.options.job;
     const QString rarPass = job.rarPass.isEmpty() ? job.declaredPassword : job.rarPass;
@@ -809,9 +822,40 @@ bool PostHistoryStore::_reserveOwnDestination(QSqlDatabase &db,
                                               const QueueEntry &entry,
                                               QString *error)
 {
+    // What it reads again: its sources, but not the files of its own kept set
+    // that the set's reserved folder holds already (lot C5.9e). A set of an
+    // older base, without that reservation, has its files reserved here.
+    PersistedQueueOptions reading = entry.options;
+    QSqlQuery own(db);
+    own.prepare(QStringLiteral("SELECT a.path, r.path_key FROM post_run_artifacts a JOIN "
+                               "post_artifact_sets s ON s.artifact_set_id=a.artifact_set_id JOIN "
+                               "post_path_refs r ON r.artifact_set_id=s.artifact_set_id AND "
+                               "r.role='workspace' AND r.released_at IS NULL WHERE s.post_id=? "
+                               "AND s.state<>'discarded'"));
+    own.addBindValue(entry.postId);
+    if (!own.exec()) {
+        _setQueryError(error, own);
+        return false;
+    }
+    QMultiHash<QString, QString> held; // artifact path -> folder key holding it
+    while (own.next())
+        held.insert(own.value(0).toString(), own.value(1).toString());
+    reading.sources.erase(std::remove_if(reading.sources.begin(),
+                                         reading.sources.end(),
+                                         [&held](const PersistedSource &source) {
+        const auto key = pathkey::of(source.path);
+        const QList<QString> folders = held.values(source.path);
+        return key && std::any_of(folders.cbegin(), folders.cend(), [&key](const QString &folder) {
+            return pathkey::covers(folder, *key);
+        });
+    }),
+                          reading.sources.end());
     QList<PathRef> destination;
-    return _destinationRefs(entry.options.job, &destination, error)
-        && _reservePathsIn(db, entry.postId, entry.runId, destination, error);
+    QList<PathRef> sources;
+    if (!_destinationRefs(entry.options.job, &destination, error)
+        || !_sourceRefs(reading, &sources, error))
+        return false;
+    return _reservePathsIn(db, entry.postId, entry.runId, destination + sources, error);
 }
 
 //! Current and retained sets are recorded; a set the entry let go of is

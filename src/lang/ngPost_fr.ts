@@ -7054,6 +7054,10 @@ Définissez PAR2_SOURCE = custom et corrigez PAR2_PATH dans la configuration (Pa
         <source>its temporary file cannot be identified</source>
         <translation>son fichier temporaire ne peut pas être identifié</translation>
     </message>
+    <message>
+        <source>The temporary files of %1 are gone, but the history still holds their folder: %2</source>
+        <translation>Les fichiers temporaires de %1 ont disparu, mais l’historique retient encore leur dossier : %2</translation>
+    </message>
 </context>
 <context>
     <name>PostingWidget</name>

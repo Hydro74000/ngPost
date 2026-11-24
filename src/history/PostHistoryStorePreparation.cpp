@@ -11,10 +11,14 @@
 //========================================================================
 
 #include "history/PostHistoryStore.h"
+#include "utils/PathKey.h"
 #include "history/PostHistorySql.h"
 
+#include <QDir>
 #include <QHash>
 #include <QSet>
+#include <QSqlError>
+#include <QSqlQuery>
 
 #include <algorithm>
 
@@ -171,29 +175,12 @@ bool PostHistoryStore::_preparationWrite(const std::function<bool(QSqlDatabase &
                                          QString *error)
 {
     // A store that speaks for no session writes no preparation fact: those
-    // rows decide what may be renamed back or deleted.
-    if (_ownerId.isEmpty()) {
-        fail(error, QStringLiteral("not_owner: no session"));
-        return false;
-    }
-    if (!initialize(error))
-        return false;
-    QSqlDatabase db = _database(error);
-    if (!db.isOpen())
-        return false;
-    if (!db.transaction()) {
-        fail(error, db.lastError().text());
-        return false;
-    }
-    QString err;
-    if (!work(db, &err) || !db.commit()) {
-        if (err.isEmpty())
-            err = db.lastError().text();
-        db.rollback();
-        fail(error, err);
-        return false;
-    }
-    return true;
+    // rows decide what may be renamed back or deleted. A write from its first
+    // statement, tried again whole while another process holds the database
+    // (lot C5.9e: a workspace reservation reads and takes places in it).
+    return _immediateWrite([&work](QSqlDatabase &db, QString *err, bool *) {
+        return work(db, err);
+    }, error);
 }
 
 bool PostHistoryStore::_checkOwnSet(QSqlDatabase &db,
@@ -230,7 +217,7 @@ bool PostHistoryStore::createArtifactSet(const ArtifactSetPlan &plan, QString *e
         fail(error, QStringLiteral("artifact_set_plan"));
         return false;
     }
-    return _preparationWrite([this, &plan](QSqlDatabase &db, QString *err) {
+    auto places = [this, &plan](QSqlDatabase &db, QString *err) {
         qint64 revision = 0;
         if (!_checkQueuedRun(db, plan.postId, plan.runId, err)
             || !entryRevision(db, plan.postId, &revision, err))
@@ -297,6 +284,95 @@ bool PostHistoryStore::createArtifactSet(const ArtifactSetPlan &plan, QString *e
                      plan.stagingDir.isEmpty() ? nullString() : QVariant(plan.stagingDir),
                      _now() },
                    err);
+    };
+    return _preparationWrite([&](QSqlDatabase &db, QString *err) {
+        return places(db, err) && _reserveWorkspace(db, plan, err);
+    }, error);
+}
+
+//! The folder of a prepared set, reserved with the set (lot C5.9e): its tools
+//! write there and its cleanup deletes it, so nothing else of the history may
+//! read or write under it. Let go only with the set (discardArtifactSet).
+bool PostHistoryStore::_reserveWorkspace(QSqlDatabase &db,
+                                         const ArtifactSetPlan &plan,
+                                         QString *error)
+{
+    const QString archives = QDir::fromNativeSeparators(plan.archiveDir);
+    const qsizetype slash = archives.lastIndexOf(QLatin1Char('/'));
+    const auto key = pathkey::of(slash > 0 ? archives.left(slash) : archives, error);
+    if (!key)
+        return false;
+    PathRef ref;
+    ref.role = QStringLiteral("workspace");
+    ref.key = *key;
+    ref.scope = QStringLiteral("tree");
+    ref.access = QStringLiteral("destructive");
+    ref.artifactSetId = plan.setId;
+    return _reservePathsIn(db, plan.postId, plan.runId, { ref }, error);
+}
+
+//! The place a source is renamed to, when its set's folder does not hold it
+//! already: reserved destructive, as the entry the rename creates.
+bool PostHistoryStore::_reserveMoveTarget(QSqlDatabase &db,
+                                          qint64 postId,
+                                          const QString &runId,
+                                          const QString &setId,
+                                          const QString &target,
+                                          QString *error)
+{
+    const auto key = pathkey::of(target, error, pathkey::Last::Entry);
+    if (!key)
+        return false;
+    QSqlQuery folder(db);
+    folder.prepare(QStringLiteral("SELECT path_key FROM post_path_refs WHERE artifact_set_id=? "
+                                  "AND role='workspace' AND released_at IS NULL"));
+    folder.addBindValue(setId);
+    if (!folder.exec()) {
+        fail(error, folder.lastError().text());
+        return false;
+    }
+    while (folder.next())
+        if (pathkey::covers(folder.value(0).toString(), *key))
+            return true; // its own set's folder
+    PathRef ref;
+    ref.role = QStringLiteral("source");
+    ref.key = *key;
+    ref.scope = QStringLiteral("exact");
+    ref.access = QStringLiteral("destructive");
+    return _reservePathsIn(db, postId, runId, { ref }, error);
+}
+
+bool PostHistoryStore::discardArtifactSet(qint64 postId, const QString &setId, QString *error)
+{
+    return _preparationWrite([&](QSqlDatabase &db, QString *err) {
+        // Only the session holding the post, or none, lets its set go.
+        QSqlQuery owner(db);
+        owner.prepare(QStringLiteral("SELECT owner_id FROM posts WHERE id=?"));
+        owner.addBindValue(postId);
+        if (!owner.exec() || !owner.next()
+            || !(owner.value(0).isNull() || owner.value(0).toString() == _ownerId)) {
+            fail(err, QStringLiteral("not_owner: post %1").arg(postId));
+            return false;
+        }
+        int rows = 0;
+        if (!run(db,
+                 QStringLiteral("UPDATE post_artifact_sets SET state='discarded' WHERE "
+                                "artifact_set_id=? AND post_id=?"),
+                 { setId, postId },
+                 err,
+                 &rows))
+            return false;
+        if (rows != 1) {
+            fail(err, QStringLiteral("artifact_set_unknown: %1").arg(setId));
+            return false;
+        }
+        // Its folder and the set go together; its sources, if nothing else needs them.
+        return run(db,
+                   QStringLiteral("UPDATE post_path_refs SET released_at=? WHERE "
+                                  "artifact_set_id=? AND role='workspace' AND released_at IS NULL"),
+                   { _now(), setId },
+                   err)
+            && _releaseSources(db, postId, err);
     }, error);
 }
 
@@ -414,6 +490,10 @@ bool PostHistoryStore::planSourceMoves(qint64 postId,
                 }
                 continue;
             }
+            // Where it goes is its alone first: outside its set's folder (a
+            // rename where it is), reserved like the source it is (lot C5.9e).
+            if (!_reserveMoveTarget(db, postId, runId, setId, move.stagedPath, err))
+                return false;
             if (!run(db,
                      QStringLiteral("INSERT INTO post_source_moves(post_id, run_id, "
                                     "artifact_set_id, sequence, source_path, staged_path, "

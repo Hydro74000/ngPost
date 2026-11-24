@@ -7064,6 +7064,10 @@ Set PAR2_SOURCE = custom and fix PAR2_PATH in the configuration (PAR2 Settings i
         <source>its temporary file cannot be identified</source>
         <translation>无法识别其临时文件</translation>
     </message>
+    <message>
+        <source>The temporary files of %1 are gone, but the history still holds their folder: %2</source>
+        <translation>%1 的临时文件已删除，但历史记录仍保留其文件夹：%2</translation>
+    </message>
 </context>
 <context>
     <name>PostingWidget</name>

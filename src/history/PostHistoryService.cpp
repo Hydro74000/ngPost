@@ -1031,6 +1031,18 @@ bool PostHistoryService::recordArtifactMarker(qint64 postId,
     return ok;
 }
 
+bool PostHistoryService::discardArtifactSet(qint64 postId, const QString &setId, QString *error)
+{
+    QString err;
+    bool ok = false;
+    _invokeBlocking([&](PostHistoryWorker *worker) {
+        ok = worker->store().discardArtifactSet(postId, setId, &err);
+    });
+    if (error)
+        *error = err;
+    return ok;
+}
+
 bool PostHistoryService::recordToolSupervision(qint64 postId,
                                                const QString &runId,
                                                const QString &setId,
