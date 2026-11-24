@@ -156,6 +156,9 @@ struct QueueCommit
     };
     //! post id -> run now attached to its entry (admissions, resumes and renewals)
     QHash<qint64, Run> runs;
+    //! post id -> NZB destination the store chose and reserved for an
+    //! admission or an edit: the one asked, or <name>_N.nzb (lot C5.9)
+    QHash<qint64, QString> destinations;
 
     bool ok() const { return error.isEmpty(); }
 };

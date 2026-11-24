@@ -267,6 +267,16 @@ bool PostQueue::apply(const QueueTransaction &transaction, QueueCommit *result)
         if (!changedIds.contains(it.key()))
             changedIds << it.key();
     }
+    // Where the history placed its NZB: what the post writes from now on.
+    for (auto it = commit.destinations.cbegin(); it != commit.destinations.cend(); ++it) {
+        const auto entry = _entries.find(it.key());
+        if (entry == _entries.end())
+            continue;
+        entry->options.job.nzbFilePath = it.value();
+        entry->name = QFileInfo(it.value()).completeBaseName();
+        if (!changedIds.contains(it.key()))
+            changedIds << it.key();
+    }
     QList<qint64> removedIds = transaction.removals;
     for (const FinalizationStep &step : transaction.finalizations)
         removedIds << step.postId;

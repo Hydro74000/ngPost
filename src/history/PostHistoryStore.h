@@ -19,6 +19,7 @@
 class QSqlDatabase;
 class QSqlQuery;
 class QTextStream;
+struct PostingJobOptions;
 
 #include <QHash>
 #include <functional>
@@ -620,9 +621,36 @@ private:
     //! @p work in a BEGIN IMMEDIATE transaction, the whole of it tried again a
     //! few times while another process holds the database (lot C5.9).
     //! @p work tells, in its third argument, whether its failure met another
-    //! connection's lock.
+    //! connection's lock. _immediateWrite() also wants an owned session.
+    bool _immediateTransaction(const std::function<bool(QSqlDatabase &, QString *, bool *)> &work,
+                               QString *error);
     bool _immediateWrite(const std::function<bool(QSqlDatabase &, QString *, bool *)> &work,
                          QString *error);
+    //! What a post writes next to its NZB, reserved together: the NZB, and
+    //! its NFO when copyNfoWithNzb is on. None for a post without an NZB path.
+    static bool _destinationRefs(const PostingJobOptions &job,
+                                 QList<PathRef> *refs,
+                                 QString *error);
+    //! The destination of a new or edited post: the NZB path asked, or the
+    //! first <name>_N.nzb whose places no live reference holds and, unless
+    //! overwriting is allowed, nothing occupies on disk (NFO included). Sets
+    //! the path in @p job, the references to reserve in @p refs.
+    bool _chooseDestination(QSqlDatabase &db,
+                            PostingJobOptions &job,
+                            QList<PathRef> *refs,
+                            QString *error);
+    //! Before an upsert: a post not transferred yet whose destination (path,
+    //! or NFO asked) differs from what it holds lets its places go and has
+    //! another chosen; @p chosen says so.
+    bool _settleDestination(QSqlDatabase &db,
+                            queue::QueueEntry &entry,
+                            QList<PathRef> *refs,
+                            bool *chosen,
+                            QString *error);
+    //! The NZB and NFO places of @p postId released, once it is out of the
+    //! queue and belongs to no session (its local work is over).
+    bool _releaseDestination(QSqlDatabase &db, qint64 postId, QString *error);
+    bool _reserveOwnDestination(QSqlDatabase &db, const queue::QueueEntry &entry, QString *error);
     //! reservePaths() inside a write transaction the caller holds, such as
     //! an admission's.
     bool _reservePathsIn(QSqlDatabase &db,

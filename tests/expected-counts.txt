@@ -64,7 +64,7 @@ tst_PostQueue                 27  Linux
 tst_PostingJobOptionsCodec    28  Linux
 tst_QueuePanel                10  Linux
 tst_QueueScheduler            43  Linux
-tst_QueueStoreSqlite          48  Linux
+tst_QueueStoreSqlite          57  Linux
 tst_PostingJobExecutor        57  Linux
 tst_PreparationWorkspace      12  Linux
 tst_SourceMoves               23  Linux
@@ -107,7 +107,7 @@ tst_PostQueue                 27  Darwin
 tst_PostingJobOptionsCodec    28  Darwin
 tst_QueuePanel                10  Darwin
 tst_QueueScheduler            43  Darwin
-tst_QueueStoreSqlite          48  Darwin
+tst_QueueStoreSqlite          57  Darwin
 tst_PostingJobExecutor        47  Darwin
 tst_PreparationWorkspace      12  Darwin
 tst_SourceMoves               23  Darwin
@@ -132,8 +132,8 @@ tst_Yenc                      30  Darwin
 # tst_PostInfoTemplate skip the cases that need a symlink privilege, and
 # tst_MainWindow skips the tool-path cases that need a POSIX file mode.
 # tst_PostingJobExecutor skips the case that needs a stop a job object cannot lose
-# and the one built on a symbolic link; tst_SourceMoves and tst_PathKey, their
-# symbolic link cases.
+# and the one built on a symbolic link; tst_SourceMoves, tst_PathKey and
+# tst_QueueStoreSqlite, their symbolic link cases.
 tst_CliParser                 65  Windows
 tst_FoldersMonitor            10  Windows
 tst_GoldenNzb                  4  Windows
@@ -150,7 +150,7 @@ tst_PostQueue                 27  Windows
 tst_PostingJobOptionsCodec    28  Windows
 tst_QueuePanel                10  Windows
 tst_QueueScheduler            43  Windows
-tst_QueueStoreSqlite          48  Windows
+tst_QueueStoreSqlite          56  Windows
 tst_PostingJobExecutor        54  Windows
 tst_PreparationWorkspace      12  Windows
 tst_SourceMoves               22  Windows

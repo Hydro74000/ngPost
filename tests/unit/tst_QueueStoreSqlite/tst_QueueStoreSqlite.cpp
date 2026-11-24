@@ -12,9 +12,13 @@
 #include "queue/OwnerLock.h"
 #include "queue/PostQueue.h"
 #include "utils/NativeFileIdentity.h"
+#include "utils/PathKey.h"
 
+#include <QDir>
+#include <QFile>
 #include <QLockFile>
 #include <QProcess>
+#include <QSet>
 
 #include <QSqlDatabase>
 #include <QSqlError>
@@ -23,6 +27,7 @@
 #include <QtTest>
 
 #include <chrono>
+#include <cstdio>
 #include <cstring>
 #include <future>
 #include <memory>
@@ -56,6 +61,16 @@ class tst_QueueStoreSqlite : public QObject
     Q_OBJECT
 
 private:
+    //! The identity recorded for @p key among the live references of @p post.
+    static QString identityOf(PostHistoryStore &store, qint64 post, const QString &key)
+    {
+        const auto refs = store.livePathRefs(post);
+        for (const PostHistoryStore::PathRef &ref : refs)
+            if (ref.key == key)
+                return ref.identityJson;
+        return QStringLiteral("<none>");
+    }
+
     struct Fixture
     {
         QTemporaryDir dir;
@@ -976,7 +991,7 @@ private slots:
         QString error;
         QVERIFY2(f.store->reservePaths(a, runA, { nzbA }, &error), qPrintable(error));
         QVERIFY2(f.store->reservePaths(a, runA, { nzbA }, &error), qPrintable(error)); // again
-        QCOMPARE(f.store->livePathRefs(a).size(), 1);
+        QCOMPARE(f.store->livePathRefs(a).size(), 2);
         // Another post, or another role, never the same place.
         QVERIFY(!f.store->reservePaths(b, runB, { nzbA }, &error));
         auto asMeta = nzbA;
@@ -1105,7 +1120,7 @@ private slots:
         auto known = nzb;
         known.identityJson = written.toJson();
         QVERIFY2(f.store->reservePaths(a, runA, { known }, &error), qPrintable(error));
-        QCOMPARE(f.store->livePathRefs(a).value(0).identityJson, written.toJson());
+        QCOMPARE(identityOf(*f.store, a, nzb.key), written.toJson());
         // Its other name, a hard link, is now seen.
         auto link = nzb;
         link.key = QStringLiteral("/y/b.nzb");
@@ -1119,8 +1134,8 @@ private slots:
         QVERIFY(!f.store->reservePaths(a, runA, { other }, &error));
         QVERIFY2(error.startsWith(QStringLiteral("path_identity_changed")), qPrintable(error));
         QVERIFY(f.store->reservePaths(a, runA, { nzb, nzb }, &error));
-        QCOMPARE(f.store->livePathRefs(a).size(), 1);
-        QCOMPARE(f.store->livePathRefs(a).value(0).identityJson, written.toJson());
+        QCOMPARE(f.store->livePathRefs(a).size(), 2);
+        QCOMPARE(identityOf(*f.store, a, nzb.key), written.toJson());
         // Given twice in one call: the identity one of them carries is kept...
         NativeFileIdentity next;
         next.device = 3;
@@ -1130,7 +1145,7 @@ private slots:
         auto carried = bare;
         carried.identityJson = next.toJson();
         QVERIFY2(f.store->reservePaths(a, runA, { bare, carried }, &error), qPrintable(error));
-        QCOMPARE(f.store->livePathRefs(a).value(1).identityJson, next.toJson());
+        QCOMPARE(identityOf(*f.store, a, bare.key), next.toJson());
         auto nextLink = link;
         nextLink.identityJson = next.toJson();
         QVERIFY(!f.store->reservePaths(b, f.queue->find(b)->runId, { nextLink }, &error));
@@ -1142,7 +1157,7 @@ private slots:
         twiceElse.identityJson = replaced.toJson();
         QVERIFY(!f.store->reservePaths(a, runA, { twice, twiceElse }, &error));
         QVERIFY2(error.startsWith(QStringLiteral("path_identity_changed")), qPrintable(error));
-        QCOMPARE(f.store->livePathRefs(a).size(), 2);
+        QCOMPARE(f.store->livePathRefs(a).size(), 3);
     }
 
     void aHeldDatabaseIsWaitedForThenGivenUp()
@@ -1194,7 +1209,7 @@ private slots:
             QVERIFY(!reserved);
             QVERIFY2(error.startsWith(QStringLiteral("database_busy")), qPrintable(error));
         }
-        QCOMPARE(f.store->livePathRefs(a).size(), 1);
+        QCOMPARE(f.store->livePathRefs(a).size(), 2);
     }
 
     void aCommitRefusedForContentionIsTriedAgain()
@@ -1217,7 +1232,232 @@ private slots:
         QVERIFY(second);
         QVERIFY(!never);
         QVERIFY2(error.startsWith(QStringLiteral("database_busy")), qPrintable(error));
-        QCOMPARE(f.store->livePathRefs(a).size(), 1); // nothing of the lost one kept
+        QCOMPARE(f.store->livePathRefs(a).size(), 2); // nothing of the lost one kept
+    }
+
+    void twoAdmissionsOfOnePlaceGetTwoPlaces()
+    {
+        Fixture f;
+        const qint64 a = f.add(QStringLiteral("same"));
+        PersistedQueueOptions o = makeOptions(QStringLiteral("same"));
+        const QueueCommandResult second = f.queue->submit(o, Origin::Quick, 0);
+        QVERIFY2(second.ok(), qPrintable(second.message));
+        const qint64 b = second.postIds.value(0);
+        QVERIFY(f.queue->find(a) && f.queue->find(b));
+        const QString asked = makeOptions(QStringLiteral("same")).job.nzbFilePath;
+        const QString renamed = QStringLiteral("/nonexistent/ngpost-queue-tests/same_1.nzb");
+        QCOMPARE(f.queue->find(a)->options.job.nzbFilePath, asked);
+        QCOMPARE(f.queue->find(b)->options.job.nzbFilePath, renamed);
+        QCOMPARE(f.queue->find(b)->name, QStringLiteral("same_1"));
+        QCOMPARE(
+            f.scalar(QStringLiteral("SELECT nzb_path FROM posts WHERE id=?"), { b }).toString(),
+            renamed);
+        QCOMPARE(
+            f.scalar(QStringLiteral("SELECT nzb_name FROM posts WHERE id=?"), { b }).toString(),
+            QStringLiteral("same_1"));
+        // What is restored is the place chosen, not the one asked.
+        PostQueue reloaded(f.adapter.get(), QStringLiteral("queue-A"));
+        QVERIFY(reloaded.load());
+        QVERIFY(reloaded.find(b));
+        QCOMPARE(reloaded.find(b)->options.job.nzbFilePath, renamed);
+        QCOMPARE(f.store->livePathRefs(b).size(), 1);
+        QCOMPARE(f.store->livePathRefs(b).value(0).role, QStringLiteral("nzb"));
+    }
+
+    void whatIsOnDiskIsNeverADestinationUnlessOverwriting()
+    {
+        Fixture f;
+        QTemporaryDir out;
+        auto touch = [&out](const QString &name) {
+            QFile file(out.filePath(name));
+            return file.open(QIODevice::WriteOnly);
+        };
+        QVERIFY(touch(QStringLiteral("x.nzb")));
+        QVERIFY(touch(QStringLiteral("y.nzb")));
+        QVERIFY(touch(QStringLiteral("z.nfo")));
+        auto submit = [&f, &out](const QString &name, bool overwrite, bool nfo) {
+            PersistedQueueOptions o = makeOptions(name);
+            o.job.nzbFilePath = out.filePath(name + QStringLiteral(".nzb"));
+            o.job.overwriteNzb = overwrite;
+            o.job.copyNfoWithNzb = nfo;
+            const qint64 id = f.queue->submit(o, Origin::Quick, 0).postIds.value(0);
+            return f.queue->find(id) ? f.queue->find(id)->options.job.nzbFilePath : QString();
+        };
+        QCOMPARE(submit(QStringLiteral("x"), false, false),
+                 out.filePath(QStringLiteral("x_1.nzb")));
+        QCOMPARE(submit(QStringLiteral("y"), true, false), out.filePath(QStringLiteral("y.nzb")));
+        // The NFO copied next to it counts as much as the NZB.
+        QCOMPARE(submit(QStringLiteral("z"), false, true), out.filePath(QStringLiteral("z_1.nzb")));
+        QCOMPARE(f.scalar(QStringLiteral("SELECT COUNT(*) FROM post_path_refs WHERE role="
+                                         "'metadata' AND released_at IS NULL AND path_key=?"),
+                          { *pathkey::of(out.filePath(QStringLiteral("z_1.nfo"))) })
+                     .toInt(),
+                 1);
+        // Overwriting never takes another post's place.
+        QCOMPARE(submit(QStringLiteral("y"), true, false), out.filePath(QStringLiteral("y_1.nzb")));
+    }
+
+    void aRelativeDestinationIsKeptAbsolute()
+    {
+        Fixture f;
+        QTemporaryDir other;
+        const QString before = QDir::currentPath();
+        PersistedQueueOptions o = makeOptions(QStringLiteral("rel"));
+        o.job.nzbFilePath = QStringLiteral("rel-out/post.nzb");
+        const QueueCommandResult admitted = f.queue->submit(o, Origin::Quick, 0);
+        QVERIFY2(admitted.ok(), qPrintable(admitted.message));
+        const qint64 id = admitted.postIds.value(0);
+        QVERIFY(f.queue->find(id));
+        const QString kept = before + QStringLiteral("/rel-out/post.nzb");
+        QCOMPARE(f.queue->find(id)->options.job.nzbFilePath, kept);
+        // Restored from another current folder, it still names the place reserved.
+        QVERIFY(QDir::setCurrent(other.path()));
+        PostQueue reloaded(f.adapter.get(), QStringLiteral("queue-A"));
+        const bool loaded = reloaded.load();
+        QDir::setCurrent(before);
+        QVERIFY(loaded && reloaded.find(id));
+        QCOMPARE(reloaded.find(id)->options.job.nzbFilePath, kept);
+        QCOMPARE(f.store->livePathRefs(id).value(0).key, *pathkey::of(kept));
+    }
+
+    void aSuffixReadsNothingOfThePathAsAPattern()
+    {
+        Fixture f;
+        QTemporaryDir out;
+        QVERIFY(QDir(out.path()).mkpath(QStringLiteral("%3")));
+        const QString taken = out.filePath(QStringLiteral("%3/post%3.nzb"));
+        QFile file(taken);
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        file.close();
+        PersistedQueueOptions o = makeOptions(QStringLiteral("pct"));
+        o.job.nzbFilePath = taken;
+        o.job.overwriteNzb = false;
+        const qint64 id = f.queue->submit(o, Origin::Quick, 0).postIds.value(0);
+        QVERIFY(f.queue->find(id));
+        QCOMPARE(f.queue->find(id)->options.job.nzbFilePath,
+                 out.filePath(QStringLiteral("%3/post%3_1.nzb")));
+    }
+
+    void aDanglingLinkThereOnlyMakesThePlaceTaken()
+    {
+#ifdef Q_OS_WIN
+        QSKIP("symbolic links need a privilege the test runners do not have");
+#else
+        Fixture f;
+        QTemporaryDir out;
+        QVERIFY(QFile::link(out.filePath(QStringLiteral("nowhere")),
+                            out.filePath(QStringLiteral("d.nzb"))));
+        QVERIFY(QFile::link(out.filePath(QStringLiteral("nowhere")),
+                            out.filePath(QStringLiteral("e.nfo"))));
+        auto submit = [&f, &out](const QString &name, bool overwrite) {
+            PersistedQueueOptions o = makeOptions(name);
+            o.job.nzbFilePath = out.filePath(name + QStringLiteral(".nzb"));
+            o.job.overwriteNzb = overwrite;
+            o.job.copyNfoWithNzb = true;
+            const QueueCommandResult r = f.queue->submit(o, Origin::Quick, 0);
+            const QueueEntry *entry = f.queue->find(r.postIds.value(0));
+            return entry ? entry->options.job.nzbFilePath : r.message;
+        };
+        QCOMPARE(submit(QStringLiteral("d"), false), out.filePath(QStringLiteral("d_1.nzb")));
+        QCOMPARE(submit(QStringLiteral("e"), true), out.filePath(QStringLiteral("e_1.nzb")));
+        // A folder that cannot be told stops the choice.
+        QVERIFY(QFile::link(out.filePath(QStringLiteral("nowhere")),
+                            out.filePath(QStringLiteral("gone"))));
+        PersistedQueueOptions o = makeOptions(QStringLiteral("g"));
+        o.job.nzbFilePath = out.filePath(QStringLiteral("gone/g.nzb"));
+        const QueueCommandResult refused = f.queue->submit(o, Origin::Quick, 0);
+        QVERIFY(!refused.ok());
+        QVERIFY2(refused.message.contains(QStringLiteral("path_unresolved")),
+                 qPrintable(refused.message));
+#endif
+    }
+
+    void anEditedDestinationIsChosenAndReservedAgain()
+    {
+        Fixture f;
+        const qint64 a = f.add(QStringLiteral("a"));
+        const qint64 b = f.add(QStringLiteral("b"));
+        PersistedQueueOptions o = f.queue->find(b)->options;
+        o.job.nzbFilePath = f.queue->find(a)->options.job.nzbFilePath;
+        QVERIFY(f.queue->edit(b, o, f.queue->view()).ok());
+        const QString moved = QStringLiteral("/nonexistent/ngpost-queue-tests/a_1.nzb");
+        QCOMPARE(f.queue->find(b)->options.job.nzbFilePath, moved);
+        QCOMPARE(
+            f.scalar(QStringLiteral("SELECT nzb_path FROM posts WHERE id=?"), { b }).toString(),
+            moved);
+        const auto refs = f.store->livePathRefs(b);
+        QCOMPARE(refs.size(), 1); // b.nzb let go
+        QCOMPARE(refs.value(0).key, *pathkey::of(moved));
+        // b.nzb is free again.
+        const qint64 c = f.add(QStringLiteral("b"));
+        QCOMPARE(f.queue->find(c)->options.job.nzbFilePath,
+                 makeOptions(QStringLiteral("b")).job.nzbFilePath);
+    }
+
+    void leavingTheQueueLetsThePlacesGo()
+    {
+        Fixture f;
+        const qint64 a = f.add(QStringLiteral("a"));
+        QVERIFY(f.queue->remove({ a }, RemovePolicy::Default, f.queue->view()).ok());
+        QVERIFY(f.store->livePathRefs(a).isEmpty());
+        const qint64 again = f.add(QStringLiteral("a"));
+        QCOMPARE(f.queue->find(again)->options.job.nzbFilePath,
+                 makeOptions(QStringLiteral("a")).job.nzbFilePath);
+    }
+
+    void aResumeTakesBackItsOwnPlaceOrNone()
+    {
+        Fixture f;
+        const qint64 a = f.add(QStringLiteral("a"));
+        const qint64 c = f.add(QStringLiteral("c"));
+        QVERIFY(f.queue->remove({ a, c }, RemovePolicy::Default, f.queue->view()).ok());
+        f.scalar(QStringLiteral("UPDATE posts SET status='partial' WHERE id IN (?, ?)"), { a, c });
+        PersistedQueueOptions o = makeOptions(QStringLiteral("a"));
+        o.job.resumeHistoryPostId = a;
+        QVERIFY(f.queue->enqueueExisting(a, o, Origin::Resume).ok());
+        QCOMPARE(f.store->livePathRefs(a).size(), 1);
+        QCOMPARE(f.queue->find(a)->options.job.nzbFilePath, o.job.nzbFilePath); // never renamed
+        QCOMPARE(f.queue->find(f.add(QStringLiteral("a")))->options.job.nzbFilePath,
+                 QStringLiteral("/nonexistent/ngpost-queue-tests/a_1.nzb"));
+        // Its place taken meanwhile by another live post: no resume under another name.
+        f.add(QStringLiteral("c"));
+        PersistedQueueOptions oc = makeOptions(QStringLiteral("c"));
+        oc.job.resumeHistoryPostId = c;
+        const QueueCommandResult refused = f.queue->enqueueExisting(c, oc, Origin::Resume);
+        QVERIFY(!refused.ok());
+        QVERIFY2(refused.message.contains(QStringLiteral("path_reserved")),
+                 qPrintable(refused.message));
+        QVERIFY(!f.queue->find(c));
+    }
+
+    void processesAdmittingOnePlaceGetDistinctOnes()
+    {
+        Fixture f;
+        const QString db = f.dir.filePath(QStringLiteral("history.sqlite"));
+        const QString asked = makeOptions(QStringLiteral("race")).job.nzbFilePath;
+        std::vector<std::unique_ptr<QProcess>> racers;
+        for (int i = 0; i < 4; ++i) {
+            racers.push_back(std::make_unique<QProcess>());
+            racers.back()->setProcessChannelMode(QProcess::SeparateChannels);
+            racers.back()->start(QCoreApplication::applicationFilePath(),
+                                 { QStringLiteral("--admit"),
+                                   db,
+                                   QStringLiteral("owner-%1").arg(i),
+                                   QStringLiteral("queue-%1").arg(i),
+                                   asked });
+        }
+        QSet<QString> chosen;
+        for (auto &racer : racers) {
+            QVERIFY(racer->waitForFinished(30000));
+            QVERIFY2(racer->exitCode() == 0, racer->readAllStandardError().constData());
+            chosen.insert(QString::fromUtf8(racer->readAllStandardOutput()).trimmed());
+        }
+        const QSet<QString> expected{ asked,
+                                      QStringLiteral("/nonexistent/ngpost-queue-tests/race_1.nzb"),
+                                      QStringLiteral("/nonexistent/ngpost-queue-tests/race_2.nzb"),
+                                      QStringLiteral(
+                                          "/nonexistent/ngpost-queue-tests/race_3.nzb") };
+        QCOMPARE(chosen, expected);
     }
 
     void processesRacingForOnePlaceLeaveItToOne()
@@ -1274,7 +1514,7 @@ private slots:
         // Nor does a session that does not own the post let it go.
         other.setOwnerId(QStringLiteral("owner-B"));
         QVERIFY(!other.releasePaths(a, &error));
-        QCOMPARE(f.store->livePathRefs(a).size(), 1);
+        QCOMPARE(f.store->livePathRefs(a).size(), 2);
     }
 
     void anEarlierV6DatabaseAcceptsPostedOriginals()
@@ -1769,10 +2009,34 @@ static int reserveAsAnotherProcess(int argc, char *argv[])
     return error.startsWith(QStringLiteral("path_reserved")) ? 3 : 4;
 }
 
+//! Another ngPost admitting a post: --admit <db> <owner> <queue> <nzb path>.
+//! Prints the NZB destination its admission was given.
+static int admitAsAnotherProcess(int argc, char *argv[])
+{
+    QCoreApplication app(argc, argv);
+    const QStringList args = app.arguments();
+    PostHistoryStore store(args.at(2), true);
+    store.setOwnerId(args.at(3));
+    HistoryQueueStore adapter(&store);
+    PostQueue queue(&adapter, args.at(4));
+    PersistedQueueOptions o = makeOptions(QStringLiteral("race"));
+    o.job.nzbFilePath = args.at(5);
+    const QueueCommandResult admitted = queue.submit(o, Origin::Quick, 0);
+    const QueueEntry *entry = queue.find(admitted.postIds.value(0));
+    if (!admitted.ok() || !entry) {
+        qWarning("%s", qPrintable(admitted.message));
+        return 4;
+    }
+    std::printf("%s\n", qPrintable(entry->options.job.nzbFilePath));
+    return 0;
+}
+
 int main(int argc, char *argv[])
 {
     if (argc == 6 && std::strcmp(argv[1], "--reserve") == 0)
         return reserveAsAnotherProcess(argc, argv);
+    if (argc == 6 && std::strcmp(argv[1], "--admit") == 0)
+        return admitAsAnotherProcess(argc, argv);
     return store_test_main::main(argc, argv);
 }
 

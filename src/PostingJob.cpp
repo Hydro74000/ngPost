@@ -1657,9 +1657,8 @@ void PostingJob::_copyNfoNextToNzb()
     if (_nfoSrcToCopy.isEmpty() || !QFile::exists(_nfoSrcToCopy))
         return;
 
-    QFileInfo nzbFi(_nzbFilePath);
-    QString destDir  = nzbFi.absolutePath();
-    QString destPath = QString("%1/%2.nfo").arg(destDir, nzbFi.completeBaseName());
+    QString destDir = QFileInfo(_nzbFilePath).absolutePath();
+    QString destPath = adjacentNfoPath(_nzbFilePath);
 
     QDir dir;
     if (!dir.exists(destDir) && !dir.mkpath(destDir)) {
@@ -2060,8 +2059,9 @@ bool PostingJob::_initPosting()
         return false;
     }
 
-    // initialize buffer and nzb file
-    if (!_overwriteNzb) {
+    // initialize buffer and nzb file. A queued post keeps the destination its
+    // admission chose and reserved: never another name here (lot C5.9).
+    if (!_overwriteNzb && !_queueRuntime) {
         QFileInfo fi(_nzbFilePath);
         if (fi.exists()) {
             QString baseName = fi.completeBaseName();

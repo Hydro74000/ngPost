@@ -17,6 +17,7 @@
 #include "postinfo/PostInfoData.h"
 #include "par2/Par2Settings.h"
 
+#include <QDir>
 #include <QFileInfo>
 #include <QFileInfoList>
 #include <QDateTime>
@@ -56,6 +57,17 @@ struct PostingJobResumeFileState
 //! its edit class, secret, recomputed by ResumePlanner, or resolved again at
 //! restoration) and cover it in tst_PostingJobOptionsCodec. A field without a
 //! policy silently vanishes when a queued post is restored.
+//! Where the NFO of a post is copied when copyNfoWithNzb is on: next to its
+//! NZB, under the same name. Built from the text of the path, never cleaned
+//! nor read as a pattern, as the NZB's own place is.
+inline QString adjacentNfoPath(const QString &nzbFilePath)
+{
+    const QString path = QDir::fromNativeSeparators(nzbFilePath);
+    const qsizetype slash = path.lastIndexOf(QLatin1Char('/'));
+    return path.left(slash + 1) + QFileInfo(path.mid(slash + 1)).completeBaseName()
+        + QStringLiteral(".nfo");
+}
+
 struct PostingJobOptions
 {
     // what to post, and where the nzb goes

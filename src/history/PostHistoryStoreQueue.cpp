@@ -367,22 +367,20 @@ bool PostHistoryStore::_refuseFutureSchema(QSqlDatabase &db, QString *error)
 
 QueueCommit PostHistoryStore::commitQueueTransaction(const QueueTransaction &transaction)
 {
+    // A write from its first statement: an admission reads the places taken
+    // and takes its own in one go, no other process in between (lot C5.9).
     QueueCommit result;
-    if (!initialize(&result.error))
-        return result;
-    QSqlDatabase db = _database(&result.error);
-    if (!db.isOpen())
-        return result;
-    if (!db.transaction()) {
-        result.error = db.lastError().text();
-        return result;
-    }
-    if (!_applyQueueTransaction(db, transaction, result) || !db.commit()) {
-        if (result.error.isEmpty())
-            result.error = db.lastError().text();
-        db.rollback();
-        result.assignedIds.clear();
-        result.runs.clear();
+    QString error;
+    const bool done = _immediateTransaction([&](QSqlDatabase &db, QString *err, bool *) {
+        result = QueueCommit{};
+        if (_applyQueueTransaction(db, transaction, result))
+            return true;
+        *err = result.error.isEmpty() ? QStringLiteral("queue_transaction_failed") : result.error;
+        return false;
+    }, &error);
+    if (!done) {
+        result = QueueCommit{};
+        result.error = error.isEmpty() ? QStringLiteral("queue_transaction_failed") : error;
     }
     return result;
 }
@@ -400,9 +398,18 @@ bool PostHistoryStore::_applyQueueTransaction(QSqlDatabase &db,
                 return false;
             result.assignedIds.insert(placeholder, entry.postId);
             result.runs.insert(entry.postId, { entry.runId, entry.runNo });
-        } else if (!_writeQueueEntry(db, entry, false, &result.error)) {
-            return false;
+            result.destinations.insert(entry.postId, entry.options.job.nzbFilePath);
+            continue;
         }
+        QList<PathRef> destination;
+        bool chosen = false;
+        if (!_settleDestination(db, entry, &destination, &chosen, &result.error)
+            || !_writeQueueEntry(db, entry, false, &result.error)
+            || (chosen
+                && !_reservePathsIn(db, entry.postId, entry.runId, destination, &result.error)))
+            return false;
+        if (chosen)
+            result.destinations.insert(entry.postId, entry.options.job.nzbFilePath);
     }
     for (QueueEntry entry : transaction.existingAdmissions) {
         if (!_admitExistingQueueEntry(db, entry, &result.error))
@@ -665,11 +672,18 @@ bool PostHistoryStore::_releaseQueuedPost(QSqlDatabase &db, qint64 postId, QStri
                               "post_id=posts.id) AND NOT EXISTS (SELECT 1 FROM post_source_moves "
                               "WHERE post_id=posts.id AND state IN ('planned','moved','blocked'))"),
                { postId, _ownerId.isEmpty() ? nullString() : QVariant(_ownerId) },
-               error);
+               error)
+        // Its NZB and NFO places go with its owner, not before.
+        && _releaseDestination(db, postId, error);
 }
 
 bool PostHistoryStore::_admitQueueEntry(QSqlDatabase &db, QueueEntry &entry, QString *error)
 {
+    // Its NZB (and NFO) place, chosen before anything shows its name.
+    QList<PathRef> destination;
+    if (!_chooseDestination(db, entry.options.job, &destination, error))
+        return false;
+    entry.name = QFileInfo(entry.options.job.nzbFilePath).completeBaseName();
     const PostingJobOptions &job = entry.options.job;
     const QString rarPass = job.rarPass.isEmpty() ? job.declaredPassword : job.rarPass;
     const bool stored = _storePasswords && !rarPass.isEmpty();
@@ -729,7 +743,8 @@ bool PostHistoryStore::_admitQueueEntry(QSqlDatabase &db, QueueEntry &entry, QSt
                 { entry.runId, entry.postId },
                 error))
         return false;
-    return _writeQueueEntry(db, entry, true, error);
+    return _writeQueueEntry(db, entry, true, error)
+        && _reservePathsIn(db, entry.postId, entry.runId, destination, error);
 }
 
 //! A post of the history queued again: its next run, its owner, its queue row.
@@ -768,7 +783,18 @@ bool PostHistoryStore::_admitExistingQueueEntry(QSqlDatabase &db, QueueEntry &en
                QStringLiteral("UPDATE posts SET owner_id=? WHERE id=?"),
                { _ownerId.isEmpty() ? nullString() : QVariant(_ownerId), entry.postId },
                error)
-        && _writeQueueEntry(db, entry, true, error);
+        && _writeQueueEntry(db, entry, true, error) && _reserveOwnDestination(db, entry, error);
+}
+
+//! A resume writes where its post always did: that place again, never another
+//! name; held by another live post, the resume is refused.
+bool PostHistoryStore::_reserveOwnDestination(QSqlDatabase &db,
+                                              const QueueEntry &entry,
+                                              QString *error)
+{
+    QList<PathRef> destination;
+    return _destinationRefs(entry.options.job, &destination, error)
+        && _reservePathsIn(db, entry.postId, entry.runId, destination, error);
 }
 
 //! Current and retained sets are recorded; a set the entry let go of is
@@ -1071,7 +1097,8 @@ bool PostHistoryStore::_retireQueueEntry(QSqlDatabase &db, qint64 postId, QStrin
                QStringLiteral("DELETE FROM post_queue_intents WHERE target_post_id=?"),
                { postId },
                error)
-        && run(db, QStringLiteral("DELETE FROM post_queue WHERE post_id=?"), { postId }, error);
+        && run(db, QStringLiteral("DELETE FROM post_queue WHERE post_id=?"), { postId }, error)
+        && _releaseDestination(db, postId, error);
 }
 
 bool PostHistoryStore::_writeQueueOrder(QSqlDatabase &db,

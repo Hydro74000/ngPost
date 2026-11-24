@@ -10,9 +10,13 @@
 
 #include "history/PostHistorySql.h"
 #include "history/PostHistoryStore.h"
+#include "queue/QueueEntry.h"
 #include "utils/NativeFileIdentity.h"
 #include "utils/PathKey.h"
 
+#include <QDir>
+#include <QFileInfo>
+#include <QSet>
 #include <QSqlError>
 #include <QSqlQuery>
 #include <QThread>
@@ -23,6 +27,7 @@ namespace
 {
 
 constexpr int kContentionAttempts = 4;
+constexpr int kDestinationSuffixes = 1000;
 
 void fail(QString *error, const QString &text)
 {
@@ -140,6 +145,25 @@ bool replay(QSqlDatabase &db,
                 contention);
 }
 
+//! @p path made absolute without being cleaned: a ".." after a link stays for
+//! the system to follow, as the key of the path does (PathKey). Restored from
+//! another current folder, it still names the place reserved.
+QString absoluteAsWritten(const QString &path)
+{
+    const QString written = QDir::fromNativeSeparators(path);
+    return QDir::isRelativePath(written) ? QDir::currentPath() + QLatin1Char('/') + written
+                                         : written;
+}
+
+//! <folder>/<name>_<n>.nzb for <folder>/<name>.<ext>, built from the text of
+//! @p path: nothing in it is read as a pattern.
+QString suffixed(const QString &path, int n)
+{
+    const qsizetype slash = path.lastIndexOf(QLatin1Char('/'));
+    return path.left(slash + 1) + QFileInfo(path.mid(slash + 1)).completeBaseName()
+        + QLatin1Char('_') + QString::number(n) + QStringLiteral(".nzb");
+}
+
 //! In tests, a COMMIT a reader keeps waiting outside WAL mode: the next n of
 //! them with NGPOST_TEST_PATH_COMMIT_BUSY=n.
 bool commitHeldForTest()
@@ -204,6 +228,13 @@ bool PostHistoryStore::_immediateWrite(
         fail(error, QStringLiteral("not_owner: no session"));
         return false;
     }
+    return _immediateTransaction(work, error);
+}
+
+bool PostHistoryStore::_immediateTransaction(
+    const std::function<bool(QSqlDatabase &, QString *, bool *)> &work,
+    QString *error)
+{
     if (!initialize(error))
         return false;
     QSqlDatabase db = _database(error);
@@ -296,6 +327,138 @@ bool PostHistoryStore::_reservePathsIn(QSqlDatabase &db,
             return false;
     }
     return true;
+}
+
+bool PostHistoryStore::_destinationRefs(const PostingJobOptions &job,
+                                        QList<PathRef> *refs,
+                                        QString *error)
+{
+    refs->clear();
+    if (job.nzbFilePath.isEmpty())
+        return true;
+    QStringList paths{ job.nzbFilePath };
+    if (job.copyNfoWithNzb)
+        paths << adjacentNfoPath(job.nzbFilePath);
+    for (const QString &path : std::as_const(paths)) {
+        const auto key = pathkey::of(path, error);
+        if (!key)
+            return false;
+        PathRef ref;
+        ref.role = refs->isEmpty() ? QStringLiteral("nzb") : QStringLiteral("metadata");
+        ref.key = *key;
+        ref.scope = QStringLiteral("exact");
+        ref.access = QStringLiteral("write");
+        *refs << ref;
+    }
+    return true;
+}
+
+bool PostHistoryStore::_chooseDestination(QSqlDatabase &db,
+                                          PostingJobOptions &job,
+                                          QList<PathRef> *refs,
+                                          QString *error)
+{
+    if (job.nzbFilePath.isEmpty())
+        return _destinationRefs(job, refs, error);
+    QList<LiveRef> live;
+    if (!readLive(db, &live, error, nullptr))
+        return false;
+    const QString asked = absoluteAsWritten(job.nzbFilePath);
+    PostingJobOptions candidate;
+    candidate.copyNfoWithNzb = job.copyNfoWithNzb;
+    for (int n = 0; n <= kDestinationSuffixes; ++n) {
+        candidate.nzbFilePath = n == 0 ? asked : suffixed(asked, n);
+        const QString nfo = adjacentNfoPath(candidate.nzbFilePath);
+        const auto there = NativeFileIdentity::probe(candidate.nzbFilePath);
+        const auto nfoThere = job.copyNfoWithNzb ? NativeFileIdentity::probe(nfo)
+                                                 : NativeFileIdentity::Presence::Absent;
+        // Neither present nor absent: nothing can be said of any name there.
+        if (there == NativeFileIdentity::Presence::Unknown
+            || nfoThere == NativeFileIdentity::Presence::Unknown) {
+            fail(error, QStringLiteral("path_unresolved: %1").arg(candidate.nzbFilePath));
+            return false;
+        }
+        const bool occupied = there == NativeFileIdentity::Presence::Present
+            || nfoThere == NativeFileIdentity::Presence::Present;
+        if (occupied && !job.overwriteNzb)
+            continue;
+        QString keyError;
+        if (!_destinationRefs(candidate, refs, &keyError)) {
+            if (occupied)
+                continue;          // a name there that cannot be followed (a dangling link)
+            fail(error, keyError); // an ancestor that cannot be told: no place at all
+            return false;
+        }
+        const bool taken = std::any_of(refs->cbegin(), refs->cend(), [&live](const PathRef &ref) {
+            return std::any_of(live.cbegin(), live.cend(), [&ref](const LiveRef &other) {
+                return pathRefsConflict(ref, other.ref);
+            });
+        });
+        if (!taken) {
+            job.nzbFilePath = candidate.nzbFilePath;
+            return true;
+        }
+    }
+    fail(error, QStringLiteral("nzb_destination_exhausted: %1").arg(job.nzbFilePath));
+    return false;
+}
+
+bool PostHistoryStore::_settleDestination(QSqlDatabase &db,
+                                          queue::QueueEntry &entry,
+                                          QList<PathRef> *refs,
+                                          bool *chosen,
+                                          QString *error)
+{
+    *chosen = false;
+    refs->clear();
+    QSqlQuery post(db);
+    post.prepare(QStringLiteral("SELECT status, nzb_path FROM posts WHERE id=?"));
+    post.addBindValue(entry.postId);
+    if (!post.exec())
+        return failed(post, error, nullptr);
+    // Once transferred, a post keeps the destination it was given.
+    if (!post.next() || post.value(0).toString() != QLatin1String("queued"))
+        return true;
+    QSqlQuery held(db);
+    held.prepare(QStringLiteral("SELECT DISTINCT role FROM post_path_refs WHERE post_id=? AND "
+                                "released_at IS NULL AND role IN ('nzb','metadata')"));
+    held.addBindValue(entry.postId);
+    if (!held.exec())
+        return failed(held, error, nullptr);
+    QSet<QString> roles;
+    while (held.next())
+        roles.insert(held.value(0).toString());
+    const PostingJobOptions &job = entry.options.job;
+    QSet<QString> wanted;
+    if (!job.nzbFilePath.isEmpty())
+        wanted.insert(QStringLiteral("nzb"));
+    if (!job.nzbFilePath.isEmpty() && job.copyNfoWithNzb)
+        wanted.insert(QStringLiteral("metadata"));
+    if (post.value(1).toString() == job.nzbFilePath && roles == wanted)
+        return true;
+    if (!exec(db,
+              QStringLiteral("UPDATE post_path_refs SET released_at=? WHERE post_id=? AND "
+                             "released_at IS NULL AND role IN ('nzb','metadata')"),
+              { _now(), entry.postId },
+              error,
+              nullptr)
+        || !_chooseDestination(db, entry.options.job, refs, error))
+        return false;
+    entry.name = QFileInfo(entry.options.job.nzbFilePath).completeBaseName();
+    *chosen = true;
+    return true;
+}
+
+bool PostHistoryStore::_releaseDestination(QSqlDatabase &db, qint64 postId, QString *error)
+{
+    return exec(db,
+                QStringLiteral("UPDATE post_path_refs SET released_at=? WHERE post_id=? AND "
+                               "released_at IS NULL AND role IN ('nzb','metadata') AND NOT "
+                               "EXISTS (SELECT 1 FROM post_queue WHERE post_id=?) AND EXISTS "
+                               "(SELECT 1 FROM posts WHERE id=? AND owner_id IS NULL)"),
+                { _now(), postId, postId, postId },
+                error,
+                nullptr);
 }
 
 bool PostHistoryStore::releasePaths(qint64 postId, QString *error)
