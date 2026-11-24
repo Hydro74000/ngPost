@@ -266,6 +266,10 @@ bool PostHistoryStore::_migrateToV6(QSqlDatabase &db, QString *error)
         { "post_artifact_sets",
           "tool_identity_json",
           "ALTER TABLE post_artifact_sets ADD COLUMN tool_identity_json TEXT" },
+        // Lot C5.9c: the NZB a post last wrote, to know it again at its next publication.
+        { "post_info",
+          "nzb_publication_json",
+          "ALTER TABLE post_info ADD COLUMN nzb_publication_json TEXT" },
     };
     for (const Column &c : columns) {
         QString columnError;

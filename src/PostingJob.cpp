@@ -29,6 +29,7 @@
 #include "postinfo/PostInfoTemplate.h"
 #include "tools/ExternalToolProcess.h"
 #include "tools/ExternalToolResolver.h"
+#include "utils/AtomicPublish.h"
 #include "utils/NativeFileIdentity.h"
 #include "utils/NoReplaceRename.h"
 #include "utils/PathHelper.h"
@@ -1656,6 +1657,10 @@ void PostingJob::_copyNfoNextToNzb()
 {
     if (_nfoSrcToCopy.isEmpty() || !QFile::exists(_nfoSrcToCopy))
         return;
+    if (_queueRuntime) {
+        _publishNfoNextToNzb();
+        return;
+    }
 
     QString destDir = QFileInfo(_nzbFilePath).absolutePath();
     QString destPath = adjacentNfoPath(_nzbFilePath);
@@ -2412,6 +2417,48 @@ void PostingJob::_reportUnpostedFiles()
     _error(tr("you can try to repost only those and concatenate the nzb with the current one ;)"));
 }
 
+//! A queued post's NFO next to its NZB (lot C5.9c): copied whole under a
+//! temporary name, then published over nothing unless overwriting is allowed.
+//! A failure is said and does not fail the post.
+void PostingJob::_publishNfoNextToNzb()
+{
+    const QString destPath = adjacentNfoPath(_nzbFilePath);
+    const QString staged = atomicpublish::stagingPath(destPath);
+    if (!QDir().mkpath(atomicpublish::folderOf(destPath)) || !_stageCopy(_nfoSrcToCopy, staged)) {
+        QFile::remove(staged);
+        _error(tr("Couldn't copy nfo %1 to %2").arg(_nfoSrcToCopy, destPath));
+        return;
+    }
+    const atomicpublish::Result result = atomicpublish::publish(staged, destPath, _overwriteNzb);
+    if (result.published())
+        _log(tr("Copied nfo file %1 next to the nzb: %2").arg(_nfoSrcToCopy, destPath));
+    else if (result.outcome == atomicpublish::Outcome::Exists)
+        _error(tr("Did not copy the nfo next to the nzb: %1 is already there").arg(destPath));
+    else
+        _error(tr("Couldn't copy nfo %1 to %2").arg(_nfoSrcToCopy, destPath));
+    if (result.outcome == atomicpublish::Outcome::PublishedUnsynced)
+        _warn(
+            tr("The nfo was copied to %1, but its folder could not be made durable").arg(destPath));
+    if (result.stagedLeft)
+        _warn(tr("A temporary file was left next to the nzb: %1").arg(staged));
+}
+
+//! @p source copied whole into new file @p staged, writable whatever the
+//! rights of the source, and made durable.
+bool PostingJob::_stageCopy(const QString &source, const QString &staged)
+{
+    QFile from(source);
+    QFile to(staged);
+    if (!from.open(QIODevice::ReadOnly) || !to.open(QIODevice::WriteOnly | QIODevice::NewOnly))
+        return false;
+    while (!from.atEnd()) {
+        const QByteArray chunk = from.read(1 << 16);
+        if (chunk.isEmpty() || to.write(chunk) != chunk.size())
+            return false;
+    }
+    return from.error() == QFileDevice::NoError && atomicpublish::syncFile(to);
+}
+
 //! What a complete post allows once its NZB exists: the .nfo next to it, and
 //! the deletion of its sources when asked.
 void PostingJob::_afterCompletePost()
@@ -2553,12 +2600,19 @@ bool PostingJob::publishDeliverable(QString *error)
     QStringList warnings;
     QString err;
     const QString livePassword = _rarPass.isEmpty() ? _options.declaredPassword : _rarPass;
-    if (!_ngPost->historyService()->regenerateNzbToFile(_historyPostId,
-                                                        _nzbFilePath,
-                                                        true,
-                                                        &warnings,
-                                                        &err,
-                                                        livePassword)) {
+    // Over what is there only when overwriting is allowed, or when it is the
+    // NZB this post wrote there itself and nobody changed (lot C5.9c).
+    const auto replace = _overwriteNzb ? PostHistoryService::NzbReplace::Always
+                                       : PostHistoryService::NzbReplace::Own;
+    if (!_ngPost->historyService()->publishNzb(_historyPostId,
+                                               _nzbFilePath,
+                                               replace,
+                                               true,
+                                               &warnings,
+                                               &err,
+                                               livePassword)) {
+        for (const QString &warning : warnings)
+            _error(tr("NZB history warning: %1").arg(warning));
         if (error)
             *error = tr("Could not regenerate final NZB from history: %1").arg(err);
         return false;

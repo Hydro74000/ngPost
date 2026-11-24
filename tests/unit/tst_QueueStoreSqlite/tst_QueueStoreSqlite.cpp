@@ -1359,7 +1359,8 @@ private slots:
             return entry ? entry->options.job.nzbFilePath : r.message;
         };
         QCOMPARE(submit(QStringLiteral("d"), false), out.filePath(QStringLiteral("d_1.nzb")));
-        QCOMPARE(submit(QStringLiteral("e"), true), out.filePath(QStringLiteral("e_1.nzb")));
+        // Overwriting: a link there is an entry like another, replaced.
+        QCOMPARE(submit(QStringLiteral("e"), true), out.filePath(QStringLiteral("e.nzb")));
         // A folder that cannot be told stops the choice.
         QVERIFY(QFile::link(out.filePath(QStringLiteral("nowhere")),
                             out.filePath(QStringLiteral("gone"))));
@@ -1369,6 +1370,38 @@ private slots:
         QVERIFY(!refused.ok());
         QVERIFY2(refused.message.contains(QStringLiteral("path_unresolved")),
                  qPrintable(refused.message));
+#endif
+    }
+
+    void aLinkAtTheDestinationIsThePlaceTaken()
+    {
+#ifdef Q_OS_WIN
+        QSKIP("symbolic links need a privilege the test runners do not have");
+#else
+        Fixture f;
+        QTemporaryDir out;
+        QVERIFY(QDir(out.path()).mkpath(QStringLiteral("other")));
+        QFile target(out.filePath(QStringLiteral("other/target.nzb")));
+        QVERIFY(target.open(QIODevice::WriteOnly));
+        target.close();
+        QVERIFY(QFile::link(out.filePath(QStringLiteral("other/target.nzb")),
+                            out.filePath(QStringLiteral("post.nzb"))));
+        auto submit = [&f](const QString &path) {
+            PersistedQueueOptions o = makeOptions(QStringLiteral("l"));
+            o.job.nzbFilePath = path;
+            o.job.overwriteNzb = true;
+            const qint64 id = f.queue->submit(o, Origin::Quick, 0).postIds.value(0);
+            return f.queue->find(id) ? f.queue->find(id)->options.job.nzbFilePath : QString();
+        };
+        // The link itself is what the first post replaces: a second one asking
+        // for it gets another name...
+        QCOMPARE(submit(out.filePath(QStringLiteral("post.nzb"))),
+                 out.filePath(QStringLiteral("post.nzb")));
+        QCOMPARE(submit(out.filePath(QStringLiteral("post.nzb"))),
+                 out.filePath(QStringLiteral("post_1.nzb")));
+        // ...while the file it leads to is another place, never touched by it.
+        QCOMPARE(submit(out.filePath(QStringLiteral("other/target.nzb"))),
+                 out.filePath(QStringLiteral("other/target.nzb")));
 #endif
     }
 

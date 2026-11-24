@@ -7016,6 +7016,18 @@ Set PAR2_SOURCE = custom and fix PAR2_PATH in the configuration (PAR2 Settings i
         <source>The prepared files of %1 are not the ones recorded (%2): nothing is posted.</source>
         <translation>%1 的准备文件已不是记录中的文件（%2）：不发布任何内容。</translation>
     </message>
+    <message>
+        <source>Did not copy the nfo next to the nzb: %1 is already there</source>
+        <translation>未将 nfo 复制到 nzb 旁边：%1 已存在</translation>
+    </message>
+    <message>
+        <source>The nfo was copied to %1, but its folder could not be made durable</source>
+        <translation>nfo 已复制到 %1，但其文件夹无法持久保存</translation>
+    </message>
+    <message>
+        <source>A temporary file was left next to the nzb: %1</source>
+        <translation>nzb 旁边留下了一个临时文件：%1</translation>
+    </message>
 </context>
 <context>
     <name>PostingWidget</name>
@@ -7374,6 +7386,38 @@ Some Usenet indexes ask for one.</source>
         <location line="+279"/>
         <source>History service flush failed: %1</source>
         <translation>历史服务写入失败：%1</translation>
+    </message>
+    <message>
+        <source>Could not record the NZB about to be published: %1</source>
+        <translation>无法记录即将发布的 NZB：%1</translation>
+    </message>
+    <message>
+        <source>A temporary file was left next to the NZB: %1</source>
+        <translation>NZB 旁边留下了一个临时文件：%1</translation>
+    </message>
+    <message>
+        <source>The NZB was published to %1, but the history could not record it: retry to confirm it (%2)</source>
+        <translation>NZB 已发布到 %1，但历史记录无法记录：请重试以确认（%2）</translation>
+    </message>
+    <message>
+        <source>The NZB was published to %1, but its folder could not be made durable: retry to confirm it</source>
+        <translation>NZB 已发布到 %1，但其文件夹无法持久保存：请重试以确认</translation>
+    </message>
+    <message>
+        <source>The NZB destination %1 is taken by a file this post did not write: move it away or allow overwriting, then retry</source>
+        <translation>NZB 目标 %1 已被一个并非由此发布写入的文件占用：请将其移走或允许覆盖，然后重试</translation>
+    </message>
+    <message>
+        <source>The NZB cannot be published to %1 without risking to replace a file there: allow overwriting or choose another folder</source>
+        <translation>无法在不冒替换文件风险的情况下将 NZB 发布到 %1：请允许覆盖或选择其他文件夹</translation>
+    </message>
+    <message>
+        <source>Could not publish the NZB to %1: %2</source>
+        <translation>无法将 NZB 发布到 %1：%2</translation>
+    </message>
+    <message>
+        <source>The NZB destination %1 is no longer the place reserved for this post: nothing was published (%2)</source>
+        <translation>NZB 目标 %1 已不再是为此发布保留的位置：未发布任何内容（%2）</translation>
     </message>
 </context>
 <context>

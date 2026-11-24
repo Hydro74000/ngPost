@@ -16,6 +16,8 @@
 
 #include <QDir>
 #include <QFileInfo>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QSet>
 #include <QSqlError>
 #include <QSqlQuery>
@@ -340,7 +342,7 @@ bool PostHistoryStore::_destinationRefs(const PostingJobOptions &job,
     if (job.copyNfoWithNzb)
         paths << adjacentNfoPath(job.nzbFilePath);
     for (const QString &path : std::as_const(paths)) {
-        const auto key = pathkey::of(path, error);
+        const auto key = pathkey::of(path, error, pathkey::Last::Entry);
         if (!key)
             return false;
         PathRef ref;
@@ -507,4 +509,88 @@ QList<PostHistoryStore::PathRef> PostHistoryStore::livePathRefs(qint64 postId, Q
         refs << ref;
     }
     return refs;
+}
+
+bool PostHistoryStore::stageNzbPublication(qint64 postId,
+                                           const QString &path,
+                                           const QString &identityJson,
+                                           QString *error)
+{
+    QString err;
+    const auto recorded = nzbPublication(postId, &err);
+    if (!err.isEmpty()) {
+        fail(error, err);
+        return false;
+    }
+    NzbPublication next;
+    next.path = path;
+    next.identityJson = recorded && recorded->path == path ? recorded->identityJson : QString();
+    next.pendingJson = identityJson;
+    return _writeNzbPublication(postId, next, error);
+}
+
+bool PostHistoryStore::confirmNzbPublication(qint64 postId,
+                                             const QString &path,
+                                             const QString &identityJson,
+                                             QString *error)
+{
+    NzbPublication next;
+    next.path = path;
+    next.identityJson = identityJson;
+    return _writeNzbPublication(postId, next, error);
+}
+
+bool PostHistoryStore::_writeNzbPublication(qint64 postId,
+                                            const NzbPublication &publication,
+                                            QString *error)
+{
+    if (!initialize(error))
+        return false;
+    QSqlDatabase db = _database(error);
+    if (!db.isOpen())
+        return false;
+    const QString json = QString::fromUtf8(
+        QJsonDocument(QJsonObject{ { QStringLiteral("path"), publication.path },
+                                   { QStringLiteral("identity"), publication.identityJson },
+                                   { QStringLiteral("pending"), publication.pendingJson } })
+            .toJson(QJsonDocument::Compact));
+    QSqlQuery q(db);
+    q.prepare(QStringLiteral("UPDATE post_info SET nzb_publication_json=? WHERE post_id=?"));
+    q.addBindValue(json);
+    q.addBindValue(postId);
+    if (!q.exec())
+        return failed(q, error, nullptr);
+    if (q.numRowsAffected() == 1)
+        return true;
+    // A post without its info row yet.
+    return exec(db,
+                QStringLiteral("INSERT INTO post_info(post_id, nzb_publication_json) VALUES(?, ?)"),
+                { postId, json },
+                error,
+                nullptr);
+}
+
+std::optional<PostHistoryStore::NzbPublication> PostHistoryStore::nzbPublication(qint64 postId,
+                                                                                 QString *error)
+{
+    if (!initialize(error))
+        return std::nullopt;
+    QSqlDatabase db = _database(error);
+    if (!db.isOpen())
+        return std::nullopt;
+    QSqlQuery q(db);
+    q.prepare(QStringLiteral("SELECT nzb_publication_json FROM post_info WHERE post_id=?"));
+    q.addBindValue(postId);
+    if (!q.exec()) {
+        failed(q, error, nullptr);
+        return std::nullopt;
+    }
+    if (!q.next() || q.value(0).isNull())
+        return std::nullopt;
+    const QJsonObject o = QJsonDocument::fromJson(q.value(0).toString().toUtf8()).object();
+    NzbPublication publication;
+    publication.path = o.value(QStringLiteral("path")).toString();
+    publication.identityJson = o.value(QStringLiteral("identity")).toString();
+    publication.pendingJson = o.value(QStringLiteral("pending")).toString();
+    return publication;
 }

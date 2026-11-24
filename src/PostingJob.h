@@ -575,6 +575,8 @@ private:
 
     void _resolveNfoSource();
     void _copyNfoNextToNzb();
+    void _publishNfoNextToNzb();
+    static bool _stageCopy(const QString &source, const QString &staged);
 
     inline NntpFile *_getNextFile();
 

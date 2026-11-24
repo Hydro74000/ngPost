@@ -578,6 +578,27 @@ public:
     QList<PathRef> livePathRefs(qint64 postId, QString *error = nullptr);
     //! Whether two references cannot be live together.
     static bool pathRefsConflict(const PathRef &a, const PathRef &b);
+    //! The NZB a post wrote for publication (lot C5.9c): where, the native
+    //! identity of the one published and confirmed there, and that of the one
+    //! about to take that name, recorded before it does.
+    struct NzbPublication
+    {
+        QString path;
+        QString identityJson; //!< confirmed
+        QString pendingJson;  //!< staged, maybe published, not confirmed
+    };
+    //! Before a publication: @p identityJson is the one about to come at @p path
+    //! (the confirmed one stays, for the same path).
+    bool stageNzbPublication(qint64 postId,
+                             const QString &path,
+                             const QString &identityJson,
+                             QString *error = nullptr);
+    //! After it: the one at @p path is @p identityJson.
+    bool confirmNzbPublication(qint64 postId,
+                               const QString &path,
+                               const QString &identityJson,
+                               QString *error = nullptr);
+    std::optional<NzbPublication> nzbPublication(qint64 postId, QString *error = nullptr);
     //! What may be renamed back or deleted for a set: only what its tool is
     //! proven not to touch any more (no tool ran, or its stop is proven). A tool
     //! that only "exited" (capability unavailable) never qualifies.
@@ -651,6 +672,7 @@ private:
     //! queue and belongs to no session (its local work is over).
     bool _releaseDestination(QSqlDatabase &db, qint64 postId, QString *error);
     bool _reserveOwnDestination(QSqlDatabase &db, const queue::QueueEntry &entry, QString *error);
+    bool _writeNzbPublication(qint64 postId, const NzbPublication &publication, QString *error);
     //! reservePaths() inside a write transaction the caller holds, such as
     //! an admission's.
     bool _reservePathsIn(QSqlDatabase &db,

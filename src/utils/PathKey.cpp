@@ -55,7 +55,7 @@ std::optional<QString> rootOf(const QString &path)
 
 } // namespace
 
-std::optional<QString> of(const QString &path, QString *error)
+std::optional<QString> of(const QString &path, QString *error, Last last)
 {
     auto refuse = [&](const QString &why) -> std::optional<QString> {
         if (error)
@@ -79,7 +79,8 @@ std::optional<QString> of(const QString &path, QString *error)
     QStringList missing;
     const QStringList parts = absolute.mid(root->size())
                                   .split(QLatin1Char('/'), Qt::SkipEmptyParts);
-    for (const QString &part : parts) {
+    for (qsizetype i = 0; i < parts.size(); ++i) {
+        const QString &part = parts.at(i);
         if (part == QLatin1String("."))
             continue;
         if (part == QLatin1String("..")) {
@@ -94,6 +95,17 @@ std::optional<QString> of(const QString &path, QString *error)
             continue;
         }
         const QString candidate = joined(resolved, part);
+        // The name itself, when a link there is what would be replaced.
+        if (last == Last::Entry && i == parts.size() - 1) {
+            NativeFileIdentity entry;
+            const auto presence = NativeFileIdentity::probe(candidate, &entry);
+            if (presence == NativeFileIdentity::Presence::Unknown)
+                return refuse(QStringLiteral("path_unresolved"));
+            if (presence == NativeFileIdentity::Presence::Present && entry.link) {
+                resolved = candidate;
+                continue;
+            }
+        }
         const QString canonical = QFileInfo(candidate).canonicalFilePath();
         if (!canonical.isEmpty()) {
             resolved = canonical;

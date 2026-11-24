@@ -67,6 +67,41 @@ private slots:
 #endif
     }
 
+    void aLinkAsTheLastEntryIsThatEntry()
+    {
+#ifdef Q_OS_WIN
+        QSKIP("symbolic links need a privilege the test runners do not have");
+#else
+        QTemporaryDir dir;
+        QVERIFY(QDir(dir.path()).mkpath(QStringLiteral("out")));
+        QVERIFY(QDir(dir.path()).mkpath(QStringLiteral("other")));
+        QFile target(dir.filePath(QStringLiteral("other/target.nzb")));
+        QVERIFY(target.open(QIODevice::WriteOnly));
+        target.close();
+        QVERIFY(QFile::link(dir.filePath(QStringLiteral("other/target.nzb")),
+                            dir.filePath(QStringLiteral("out/post.nzb"))));
+        const QString link = dir.filePath(QStringLiteral("out/post.nzb"));
+        // Read through, it is where it leads; replaced by a rename, it is itself.
+        QCOMPARE(pathkey::of(link), pathkey::of(dir.filePath(QStringLiteral("other/target.nzb"))));
+        const auto entry = pathkey::of(link, nullptr, pathkey::Last::Entry);
+        QVERIFY(entry);
+        QCOMPARE(*entry,
+                 (QFileInfo(dir.path()).canonicalFilePath() + QStringLiteral("/out/post.nzb"))
+                     .toCaseFolded());
+        // A dangling one too: the entry exists, whatever it names.
+        QVERIFY(QFile::link(dir.filePath(QStringLiteral("nowhere")),
+                            dir.filePath(QStringLiteral("out/gone.nzb"))));
+        QVERIFY(pathkey::of(dir.filePath(QStringLiteral("out/gone.nzb")),
+                            nullptr,
+                            pathkey::Last::Entry));
+        // A plain file is the same either way.
+        QCOMPARE(pathkey::of(dir.filePath(QStringLiteral("other/target.nzb")),
+                             nullptr,
+                             pathkey::Last::Entry),
+                 pathkey::of(dir.filePath(QStringLiteral("other/target.nzb"))));
+#endif
+    }
+
     void aDotDotAfterAMissingFolderGivesNoKey()
     {
         QTemporaryDir dir;

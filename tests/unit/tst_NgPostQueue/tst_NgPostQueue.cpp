@@ -162,6 +162,12 @@ struct Env
     }
 };
 
+QByteArray contentsOf(const QString &path)
+{
+    QFile file(path);
+    return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray("<missing>");
+}
+
 } // namespace
 
 class tst_NgPostQueue : public QObject
@@ -761,6 +767,88 @@ private slots:
         entry.options.sources.clear();
         entry.options.job.doCompress = false; // nothing prepared: TMP_DIR as before
         QCOMPARE(env.ngPost->preparationRoot(entry), QFileInfo(disk).canonicalFilePath());
+    }
+
+    void aTakenDestinationIsNeverReplacedAndItsPublicationWaits()
+    {
+        Env env;
+        QString error;
+        QVERIFY2(env.start(&error), qPrintable(error));
+        PostingJobOptions o = env.post(QStringLiteral("taken"));
+        o.overwriteNzb = false;
+        // Someone else's file comes at the destination right before F2 publishes.
+        qputenv("NGPOST_TEST_OCCUPY_BEFORE_PUBLISH", "1");
+        const NgPost::QueueAdmission admission = env.ngPost->admitPost(o, Origin::Cli);
+        QVERIFY(admission.accepted);
+        queue::PostQueue *queue = env.ngPost->postQueue();
+        const qint64 id = admission.postId;
+        QTRY_VERIFY_WITH_TIMEOUT(queue->find(id)
+                                     && queue->find(id)->blocked.code
+                                         == QStringLiteral("finalization_failed"),
+                                 20000);
+        qunsetenv("NGPOST_TEST_OCCUPY_BEFORE_PUBLISH");
+        const QString nzb = queue->find(id)->options.job.nzbFilePath;
+        QCOMPARE(contentsOf(nzb), QByteArray("theirs")); // never replaced, never renamed
+        QVERIFY(QFile::remove(nzb));
+        QVERIFY(queue->retryFinalization(id, queue->view()).status
+                != QueueCommandResult::Status::Rejected);
+        QTRY_VERIFY_WITH_TIMEOUT(!queue->find(id), 20000);
+        QVERIFY(contentsOf(nzb).contains("<nzb"));
+        QCOMPARE(env.scalar(QStringLiteral("SELECT status FROM posts")).toString(),
+                 QStringLiteral("success"));
+    }
+
+    void anNfoAlreadyNextToTheNzbIsLeftAsItIs()
+    {
+        Env env;
+        QString error;
+        QVERIFY2(env.start(&error), qPrintable(error));
+        PostingJobOptions o = env.post(QStringLiteral("described"));
+        const QString nfoSource = env.root + QStringLiteral("/described-source.nfo");
+        QFile source(nfoSource);
+        QVERIFY(source.open(QIODevice::WriteOnly) && source.write("ours") == 4);
+        source.close();
+        o.files << QFileInfo(nfoSource);
+        o.inputPaths << nfoSource;
+        o.copyNfoWithNzb = true;
+        o.overwriteNzb = false;
+        const NgPost::QueueAdmission admission = env.ngPost->admitPost(o, Origin::Cli);
+        QVERIFY(admission.accepted);
+        queue::PostQueue *queue = env.ngPost->postQueue();
+        const QString nfo = adjacentNfoPath(queue->find(admission.postId)->options.job.nzbFilePath);
+        // Comes there after the admission chose the place, before the copy.
+        QFile theirs(nfo);
+        QVERIFY(theirs.open(QIODevice::WriteOnly) && theirs.write("theirs") == 6);
+        theirs.close();
+        QTRY_VERIFY_WITH_TIMEOUT(!queue->find(admission.postId), 20000);
+        QCOMPARE(env.scalar(QStringLiteral("SELECT status FROM posts")).toString(),
+                 QStringLiteral("success")); // the NFO is not the post
+        QCOMPARE(contentsOf(nfo), QByteArray("theirs"));
+    }
+
+    void aReadOnlyNfoIsCopiedAllTheSame()
+    {
+        Env env;
+        QString error;
+        QVERIFY2(env.start(&error), qPrintable(error));
+        PostingJobOptions o = env.post(QStringLiteral("readonly"));
+        const QString nfoSource = env.root + QStringLiteral("/readonly-source.nfo");
+        QFile source(nfoSource);
+        QVERIFY(source.open(QIODevice::WriteOnly) && source.write("kept") == 4);
+        source.close();
+        QVERIFY(QFile::setPermissions(nfoSource,
+                                      QFileDevice::ReadOwner | QFileDevice::ReadGroup
+                                          | QFileDevice::ReadOther));
+        o.files << QFileInfo(nfoSource);
+        o.inputPaths << nfoSource;
+        o.copyNfoWithNzb = true;
+        const NgPost::QueueAdmission admission = env.ngPost->admitPost(o, Origin::Cli);
+        QVERIFY(admission.accepted);
+        queue::PostQueue *queue = env.ngPost->postQueue();
+        const QString nfo = adjacentNfoPath(queue->find(admission.postId)->options.job.nzbFilePath);
+        QTRY_VERIFY_WITH_TIMEOUT(!queue->find(admission.postId), 20000);
+        QFile::setPermissions(nfoSource, QFileDevice::ReadOwner | QFileDevice::WriteOwner);
+        QCOMPARE(contentsOf(nfo), QByteArray("kept"));
     }
 
     void resumeEndsATechnicalPause()

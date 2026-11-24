@@ -7020,6 +7020,18 @@ Stel PAR2_SOURCE = custom in en corrigeer PAR2_PATH in de configuratie (PAR2-ins
         <source>The prepared files of %1 are not the ones recorded (%2): nothing is posted.</source>
         <translation>De voorbereide bestanden van %1 zijn niet meer de vastgelegde (%2): er wordt niets gepost.</translation>
     </message>
+    <message>
+        <source>Did not copy the nfo next to the nzb: %1 is already there</source>
+        <translation>De nfo is niet naast de nzb gekopieerd: %1 bestaat al</translation>
+    </message>
+    <message>
+        <source>The nfo was copied to %1, but its folder could not be made durable</source>
+        <translation>De nfo is naar %1 gekopieerd, maar de map kon niet duurzaam worden weggeschreven</translation>
+    </message>
+    <message>
+        <source>A temporary file was left next to the nzb: %1</source>
+        <translation>Er is een tijdelijk bestand naast de nzb achtergebleven: %1</translation>
+    </message>
 </context>
 <context>
     <name>PostingWidget</name>
@@ -7378,6 +7390,38 @@ Sommige Usenet-indexen vragen erom.</translation>
         <location line="+279"/>
         <source>History service flush failed: %1</source>
         <translation>Wegschrijven van de geschiedenisdienst mislukt: %1</translation>
+    </message>
+    <message>
+        <source>Could not record the NZB about to be published: %1</source>
+        <translation>Kon de te publiceren NZB niet vastleggen: %1</translation>
+    </message>
+    <message>
+        <source>A temporary file was left next to the NZB: %1</source>
+        <translation>Er is een tijdelijk bestand naast de NZB achtergebleven: %1</translation>
+    </message>
+    <message>
+        <source>The NZB was published to %1, but the history could not record it: retry to confirm it (%2)</source>
+        <translation>De NZB is gepubliceerd naar %1, maar de geschiedenis kon dit niet vastleggen: probeer opnieuw om te bevestigen (%2)</translation>
+    </message>
+    <message>
+        <source>The NZB was published to %1, but its folder could not be made durable: retry to confirm it</source>
+        <translation>De NZB is gepubliceerd naar %1, maar de map kon niet duurzaam worden weggeschreven: probeer opnieuw om te bevestigen</translation>
+    </message>
+    <message>
+        <source>The NZB destination %1 is taken by a file this post did not write: move it away or allow overwriting, then retry</source>
+        <translation>De NZB-bestemming %1 wordt ingenomen door een bestand dat deze post niet heeft geschreven: verplaats het of sta overschrijven toe en probeer opnieuw</translation>
+    </message>
+    <message>
+        <source>The NZB cannot be published to %1 without risking to replace a file there: allow overwriting or choose another folder</source>
+        <translation>De NZB kan niet naar %1 worden gepubliceerd zonder het risico daar een bestand te vervangen: sta overschrijven toe of kies een andere map</translation>
+    </message>
+    <message>
+        <source>Could not publish the NZB to %1: %2</source>
+        <translation>Kon de NZB niet naar %1 publiceren: %2</translation>
+    </message>
+    <message>
+        <source>The NZB destination %1 is no longer the place reserved for this post: nothing was published (%2)</source>
+        <translation>De NZB-bestemming %1 is niet langer de plek die voor deze post is gereserveerd: er is niets gepubliceerd (%2)</translation>
     </message>
 </context>
 <context>

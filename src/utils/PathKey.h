@@ -6,7 +6,9 @@
 // junction followed before a ".." after it is applied, as far as names exist;
 // the part that does not exist yet is appended as written. A ".." after a
 // missing name, or a name that exists but cannot be followed (a dangling
-// link, a refused access), gives no key. Then, whatever the file system, the key is put in one Unicode form
+// link, a refused access), gives no key. For a destination, the last name
+// may be taken as the entry a rename replaces (Last::Entry): a link there is
+// that entry, not where it leads. Then, whatever the file system, the key is put in one Unicode form
 // (NFC), case-folded, and trailing dots and spaces of its names are dropped:
 // two names that differ only by case, normalization or such a trailing mark
 // are one place for a reservation. On a file system that tells them apart,
@@ -29,9 +31,17 @@
 namespace pathkey
 {
 
+//! What the last name of a path stands for.
+enum class Last {
+    Followed, //!< where it leads: a link there is followed (what is read)
+    Entry     //!< the name itself: a link there is not (what a rename replaces)
+};
+
 //! The key of @p path, absolute or relative to the current folder. None, with
 //! the reason in @p error, when it cannot be told where it leads.
-std::optional<QString> of(const QString &path, QString *error = nullptr);
+std::optional<QString> of(const QString &path,
+                          QString *error = nullptr,
+                          Last last = Last::Followed);
 
 //! Whether @p key lies under folder key @p tree, component by component (a
 //! name sharing a prefix is not under it), the folder itself included.

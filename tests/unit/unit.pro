@@ -31,5 +31,6 @@ SUBDIRS = \
     tst_PreparationWorkspace \
     tst_SourceMoves \
     tst_PathKey \
+    tst_AtomicPublish \
     tst_ExternalToolProcess \
     tst_NgPostQueue

@@ -7016,6 +7016,18 @@ Setzen Sie PAR2_SOURCE = custom und korrigieren Sie PAR2_PATH in der Konfigurati
         <source>The prepared files of %1 are not the ones recorded (%2): nothing is posted.</source>
         <translation>Die vorbereiteten Dateien von %1 sind nicht mehr die gespeicherten (%2): Es wird nichts gepostet.</translation>
     </message>
+    <message>
+        <source>Did not copy the nfo next to the nzb: %1 is already there</source>
+        <translation>Die NFO wurde nicht neben das NZB kopiert: %1 existiert bereits</translation>
+    </message>
+    <message>
+        <source>The nfo was copied to %1, but its folder could not be made durable</source>
+        <translation>Die NFO wurde nach %1 kopiert, aber ihr Ordner konnte nicht dauerhaft gesichert werden</translation>
+    </message>
+    <message>
+        <source>A temporary file was left next to the nzb: %1</source>
+        <translation>Neben dem NZB ist eine temporäre Datei zurückgeblieben: %1</translation>
+    </message>
 </context>
 <context>
     <name>PostingWidget</name>
@@ -7373,6 +7385,38 @@ Manche Usenet-Indexe verlangen eine.</translation>
         <location line="+279"/>
         <source>History service flush failed: %1</source>
         <translation>Schreiben des Verlaufsdienstes fehlgeschlagen: %1</translation>
+    </message>
+    <message>
+        <source>Could not record the NZB about to be published: %1</source>
+        <translation>Das zu veröffentlichende NZB konnte nicht erfasst werden: %1</translation>
+    </message>
+    <message>
+        <source>A temporary file was left next to the NZB: %1</source>
+        <translation>Neben dem NZB ist eine temporäre Datei zurückgeblieben: %1</translation>
+    </message>
+    <message>
+        <source>The NZB was published to %1, but the history could not record it: retry to confirm it (%2)</source>
+        <translation>Das NZB wurde unter %1 veröffentlicht, aber der Verlauf konnte es nicht erfassen: zum Bestätigen erneut versuchen (%2)</translation>
+    </message>
+    <message>
+        <source>The NZB was published to %1, but its folder could not be made durable: retry to confirm it</source>
+        <translation>Das NZB wurde unter %1 veröffentlicht, aber sein Ordner konnte nicht dauerhaft gesichert werden: zum Bestätigen erneut versuchen</translation>
+    </message>
+    <message>
+        <source>The NZB destination %1 is taken by a file this post did not write: move it away or allow overwriting, then retry</source>
+        <translation>Das NZB-Ziel %1 ist durch eine Datei belegt, die dieser Post nicht geschrieben hat: Datei verschieben oder Überschreiben erlauben, dann erneut versuchen</translation>
+    </message>
+    <message>
+        <source>The NZB cannot be published to %1 without risking to replace a file there: allow overwriting or choose another folder</source>
+        <translation>Das NZB kann nicht unter %1 veröffentlicht werden, ohne dort eine Datei zu ersetzen: Überschreiben erlauben oder einen anderen Ordner wählen</translation>
+    </message>
+    <message>
+        <source>Could not publish the NZB to %1: %2</source>
+        <translation>Das NZB konnte nicht unter %1 veröffentlicht werden: %2</translation>
+    </message>
+    <message>
+        <source>The NZB destination %1 is no longer the place reserved for this post: nothing was published (%2)</source>
+        <translation>Das NZB-Ziel %1 ist nicht mehr der für diesen Post reservierte Ort: nichts wurde veröffentlicht (%2)</translation>
     </message>
 </context>
 <context>

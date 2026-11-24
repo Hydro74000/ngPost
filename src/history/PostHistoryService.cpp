@@ -11,9 +11,13 @@
 
 #include "history/NzbHistoryRegenerator.h"
 #include "history/ResumePlanner.h"
+#include "utils/AtomicPublish.h"
+#include "utils/NativeFileIdentity.h"
+#include "utils/PathKey.h"
 
 #include <QCoreApplication>
 #include <QElapsedTimer>
+#include <QFile>
 #include <QIODevice>
 #include <QMetaObject>
 #include <QPointer>
@@ -359,6 +363,193 @@ public:
             return false;
         NzbHistoryRegenerator regenerator(&_store);
         return regenerator.writeNzb(postId, stream, includePassword, warnings, error);
+    }
+
+    //! See PostHistoryService::publishNzb().
+    bool publishNzb(qint64 postId,
+                    const QString &outPath,
+                    PostHistoryService::NzbReplace replace,
+                    bool reservedOnly,
+                    QStringList *warnings,
+                    QString *error,
+                    const QString &passwordOverride)
+    {
+        if (!flushArticleEventsBlocking(error)
+            || (reservedOnly && !holdsDestination(postId, outPath, error)))
+            return false;
+        QString err;
+        const auto recorded = settledPublication(postId, outPath, &err);
+        if (!err.isEmpty()) {
+            if (error)
+                *error = err;
+            return false;
+        }
+        const bool replacing = replace == PostHistoryService::NzbReplace::Always
+            || (replace == PostHistoryService::NzbReplace::Own && recorded
+                && isOwnNzb(*recorded, outPath));
+        const QString staged = atomicpublish::stagingPath(outPath);
+        if (!writeStagedNzb(postId, staged, outPath, warnings, error, passwordOverride))
+            return false;
+        // Known again by what it is, whatever happens once it takes its name.
+        const auto identity = NativeFileIdentity::of(staged);
+        if (!identity || !_store.stageNzbPublication(postId, outPath, identity->toJson(), &err)) {
+            QFile::remove(staged);
+            if (error)
+                *error = QObject::tr("Could not record the NZB about to be published: %1")
+                             .arg(err.isEmpty() ? staged : err);
+            return false;
+        }
+        occupyBeforePublishForTest(outPath);
+        const atomicpublish::Result published = atomicpublish::publish(staged, outPath, replacing);
+        if (published.stagedLeft && warnings)
+            *warnings << QObject::tr("A temporary file was left next to the NZB: %1").arg(staged);
+        if (!publicationEnded(published, outPath, error))
+            return false;
+        // Unconfirmed, it is still known as ours by its pending identity.
+        if (!_store.confirmNzbPublication(postId, outPath, identity->toJson(), &err)) {
+            if (error)
+                *error = QObject::tr("The NZB was published to %1, but the history could not "
+                                     "record it: retry to confirm it (%2)")
+                             .arg(outPath, err);
+            return false;
+        }
+        return true;
+    }
+
+    //! The place @p outPath names now is still the one reserved for this post:
+    //! no link nor folder changed under it since its admission.
+    bool holdsDestination(qint64 postId, const QString &outPath, QString *error)
+    {
+        QString err;
+        const auto key = pathkey::of(outPath, &err, pathkey::Last::Entry);
+        if (key) {
+            const auto refs = _store.livePathRefs(postId, &err);
+            for (const PostHistoryStore::PathRef &ref : refs)
+                if (ref.role == QLatin1String("nzb") && ref.key == *key)
+                    return true;
+        }
+        if (error)
+            *error = QObject::tr("The NZB destination %1 is no longer the place reserved for this "
+                                 "post: nothing was published (%2)")
+                         .arg(outPath, err.isEmpty() ? QStringLiteral("path_not_reserved") : err);
+        return false;
+    }
+
+    //! What the history knows of this post's NZB, a pending one found published
+    //! at its place (by an attempt that could not confirm it) confirmed first:
+    //! a new attempt never makes it unknown.
+    std::optional<PostHistoryStore::NzbPublication> settledPublication(qint64 postId,
+                                                                       const QString &outPath,
+                                                                       QString *error)
+    {
+        auto recorded = _store.nzbPublication(postId, error);
+        if (!recorded || recorded->path != outPath || recorded->pendingJson.isEmpty())
+            return recorded;
+        PostHistoryStore::NzbPublication pending = *recorded;
+        pending.identityJson = recorded->pendingJson;
+        pending.pendingJson.clear();
+        if (!isOwnNzb(pending, outPath))
+            return recorded;
+        if (!_store.confirmNzbPublication(postId, outPath, pending.identityJson, error))
+            return std::nullopt;
+        return pending;
+    }
+
+    //! The NZB this post wrote at @p outPath, still as it was: a file there,
+    //! not a link, with the identity of the one confirmed or of the one about
+    //! to come (published, unconfirmed). Anything uncertain is not ours.
+    static bool isOwnNzb(const PostHistoryStore::NzbPublication &recorded, const QString &outPath)
+    {
+        if (recorded.path != outPath)
+            return false;
+        NativeFileIdentity there;
+        if (NativeFileIdentity::probe(outPath, &there) != NativeFileIdentity::Presence::Present
+            || there.link || there.directory)
+            return false;
+        for (const QString &json : { recorded.identityJson, recorded.pendingJson }) {
+            const auto mine = NativeFileIdentity::fromJson(json);
+            if (mine && mine->unchanged(there))
+                return true;
+        }
+        return false;
+    }
+
+    bool writeStagedNzb(qint64 postId,
+                        const QString &staged,
+                        const QString &outPath,
+                        QStringList *warnings,
+                        QString *error,
+                        const QString &passwordOverride)
+    {
+        QFile file(staged);
+        if (!file.open(QIODevice::WriteOnly | QIODevice::NewOnly | QIODevice::Text)) {
+            if (error)
+                *error = QObject::tr("Could not open file for writing: %1 (%2)")
+                             .arg(staged, file.errorString());
+            return false;
+        }
+        QTextStream stream(&file);
+        NzbHistoryRegenerator regenerator(&_store);
+        const bool written = regenerator
+                                 .writeNzb(postId, stream, true, warnings, error, passwordOverride);
+        stream.flush();
+        if (!written || stream.status() != QTextStream::Ok || !atomicpublish::syncFile(file)) {
+            if (written && error)
+                *error = QObject::tr("Could not finish writing %1: %2")
+                             .arg(outPath, file.errorString());
+            file.close();
+            file.remove();
+            return false;
+        }
+        file.close();
+        return true;
+    }
+
+    static bool publicationEnded(const atomicpublish::Result &published,
+                                 const QString &outPath,
+                                 QString *error)
+    {
+        QString message;
+        switch (published.outcome) {
+        case atomicpublish::Outcome::Published: return true;
+        case atomicpublish::Outcome::PublishedUnsynced:
+            message = QObject::tr("The NZB was published to %1, but its folder could not be made "
+                                  "durable: retry to confirm it")
+                          .arg(outPath);
+            break;
+        case atomicpublish::Outcome::Exists:
+            message = QObject::tr("The NZB destination %1 is taken by a file this post did not "
+                                  "write: move it away or allow overwriting, then retry")
+                          .arg(outPath);
+            break;
+        case atomicpublish::Outcome::Unsupported:
+            message = QObject::tr("The NZB cannot be published to %1 without risking to replace "
+                                  "a file there: allow overwriting or choose another folder")
+                          .arg(outPath);
+            break;
+        case atomicpublish::Outcome::Failed:
+            message = QObject::tr("Could not publish the NZB to %1: %2")
+                          .arg(outPath, qt_error_string(published.error));
+            break;
+        }
+        if (error)
+            *error = message;
+        return false;
+    }
+
+    //! In tests, a file of someone else's comes at the destination right
+    //! before the publication (NGPOST_TEST_OCCUPY_BEFORE_PUBLISH).
+    static void occupyBeforePublishForTest(const QString &outPath)
+    {
+#ifdef NGPOST_TESTING
+        if (!qEnvironmentVariableIsSet("NGPOST_TEST_OCCUPY_BEFORE_PUBLISH"))
+            return;
+        QFile theirs(outPath);
+        if (theirs.open(QIODevice::WriteOnly | QIODevice::NewOnly))
+            theirs.write("theirs");
+#else
+        Q_UNUSED(outPath)
+#endif
     }
 
     bool regenerateNzbToFile(qint64 postId,
@@ -1189,6 +1380,30 @@ bool PostHistoryService::regenerateNzbToFile(qint64 postId,
                                          warnings,
                                          &err,
                                          passwordOverride);
+    });
+    if (error)
+        *error = err;
+    return ok;
+}
+
+bool PostHistoryService::publishNzb(qint64 postId,
+                                    const QString &outPath,
+                                    NzbReplace replace,
+                                    bool reservedOnly,
+                                    QStringList *warnings,
+                                    QString *error,
+                                    const QString &passwordOverride)
+{
+    QString err;
+    bool ok = false;
+    _invokeBlocking([&](PostHistoryWorker *worker) {
+        ok = worker->publishNzb(postId,
+                                outPath,
+                                replace,
+                                reservedOnly,
+                                warnings,
+                                &err,
+                                passwordOverride);
     });
     if (error)
         *error = err;

@@ -140,6 +140,7 @@ SOURCES += \
         $$PWD/tools/SourceMoves.cpp \
         $$PWD/utils/NativeFileIdentity.cpp \
         $$PWD/utils/NoReplaceRename.cpp \
+        $$PWD/utils/AtomicPublish.cpp \
         $$PWD/utils/PathKey.cpp \
         $$PWD/history/ServiceQueueStore.cpp \
         $$PWD/history/ResumePlanner.cpp \
@@ -193,6 +194,7 @@ HEADERS += \
     $$PWD/tools/SourceMoves.h \
     $$PWD/utils/NativeFileIdentity.h \
     $$PWD/utils/NoReplaceRename.h \
+    $$PWD/utils/AtomicPublish.h \
     $$PWD/utils/PathKey.h \
     $$PWD/history/ResumePlanner.h \
     $$PWD/NgPost.h \

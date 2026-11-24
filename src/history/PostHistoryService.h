@@ -213,6 +213,27 @@ public:
                              QString *error = nullptr,
                              const QString &passwordOverride = QString());
 
+    //! What a publication may replace at its destination (lot C5.9c).
+    enum class NzbReplace {
+        Never, //!< nothing: a file there fails the publication
+        Own,   //!< only the NZB this post last wrote there, unchanged since
+        Always //!< anything (overwriting allowed)
+    };
+    //! The NZB of a queued post, rebuilt from the history and published: written
+    //! whole under a temporary name of its folder, made durable, its native
+    //! identity recorded with its path, then given its name, replacing only
+    //! what @p replace allows. What is there and may not be replaced stays
+    //! intact, the publication fails and can be tried again. @p reservedOnly:
+    //! only to the place the post holds a live NZB reservation for, checked
+    //! right before writing (a queued post).
+    bool publishNzb(qint64 postId,
+                    const QString &outPath,
+                    NzbReplace replace,
+                    bool reservedOnly,
+                    QStringList *warnings,
+                    QString *error = nullptr,
+                    const QString &passwordOverride = QString());
+
     void requestHistorySnapshot(const PostHistoryStore::ListFilter &filter,
                                 const QSet<qint64> &ignoredResumeIds,
                                 QObject *receiver,
