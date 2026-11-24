@@ -605,6 +605,10 @@ QueueCommandResult PostQueue::edit(qint64 postId,
 
     QueueTransaction tx;
     tx.upserts << entry;
+    // A set kept while its groups change: the groups drawn for its files go,
+    // the transfer draws them from the new ones (lot C5.8).
+    if (!entry.artifacts.isNull() && changedClass.contains(FieldClass::TransferGeometry))
+        tx.regroupSets << entry.artifacts.id;
     const bool dropsIntent = intentTouches({ postId });
     if (dropsIntent)
         tx.dropIntentId = _intent.intentId;
@@ -1008,6 +1012,25 @@ bool PostQueue::engineKeepForRestart(qint64 postId,
     if (dropsIntent)
         emit intentDropped(postId, QStringLiteral("target_held"));
     return true;
+}
+
+bool PostQueue::engineReturnToPrepared(qint64 postId, const QString &runId)
+{
+    if (!_entries.contains(postId))
+        return false;
+    QueueEntry entry = _entries.value(postId);
+    if (entry.artifacts.isNull() || entry.transferManifestEngaged)
+        return false; // nothing prepared to come back to, or a resume: not this way
+    QueueTransaction tx;
+    tx.expectedRuns.insert(postId, runId);
+    tx.expectedRevisions.insert(postId, entry.recipeRevision);
+    clearUnprovenStop(entry);
+    entry.lifecycle = Lifecycle::Prepared;
+    entry.slot = Slot::None;
+    tx.upserts << entry;
+    tx.renewRuns << postId;
+    tx.interruptedActiveMs.insert(postId, 0);
+    return apply(tx);
 }
 
 bool PostQueue::engineReleaseOwnership(qint64 postId)

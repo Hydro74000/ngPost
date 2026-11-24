@@ -7000,6 +7000,22 @@ Set PAR2_SOURCE = custom and fix PAR2_PATH in the configuration (PAR2 Settings i
         <source>The temporary files of %1 are kept: %2</source>
         <translation>%1 的临时文件被保留：%2</translation>
     </message>
+    <message>
+        <source>The prepared file %1 is missing or is not a regular file: nothing is posted.</source>
+        <translation>准备好的文件 %1 缺失或不是普通文件：不发布任何内容。</translation>
+    </message>
+    <message>
+        <source>%1 is not one of the files this preparation made: nothing is posted.</source>
+        <translation>%1 不是本次准备生成的文件：不发布任何内容。</translation>
+    </message>
+    <message>
+        <source>The preparation of %1 did not make every file it should have (archives, PAR2 or NFO): nothing is posted.</source>
+        <translation>%1 的准备未生成所有应有的文件（归档、PAR2 或 NFO）：不发布任何内容。</translation>
+    </message>
+    <message>
+        <source>The prepared files of %1 are not the ones recorded (%2): nothing is posted.</source>
+        <translation>%1 的准备文件已不是记录中的文件（%2）：不发布任何内容。</translation>
+    </message>
 </context>
 <context>
     <name>PostingWidget</name>

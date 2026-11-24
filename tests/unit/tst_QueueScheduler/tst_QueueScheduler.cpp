@@ -663,6 +663,61 @@ private slots:
         QCOMPARE(f.executor.count(Kind::Prepare, a), 1);
     }
 
+    void anActivationTheHistoryCouldNotReadRecordsNoResult()
+    {
+        Fixture f;
+        const qint64 a = f.add(QStringLiteral("a"));
+        settle();
+        QCOMPARE(f.state(a), Lifecycle::Posting);
+        const QString run = f.queue.find(a)->runId;
+        AttemptResult attempt;
+        attempt.result = QStringLiteral("failed");
+        attempt.endCause = QStringLiteral("technical");
+        attempt.transferred = false;
+        attempt.storeFailed = true; // its manifest could not be read (lot C5.8)
+        emit f.executor.transferFinished(a, run, attempt);
+        settle();
+        // No result recorded: kept for a new attempt, the queue waits.
+        QVERIFY(!f.store.resultOf(run));
+        QVERIFY(f.queue.find(a));
+        QCOMPARE(f.state(a), Lifecycle::Queued);
+        QVERIFY(f.queue.find(a)->runId != run);
+        QVERIFY(f.scheduler->isTechnicallyPaused());
+        QCOMPARE(f.scheduler->technicalPauseReason(), QLatin1String(kStepStoreFailed));
+    }
+
+    void aPreparedSetIsKeptWhenItsActivationCannotBeRead()
+    {
+        Fixture f;
+        const qint64 a = f.add(QStringLiteral("a"), true);
+        settle();
+        QVERIFY(f.executor.ackStep(a, true, 300)); // compression
+        settle();
+        QVERIFY(f.executor.ackStep(a, true, 30)); // collection
+        settle();
+        QCOMPARE(f.state(a), Lifecycle::Posting);
+        const QString set = f.queue.find(a)->artifacts.id;
+        QVERIFY(!set.isEmpty());
+        AttemptResult attempt;
+        attempt.result = QStringLiteral("failed");
+        attempt.transferred = false;
+        attempt.storeFailed = true;
+        emit f.executor.transferFinished(a, f.queue.find(a)->runId, attempt);
+        settle();
+        // The same set is checked again by the next attempt (lot C5.8): back
+        // to Prepared, never prepared anew.
+        QCOMPARE(f.state(a), Lifecycle::Prepared);
+        QCOMPARE(f.queue.find(a)->artifacts.id, set);
+        QVERIFY(f.scheduler->isTechnicallyPaused());
+        const int prepares = f.executor.count(Kind::Prepare, a);
+        f.scheduler->retryAfterTechnicalPause();
+        settle();
+        QCOMPARE(f.executor.count(Kind::Prepare, a), prepares);
+        QCOMPARE(f.executor.count(Kind::Activate, a), 2);
+        QCOMPARE(f.executor.last(Kind::Activate, a)->setId, set);
+        QCOMPARE(f.state(a), Lifecycle::Posting);
+    }
+
     void finalizationFollowsF1ThenF3()
     {
         Fixture f;

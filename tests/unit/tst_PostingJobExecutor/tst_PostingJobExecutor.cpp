@@ -68,7 +68,7 @@ namespace
 // with NGPOST_FAKE_TOOLS set, it does what NGPOST_FAKE_RAR (or NGPOST_FAKE_PAR2,
 // when given a .par2 file) says, as ';'-separated actions run in order:
 //   touch=<path>   pid=<path>   late=<path> (a descendant creates it 1 s later)
-//   args=<path> (its arguments, one per line)
+//   args=<path> (its arguments, one per line)   extra=<name> (a file next to its output)
 //   ignoreterm (POSIX)   sleep=<ms>   write=<bytes> (into its archive or .par2)
 //   exit=<code>
 
@@ -142,6 +142,9 @@ int fakeTool(int argc, char *argv[])
             QFile f(value);
             if (f.open(QIODevice::WriteOnly))
                 f.write(QByteArray::number(QCoreApplication::applicationPid()));
+        } else if (name == QLatin1String("extra")) {
+            createFile(QFileInfo(par2 ? par2Target : rarTarget).absolutePath() + QLatin1Char('/')
+                       + value); // an output nobody asked for
         } else if (name == QLatin1String("args")) {
             QFile f(value);
             if (f.open(QIODevice::WriteOnly | QIODevice::Text))
@@ -302,13 +305,21 @@ struct Env
                 par2Script.isEmpty() ? QByteArray("write=4000") : par2Script.toLocal8Bit());
         store = std::make_unique<ServiceQueueStore>(ngPost->historyService());
         queue = std::make_unique<PostQueue>(store.get(), QStringLiteral("session-test"));
+        renewExecutor();
+        return true;
+    }
+
+    //! A new executor, as after a restart of ngPost: nothing of the last one
+    //! is kept but what the history holds (lot C5.8).
+    void renewExecutor()
+    {
+        executor.reset();
         executor = std::make_unique<PostingJobExecutor>(queue.get(),
                                                         [this](const QueueEntry &entry,
                                                                const JobExecutionContext &context) {
             return new PostingJob(ngPost.get(), entry.options.job, context);
         },
                                                         QStringLiteral("owner-test"));
-        return true;
     }
 
     QString dbPath() const { return root + QStringLiteral("/history.sqlite"); }
@@ -470,10 +481,15 @@ struct Env
     }
 
     //! Runs every step of a preparation through the executor alone.
-    bool prepare(qint64 postId, const QString &runId, const QString &setId, QString *error)
+    bool prepare(qint64 postId,
+                 const QString &runId,
+                 const QString &setId,
+                 QString *error,
+                 const QList<PrepStep> &all = { PrepStep::Compress,
+                                                PrepStep::Par2,
+                                                PrepStep::Collect })
     {
         QSignalSpy steps(executor.get(), &QueueExecutor::stepFinished);
-        const QList<PrepStep> all = { PrepStep::Compress, PrepStep::Par2, PrepStep::Collect };
         for (int i = 0; i < all.size(); ++i) {
             executor->prepareStep(postId, runId, setId, all[i]);
             if (!QTest::qWaitFor([&] { return steps.size() > i; }, 15000)) {
@@ -516,7 +532,7 @@ private slots:
         const QString set = env.beginSet(id);
         QVERIFY2(env.prepare(id, run, set, &error), qPrintable(error));
 
-        const PreparedManifest manifest = env.executor->manifest(id, run, set);
+        const PreparedManifest manifest = PostingJob::manifestOf(env.set(set));
         QVERIFY(manifest.isValid());
         QVERIFY(manifest.compressed);
         QCOMPARE(manifest.files.size(), 2); // the archive and its parity, in order
@@ -684,7 +700,7 @@ private slots:
 #else
         QCOMPARE(record.toolState, QStringLiteral("exited")); // nothing proven, never
 #endif
-        const PreparedManifest manifest = env.executor->manifest(id, run, set);
+        const PreparedManifest manifest = PostingJob::manifestOf(env.set(set));
         QCOMPARE(manifest.files.size(), 2);
         for (const QString &file : manifest.files)
             QVERIFY2(!file.endsWith(QStringLiteral(".proof")), qPrintable(file));
@@ -1255,7 +1271,7 @@ private slots:
         QVERIFY2(stepErrorIs(stepErr, kStepSourcesPending), qPrintable(stepErr));
         QVERIFY(env.executor->runtime(id));
         QCOMPARE(env.moveStates(id), QStringList{ QStringLiteral("blocked") });
-        QVERIFY(!env.executor->manifest(id, run, set).isValid());
+        QVERIFY(!PostingJob::manifestOf(env.set(set)).isValid());
 #endif
     }
 
@@ -1448,7 +1464,7 @@ private slots:
         const QByteArray given = args.readAll();
         QVERIFY2(!given.contains(".ngpost-set") && !given.contains("/staging"), given.constData());
 #ifdef PROVEN_SUPERVISION
-        const PreparedManifest manifest = env.executor->manifest(id, run, set);
+        const PreparedManifest manifest = PostingJob::manifestOf(env.set(set));
         QVERIFY(manifest.isValid());
         for (const QString &file : manifest.files) {
             QVERIFY2(file.startsWith(env.archiveDir(QStringLiteral("inside")) + QLatin1Char('/')),
@@ -1505,6 +1521,332 @@ private slots:
         QVERIFY2(stepErrorIs(stepErr, kStepStoreFailed), qPrintable(stepErr));
         QVERIFY(QFileInfo::exists(env.setDir(QStringLiteral("unmarked")))); // kept, not deleted
         QVERIFY(!QFileInfo::exists(ran));
+    }
+
+    // --- durable manifest (lot C5.8) --------------------------------------------------------
+
+    //! The roles of @p set's files, in order.
+    static QStringList roles(const PostHistoryStore::ArtifactSetRecord &set)
+    {
+        QStringList list;
+        for (const auto &artifact : set.artifacts)
+            list << artifact.role;
+        return list;
+    }
+
+    //! Activates @p id on @p set and waits for its end: its result.
+    static QString transferResult(Env &env, qint64 id, const QString &run, const QString &set)
+    {
+        QSignalSpy finished(env.executor.get(), &QueueExecutor::transferFinished);
+        env.executor->activate(id, run, set);
+        if (!QTest::qWaitFor([&] { return finished.size() == 1; }, 20000))
+            return QStringLiteral("<none>");
+        return finished.first().at(2).value<AttemptResult>().result;
+    }
+
+    void aCompressionIsRecordedAsVerified()
+    {
+        Env env;
+        QString error;
+        QVERIFY2(env.start(&error), qPrintable(error));
+        const qint64 id = env.submit(env.post(QStringLiteral("rar-only"), true));
+        const QString run = env.queue->find(id)->runId;
+        const QString set = env.beginSet(id);
+        QVERIFY2(env.prepare(id, run, set, &error, { PrepStep::Compress, PrepStep::Collect }),
+                 qPrintable(error));
+        const PostHistoryStore::ArtifactSetRecord record = env.set(set);
+        QCOMPARE(record.state, QStringLiteral("verified"));
+        QCOMPARE(roles(record), QStringList{ QStringLiteral("archive") });
+        QCOMPARE(record.bytes, qint64(40000));
+        const PreparedManifest manifest = PostingJob::manifestOf(record);
+        QVERIFY(manifest.isValid() && manifest.compressed && !manifest.par2);
+    }
+
+    void aPar2AloneRecordsTheOriginalsItPosts()
+    {
+        Env env;
+        QString error;
+        QVERIFY2(env.start(&error), qPrintable(error));
+        const qint64 id = env.submit(env.post(QStringLiteral("originals"), false, true));
+        const QString run = env.queue->find(id)->runId;
+        const QString set = env.beginSet(id);
+        QVERIFY2(env.prepare(id, run, set, &error, { PrepStep::Par2, PrepStep::Collect }),
+                 qPrintable(error));
+        const PostHistoryStore::ArtifactSetRecord record = env.set(set);
+        QVERIFY2(roles(record).contains(QStringLiteral("source"))
+                     && roles(record).contains(QStringLiteral("par2")),
+                 qPrintable(roles(record).join(QLatin1Char(','))));
+        QCOMPARE(record.bytes, qint64(4000)); // the original lives elsewhere: not the set's
+        QCOMPARE(transferResult(env, id, run, set), QStringLiteral("success"));
+        QSignalSpy finalized(env.executor.get(), &QueueExecutor::finalized);
+        env.executor->finalize(id, run);
+        QTRY_COMPARE_WITH_TIMEOUT(finalized.size(), 1, 10000);
+        QFile nzb(env.root + QStringLiteral("/originals.nzb"));
+        QVERIFY(nzb.open(QIODevice::ReadOnly));
+        const QByteArray content = nzb.readAll();
+        QVERIFY(content.contains("originals.bin") && content.contains(".par2"));
+    }
+
+    void aCopiedNfoIsRecordedWithTheArchive()
+    {
+        Env env;
+        QString error;
+        QVERIFY2(env.start(&error), qPrintable(error));
+        PersistedQueueOptions options = env.post(QStringLiteral("withnfo"), true);
+        const QString nfo = env.root + QStringLiteral("/withnfo.nfo");
+        QFile file(nfo);
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        file.write("nfo");
+        file.close();
+        options.job.files << QFileInfo(nfo);
+        options.job.inputPaths << nfo;
+        options.job.keepNfoExtension = true;
+        const qint64 id = env.submit(options);
+        const QString run = env.queue->find(id)->runId;
+        const QString set = env.beginSet(id);
+        QVERIFY2(env.prepare(id, run, set, &error, { PrepStep::Compress, PrepStep::Collect }),
+                 qPrintable(error));
+        QVERIFY2(roles(env.set(set)).contains(QStringLiteral("nfo")),
+                 qPrintable(roles(env.set(set)).join(QLatin1Char(','))));
+    }
+
+    void aPreparationWithoutVolumesFailsItsCollection()
+    {
+        Env env;
+        QString error;
+        QVERIFY2(env.start(&error, QStringLiteral("exit=0")), qPrintable(error)); // writes nothing
+        const qint64 id = env.submit(env.post(QStringLiteral("empty"), true));
+        const QString run = env.queue->find(id)->runId;
+        const QString set = env.beginSet(id);
+        QVERIFY(!env.prepare(id, run, set, &error, { PrepStep::Compress, PrepStep::Collect }));
+        QVERIFY2(error.contains(QStringLiteral("did not make every file"))
+                     && !error.contains(QLatin1String(kStepStoreFailed)),
+                 qPrintable(error));
+        QCOMPARE(env.set(set).state, QStringLiteral("preparing")); // never verified
+    }
+
+    void anOutputNobodyAskedForIsNeverPosted()
+    {
+        Env env;
+        QString error;
+        QVERIFY2(env.start(&error, QStringLiteral("write=40000;extra=debug.log")),
+                 qPrintable(error));
+        const qint64 id = env.submit(env.post(QStringLiteral("stray"), true));
+        const QString run = env.queue->find(id)->runId;
+        const QString set = env.beginSet(id);
+        QVERIFY(!env.prepare(id, run, set, &error, { PrepStep::Compress, PrepStep::Collect }));
+        QVERIFY2(error.contains(QStringLiteral("debug.log")), qPrintable(error));
+        QCOMPARE(env.set(set).state, QStringLiteral("preparing"));
+    }
+
+    void everyNfoAskedForMustBeCopied()
+    {
+#ifdef Q_OS_WIN
+        QSKIP("an unreadable file needs POSIX permissions");
+#else
+        Env env;
+        QString error;
+        QVERIFY2(env.start(&error), qPrintable(error));
+        PersistedQueueOptions options = env.post(QStringLiteral("twonfo"), true);
+        for (const QString &name : { QStringLiteral("a.nfo"), QStringLiteral("b.nfo") }) {
+            QFile nfo(env.root + QLatin1Char('/') + name);
+            QVERIFY(nfo.open(QIODevice::WriteOnly));
+            nfo.write("nfo");
+            nfo.close();
+            options.job.files << QFileInfo(nfo.fileName());
+            options.job.inputPaths << nfo.fileName();
+        }
+        // The second cannot be copied into the archive folder.
+        QVERIFY(QFile::setPermissions(env.root + QStringLiteral("/b.nfo"), {}));
+        options.job.keepNfoExtension = true;
+        const qint64 id = env.submit(options);
+        const QString run = env.queue->find(id)->runId;
+        const QString set = env.beginSet(id);
+        QVERIFY(!env.prepare(id, run, set, &error, { PrepStep::Compress, PrepStep::Collect }));
+        QVERIFY2(error.contains(QStringLiteral("did not make every file")), qPrintable(error));
+        QFile::setPermissions(env.root + QStringLiteral("/b.nfo"),
+                              QFileDevice::ReadOwner | QFileDevice::WriteOwner);
+#endif
+    }
+
+    void aRefusedManifestFailsTheCollection()
+    {
+        Env env;
+        QString error;
+        QVERIFY2(env.start(&error), qPrintable(error));
+        QVERIFY(env.exec(QStringLiteral("CREATE TRIGGER refuse_manifests BEFORE INSERT ON "
+                                        "post_run_artifacts BEGIN SELECT RAISE(ABORT, "
+                                        "'injected'); END")));
+        const qint64 id = env.submit(env.post(QStringLiteral("unrecorded"), true));
+        const QString run = env.queue->find(id)->runId;
+        const QString set = env.beginSet(id);
+        QVERIFY(!env.prepare(id, run, set, &error, { PrepStep::Compress, PrepStep::Collect }));
+        QVERIFY2(error.contains(QLatin1String(kStepStoreFailed)), qPrintable(error));
+        QCOMPARE(env.set(set).state, QStringLiteral("preparing"));
+    }
+
+    void changedPreparedFilesAreNeverPosted_data()
+    {
+        QTest::addColumn<QString>("change");
+        QTest::newRow("replaced") << QStringLiteral("replaced");
+        QTest::newRow("grown") << QStringLiteral("grown");
+        QTest::newRow("recipe edited") << QStringLiteral("recipe");
+        QTest::newRow("another set") << QStringLiteral("set");
+    }
+
+    void changedPreparedFilesAreNeverPosted()
+    {
+        QFETCH(QString, change);
+        Env env;
+        QString error;
+        QVERIFY2(env.start(&error), qPrintable(error));
+        const qint64 id = env.submit(env.post(QStringLiteral("changed"), true, true));
+        const QString run = env.queue->find(id)->runId;
+        const QString set = env.beginSet(id);
+        QVERIFY2(env.prepare(id, run, set, &error), qPrintable(error));
+        const QString archive = env.archiveDir(QStringLiteral("changed"))
+            + QStringLiteral("/changed-arch.rar");
+        if (change == QLatin1String("replaced")) {
+            QVERIFY(QFile::remove(archive));
+            QFile again(archive);
+            QVERIFY(again.open(QIODevice::WriteOnly));
+            again.write(QByteArray(40000, '\0')); // same size, another file
+        } else if (change == QLatin1String("grown")) {
+            QFile grown(archive);
+            QVERIFY(grown.open(QIODevice::Append));
+            grown.write("more");
+        } else if (change == QLatin1String("recipe")) {
+            // Prepared, then its archive name edited: the set is let go of.
+            QVERIFY(env.queue->engineRecordPrepared(id, env.queue->find(id)->artifacts));
+            PersistedQueueOptions edited = env.queue->find(id)->options;
+            edited.job.rarName = QStringLiteral("renamed");
+            QVERIFY(env.queue->edit(id, edited, env.queue->view()).ok());
+        } else {
+            QVERIFY(!env.beginSet(id).isEmpty()); // the entry moved on: the first is let go
+        }
+        env.renewExecutor(); // the job of the new recipe, from the history alone
+        QCOMPARE(transferResult(env, id, run, set), QStringLiteral("failed"));
+        QTest::qWait(200);
+        QCOMPARE(env.mock.receivedArticles().size(), 0); // never the originals either
+    }
+
+    void anUnreadableManifestStartsNothingAndRecordsNoResult()
+    {
+        Env env;
+        QString error;
+        QVERIFY2(env.start(&error), qPrintable(error));
+        const qint64 id = env.submit(env.post(QStringLiteral("unread"), true, true));
+        const QString run = env.queue->find(id)->runId;
+        const QString set = env.beginSet(id);
+        QVERIFY2(env.prepare(id, run, set, &error), qPrintable(error));
+        env.renewExecutor();
+        // The history cannot be read: a storage failure, not changed files.
+        QVERIFY(env.exec(QStringLiteral("ALTER TABLE post_run_artifacts RENAME TO hidden")));
+        QSignalSpy finished(env.executor.get(), &QueueExecutor::transferFinished);
+        env.executor->activate(id, run, set);
+        QTRY_COMPARE_WITH_TIMEOUT(finished.size(), 1, 20000);
+        const AttemptResult attempt = finished.first().at(2).value<AttemptResult>();
+        QVERIFY(attempt.storeFailed);
+        QVERIFY(!attempt.transferred);
+        QTRY_VERIFY(!env.executor->runtime(id));
+        QCOMPARE(env.mock.receivedArticles().size(), 0);
+        QVERIFY(env.exec(QStringLiteral("ALTER TABLE hidden RENAME TO post_run_artifacts")));
+    }
+
+    void anActivationNeedsOnlyTheHistory()
+    {
+        Env env;
+        QString error;
+        QVERIFY2(env.start(&error), qPrintable(error));
+        const qint64 id = env.submit(env.post(QStringLiteral("restarted"), true, true));
+        const QString run = env.queue->find(id)->runId;
+        const QString set = env.beginSet(id);
+        QVERIFY2(env.prepare(id, run, set, &error), qPrintable(error));
+        env.renewExecutor(); // its preparing runtime gone, as after a restart
+        QCOMPARE(transferResult(env, id, run, set), QStringLiteral("success"));
+        QVERIFY(env.mock.receivedArticles().size() > 0);
+    }
+
+    void groupsArePostedAsTheManifestFroze()
+    {
+        Env env;
+        QString error;
+        QVERIFY2(env.start(&error), qPrintable(error));
+        PersistedQueueOptions options = env.post(QStringLiteral("spread"), true, true);
+        options.job.grpList = { QStringLiteral("alt.binaries.a"),
+                                QStringLiteral("alt.binaries.b"),
+                                QStringLiteral("alt.binaries.c") };
+        options.job.obfuscateArticles = true;
+        options.job.groupPolicyPerFile = true;
+        const qint64 id = env.submit(options);
+        const QString run = env.queue->find(id)->runId;
+        const QString set = env.beginSet(id);
+        QVERIFY2(env.prepare(id, run, set, &error), qPrintable(error));
+        QHash<QString, QString> frozen;
+        for (const auto &artifact : env.set(set).artifacts) {
+            QVERIFY2(!artifact.groups.contains(QLatin1Char(',')), qPrintable(artifact.groups));
+            frozen.insert(artifact.path, artifact.groups);
+        }
+        QCOMPARE(transferResult(env, id, run, set), QStringLiteral("success"));
+        QVERIFY(env.ngPost->historyService()->flush(&error));
+        const QString name = QUuid::createUuid().toString();
+        int compared = 0;
+        {
+            QSqlDatabase db = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), name);
+            db.setDatabaseName(env.dbPath());
+            QSqlQuery q(db);
+            QVERIFY(db.open());
+            QVERIFY(q.exec(QStringLiteral("SELECT original_path, groups_text FROM post_files "
+                                          "WHERE post_id=%1")
+                               .arg(id)));
+            while (q.next()) {
+                QVERIFY2(frozen.contains(q.value(0).toString()), qPrintable(q.value(0).toString()));
+                QCOMPARE(q.value(1).toString(), frozen.value(q.value(0).toString()));
+                ++compared;
+            }
+        }
+        QSqlDatabase::removeDatabase(name);
+        QCOMPARE(compared, frozen.size());
+    }
+
+    void editedGroupsOfAPreparedPostAreTheOnesPosted()
+    {
+        Env env;
+        QString error;
+        QVERIFY2(env.start(&error), qPrintable(error));
+        PersistedQueueOptions options = env.post(QStringLiteral("regrouped"), true, true);
+        options.job.grpList = { QStringLiteral("alt.binaries.before") };
+        const qint64 id = env.submit(options);
+        const QString run = env.queue->find(id)->runId;
+        const QString set = env.beginSet(id);
+        QVERIFY2(env.prepare(id, run, set, &error), qPrintable(error));
+        QVERIFY(env.queue->engineRecordPrepared(id, env.queue->find(id)->artifacts));
+        // Its groups edited once prepared: the set is kept, its drawing forgotten.
+        PersistedQueueOptions edited = env.queue->find(id)->options;
+        edited.job.grpList = { QStringLiteral("alt.binaries.after") };
+        QVERIFY(env.queue->edit(id, edited, env.queue->view()).ok());
+        QCOMPARE(env.queue->find(id)->artifacts.id, set);
+        for (const auto &artifact : env.set(set).artifacts)
+            QVERIFY2(artifact.groups.isEmpty(), qPrintable(artifact.groups));
+        env.renewExecutor(); // a job of the edited options
+        QCOMPARE(transferResult(env, id, run, set), QStringLiteral("success"));
+        QVERIFY(env.ngPost->historyService()->flush(&error));
+        const QString name = QUuid::createUuid().toString();
+        QStringList groups;
+        {
+            QSqlDatabase db = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), name);
+            db.setDatabaseName(env.dbPath());
+            QSqlQuery q(db);
+            QVERIFY(db.open());
+            QVERIFY(q.exec(
+                QStringLiteral("SELECT groups_text FROM post_files WHERE post_id=%1").arg(id)));
+            while (q.next())
+                groups << q.value(0).toString();
+        }
+        QSqlDatabase::removeDatabase(name);
+        QVERIFY(!groups.isEmpty());
+        for (const QString &posted : std::as_const(groups))
+            QCOMPARE(posted, QStringLiteral("alt.binaries.after"));
     }
 
     void archivesAndSourcesGoOnlyOnceTheirToolIsProvenStopped()

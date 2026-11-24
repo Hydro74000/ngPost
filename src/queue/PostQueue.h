@@ -96,6 +96,9 @@ public:
     // --- engine side, used by QueueScheduler ---------------------------------------
     bool engineBeginPreparation(qint64 postId, const ArtifactSetRef &set);
     bool engineRecordPrepared(qint64 postId, const ArtifactSetRef &set);
+    //! An activation that sent nothing and engaged no manifest (lot C5.8): back
+    //! to Prepared with the same set, under a new run, checked again next time.
+    bool engineReturnToPrepared(qint64 postId, const QString &runId);
     bool engineActivate(qint64 postId);
     bool engineSetLifecycle(qint64 postId, Lifecycle lifecycle, Slot slot);
     //! Blocks an entry and frees its slot; its artifacts follow keepRar.

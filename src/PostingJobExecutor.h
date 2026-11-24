@@ -68,8 +68,6 @@ public:
 
     //! The live job of @p postId, or null.
     PostingJob *runtime(qint64 postId) const;
-    //! What the preparation of (post, run, set) left, if it is still held.
-    PreparedManifest manifest(qint64 postId, const QString &runId, const QString &setId) const;
 
 signals:
     //! A runtime is about to transfer, before its first byte: views connect here.
@@ -104,7 +102,6 @@ private:
         bool quiesceAsked = false; //!< its preparation's stop awaits its answer
     };
 
-    static QString key(qint64 postId, const QString &runId, const QString &setId);
     PostingJob *createJob(qint64 postId, const QString &runId, const QString &setId);
     bool isCurrent(qint64 postId, const PostingJob *job, const QString &runId, Phase phase) const;
     void releaseRuntime(qint64 postId);
@@ -127,7 +124,6 @@ private:
     Factory _factory;
     QString _ownerId;
     QHash<qint64, Runtime> _runtimes;
-    QHash<QString, PreparedManifest> _manifests;
 };
 
 #endif // POSTINGJOBEXECUTOR_H

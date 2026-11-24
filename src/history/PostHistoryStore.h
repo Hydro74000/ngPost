@@ -467,7 +467,7 @@ public:
         qint64 size = 0;
         QString mtime;
         QString identityJson; //!< native identity: (device, inode) or (volume, file index)
-        QString role;         //!< archive, par2, nfo, staged_source
+        QString role;         //!< archive, par2, nfo, staged_source, source (an original posted)
         bool publish = false; //!< part of the explicit list of files to post
         QString groups;
         bool operator==(const ArtifactRecord &o) const
@@ -580,6 +580,11 @@ private:
     // Queue manager (PostHistoryStoreQueue.cpp).
     QString _ownerId;
     void _widenToolStates(QSqlDatabase &db);
+    void _widenArtifactRoles(QSqlDatabase &db);
+    void _widenCheck(QSqlDatabase &db,
+                     const QString &table,
+                     const QString &anchor,
+                     const QString &added);
     // Recoverable preparation (PostHistoryStorePreparation.cpp).
     //! Runs @p work in one SQL transaction, or changes nothing.
     bool _preparationWrite(const std::function<bool(QSqlDatabase &, QString *)> &work,

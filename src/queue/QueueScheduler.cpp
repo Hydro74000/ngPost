@@ -392,6 +392,29 @@ void QueueScheduler::onTransferFinished(qint64 postId,
 {
     if (!isCurrent(postId, runId))
         return;
+    // Nothing sent, the history at fault (lot C5.8): no result is recorded,
+    // the post is kept for a new attempt and the queue waits for the history.
+    if (result.storeFailed && !result.transferred) {
+        // Its set is kept, with what it says of the transfer: the next attempt
+        // checks the same files again (lot C5.8).
+        const QueueEntry *entry = _queue->find(postId);
+        const bool manifest = entry->transferManifestEngaged;
+        const bool prepared = !entry->artifacts.isNull();
+        applyInOrder([this, postId, runId, manifest, prepared] {
+            if (!isCurrent(postId, runId))
+                return true;
+            if (manifest || !prepared)
+                return recordQuiesced(postId, runId, PendingStop::Technical, manifest, true, 0);
+            // Never sent: Prepared again with the same set, never prepared anew.
+            if (!_queue->engineReturnToPrepared(postId, runId))
+                return false;
+            _pendingStops.remove(postId);
+            return true;
+        });
+        enterTechnicalPause(QLatin1String(kStepStoreFailed));
+        scheduleReevaluate();
+        return;
+    }
     // F1 and the move to Finalizing together; F2 is asked only once F1 holds.
     applyInOrder([this, postId, runId, result] {
         if (!isCurrent(postId, runId))

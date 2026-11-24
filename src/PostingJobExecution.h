@@ -30,6 +30,9 @@ struct JobExecutionContext
     QString setRoot;
     int setGeneration = 0;
     quint64 setRecipeRevision = 0;
+    //! The set is still its entry's own: an edit of the recipe lets it go
+    //! (invalidated), and a set let go of is never posted (lot C5.8).
+    bool setCurrent = false;
 };
 
 //! The files a preparation produced, as the transfer will publish them. Kept

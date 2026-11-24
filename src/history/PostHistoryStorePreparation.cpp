@@ -75,7 +75,8 @@ QString manifestError(const QList<PostHistoryStore::ArtifactRecord> &artifacts)
     static const QStringList roles{ QStringLiteral("archive"),
                                     QStringLiteral("par2"),
                                     QStringLiteral("nfo"),
-                                    QStringLiteral("staged_source") };
+                                    QStringLiteral("staged_source"),
+                                    QStringLiteral("source") };
     if (artifacts.isEmpty())
         return QStringLiteral("manifest_empty");
     QSet<int> sequences;
@@ -97,7 +98,9 @@ QString manifestError(const QList<PostHistoryStore::ArtifactRecord> &artifacts)
     return publishes ? QString() : QStringLiteral("manifest_publishes_nothing");
 }
 
-QList<PostHistoryStore::ArtifactRecord> readArtifacts(QSqlDatabase &db, const QString &setId)
+QList<PostHistoryStore::ArtifactRecord> readArtifacts(QSqlDatabase &db,
+                                                      const QString &setId,
+                                                      QString *error = nullptr)
 {
     QList<PostHistoryStore::ArtifactRecord> artifacts;
     QSqlQuery q(db);
@@ -105,8 +108,19 @@ QList<PostHistoryStore::ArtifactRecord> readArtifacts(QSqlDatabase &db, const QS
                              "publish, groups FROM post_run_artifacts WHERE artifact_set_id=? "
                              "ORDER BY sequence"));
     q.addBindValue(setId);
-    if (!q.exec())
+    bool read = q.exec();
+#ifdef NGPOST_TESTING
+    // Stands for a manifest that cannot be read while the rest of the history can.
+    if (qEnvironmentVariableIsSet("NGPOST_TEST_ARTIFACTS_UNREADABLE"))
+        read = false;
+#endif
+    if (!read) {
+        // Unreadable is not empty: a manifest is never taken for an empty one.
+        if (error)
+            *error = q.lastError().text().isEmpty() ? QStringLiteral("artifacts_unreadable")
+                                                    : q.lastError().text();
         return artifacts;
+    }
     while (q.next()) {
         PostHistoryStore::ArtifactRecord a;
         a.sequence = q.value(0).toInt();
@@ -119,6 +133,10 @@ QList<PostHistoryStore::ArtifactRecord> readArtifacts(QSqlDatabase &db, const QS
         a.groups = q.value(7).toString();
         artifacts << a;
     }
+    // A scan that broke off is no shorter manifest: the whole read is refused.
+    if (q.lastError().isValid() && error)
+        *error = q.lastError().text().isEmpty() ? QStringLiteral("artifacts_unreadable")
+                                                : q.lastError().text();
     return artifacts;
 }
 
@@ -594,9 +612,12 @@ bool PostHistoryStore::recordPreparedArtifacts(qint64 postId,
             fail(err, QStringLiteral("source_move_pending: %1").arg(runId));
             return false;
         }
+        // What the set takes in its folder: originals a PAR2 alone posts live
+        // elsewhere and are not part of it (lot C5.8).
         qint64 bytes = 0;
         for (const ArtifactRecord &a : sorted) {
-            bytes += a.size;
+            if (a.role != QLatin1String("source"))
+                bytes += a.size;
             if (!run(db,
                      QStringLiteral("INSERT INTO post_run_artifacts(artifact_set_id, sequence, "
                                     "path, size, mtime, native_identity_json, role, publish, "
@@ -661,6 +682,11 @@ std::optional<PostHistoryStore::ArtifactSetRecord> PostHistoryStore::artifactSet
     set.toolState = q.value(11).toString();
     set.toolIdentityJson = q.value(12).toString();
     set.bytes = q.value(13).toLongLong();
-    set.artifacts = readArtifacts(db, setId);
+    QString unreadable;
+    set.artifacts = readArtifacts(db, setId, &unreadable);
+    if (!unreadable.isEmpty()) {
+        fail(error, unreadable);
+        return std::nullopt;
+    }
     return set;
 }

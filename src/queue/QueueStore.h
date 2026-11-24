@@ -48,6 +48,9 @@ struct AttemptResult
     //! The attempt sent something. One that did not leaves the status of a
     //! post already sent before (a resume) as it was.
     bool transferred = true;
+    //! Not sent because the history could not be read or written (lot C5.8):
+    //! no result to record, the post is kept for a new attempt.
+    bool storeFailed = false;
 };
 
 //! The end of a finalization: F3 once the NZB is published, or an explicit
@@ -125,6 +128,9 @@ struct QueueTransaction
     QList<qint64> releases;                    //!< posts out of the queue whose local work is over
     //! Post ids whose current run ends as interrupted and gets a successor run.
     QList<qint64> renewRuns;
+    //! Artifact sets kept while their groups were edited (lot C5.8): the group
+    //! each file was drawn is forgotten, the transfer draws it again.
+    QStringList regroupSets;
     QList<Order> orders;
 
     std::optional<PostNowIntent> setIntent;

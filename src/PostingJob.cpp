@@ -996,6 +996,14 @@ bool PostingJob::runPreparationStep(queue::PrepStep step)
             _collectPackedFiles();
             _collected = true;
         }
+        // The explicit list, durable before the step is acknowledged (lot C5.8).
+        if (_queueRuntime && (_doCompress || _doPar2)) {
+            QString failure;
+            if (!_recordPreparedSet(&failure)) {
+                _finishStep(step, false, failure);
+                return false;
+            }
+        }
         _packed = true;
         _finishStep(step, true, {});
         return true;
@@ -1024,21 +1032,6 @@ void PostingJob::_finishStep(queue::PrepStep step, bool ok, const QString &repor
     }, Qt::QueuedConnection);
 }
 
-PreparedManifest PostingJob::preparedManifest() const
-{
-    PreparedManifest manifest;
-    if (!_collected || !_compressDir)
-        return manifest;
-    manifest.dir = _compressDir->absolutePath();
-    for (const QFileInfo &file : _files)
-        manifest.files << file.absoluteFilePath();
-    manifest.copiedNfos = QStringList(_copiedNfoPaths.cbegin(), _copiedNfoPaths.cend());
-    manifest.bytes = _compressDirBytes();
-    manifest.compressed = _compressedThisRun;
-    manifest.par2 = _doPar2;
-    return manifest;
-}
-
 void PostingJob::quiescePreparation()
 {
     _preparationStopped = true;
@@ -1060,10 +1053,32 @@ void PostingJob::_answerQuiesce()
     }, Qt::QueuedConnection);
 }
 
-bool PostingJob::activateTransfer(const PreparedManifest &manifest)
+bool PostingJob::activateTransfer(const PreparedManifest &given)
 {
     if (_finishIfCanceled())
         return false; // stopped before its start: nothing is sent
+    // A queue runtime posts its durable manifest, read and checked in full
+    // (lot C5.8); the history unreadable, nothing starts and its runtime says so.
+    PreparedManifest manifest = given;
+    QString failure;
+    if (_queueRuntime && !_context.setId.isEmpty()) {
+        const PreparedManifest checked = _loadPreparedSet(&failure);
+        if (_activationStoreFailed) {
+            _error(tr("History database error: %1").arg(failure));
+            return false;
+        }
+        if (_doCompress || _doPar2) {
+            manifest = checked;
+        } else if (!checked.isValid()) {
+            // A resume of a prepared set: its own selection of articles, but
+            // never from files that are no longer the ones recorded.
+            _error(tr("The prepared files of %1 are not the ones recorded (%2): nothing is "
+                      "posted.")
+                       .arg(_nzbName, failure));
+            _abortBeforeTransfer(_resumeFromHistory);
+            return false;
+        }
+    }
     _isActiveJob = true;
     _logStart();
     // Like onStartPosting(): the .nfo is looked for among the original sources.
@@ -1071,7 +1086,13 @@ bool PostingJob::activateTransfer(const PreparedManifest &manifest)
         _resolveNfoSource();
     if (_doCompress || _doPar2) {
         if (!manifest.isValid()) {
-            _error(tr("The prepared files of %1 are missing: nothing is posted.").arg(_nzbName));
+            if (failure.isEmpty())
+                _error(
+                    tr("The prepared files of %1 are missing: nothing is posted.").arg(_nzbName));
+            else
+                _error(tr("The prepared files of %1 are not the ones recorded (%2): nothing is "
+                          "posted.")
+                           .arg(_nzbName, failure));
             _abortBeforeTransfer();
             return false;
         }
@@ -1211,9 +1232,12 @@ void PostingJob::_copyNfoToArchive()
     // posted alongside the rar volumes (named after the archive)
     if (_options.keepNfoExtension && _compressDir && _doCompress) {
         int nfoCount = 0;
-        for (const QFileInfo &origFi : _originalFiles) {
+        // A queue runtime copies every .nfo admitted with its post, whatever
+        // the job keeps of its sources (lot C5.8); each attempt is counted.
+        for (const QFileInfo &origFi : _queueRuntime ? _options.files : _originalFiles) {
             if (origFi.suffix().compare("nfo", Qt::CaseInsensitive) != 0)
                 continue;
+            ++_nfoCopiesAsked;
             QString srcPath = origFi.absoluteFilePath();
             if (!QFileInfo::exists(srcPath)) {
                 for (auto it = _obfuscatedFileNames.cbegin(); it != _obfuscatedFileNames.cend(); ++it) {
@@ -2163,6 +2187,8 @@ bool PostingJob::_initPosting()
         QList<QString> fileGroups;
         if (useResumeState && !resumeState.groups.isEmpty()) {
             fileGroups = resumeState.groups;
+        } else if (_frozenGroups.contains(file.absoluteFilePath())) {
+            fileGroups = _frozenGroups.value(file.absoluteFilePath()); // its manifest's
         } else {
             fileGroups = _obfuscateArticles && _options.groupPolicyPerFile && nbGroups > 1
                 ? QStringList(_grpList.at(QRandomGenerator::global()->bounded(nbGroups)))
@@ -3464,6 +3490,168 @@ void PostingJob::_cleanCompressDir()
         _log(tr("Compressed files deleted."));
 }
 
+//! Queue runtime (lot C5.8): the explicit list of what the preparation made,
+//! in publication order, each file with its role, identity and groups, checked
+//! against what was asked, then recorded: the set becomes verified.
+bool PostingJob::_recordPreparedSet(QString *failure)
+{
+    const QString archives = _compressDir ? _compressDir->absolutePath() : QString();
+    // The sources admitted with the post, whatever the job keeps of them.
+    QSet<QString> originals;
+    for (const QFileInfo &file : std::as_const(_options.files))
+        originals << file.absoluteFilePath();
+    const int nfoAsked = _nfoCopiesAsked; // every copy attempted must be there
+    // The volumes the tools are asked for, and nothing else (lot C5.8).
+    const QString name = QRegularExpression::escape(_rarName);
+    const QRegularExpression volume(
+        QStringLiteral("^%1(\\.part\\d+)?\\.rar$|^%1\\.r\\d{2,}$|^%1\\.7z(\\.\\d{3,})?$").arg(name),
+        QRegularExpression::CaseInsensitiveOption);
+    const QRegularExpression parity(QStringLiteral("^%1(\\..+)?\\.par2$").arg(name),
+                                    QRegularExpression::CaseInsensitiveOption);
+    QList<PostHistoryStore::ArtifactRecord> records;
+    int archiveCount = 0;
+    int par2Count = 0;
+    int nfoCount = 0;
+    const qsizetype nbGroups = _grpList.size();
+    for (const QFileInfo &file : std::as_const(_files)) {
+        const QString path = file.absoluteFilePath();
+        NativeFileIdentity identity;
+        if (NativeFileIdentity::probe(path, &identity) != NativeFileIdentity::Presence::Present
+            || identity.directory || identity.link) {
+            *failure = tr("The prepared file %1 is missing or is not a regular file: nothing is "
+                          "posted.")
+                           .arg(path);
+            _error(*failure);
+            return false;
+        }
+        PostHistoryStore::ArtifactRecord record;
+        record.sequence = static_cast<int>(records.size());
+        record.path = path;
+        record.size = identity.size;
+        record.mtime = QString::number(identity.mtimeMs);
+        record.identityJson = identity.toJson();
+        record.publish = true;
+        const bool inside = !archives.isEmpty() && path.startsWith(archives + QLatin1Char('/'));
+        if (_copiedNfoPaths.contains(path)) {
+            record.role = QStringLiteral("nfo");
+            ++nfoCount;
+        } else if (inside && parity.match(file.fileName()).hasMatch()) {
+            record.role = QStringLiteral("par2");
+            ++par2Count;
+        } else if (inside && _doCompress && volume.match(file.fileName()).hasMatch()) {
+            record.role = QStringLiteral("archive");
+            ++archiveCount;
+        } else if (!inside && !_doCompress && originals.contains(path)) {
+            record.role = QStringLiteral("source"); // an original a PAR2 alone posts
+        } else {
+            *failure = tr("%1 is not one of the files this preparation made: nothing is posted.")
+                           .arg(path);
+            _error(*failure);
+            return false;
+        }
+        // Drawn once, here: the transfer posts each file to these groups.
+        record.groups = (_obfuscateArticles && _options.groupPolicyPerFile && nbGroups > 1
+                             ? QStringList(_grpList.at(
+                                   static_cast<qsizetype>(QRandomGenerator::global()->bounded(
+                                       static_cast<int>(nbGroups)))))
+                             : QStringList(_grpList))
+                            .join(QLatin1Char(','));
+        records << record;
+    }
+    if ((_doCompress && archiveCount == 0) || (_doPar2 && par2Count == 0) || nfoCount < nfoAsked) {
+        *failure = tr("The preparation of %1 did not make every file it should have (archives, "
+                      "PAR2 or NFO): nothing is posted.")
+                       .arg(_nzbName);
+        _error(*failure);
+        return false;
+    }
+    PostHistoryService *history = _ngPost->historyService();
+    QString err = QStringLiteral("no history");
+    if (!history
+        || !history->recordPreparedArtifacts(_context.postId,
+                                             _context.runId,
+                                             _context.setId,
+                                             records,
+                                             &err)) {
+        _error(tr("History database error: %1").arg(err));
+        *failure = queue::stepError(queue::kStepStoreFailed, err);
+        return false;
+    }
+    _freezeGroups(records);
+    return true;
+}
+
+void PostingJob::_freezeGroups(const QList<PostHistoryStore::ArtifactRecord> &artifacts)
+{
+    _frozenGroups.clear();
+    for (const PostHistoryStore::ArtifactRecord &artifact : artifacts)
+        if (artifact.publish && !artifact.groups.isEmpty())
+            _frozenGroups.insert(artifact.path, artifact.groups.split(QLatin1Char(',')));
+}
+
+PreparedManifest PostingJob::manifestOf(const PostHistoryStore::ArtifactSetRecord &set)
+{
+    PreparedManifest manifest;
+    manifest.dir = set.plan.archiveDir;
+    QList<PostHistoryStore::ArtifactRecord> artifacts = set.artifacts;
+    std::sort(artifacts.begin(), artifacts.end(), [](const auto &a, const auto &b) {
+        return a.sequence < b.sequence;
+    });
+    for (const PostHistoryStore::ArtifactRecord &artifact : std::as_const(artifacts)) {
+        if (!artifact.publish)
+            continue;
+        manifest.files << artifact.path;
+        if (artifact.role == QLatin1String("nfo"))
+            manifest.copiedNfos << artifact.path;
+        manifest.compressed = manifest.compressed || artifact.role == QLatin1String("archive");
+        manifest.par2 = manifest.par2 || artifact.role == QLatin1String("par2");
+    }
+    manifest.bytes = set.bytes;
+    return manifest;
+}
+
+//! Queue runtime activated on a prepared set (lot C5.8): its durable manifest
+//! only, never a scan, checked in full; any doubt and nothing is posted.
+PreparedManifest PostingJob::_loadPreparedSet(QString *failure)
+{
+    PostHistoryService *history = _ngPost->historyService();
+    QString err;
+    const auto set = history ? history->artifactSet(_context.setId, &err)
+                             : std::optional<PostHistoryStore::ArtifactSetRecord>();
+    auto refuse = [failure](const QString &why) {
+        *failure = queue::stepError(queue::kPreparedFilesChanged, why);
+        return PreparedManifest();
+    };
+    if (!set && history && err.isEmpty())
+        return refuse(QStringLiteral("no such set")); // read, and not there
+    if (!set) {
+        _activationStoreFailed = true;
+        *failure = queue::stepError(queue::kStepStoreFailed,
+                                    err.isEmpty() ? QStringLiteral("no history") : err);
+        return {};
+    }
+    if (set->state != QLatin1String("verified") || set->plan.postId != _context.postId)
+        return refuse(QStringLiteral("not a verified set of this post"));
+    if (!_context.setCurrent)
+        return refuse(QStringLiteral("no longer the set of its post"));
+    if (!_loadWorkspace(&*set) || !_workspace
+        || _workspace->verify(_context.setId, _markerJson) != PreparationWorkspace::Status::Ours)
+        return refuse(QStringLiteral("its folder is no longer provably its own"));
+    for (const PostHistoryStore::ArtifactRecord &artifact : set->artifacts) {
+        if (!artifact.publish)
+            continue;
+        NativeFileIdentity now;
+        const auto recorded = NativeFileIdentity::fromJson(artifact.identityJson);
+        if (!recorded
+            || NativeFileIdentity::probe(artifact.path, &now)
+                != NativeFileIdentity::Presence::Present
+            || now.directory || now.link || !now.unchanged(*recorded))
+            return refuse(artifact.path);
+    }
+    _freezeGroups(set->artifacts);
+    return manifestOf(*set);
+}
+
 QString PostingJob::_archiveFolder(const QString &tmpFolder, const QString &archiveName) const
 {
     return _workspace ? _workspace->archiveDir : QString("%1/%2").arg(tmpFolder, archiveName);
@@ -3524,13 +3712,16 @@ bool PostingJob::_openWorkspace()
 
 //! Queue runtime activated on a prepared set (lot C5.8): its folder and marker
 //! as the history holds them, so that its cleanup stays the set's own.
-bool PostingJob::_loadWorkspace()
+bool PostingJob::_loadWorkspace(const PostHistoryStore::ArtifactSetRecord *known)
 {
     if (!_queueRuntime || _workspace || _context.setId.isEmpty())
         return _workspace.has_value();
+    // The record just read when there is one: never a second read whose
+    // failure would look like a folder that changed.
     PostHistoryService *history = _ngPost->historyService();
-    const auto set = history ? history->artifactSet(_context.setId)
-                             : std::optional<PostHistoryStore::ArtifactSetRecord>();
+    const auto set = known ? std::optional<PostHistoryStore::ArtifactSetRecord>(*known)
+        : history          ? history->artifactSet(_context.setId)
+                           : std::optional<PostHistoryStore::ArtifactSetRecord>();
     const auto plan = set
         ? PreparationWorkspace::plan(set->plan.root, _context.postId, set->plan.generation)
         : std::nullopt;

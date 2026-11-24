@@ -7000,6 +7000,22 @@ Establezca PAR2_SOURCE = custom y corrija PAR2_PATH en la configuración (Ajuste
         <source>The temporary files of %1 are kept: %2</source>
         <translation>Se conservan los archivos temporales de %1: %2</translation>
     </message>
+    <message>
+        <source>The prepared file %1 is missing or is not a regular file: nothing is posted.</source>
+        <translation>El archivo preparado %1 falta o no es un archivo normal: no se publica nada.</translation>
+    </message>
+    <message>
+        <source>%1 is not one of the files this preparation made: nothing is posted.</source>
+        <translation>%1 no es uno de los archivos de esta preparación: no se publica nada.</translation>
+    </message>
+    <message>
+        <source>The preparation of %1 did not make every file it should have (archives, PAR2 or NFO): nothing is posted.</source>
+        <translation>La preparación de %1 no generó todos los archivos esperados (archivos, PAR2 o NFO): no se publica nada.</translation>
+    </message>
+    <message>
+        <source>The prepared files of %1 are not the ones recorded (%2): nothing is posted.</source>
+        <translation>Los archivos preparados de %1 ya no son los registrados (%2): no se publica nada.</translation>
+    </message>
 </context>
 <context>
     <name>PostingWidget</name>

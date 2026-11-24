@@ -21,12 +21,7 @@ PostingJobExecutor::PostingJobExecutor(const PostQueue *queue,
     , _factory(std::move(factory))
     , _ownerId(std::move(ownerId))
 {
-    // A prepared entry removed before its transfer leaves nothing behind here.
-    connect(_queue, &PostQueue::entryRemoved, this, [this](qint64 postId) {
-        const QString prefix = QStringLiteral("%1|").arg(postId);
-        for (auto it = _manifests.begin(); it != _manifests.end();)
-            it = it.key().startsWith(prefix) ? _manifests.erase(it) : std::next(it);
-    });
+    // What a preparation made is durable (lot C5.8): nothing is kept here.
 }
 
 PostingJobExecutor::~PostingJobExecutor()
@@ -47,22 +42,11 @@ PostingJobExecutor::~PostingJobExecutor()
     }
 }
 
-QString PostingJobExecutor::key(qint64 postId, const QString &runId, const QString &setId)
-{
-    return QStringLiteral("%1|%2|%3").arg(postId).arg(runId, setId);
-}
-
 PostingJob *PostingJobExecutor::runtime(qint64 postId) const
 {
     return _runtimes.value(postId).job;
 }
 
-PreparedManifest PostingJobExecutor::manifest(qint64 postId,
-                                              const QString &runId,
-                                              const QString &setId) const
-{
-    return _manifests.value(key(postId, runId, setId));
-}
 
 void PostingJobExecutor::later(std::function<void()> emitter)
 {
@@ -82,6 +66,7 @@ PostingJob *PostingJobExecutor::createJob(qint64 postId, const QString &runId, c
     context.tabNumber = entry->tabNumber;
     context.setId = setId;
     if (!setId.isEmpty() && entry->artifacts.id == setId) {
+        context.setCurrent = true;
         context.setRoot = entry->artifacts.root;
         context.setGeneration = entry->artifacts.generation;
         context.setRecipeRevision = entry->artifacts.recipeRevision;
@@ -175,8 +160,6 @@ void PostingJobExecutor::onStepEnded(qint64 postId,
 {
     if (!isCurrent(postId, job, runId, Phase::Preparing) || _runtimes[postId].setId != setId)
         return; // a replaced runtime, or one being stopped
-    if (ok && step == PrepStep::Collect)
-        _manifests.insert(key(postId, runId, setId), job->preparedManifest());
     // Nothing else runs now. A job still holding renamed sources keeps the
     // only map back to their names: it stays until they are restored. One
     // whose tool ended unproven stays with its slot: the tool may still write.
@@ -228,16 +211,19 @@ void PostingJobExecutor::activate(qint64 postId, const QString &runId, const QSt
     // Bound now, started on the next turn of the event loop, as the historical
     // queue did: a stop asked in between ends it before any byte is sent. A
     // Keep in between took the runtime away: then it never starts at all.
-    QMetaObject::invokeMethod(this,
-                              [this,
-                               postId,
-                               runId,
-                               job = QPointer<PostingJob>(job),
-                               manifest = _manifests.take(key(postId, runId, setId))] {
-        if (job && isCurrent(postId, job, runId, Phase::Transferring))
-            job->activateTransfer(manifest);
-    },
-                              Qt::QueuedConnection);
+    QMetaObject::invokeMethod(this, [this, postId, runId, job = QPointer<PostingJob>(job)] {
+        if (!job || !isCurrent(postId, job, runId, Phase::Transferring))
+            return;
+        // Its manifest is read from the history (lot C5.8): unreadable, nothing
+        // starts, no result is recorded, the post waits for a new attempt.
+        if (!job->activateTransfer(PreparedManifest()) && job->activationStoreFailed()) {
+            emit runtimeKept(postId, job); // its views and VPN let go of it first
+            releaseRuntime(postId);
+            AttemptResult attempt = notSent(QStringLiteral("failed"));
+            attempt.storeFailed = true;
+            emit transferFinished(postId, runId, attempt);
+        }
+    }, Qt::QueuedConnection);
 }
 
 AttemptResult PostingJobExecutor::notSent(const QString &result)
@@ -363,22 +349,16 @@ void PostingJobExecutor::quiescePreparation(qint64 postId, const QString &runId)
         return; // under way: its answer covers this ask too
     runtime.phase = Phase::Quiescing;
     runtime.quiesceAsked = true;
-    const QString setId = runtime.setId;
     // Connected before the ask: the answer may come at once.
-    connect(job,
-            &PostingJob::preparationQuiesced,
-            this,
-            [this, postId, job, runId, setId](bool proven) {
+    connect(job, &PostingJob::preparationQuiesced, this, [this, postId, job, runId](bool proven) {
         if (!isCurrent(postId, job, runId, Phase::Quiescing))
             return; // a replaced runtime
         _runtimes[postId].quiesceAsked = false;
-        if (proven) {
-            _manifests.remove(key(postId, runId, setId));
+        if (proven)
             releaseRuntime(postId);
-        } // otherwise the runtime and its slot stay: the stop is not proven
+        // otherwise the runtime and its slot stay: the stop is not proven
         emit quiesced(postId, runId, proven, false);
-    },
-            Qt::SingleShotConnection);
+    }, Qt::SingleShotConnection);
     job->quiescePreparation();
 }
 

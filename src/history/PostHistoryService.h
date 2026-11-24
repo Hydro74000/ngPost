@@ -84,6 +84,12 @@ public:
     bool markPostStarted(qint64 postId, QString *error = nullptr);
     bool setRunScratchNzb(const QString &runId, const QString &path, QString *error = nullptr);
     bool markTransferManifestComplete(qint64 postId, QString *error = nullptr);
+    //! The complete list of what a set prepared: the set becomes verified (lot C5.8).
+    bool recordPreparedArtifacts(qint64 postId,
+                                 const QString &runId,
+                                 const QString &setId,
+                                 const QList<PostHistoryStore::ArtifactRecord> &artifacts,
+                                 QString *error = nullptr);
     //! The places of an artifact set, then its marker (lot C5.8, see PostHistoryStore).
     bool createArtifactSet(const PostHistoryStore::ArtifactSetPlan &plan, QString *error = nullptr);
     bool recordArtifactMarker(qint64 postId,

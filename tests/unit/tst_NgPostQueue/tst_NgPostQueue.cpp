@@ -14,11 +14,13 @@
 #include "PostingJobOptionsCodec.h"
 #include "queue/QueueEntry.h"
 #include "TestEnv.h"
+#include "TestMain.h"
 #include "history/PostHistoryService.h"
 #include "queue/PostQueue.h"
 #include "queue/QueueScheduler.h"
 #include "utils/PathHelper.h"
 
+#include <QDateTime>
 #include <QDir>
 #include <QSignalSpy>
 #include <QSqlDatabase>
@@ -431,6 +433,73 @@ private slots:
         QTRY_VERIFY(QFileInfo::exists(env.root + QStringLiteral("/frozen.nfo")));
     }
 
+    void aResumeOfAPreparedSetChecksItsFilesAgain()
+    {
+#ifdef Q_OS_WIN
+        QSKIP("the fake rar tool is a shell script");
+#else
+        Env env;
+        QString error;
+        QVERIFY2(env.start(&error, { QStringLiteral("--slow-mode-ms"), QStringLiteral("20") }),
+                 qPrintable(error));
+        const QString rar = env.root + QStringLiteral("/fakerar");
+        {
+            QFile script(rar);
+            QVERIFY(script.open(QIODevice::WriteOnly));
+            script.write("#!/bin/sh\nfor a in \"$@\"; do case \"$a\" in *.rar) t=\"$a\";; esac; "
+                         "done\nhead -c 2000000 /dev/zero > \"$t\"\n");
+            script.close();
+            QVERIFY(script.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner
+                                          | QFileDevice::ExeOwner));
+        }
+        QVERIFY(QDir().mkpath(env.root + QStringLiteral("/tmp")));
+        PostingJobOptions options = env.post(QStringLiteral("rechecked"));
+        options.doCompress = true;
+        options.rarPath = rar;
+        options.rarTool = QStringLiteral("rar");
+        options.rarName = QStringLiteral("rechecked-arch");
+        options.tmpPath = env.root + QStringLiteral("/tmp");
+        const NgPost::QueueAdmission admission = env.ngPost->admitPost(options, Origin::Cli);
+        QVERIFY(admission.accepted);
+        const qint64 id = admission.postId;
+        QTRY_VERIFY_WITH_TIMEOUT(env.mock.receivedArticles().size() > 20, 30000);
+        queue::PostQueue *queue = env.ngPost->postQueue();
+        QVERIFY(queue->setHeld({ id }, true, queue->view()).ok());
+        QTRY_VERIFY_WITH_TIMEOUT(queue->find(id) && queue->find(id)->lifecycle == Lifecycle::Queued,
+                                 10000);
+        QVERIFY(queue->find(id)->transferManifestEngaged);
+        // Replaced meanwhile by a file of the same size and date: another file.
+        const QString archive = QFileInfo(env.root + QStringLiteral("/tmp")).canonicalFilePath()
+            + QStringLiteral("/ngpost-%1-g1/archives/rechecked-arch.rar").arg(id);
+        const QDateTime mtime = QFileInfo(archive).lastModified();
+        QVERIFY(QFile::remove(archive));
+        {
+            QFile again(archive);
+            QVERIFY(again.open(QIODevice::WriteOnly));
+            again.write(QByteArray(2000000, '\0'));
+            QVERIFY(again.setFileTime(mtime, QFileDevice::FileModificationTime));
+        }
+        const int before = env.mock.receivedArticles().size();
+        // First the history cannot be read at its activation: a technical
+        // pause, its set kept for the next attempt (lot C5.8).
+        qputenv("NGPOST_TEST_ARTIFACTS_UNREADABLE", "1");
+        QVERIFY(queue->setHeld({ id }, false, queue->view()).ok());
+        QTRY_VERIFY_WITH_TIMEOUT(env.ngPost->queueSchedulerForTest()->isTechnicallyPaused(), 10000);
+        QTRY_VERIFY_WITH_TIMEOUT(queue->find(id) && queue->find(id)->lifecycle == Lifecycle::Queued,
+                                 10000);
+        QVERIFY(!queue->find(id)->artifacts.isNull());
+        qunsetenv("NGPOST_TEST_ARTIFACTS_UNREADABLE");
+        env.ngPost->resume();
+        QTest::qWait(3000);
+        // The resume read its set again and refused it: nothing more was sent.
+        QVERIFY2(env.mock.receivedArticles().size() <= before + 1,
+                 qPrintable(QStringLiteral("%1 sent after the resume")
+                                .arg(env.mock.receivedArticles().size() - before)));
+        QVERIFY(env.scalar(QStringLiteral("SELECT status FROM posts")).toString()
+                != QStringLiteral("success"));
+#endif
+    }
+
     void aHeldPostResumesWithAPasswordTheHistoryDoesNotKeep()
     {
         Env env;
@@ -720,5 +789,5 @@ private slots:
     }
 };
 
-QTEST_MAIN(tst_NgPostQueue)
+NGPOST_TEST_MAIN(tst_NgPostQueue)
 #include "tst_NgPostQueue.moc"

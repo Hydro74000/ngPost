@@ -204,6 +204,9 @@ private slots:
     //! stopped posts in the history.
     void stop_then_post_all_restarts_stopped_tabs_data();
     void stop_then_post_all_restarts_stopped_tabs();
+    //! Queue engine (lot C5.8): a tab posting its files with PAR2 alone records
+    //! them in its manifest, though the tab keeps no list of its sources.
+    void queue_engine_posts_a_par2_only_tab();
     //! A new NZB destination path, confirmed by Enter or a save, offers once
     //! to move the prepared tabs' nzb files there; No leaves them alone.
     void nzb_path_change_offers_to_move_prepared_tabs_data();
@@ -7741,6 +7744,55 @@ void TestMainWindow::stop_then_post_all_restarts_stopped_tabs()
         "the stopped post's archives blocked the new compression");
     for (const auto &source : sources)
         QVERIFY(source.first().exists());
+}
+
+void TestMainWindow::queue_engine_posts_a_par2_only_tab()
+{
+    if (qEnvironmentVariable("NGPOST_QUEUE_ENGINE") != QLatin1String("1"))
+        QSKIP("only the queue engine records what a PAR2 alone posts");
+    HomeSandbox sandbox;
+    ngpost::tests::MockNntpServer mock;
+    QVERIFY(mock.start());
+    const QString root = sandbox.rootPath();
+    const QString par2 = root + "/ngpost-recording-par2"
+#ifdef Q_OS_WIN
+        + ".exe"
+#endif
+        ;
+    QVERIFY(QFile::copy(QCoreApplication::applicationFilePath(), par2));
+    int argc = 1;
+    QByteArray arg0("tst_MainWindow");
+    char *argv[] = { arg0.data(), nullptr };
+    NgPost ngPost(argc, argv);
+    QString error;
+    auto *window = bootWindow(ngPost,
+                              QString("GROUPS = alt.binaries.test\nthread = 1\nnzbPath = %1\n"
+                                      "TMP_DIR = %1\nPAR2_TOOL = par2cmdline\nPAR2_PATH = %2\n"
+                                      "[server]\nhost = 127.0.0.1\nport = %3\nssl = false\n"
+                                      "connection = 1\n")
+                                  .arg(root, par2)
+                                  .arg(mock.port()),
+                              &error);
+    QVERIFY2(window, qPrintable(error));
+    auto *tabs = window->findChild<QTabWidget *>("postTabWidget");
+    auto *post = qobject_cast<PostingWidget *>(tabs->widget(2));
+    QFile source(root + "/parity-only.bin");
+    QVERIFY(source.open(QIODevice::WriteOnly));
+    source.write(QByteArray(64000, 'p'));
+    source.close();
+    post->addPath(source.fileName(), 0);
+    post->findChild<QCheckBox *>("compressCB")->setChecked(false);
+    post->findChild<QCheckBox *>("par2CB")->setChecked(true);
+    post->findChild<QPushButton *>("postButton")->click();
+    QTRY_VERIFY_WITH_TIMEOUT(!ngPost.hasPostingJobs() && !mock.receivedArticles().isEmpty(), 20000);
+    QVERIFY(ngPost.historyService()->flush(&error));
+    const auto history = ngPost.historyService()->listPosts({}, &error);
+    QCOMPARE(history.size(), 1);
+    QCOMPARE(history.first().status, QStringLiteral("success"));
+    QFile nzb(post->findChild<QLineEdit *>("nzbFileEdit")->text());
+    QVERIFY(nzb.open(QIODevice::ReadOnly));
+    const QByteArray content = nzb.readAll();
+    QVERIFY2(content.contains("parity-only.bin") && content.contains(".par2"), content.constData());
 }
 
 void TestMainWindow::nzb_path_change_offers_to_move_prepared_tabs_data()

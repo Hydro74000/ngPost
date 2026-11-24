@@ -7004,6 +7004,22 @@ Stel PAR2_SOURCE = custom in en corrigeer PAR2_PATH in de configuratie (PAR2-ins
         <source>The temporary files of %1 are kept: %2</source>
         <translation>De tijdelijke bestanden van %1 blijven bewaard: %2</translation>
     </message>
+    <message>
+        <source>The prepared file %1 is missing or is not a regular file: nothing is posted.</source>
+        <translation>Het voorbereide bestand %1 ontbreekt of is geen gewoon bestand: er wordt niets gepost.</translation>
+    </message>
+    <message>
+        <source>%1 is not one of the files this preparation made: nothing is posted.</source>
+        <translation>%1 is geen van de bestanden van deze voorbereiding: er wordt niets gepost.</translation>
+    </message>
+    <message>
+        <source>The preparation of %1 did not make every file it should have (archives, PAR2 or NFO): nothing is posted.</source>
+        <translation>De voorbereiding van %1 heeft niet alle verwachte bestanden gemaakt (archieven, PAR2 of NFO): er wordt niets gepost.</translation>
+    </message>
+    <message>
+        <source>The prepared files of %1 are not the ones recorded (%2): nothing is posted.</source>
+        <translation>De voorbereide bestanden van %1 zijn niet meer de vastgelegde (%2): er wordt niets gepost.</translation>
+    </message>
 </context>
 <context>
     <name>PostingWidget</name>

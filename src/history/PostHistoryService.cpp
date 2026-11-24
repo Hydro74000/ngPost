@@ -771,6 +771,23 @@ bool PostHistoryService::markTransferManifestComplete(qint64 postId, QString *er
     return ok;
 }
 
+bool PostHistoryService::recordPreparedArtifacts(
+    qint64 postId,
+    const QString &runId,
+    const QString &setId,
+    const QList<PostHistoryStore::ArtifactRecord> &artifacts,
+    QString *error)
+{
+    QString err;
+    bool ok = false;
+    _invokeBlocking([&](PostHistoryWorker *worker) {
+        ok = worker->store().recordPreparedArtifacts(postId, runId, setId, artifacts, &err);
+    });
+    if (error)
+        *error = err;
+    return ok;
+}
+
 bool PostHistoryService::createArtifactSet(const PostHistoryStore::ArtifactSetPlan &plan,
                                            QString *error)
 {

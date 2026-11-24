@@ -133,7 +133,7 @@ QStringList v6ArtifactStatements()
             "sequence INTEGER NOT NULL CHECK(sequence >= 0),"
             "path TEXT NOT NULL, size INTEGER NOT NULL CHECK(size >= 0), mtime TEXT NOT NULL,"
             "native_identity_json TEXT NOT NULL,"
-            "role TEXT NOT NULL CHECK(role IN ('archive','par2','nfo','staged_source')),"
+            "role TEXT NOT NULL CHECK(role IN ('archive','par2','nfo','staged_source','source')),"
             "publish INTEGER NOT NULL CHECK(publish IN (0,1)), groups TEXT,"
             "PRIMARY KEY(artifact_set_id, sequence))"),
         QStringLiteral(
@@ -282,6 +282,7 @@ bool PostHistoryStore::_migrateToV6(QSqlDatabase &db, QString *error)
             return false;
     }
     _widenToolStates(db);
+    _widenArtifactRoles(db);
     return run(db,
                QStringLiteral("CREATE INDEX IF NOT EXISTS idx_posts_owner ON posts(owner_id)"),
                {},
@@ -297,17 +298,39 @@ bool PostHistoryStore::_migrateToV6(QSqlDatabase &db, QString *error)
 //! macOS ever writes 'exited'.
 void PostHistoryStore::_widenToolStates(QSqlDatabase &db)
 {
+    _widenCheck(db,
+                QStringLiteral("post_artifact_sets"),
+                QStringLiteral("'stopped_verified','unproven'"),
+                QStringLiteral("'exited'"));
+}
+
+//! Lot C5.8 adds 'source' to the artifact roles (originals a PAR2 alone
+//! publishes): widened in place as above.
+void PostHistoryStore::_widenArtifactRoles(QSqlDatabase &db)
+{
+    _widenCheck(db,
+                QStringLiteral("post_run_artifacts"),
+                QStringLiteral("'nfo','staged_source'"),
+                QStringLiteral("'source'"));
+}
+
+//! Adds @p added after @p anchor in the CHECK of @p table, once.
+void PostHistoryStore::_widenCheck(QSqlDatabase &db,
+                                   const QString &table,
+                                   const QString &anchor,
+                                   const QString &added)
+{
     QSqlQuery ddl(db);
-    if (!ddl.exec(QStringLiteral("SELECT sql FROM sqlite_master WHERE type='table' AND "
-                                 "name='post_artifact_sets'"))
-        || !ddl.next())
+    ddl.prepare(QStringLiteral("SELECT sql FROM sqlite_master WHERE type='table' AND name=?"));
+    ddl.addBindValue(table);
+    if (!ddl.exec() || !ddl.next())
         return;
     const QString narrow = ddl.value(0).toString();
-    const QString states = QStringLiteral("'stopped_verified','unproven'");
-    if (narrow.contains(QStringLiteral("'exited'")) || !narrow.contains(states))
+    if (narrow.contains(added) || !narrow.contains(anchor))
         return;
     QString wide = narrow;
-    wide.replace(states, states + QStringLiteral(",'exited'"));
+    wide.replace(anchor, anchor + QLatin1Char(',') + added);
+    ddl.finish();
     QSqlQuery version(db);
     if (!version.exec(QStringLiteral("PRAGMA schema_version")) || !version.next())
         return;
@@ -316,9 +339,8 @@ void PostHistoryStore::_widenToolStates(QSqlDatabase &db)
     QString ignored;
     if (run(db, QStringLiteral("PRAGMA writable_schema=ON"), {}, &ignored)) {
         if (run(db,
-                QStringLiteral("UPDATE sqlite_master SET sql=? WHERE type='table' AND "
-                               "name='post_artifact_sets'"),
-                { wide },
+                QStringLiteral("UPDATE sqlite_master SET sql=? WHERE type='table' AND name=?"),
+                { wide, table },
                 &ignored))
             run(db, QStringLiteral("PRAGMA schema_version=%1").arg(next), {}, &ignored);
         run(db, QStringLiteral("PRAGMA writable_schema=OFF"), {}, &ignored);
@@ -389,6 +411,13 @@ bool PostHistoryStore::_applyQueueTransaction(QSqlDatabase &db,
     }
     for (const AttemptResult &attempt : transaction.results)
         if (!_recordAttemptResult(db, attempt, &result.error))
+            return false;
+    for (const QString &setId : transaction.regroupSets)
+        if (!run(db,
+                 QStringLiteral(
+                     "UPDATE post_run_artifacts SET groups=NULL WHERE artifact_set_id=?"),
+                 { setId },
+                 &result.error))
             return false;
     for (qint64 postId : transaction.renewRuns) {
         QueueCommit::Run renewed;

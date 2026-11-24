@@ -6967,6 +6967,22 @@ Set PAR2_SOURCE = custom and fix PAR2_PATH in the configuration (PAR2 Settings i
         <source>The temporary files of %1 are kept: %2</source>
         <translation>The temporary files of %1 are kept: %2</translation>
     </message>
+    <message>
+        <source>The prepared file %1 is missing or is not a regular file: nothing is posted.</source>
+        <translation>The prepared file %1 is missing or is not a regular file: nothing is posted.</translation>
+    </message>
+    <message>
+        <source>%1 is not one of the files this preparation made: nothing is posted.</source>
+        <translation>%1 is not one of the files this preparation made: nothing is posted.</translation>
+    </message>
+    <message>
+        <source>The preparation of %1 did not make every file it should have (archives, PAR2 or NFO): nothing is posted.</source>
+        <translation>The preparation of %1 did not make every file it should have (archives, PAR2 or NFO): nothing is posted.</translation>
+    </message>
+    <message>
+        <source>The prepared files of %1 are not the ones recorded (%2): nothing is posted.</source>
+        <translation>The prepared files of %1 are not the ones recorded (%2): nothing is posted.</translation>
+    </message>
 </context>
 <context>
     <name>PostingWidget</name>

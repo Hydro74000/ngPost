@@ -74,6 +74,8 @@ constexpr const char *kStepToolUnproven = "tool_unproven";
 constexpr const char *kStepStoreFailed = "store_failed";
 //! A source is still aside (lot C5.7): nothing is published before it is back.
 constexpr const char *kStepSourcesPending = "sources_pending";
+//! The prepared files are no longer the ones recorded (lot C5.8): never posted.
+constexpr const char *kPreparedFilesChanged = "prepared_files_changed";
 QString stepError(const char *code, const QString &text);
 bool stepErrorIs(const QString &error, const char *code);
 

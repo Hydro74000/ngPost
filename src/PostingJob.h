@@ -22,6 +22,7 @@
 #define POSTINGJOB_H
 #include "PostingJobExecution.h"
 #include "PostingJobOptions.h"
+#include "history/PostHistoryStore.h"
 #include "queue/QueueTypes.h"
 #include "tools/PreparationWorkspace.h"
 #include "utils/Macros.h"
@@ -232,6 +233,10 @@ private:
     //! identity of its marker; nothing else is ever deleted for it.
     std::optional<PreparationWorkspace> _workspace;
     QString _markerJson;
+    //! The groups of each file to post, as its manifest froze them (lot C5.8).
+    QHash<QString, QStringList> _frozenGroups;
+    bool _activationStoreFailed = false; //!< its manifest could not be read
+    int _nfoCopiesAsked = 0;             //!< .nfo copies into the archive folder attempted
 
     const QList<QString>
         _grpList; //!< Newsgroup where we're posting in a list format to write in the nzb file
@@ -405,8 +410,6 @@ public:
     bool isStepDriven() const { return _stepDriven; }
     //! Starts @p step; its end is reported by preparationStepFinished().
     bool runPreparationStep(queue::PrepStep step);
-    //! What the preparation left for the transfer, once Collect has run.
-    PreparedManifest preparedManifest() const;
     //! Stops a running preparation tool and puts renamed sources back, with
     //! no post action. preparationQuiesced() answers, once per call: false
     //! when the tool's stop or the names are not proven back.
@@ -425,8 +428,13 @@ public:
     //! keeps its files, names and slot, after its preparation too.
     bool holdsUnprovenTool() const;
     //! Starts the transfer of a queued post. A post that packs must give a
-    //! valid @p manifest: its original files are never published instead.
-    bool activateTransfer(const PreparedManifest &manifest);
+    //! valid @p manifest: its original files are never published instead. A
+    //! queue runtime reads it from its set in the history (lot C5.8).
+    bool activateTransfer(const PreparedManifest &given);
+    //! activateTransfer() failed because the history could not be read.
+    bool activationStoreFailed() const { return _activationStoreFailed; }
+    //! What a verified set publishes, from its durable record (lot C5.8).
+    static PreparedManifest manifestOf(const PostHistoryStore::ArtifactSetRecord &set);
     //! A history write of this run failed: its local end is not reliable.
     bool historyDataUnreliable() const { return _historyDataUnreliable; }
     const JobExecutionContext &executionContext() const { return _context; }
@@ -557,7 +565,10 @@ private:
     QString _obfuscateQueuedSource(const QFileInfo &fileInfo, const QString &randomBase);
     bool _obfuscateBeforeCompression(QString const &tmpFolder, QString const &archiveName);
     bool _openWorkspace();
-    bool _loadWorkspace();
+    bool _loadWorkspace(const PostHistoryStore::ArtifactSetRecord *known = nullptr);
+    bool _recordPreparedSet(QString *failure);
+    PreparedManifest _loadPreparedSet(QString *failure);
+    void _freezeGroups(const QList<PostHistoryStore::ArtifactRecord> &artifacts);
     QString _archiveFolder(const QString &tmpFolder, const QString &archiveName) const;
     bool _restoreQueuedSources();
     bool _restoreObfuscatedFileNames();

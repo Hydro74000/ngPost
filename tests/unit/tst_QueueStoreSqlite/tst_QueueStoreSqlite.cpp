@@ -944,6 +944,62 @@ private slots:
         QSqlDatabase::removeDatabase(QStringLiteral("c51-check"));
     }
 
+    void anEarlierV6DatabaseAcceptsPostedOriginals()
+    {
+        // Lot C5.8: role 'source' (an original a PAR2 alone posts) widened in place.
+        QTemporaryDir dir;
+        const QString path = dir.filePath(QStringLiteral("history.sqlite"));
+        {
+            QSqlDatabase db = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"),
+                                                        QStringLiteral("c57"));
+            db.setDatabaseName(path);
+            QVERIFY(db.open());
+            QSqlQuery q(db);
+            QVERIFY(q.exec(QStringLiteral("CREATE TABLE schema_meta(key TEXT PRIMARY KEY, value "
+                                          "TEXT)")));
+            QVERIFY(q.exec(QStringLiteral("INSERT INTO schema_meta VALUES('version', '6')")));
+            QVERIFY(q.exec(QStringLiteral(
+                "CREATE TABLE post_run_artifacts (artifact_set_id TEXT NOT NULL, sequence INTEGER "
+                "NOT NULL CHECK(sequence >= 0), path TEXT NOT NULL, size INTEGER NOT NULL "
+                "CHECK(size >= 0), mtime TEXT NOT NULL, native_identity_json TEXT NOT NULL, role "
+                "TEXT NOT NULL CHECK(role IN ('archive','par2','nfo','staged_source')), publish "
+                "INTEGER NOT NULL CHECK(publish IN (0,1)), groups TEXT, PRIMARY "
+                "KEY(artifact_set_id, sequence))")));
+            QVERIFY(q.exec(QStringLiteral(
+                "INSERT INTO post_run_artifacts VALUES('kept', 0, '/a.rar', 1, '1', '{}', "
+                "'archive', 1, NULL)")));
+            QVERIFY(!q.exec(QStringLiteral(
+                "INSERT INTO post_run_artifacts VALUES('kept', 1, '/a.bin', 1, '1', '{}', "
+                "'source', 1, NULL)")));
+            q.finish();
+            db.close();
+        }
+        QSqlDatabase::removeDatabase(QStringLiteral("c57"));
+        PostHistoryStore store(path, true);
+        QString error;
+        QVERIFY2(store.initialize(&error), qPrintable(error));
+        {
+            QSqlDatabase db = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"),
+                                                        QStringLiteral("c57-check"));
+            db.setDatabaseName(path);
+            QVERIFY(db.open());
+            QSqlQuery q(db);
+            QVERIFY(q.exec(QStringLiteral("SELECT COUNT(*) FROM post_run_artifacts")));
+            QVERIFY(q.next());
+            QCOMPARE(q.value(0).toInt(), 1); // its row kept
+            QVERIFY2(q.exec(QStringLiteral(
+                         "INSERT INTO post_run_artifacts VALUES('kept', 1, '/a.bin', 1, '1', "
+                         "'{}', 'source', 1, NULL)")),
+                     qPrintable(q.lastError().text()));
+            QVERIFY(!q.exec(QStringLiteral(
+                "INSERT INTO post_run_artifacts VALUES('kept', 2, '/b', 1, '1', '{}', 'other', "
+                "1, NULL)")));
+            q.finish();
+            db.close();
+        }
+        QSqlDatabase::removeDatabase(QStringLiteral("c57-check"));
+    }
+
     void anEarlierV6DatabaseGainsTheSupervisionColumns()
     {
         QTemporaryDir dir;
