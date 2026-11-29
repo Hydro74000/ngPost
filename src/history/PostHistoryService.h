@@ -85,6 +85,8 @@ public:
                       QString *error = nullptr);
     bool markPostStarted(qint64 postId, QString *error = nullptr);
     bool setRunScratchNzb(const QString &runId, const QString &path, QString *error = nullptr);
+    //! See PostHistoryStore::manifestIntact() (lot C6.4).
+    std::optional<bool> manifestIntact(qint64 postId, QString *error = nullptr);
     //! See PostHistoryStore::sourceInventory() and sourcesInUse() (lot C5.11).
     QList<PostHistoryStore::InventoryEntry> sourceInventory(qint64 postId,
                                                             QString *error = nullptr);

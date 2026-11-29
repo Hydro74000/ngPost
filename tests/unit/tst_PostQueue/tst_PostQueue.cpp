@@ -13,6 +13,8 @@
 #include <QSignalSpy>
 #include <QtTest>
 
+#include <functional>
+
 using namespace queue;
 using queuetest::makeOptions;
 
@@ -86,7 +88,8 @@ private slots:
             for (Action a :
                  { Action::Move, Action::Hold, Action::Remove, Action::Duplicate, Action::Edit })
                 QVERIFY(!capability(a, e).allowed);
-            QVERIFY(!capability(Action::Revalidate, e).allowed);
+            // A restoration's recovery is replayed until it is over (lot C6.4).
+            QCOMPARE(capability(Action::Revalidate, e).allowed, l == Lifecycle::Recovering);
             e.blocked = { QStringLiteral("quiesce_failed"), {} };
             QVERIFY(capability(Action::Revalidate, e).allowed);
         }
@@ -554,21 +557,381 @@ private slots:
         QCOMPARE(f.store.interruptionsRecorded(e->runId), 0);
     }
 
+    void aRestorationIsDecidedOnTheFactsInTheirOrder()
+    {
+        struct Case
+        {
+            const char *name;
+            std::function<void(QueueEntry &, RestoreFacts &, RestoreChecks &)> setup;
+            RestoreStep step;
+            const char *reason;
+            bool interrupt;
+            bool reroll;
+        };
+        using Secret = RestoreChecks::Secret;
+        const auto whole = [](RestoreFacts &f, int remaining) {
+            f.hasFiles = f.manifestComplete = true;
+            f.filesRemaining = remaining;
+            f.articleSize = 16384;
+        };
+        const QList<Case> cases{
+            { "unreadable recipe kept",
+              [](QueueEntry &e, RestoreFacts &f, RestoreChecks &) {
+            e.blocked = { QStringLiteral("options_unreadable"), {} };
+            f.runState = QStringLiteral("posting");
+        },
+              RestoreStep::Keep,
+              "",
+              false,
+              false },
+            { "a source in the way blocks",
+              [](QueueEntry &, RestoreFacts &, RestoreChecks &c) {
+            c.recoveryDone = false;
+            c.recoveryBlock = QStringLiteral("source_blocked");
+        },
+              RestoreStep::Block,
+              "source_blocked",
+              false,
+              false },
+            { "recovery under way",
+              [](QueueEntry &, RestoreFacts &, RestoreChecks &c) { c.recoveryDone = false; },
+              RestoreStep::Recover,
+              "",
+              false,
+              false },
+            { "sources still away",
+              [](QueueEntry &, RestoreFacts &f, RestoreChecks &) { f.unsettledMoves = true; },
+              RestoreStep::Recover,
+              "",
+              false,
+              false },
+            { "tool not proven stopped",
+              [](QueueEntry &, RestoreFacts &f, RestoreChecks &) {
+            f.setId = QStringLiteral("s");
+            f.setState = QStringLiteral("preparing");
+            f.setToolState = QStringLiteral("running");
+        },
+              RestoreStep::Recover,
+              "",
+              false,
+              false },
+            { "finished leaves",
+              [](QueueEntry &, RestoreFacts &f, RestoreChecks &) {
+            f.finalization = QStringLiteral("complete");
+        },
+              RestoreStep::Retire,
+              "",
+              false,
+              false },
+            { "abandoned leaves",
+              [](QueueEntry &, RestoreFacts &f, RestoreChecks &) {
+            f.finalization = QStringLiteral("abandoned");
+        },
+              RestoreStep::Retire,
+              "",
+              false,
+              false },
+            { "nzb pending, articles left",
+              [&whole](QueueEntry &, RestoreFacts &f, RestoreChecks &) {
+            whole(f, 2);
+            f.finalization = QStringLiteral("nzb_pending");
+            f.runState = QStringLiteral("settling");
+        },
+              RestoreStep::Finalize,
+              "",
+              false,
+              false },
+            { "everything posted, no result",
+              [&whole](QueueEntry &, RestoreFacts &f, RestoreChecks &) {
+            whole(f, 0);
+            f.runState = QStringLiteral("posting");
+        },
+              RestoreStep::Finalize,
+              "",
+              false,
+              false },
+            { "manifest begun, not whole",
+              [](QueueEntry &, RestoreFacts &f, RestoreChecks &) {
+            f.hasFiles = true;
+            f.runState = QStringLiteral("posting");
+        },
+              RestoreStep::Block,
+              "manifest_incomplete",
+              true,
+              false },
+            { "manifest whose geometry disagrees",
+              [&whole](QueueEntry &, RestoreFacts &f, RestoreChecks &) {
+            whole(f, 0);
+            f.articleSize = -1;
+        },
+              RestoreStep::Block,
+              "manifest_incomplete",
+              false,
+              false },
+            { "result recorded, a finalization",
+              [&whole](QueueEntry &, RestoreFacts &f, RestoreChecks &) {
+            whole(f, 1);
+            f.articleSize = -1;
+            f.resultRecorded = true;
+            f.runState = QStringLiteral("settling");
+        },
+              RestoreStep::Finalize,
+              "",
+              false,
+              false },
+            { "manifest contradicted",
+              [&whole](QueueEntry &, RestoreFacts &f, RestoreChecks &) {
+            whole(f, 1);
+            f.manifestConsistent = false;
+        },
+              RestoreStep::Block,
+              "manifest_incomplete",
+              false,
+              false },
+            { "resume, sources changed",
+              [&whole](QueueEntry &, RestoreFacts &f, RestoreChecks &c) {
+            whole(f, 1);
+            c.sourcesAvailable = false;
+        },
+              RestoreStep::Block,
+              "sources_changed",
+              false,
+              false },
+            { "resume, secret lost",
+              [&whole](QueueEntry &e, RestoreFacts &f, RestoreChecks &c) {
+            whole(f, 1);
+            e.options.passwordOrigin = PasswordOrigin::Generated;
+            c.secret = Secret::Missing;
+        },
+              RestoreStep::Block,
+              "password_required",
+              false,
+              false },
+            { "resume of a cut transfer",
+              [&whole](QueueEntry &, RestoreFacts &f, RestoreChecks &) {
+            whole(f, 1);
+            f.runState = QStringLiteral("posting");
+        },
+              RestoreStep::Resume,
+              "",
+              true,
+              false },
+            { "resume already interrupted once",
+              [&whole](QueueEntry &, RestoreFacts &f, RestoreChecks &) {
+            whole(f, 1);
+            f.runState = QStringLiteral("queued");
+        },
+              RestoreStep::Resume,
+              "",
+              false,
+              false },
+            { "verified set intact, held since",
+              [](QueueEntry &e, RestoreFacts &f, RestoreChecks &c) {
+            e.held = true;
+            e.recipeRevision = 7;
+            f.setId = QStringLiteral("s");
+            f.setState = QStringLiteral("verified");
+            f.setToolState = QStringLiteral("stopped_verified");
+            f.runState = QStringLiteral("preparing");
+            c.setIntact = true;
+        },
+              RestoreStep::Prepared,
+              "",
+              false,
+              false },
+            { "activation cut before its manifest, set intact",
+              [](QueueEntry &e, RestoreFacts &f, RestoreChecks &c) {
+            e.lifecycle = Lifecycle::Posting;
+            f.setId = QStringLiteral("s");
+            f.setState = QStringLiteral("verified");
+            f.setToolState = QStringLiteral("idle");
+            f.runState = QStringLiteral("posting");
+            c.setIntact = true;
+        },
+              RestoreStep::Prepared,
+              "",
+              true,
+              false },
+            { "generated secret lost before transfer",
+              [](QueueEntry &e, RestoreFacts &f, RestoreChecks &c) {
+            e.options.passwordOrigin = PasswordOrigin::Generated;
+            f.setId = QStringLiteral("s");
+            f.setState = QStringLiteral("verified");
+            f.setToolState = QStringLiteral("idle");
+            f.runState = QStringLiteral("preparing");
+            c.setIntact = true;
+            c.secret = Secret::Missing;
+        },
+              RestoreStep::Requeue,
+              "",
+              true,
+              true },
+            { "secret lost, what it would be prepared from changed",
+              [](QueueEntry &e, RestoreFacts &f, RestoreChecks &c) {
+            e.options.passwordOrigin = PasswordOrigin::Generated;
+            f.setId = QStringLiteral("s");
+            f.setState = QStringLiteral("verified");
+            f.setToolState = QStringLiteral("idle");
+            c.setIntact = true;
+            c.secret = Secret::Missing;
+            c.recipeSourcesAvailable = false;
+        },
+              RestoreStep::Block,
+              "sources_changed",
+              false,
+              false },
+            { "fixed secret lost before transfer",
+              [](QueueEntry &e, RestoreFacts &, RestoreChecks &c) {
+            e.options.passwordOrigin = PasswordOrigin::Fixed;
+            c.secret = Secret::Missing;
+        },
+              RestoreStep::Block,
+              "password_confirm",
+              false,
+              false },
+            { "provided secret lost",
+              [](QueueEntry &e, RestoreFacts &, RestoreChecks &c) {
+            e.options.passwordOrigin = PasswordOrigin::Provided;
+            c.secret = Secret::Missing;
+        },
+              RestoreStep::Block,
+              "password_required",
+              false,
+              false },
+            { "verified set changed on disk",
+              [](QueueEntry &, RestoreFacts &f, RestoreChecks &) {
+            f.setId = QStringLiteral("s");
+            f.setState = QStringLiteral("verified");
+            f.setToolState = QStringLiteral("idle");
+            f.runState = QStringLiteral("preparing");
+        },
+              RestoreStep::Requeue,
+              "",
+              true,
+              false },
+            { "preparation cut",
+              [](QueueEntry &e, RestoreFacts &f, RestoreChecks &) {
+            e.lifecycle = Lifecycle::Preparing;
+            f.setId = QStringLiteral("s");
+            f.setState = QStringLiteral("preparing");
+            f.setToolState = QStringLiteral("stopped_verified");
+            f.runState = QStringLiteral("preparing");
+        },
+              RestoreStep::Requeue,
+              "",
+              true,
+              false },
+            { "nothing begun",
+              [](QueueEntry &, RestoreFacts &f, RestoreChecks &) {
+            f.runState = QStringLiteral("queued");
+        },
+              RestoreStep::Keep,
+              "",
+              false,
+              false },
+            { "activation cut before its manifest",
+              [](QueueEntry &e, RestoreFacts &f, RestoreChecks &) {
+            e.lifecycle = Lifecycle::Posting;
+            f.runState = QStringLiteral("posting");
+        },
+              RestoreStep::Requeue,
+              "",
+              true,
+              false },
+            { "what it would prepare from changed",
+              [](QueueEntry &, RestoreFacts &f, RestoreChecks &c) {
+            f.runState = QStringLiteral("preparing");
+            c.recipeSourcesAvailable = false;
+        },
+              RestoreStep::Block,
+              "sources_changed",
+              true,
+              false },
+            { "a set whose folder is not provably its own",
+              [](QueueEntry &, RestoreFacts &f, RestoreChecks &c) {
+            f.setId = QStringLiteral("s");
+            f.setState = QStringLiteral("preparing");
+            f.setToolState = QStringLiteral("idle");
+            c.setAmbiguous = true;
+        },
+              RestoreStep::Block,
+              "workspace_ambiguous",
+              false,
+              false },
+            { "a restoration's block lifted",
+              [](QueueEntry &e, RestoreFacts &f, RestoreChecks &) {
+            e.blocked = { QStringLiteral("sources_changed"), {} };
+            f.runState = QStringLiteral("queued");
+        },
+              RestoreStep::Requeue,
+              "",
+              false,
+              false },
+        };
+        for (const Case &c : cases) {
+            QueueEntry entry;
+            entry.postId = 1;
+            RestoreFacts facts;
+            facts.runState = QStringLiteral("queued");
+            facts.finalization = QStringLiteral("none");
+            RestoreChecks checks;
+            c.setup(entry, facts, checks);
+            const RestoreDecision d = decideRestore(entry, facts, checks);
+            QVERIFY2(d.step == c.step, c.name);
+            QVERIFY2(d.reason.code == QLatin1String(c.reason), c.name);
+            QVERIFY2(d.interruptRun == c.interrupt, c.name);
+            QVERIFY2(d.reroll == c.reroll, c.name);
+        }
+    }
+
     void revalidateClearsOrKeepsTheBlock()
     {
         Fixture f;
         const qint64 a = f.add(QStringLiteral("a"));
-        QVERIFY(
-            f.queue.engineBlock(a, { QStringLiteral("password_required"), {} }, Lifecycle::Queued));
+        QVERIFY(f.queue.engineBlock(a, { QStringLiteral("resources"), {} }, Lifecycle::Queued));
         bool fixed = false;
         f.queue.setRevalidateFunction([&fixed](const QueueEntry &) {
-            return fixed ? BlockReason{} : BlockReason{ QStringLiteral("password_required"), {} };
+            return fixed ? BlockReason{} : BlockReason{ QStringLiteral("resources"), {} };
         });
         QCOMPARE(f.queue.revalidate(a, f.v()).errorCode, QStringLiteral("still_blocked"));
         QVERIFY(f.queue.find(a)->blocked.isBlocked());
         fixed = true;
         QVERIFY(f.queue.revalidate(a, f.v()).ok());
         QVERIFY(!f.queue.find(a)->blocked.isBlocked());
+    }
+
+    void aRestorationsBlockIsLiftedOnlyByTheRestorationReplayed()
+    {
+        Fixture f;
+        const qint64 a = f.add(QStringLiteral("a"));
+        QVERIFY(f.queue.engineBlock(a,
+                                    { QStringLiteral("manifest_incomplete"), {} },
+                                    Lifecycle::Queued));
+        // Its generic check says nothing of a manifest: never enough.
+        f.queue.setRevalidateFunction([](const QueueEntry &) { return BlockReason{}; });
+        QCOMPARE(f.queue.revalidate(a, f.v()).errorCode, QStringLiteral("still_blocked"));
+        QCOMPARE(f.queue.find(a)->blocked.code, QStringLiteral("manifest_incomplete"));
+        // The restoration replayed, and what it decides stands.
+        int replays = 0;
+        bool whole = false;
+        f.queue.setRestoreFunction([&](qint64 id) {
+            ++replays;
+            const RestoreDecision d = whole
+                ? RestoreDecision{ RestoreStep::Requeue, {}, false, false }
+                : RestoreDecision{ RestoreStep::Block,
+                                   { QStringLiteral("manifest_incomplete"), {} },
+                                   false,
+                                   false };
+            RestoreFacts facts;
+            facts.runId = f.queue.find(id)->runId;
+            facts.recipeRevision = f.queue.find(id)->recipeRevision;
+            return f.queue.engineRestore(id, d, facts);
+        });
+        QCOMPARE(f.queue.revalidate(a, f.v()).errorCode, QStringLiteral("still_blocked"));
+        whole = true;
+        QVERIFY(f.queue.revalidate(a, f.v()).ok());
+        QVERIFY(!f.queue.find(a)->blocked.isBlocked());
+        QCOMPARE(replays, 2);
     }
 };
 

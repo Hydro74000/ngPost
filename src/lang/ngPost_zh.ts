@@ -4735,6 +4735,10 @@ Your active configuration file is:
         <source>%1 could not be queued after %2 attempts: drop it again to post it</source>
         <translation>%1 在 %2 次尝试后仍无法排队：请重新放入以发布</translation>
     </message>
+    <message>
+        <source>the history no longer holds every file of post %1</source>
+        <translation>历史记录中已不再包含帖子 %1 的全部文件</translation>
+    </message>
 </context>
 <context>
     <name>NntpCheckCon</name>
@@ -7120,6 +7124,10 @@ Set PAR2_SOURCE = custom and fix PAR2_PATH in the configuration (PAR2 Settings i
         <source>The temporary files of %1 are kept in %2: this system cannot prove that the tool that wrote them has stopped. Delete that folder once you are sure it has.</source>
         <translation>%1 的临时文件保留在 %2 中：此系统无法证明写入它们的工具已停止。确认其已停止后，请删除该文件夹。</translation>
     </message>
+    <message>
+        <source>The history no longer holds every file of %1: nothing is posted.</source>
+        <translation>历史记录中已不再包含 %1 的全部文件：不会发布任何内容。</translation>
+    </message>
 </context>
 <context>
     <name>PostingWidget</name>
@@ -7554,6 +7562,10 @@ Some Usenet indexes ask for one.</source>
         <location line="+3"/>
         <source>post can be resumed</source>
         <translation>帖子可以恢复</translation>
+    </message>
+    <message>
+        <source>the history no longer holds every file of this post</source>
+        <translation>历史记录中已不再包含此帖子的全部文件</translation>
     </message>
 </context>
 <context>

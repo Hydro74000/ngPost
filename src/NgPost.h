@@ -527,11 +527,13 @@ private:
     void _onQueueRuntimeActivated(qint64 postId, PostingJob *job);
     void _onQueueTransferEnded(qint64 postId, PostingJob *job);
     void _onQueueRuntimeKept(qint64 postId, PostingJob *job);
-    //! The options resuming what is left of a queued post's transfer manifest.
+    //! The options resuming what is left of a queued post's transfer manifest;
+    //! @p storeFailed tells the history could not be read (lot C6.4).
     bool _queuedResumeOptions(qint64 postId,
                               const PostingJobOptions &original,
                               PostingJobOptions *options,
-                              QString *error);
+                              QString *error,
+                              bool *storeFailed = nullptr);
     void _onQueueRuntimeEnded(qint64 postId, PostingJob *job);
     //! The local work of a post out of the queue is over: it has no owner.
     void _releaseQueuedPost(qint64 postId, int attempt = 0);
@@ -786,6 +788,12 @@ public:
         _queueEngineUnavailableForTest = unavailable;
     }
     queue::QueueScheduler *queueSchedulerForTest() const { return _queueScheduler; }
+    //! The runtime the queue engine would create for @p entry (a resume too).
+    PostingJob *createQueueRuntimeForTest(const queue::QueueEntry &entry,
+                                          const JobExecutionContext &context)
+    {
+        return _createQueueRuntime(entry, context);
+    }
     //! What a monitored \a file would be posted with, without posting it.
     PostingJobOptions monitoredPostOptionsForTest(const QFileInfo &file);
     int shutdownRecheckCountForTest() const { return _shutdownRecheckCount; }

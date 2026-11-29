@@ -37,6 +37,7 @@ struct AttemptResult;
 struct FinalizationStep;
 struct QueueCommit;
 struct PostNowIntent;
+struct RestoreFacts;
 enum class Domain;
 }
 
@@ -179,6 +180,10 @@ public:
         //! Distinguishes a legacy row with no value from a current row whose
         //! stored boundary exists but contradicts its file/article records.
         bool articleSizeWasStored = false;
+        //! Its transfer manifest was engaged (lot C6.4)...
+        bool manifestEngaged = false;
+        //! ...with that many files, -1 when not known.
+        int engagedFiles = -1;
         QList<FileSummary> files;
         QMap<qint64, QList<ArticleSummary>> articlesByFile;
     };
@@ -476,6 +481,14 @@ public:
     //! Posts out of any queue that no session holds but that have something
     //! still to recover: this session's (lot C6.2). Returns the count, or -1.
     int claimOwnerlessPosts(const QString &toOwnerId, QString *error = nullptr);
+    //! Whether the transfer manifest of @p postId is all there, as a resume
+    //! from the history needs it (lot C6.4): its files numbered from 1 with no
+    //! gap, each part within its file, and as many files as engaged or as its
+    //! post ended with, when known.
+    std::optional<bool> manifestIntact(qint64 postId, QString *error = nullptr);
+    //! What the history holds of this session's queued @p postId, read at once,
+    //! to restore it on (lot C6.4); nothing when it cannot be read.
+    std::optional<queue::RestoreFacts> restoreFacts(qint64 postId, QString *error = nullptr);
     //! This session's posts with something to recover, or still queued (lot C6.3).
     std::optional<QList<qint64>> postsToRecover(QString *error = nullptr);
     //! The sets of this session's @p postId that recovery may clean now (lot
@@ -865,19 +878,34 @@ private:
                            qint64 postId,
                            const queue::RunOutcome &outcome,
                            QString *error);
+    //! @p runFollows false: the entry's run keeps its state (a restoration).
     bool _writeQueueEntry(QSqlDatabase &db,
                           const queue::QueueEntry &entry,
                           bool insert,
-                          QString *error);
+                          QString *error,
+                          bool runFollows = true);
     bool _writeArtifactSets(QSqlDatabase &db, const queue::QueueEntry &entry, QString *error);
     bool _mirrorQueuedPost(QSqlDatabase &db, const queue::QueueEntry &entry, QString *error);
+    bool _mirrorPassword(QSqlDatabase &db, const queue::QueueEntry &entry, QString *error);
+    //! @p technical: the run was cut on its way, not kept for a restart.
     bool _renewQueueRun(QSqlDatabase &db,
                         qint64 postId,
                         qint64 activeMs,
                         QString *runId,
                         int *runNo,
-                        QString *error);
+                        QString *error,
+                        bool technical = false);
     bool _retireQueueEntry(QSqlDatabase &db, qint64 postId, QString *error);
+    bool _readRestoreFacts(QSqlDatabase &db,
+                           qint64 postId,
+                           queue::RestoreFacts *facts,
+                           QString *error);
+    bool _checkRestoreGuards(QSqlDatabase &db,
+                             const queue::QueueTransaction &transaction,
+                             QString *error);
+    bool _retireRestoredEntry(QSqlDatabase &db, qint64 postId, QString *error);
+    bool _normalizeCaughtArticles(QSqlDatabase &db, qint64 postId, QString *error);
+    bool _recordDrawnSecret(QSqlDatabase &db, qint64 postId, const QString &secret, QString *error);
     bool _writeQueueOrder(QSqlDatabase &db,
                           const QString &queueId,
                           queue::Domain domain,

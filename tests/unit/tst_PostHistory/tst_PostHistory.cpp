@@ -465,6 +465,81 @@ void TestPostHistory::sqlite_lifecycle_and_resume_states()
     QVERIFY2(store.loadPostDetails(postId, &details, &err), qPrintable(err));
     QCOMPARE(details.articlesByFile.value(fileId).at(1).status, QStringLiteral("posted"));
     QCOMPARE(details.articlesByFile.value(fileId).at(1).msgId, QStringLiteral("ok@ngpost"));
+
+    // Its post said to have ended with two files, one of them gone from the
+    // history: never resumable, as its admission to the queue refuses it.
+    {
+        QSqlDatabase db = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"),
+                                                    QStringLiteral("short-manifest"));
+        db.setDatabaseName(dir.filePath(QStringLiteral("history.sqlite")));
+        QVERIFY(db.open());
+        QSqlQuery q(db);
+        QVERIFY(q.exec(QStringLiteral("UPDATE posts SET nb_files=2 WHERE id=%1").arg(postId)));
+    }
+    QSqlDatabase::removeDatabase(QStringLiteral("short-manifest"));
+    const ResumePlanner::Decision shortOfOne = planner.check(postId, &err);
+    QCOMPARE(shortOfOne.state, ResumePlanner::ResumeState::NotResumable);
+    QCOMPARE(shortOfOne.reason,
+             QStringLiteral("the history no longer holds every file of this post"));
+    // None left at all: no post that never started for all that.
+    {
+        QSqlDatabase db = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"),
+                                                    QStringLiteral("no-file-left"));
+        db.setDatabaseName(dir.filePath(QStringLiteral("history.sqlite")));
+        QVERIFY(db.open());
+        QSqlQuery q(db);
+        QVERIFY(q.exec(QStringLiteral("DELETE FROM post_articles WHERE file_id=%1").arg(fileId)));
+        QVERIFY(q.exec(
+            QStringLiteral("DELETE FROM post_article_attempts WHERE file_id=%1").arg(fileId)));
+        QVERIFY(q.exec(QStringLiteral("DELETE FROM post_files WHERE id=%1").arg(fileId)));
+    }
+    QSqlDatabase::removeDatabase(QStringLiteral("no-file-left"));
+    QCOMPARE(planner.check(postId, &err).reason,
+             QStringLiteral("the history no longer holds every file of this post"));
+    // Never ended, but its manifest engaged with files: the same.
+    {
+        QSqlDatabase db = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"),
+                                                    QStringLiteral("engaged-gone"));
+        db.setDatabaseName(dir.filePath(QStringLiteral("history.sqlite")));
+        QVERIFY(db.open());
+        QSqlQuery q(db);
+        QVERIFY(q.exec(QStringLiteral("UPDATE posts SET nb_files=0 WHERE id=%1").arg(postId)));
+        QVERIFY(q.exec(QStringLiteral("INSERT INTO post_info(post_id, transfer_manifest_complete, "
+                                      "transfer_manifest_files) VALUES(%1, 1, 2) ON CONFLICT("
+                                      "post_id) DO UPDATE SET transfer_manifest_complete=1, "
+                                      "transfer_manifest_files=2")
+                           .arg(postId)));
+    }
+    QSqlDatabase::removeDatabase(QStringLiteral("engaged-gone"));
+    QCOMPARE(planner.check(postId, &err).reason,
+             QStringLiteral("the history no longer holds every file of this post"));
+    // Engaged by an earlier build, its count unknown (a migrated history).
+    {
+        QSqlDatabase db = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"),
+                                                    QStringLiteral("engaged-unknown"));
+        db.setDatabaseName(dir.filePath(QStringLiteral("history.sqlite")));
+        QVERIFY(db.open());
+        QSqlQuery q(db);
+        QVERIFY(q.exec(QStringLiteral("UPDATE post_info SET transfer_manifest_files=NULL WHERE "
+                                      "post_id=%1")
+                           .arg(postId)));
+    }
+    QSqlDatabase::removeDatabase(QStringLiteral("engaged-unknown"));
+    QCOMPARE(planner.check(postId, &err).reason,
+             QStringLiteral("the history no longer holds every file of this post"));
+    {
+        QSqlDatabase db = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"),
+                                                    QStringLiteral("never-engaged"));
+        db.setDatabaseName(dir.filePath(QStringLiteral("history.sqlite")));
+        QVERIFY(db.open());
+        QSqlQuery q(db);
+        QVERIFY(q.exec(QStringLiteral("UPDATE post_info SET transfer_manifest_complete=0, "
+                                      "transfer_manifest_files=NULL WHERE post_id=%1")
+                           .arg(postId)));
+    }
+    QSqlDatabase::removeDatabase(QStringLiteral("never-engaged"));
+    QCOMPARE(planner.check(postId, &err).reason,
+             QStringLiteral("posting never started; nothing to resume"));
 }
 
 void TestPostHistory::empty_resume_post_is_cancelled_by_cleanup()

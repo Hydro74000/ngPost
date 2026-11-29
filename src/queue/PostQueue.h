@@ -68,6 +68,10 @@ public:
     void setRerollFunction(std::function<void(PersistedQueueOptions &)> reroll);
     //! Checks again a blocked entry; returns an empty reason when it can run.
     void setRevalidateFunction(std::function<BlockReason(const QueueEntry &)> revalidate);
+    //! Replays the restoration of an entry a restoration blocked (lot C6.4):
+    //! revalidating it never just clears its block. False when it could not
+    //! be replayed (the history unreadable).
+    void setRestoreFunction(std::function<bool(qint64 postId)> restore);
     //! What no recipe may ask for here (set by NgPost, lot C5.12): the code of
     //! a refusal, or empty. Asked before a submission, an edit or a duplicate
     //! writes anything.
@@ -140,6 +144,14 @@ public:
     //! A preparation failed: the entry leaves, its run ends failed (technical),
     //! in one transaction.
     bool engineFailPreparation(qint64 postId, PrepStep step, const QString &error);
+    //! A queue taken up again (lot C6.4): @p decision applied to @p postId in one
+    //! transaction, only while the history still holds @p facts; no slot is
+    //! held after it. Keep writes nothing. @p applied: what was written, which
+    //! is a block when a password could not be drawn again.
+    bool engineRestore(qint64 postId,
+                       const RestoreDecision &decision,
+                       const RestoreFacts &facts,
+                       RestoreDecision *applied = nullptr);
     //! Whether the intent target can still be switched to.
     bool intentTargetValid() const;
 
@@ -197,6 +209,7 @@ private:
     std::function<void(PersistedQueueOptions &)> _reroll;
     std::function<QString(const PersistedQueueOptions &)> _recipeGuard;
     std::function<BlockReason(const QueueEntry &)> _revalidate;
+    std::function<bool(qint64)> _restore;
 };
 
 } // namespace queue

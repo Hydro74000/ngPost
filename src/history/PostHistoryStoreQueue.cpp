@@ -272,6 +272,15 @@ bool PostHistoryStore::_migrateToV6(QSqlDatabase &db, QString *error)
           "transfer_manifest_complete",
           "ALTER TABLE post_info ADD COLUMN transfer_manifest_complete INTEGER NOT NULL DEFAULT 0 "
           "CHECK(transfer_manifest_complete IN (0, 1))" },
+        // Lot C6.4: how many files a manifest was engaged with, so that one
+        // gone from it is never taken for a whole manifest.
+        { "post_info",
+          "transfer_manifest_files",
+          "ALTER TABLE post_info ADD COLUMN transfer_manifest_files INTEGER CHECK("
+          "transfer_manifest_files IS NULL OR transfer_manifest_files >= 0)",
+          // Known only once a post ended; never counted from rows that may be short.
+          "UPDATE post_info SET transfer_manifest_files=(SELECT NULLIF(nb_files, 0) FROM posts "
+          "WHERE id=post_info.post_id) WHERE transfer_manifest_complete=1" },
         // Lot C5: how the tools of a set are supervised (databases of earlier builds).
         { "post_artifact_sets",
           "supervision",
@@ -454,6 +463,9 @@ bool PostHistoryStore::_applyQueueTransaction(QSqlDatabase &db,
 {
     if (!_checkPreconditions(db, transaction, &result.error))
         return false;
+    for (qint64 postId : transaction.normalizeArticles)
+        if (!_normalizeCaughtArticles(db, postId, &result.error))
+            return false;
     for (QueueEntry entry : transaction.upserts) {
         if (entry.postId <= 0) {
             const qint64 placeholder = entry.postId;
@@ -467,13 +479,22 @@ bool PostHistoryStore::_applyQueueTransaction(QSqlDatabase &db,
         QList<PathRef> places;
         bool chosen = false;
         if (!_settleDestination(db, entry, &places, &chosen, &result.error)
-            || !_writeQueueEntry(db, entry, false, &result.error)
+            || !_writeQueueEntry(db,
+                                 entry,
+                                 false,
+                                 &result.error,
+                                 !transaction.keepRunStates.contains(entry.postId))
+            || (transaction.secretEdits.contains(entry.postId)
+                && !_mirrorPassword(db, entry, &result.error))
             || (!places.isEmpty()
                 && !_reservePathsIn(db, entry.postId, entry.runId, places, &result.error)))
             return false;
         if (chosen)
             result.destinations.insert(entry.postId, entry.options.job.nzbFilePath);
     }
+    for (auto it = transaction.drawnSecrets.cbegin(); it != transaction.drawnSecrets.cend(); ++it)
+        if (!_recordDrawnSecret(db, it.key(), it.value(), &result.error))
+            return false;
     for (QueueEntry entry : transaction.existingAdmissions) {
         if (!_admitExistingQueueEntry(db, entry, &result.error))
             return false;
@@ -496,7 +517,8 @@ bool PostHistoryStore::_applyQueueTransaction(QSqlDatabase &db,
                             transaction.interruptedActiveMs.value(postId),
                             &renewed.runId,
                             &renewed.runNo,
-                            &result.error))
+                            &result.error,
+                            transaction.technicalRenewals.contains(postId)))
             return false;
         result.runs.insert(postId, renewed);
     }
@@ -508,6 +530,9 @@ bool PostHistoryStore::_applyQueueTransaction(QSqlDatabase &db,
         if (!_retireQueueEntry(db, postId, &result.error))
             return false;
     }
+    for (qint64 postId : transaction.restoreRetirals)
+        if (!_retireRestoredEntry(db, postId, &result.error))
+            return false;
     for (const FinalizationStep &step : transaction.finalizations)
         if (!_finishQueuedRun(db, step, &result.error))
             return false;
@@ -558,7 +583,7 @@ bool PostHistoryStore::_checkPreconditions(QSqlDatabase &db,
             return false;
         }
     }
-    return true;
+    return _checkRestoreGuards(db, transaction, error);
 }
 
 bool PostHistoryStore::setRunScratchNzb(const QString &runId, const QString &path, QString *error)
@@ -646,8 +671,14 @@ bool PostHistoryStore::markTransferManifestComplete(qint64 postId, QString *erro
                { postId },
                error)
         && run(db,
-               QStringLiteral("UPDATE post_info SET transfer_manifest_complete=1 WHERE post_id=?"),
-               { postId },
+               // Counted once, when first engaged: a resume starting again never
+               // counts the rows left (lot C6.4).
+               QStringLiteral("UPDATE post_info SET transfer_manifest_complete=1, "
+                              "transfer_manifest_files=COALESCE(transfer_manifest_files, (SELECT "
+                              "NULLIF(nb_files, 0) FROM posts WHERE id=?), CASE WHEN "
+                              "transfer_manifest_complete=0 THEN (SELECT COUNT(*) FROM post_files "
+                              "WHERE post_id=?) END) WHERE post_id=?"),
+               { postId, postId, postId },
                error);
 }
 
@@ -1029,7 +1060,8 @@ bool PostHistoryStore::_writeArtifactSets(QSqlDatabase &db, const QueueEntry &en
 bool PostHistoryStore::_writeQueueEntry(QSqlDatabase &db,
                                         const QueueEntry &entry,
                                         bool insert,
-                                        QString *error)
+                                        QString *error,
+                                        bool runFollows)
 {
     const auto encoded = optionscodec::encode(entry.options);
     if (!encoded.ok()) {
@@ -1091,15 +1123,28 @@ bool PostHistoryStore::_writeQueueEntry(QSqlDatabase &db,
             *error = QStringLiteral("queue entry %1 is missing").arg(entry.postId);
         return false;
     }
+    // Engaged at its admission (a resume from the history), its files are
+    // counted then; afterwards, never from rows that may have gone since.
     if (entry.transferManifestEngaged
         && !run(db,
-                QStringLiteral("UPDATE post_info SET transfer_manifest_complete=1 WHERE post_id=?"),
+                QStringLiteral("UPDATE post_info SET transfer_manifest_complete=1, "
+                               "transfer_manifest_files=COALESCE(transfer_manifest_files, %1) "
+                               "WHERE post_id=?")
+                    .arg(insert ? QStringLiteral("(SELECT NULLIF(nb_files, 0) FROM posts WHERE "
+                                                 "id=post_info.post_id), CASE WHEN "
+                                                 "transfer_manifest_complete=0 THEN (SELECT "
+                                                 "COUNT(*) FROM post_files WHERE "
+                                                 "post_id=post_info.post_id) END")
+                                : QStringLiteral("(SELECT NULLIF(nb_files, 0) FROM posts WHERE "
+                                                 "id=post_info.post_id)")),
                 { entry.postId },
                 error))
         return false;
-    // The run follows its entry until it has a result.
+    // The run follows its entry until it has a result; a restored entry's
+    // run keeps what it went through (lot C6.4).
     const QString state = runState(entry);
-    if (!run(
+    if (runFollows
+        && !run(
             db,
             QStringLiteral(
                 "UPDATE post_runs SET state=?, started_at=CASE WHEN ?='posting' THEN "
@@ -1108,6 +1153,44 @@ bool PostHistoryStore::_writeQueueEntry(QSqlDatabase &db,
             error))
         return false;
     return insert || _mirrorQueuedPost(db, entry, error);
+}
+
+//! When an edit changes it, a password entered before any transfer is the
+//! post's from now on: the password flags of a queued post follow its recipe
+//! (lot C6.4), never an ordinary write (a hold, a purge since): without
+//! one, none is said; with one, it is written as the history keeps passwords,
+//! and an older one the history keeps but the recipe no longer has is never
+//! said to be this post's again.
+bool PostHistoryStore::_mirrorPassword(QSqlDatabase &db, const QueueEntry &entry, QString *error)
+{
+    const PostingJobOptions &job = entry.options.job;
+    const QString secret = job.rarPass.isEmpty() ? job.declaredPassword : job.rarPass;
+    if (entry.options.passwordOrigin == PasswordOrigin::Absent && secret.isEmpty())
+        return run(db,
+                   QStringLiteral("UPDATE posts SET has_password=0, password_stored=0 WHERE id=? "
+                                  "AND status='queued' AND (has_password<>0 OR "
+                                  "password_stored<>0)"),
+                   { entry.postId },
+                   error);
+    if (secret.isEmpty()) // its own, not known to this session: nothing to say of it
+        return run(db,
+                   QStringLiteral("UPDATE posts SET has_password=1 WHERE id=? AND "
+                                  "status='queued' AND has_password<>1"),
+                   { entry.postId },
+                   error);
+    if (_storePasswords)
+        return run(db,
+                   QStringLiteral("UPDATE posts SET rar_pass=?, has_password=1, password_stored=1 "
+                                  "WHERE id=? AND status='queued' AND (rar_pass IS NULL OR "
+                                  "rar_pass<>? OR password_stored<>1 OR has_password<>1)"),
+                   { secret, entry.postId, secret },
+                   error);
+    return run(db,
+               QStringLiteral("UPDATE posts SET has_password=1, password_stored=CASE WHEN "
+                              "rar_pass=? THEN password_stored ELSE 0 END WHERE id=? AND "
+                              "status='queued'"),
+               { secret, entry.postId },
+               error);
 }
 
 //! Before its transfer, an edited recipe is also what History must show.
@@ -1153,7 +1236,8 @@ bool PostHistoryStore::_renewQueueRun(QSqlDatabase &db,
                                       qint64 activeMs,
                                       QString *runId,
                                       int *runNo,
-                                      QString *error)
+                                      QString *error,
+                                      bool technical)
 {
     QSqlQuery q(db);
     q.prepare(
@@ -1180,9 +1264,12 @@ bool PostHistoryStore::_renewQueueRun(QSqlDatabase &db,
     q.finish();
     return run(db,
                QStringLiteral("UPDATE post_runs SET state='interrupted', result='interrupted', "
-                              "result_recorded=1, end_cause='keep', finished_at=?, "
+                              "result_recorded=1, end_cause=?, finished_at=?, "
                               "active_ms=active_ms+? WHERE run_id=? AND result_recorded=0"),
-               { _now(), activeMs, previous },
+               { technical ? QStringLiteral("technical") : QStringLiteral("keep"),
+                 _now(),
+                 activeMs,
+                 previous },
                error)
         && addActiveSeconds(postId, activeMs / 1000, error)
         && run(db,
@@ -1271,6 +1358,212 @@ bool PostHistoryStore::_retireQueueEntry(QSqlDatabase &db, qint64 postId, QStrin
                error)
         && run(db, QStringLiteral("DELETE FROM post_queue WHERE post_id=?"), { postId }, error)
         && _releaseDestination(db, postId, error);
+}
+
+std::optional<bool> PostHistoryStore::manifestIntact(qint64 postId, QString *error)
+{
+    // Every file a part of, every part within its file, numbered from 1 with no
+    // gap, and as many files as its manifest was engaged with (or its post
+    // ended with), when that is known.
+    const auto intact = _strings(
+        QStringLiteral(
+            "SELECT (NOT EXISTS (SELECT 1 FROM post_files f WHERE f.post_id=p.id AND "
+            "(COALESCE(f.total_articles, 0)<=0 OR EXISTS (SELECT 1 FROM post_articles a WHERE "
+            "a.file_id=f.id AND (a.part<1 OR a.part>f.total_articles))))) AND (SELECT COUNT(*)>0 "
+            "AND COUNT(*)=COALESCE(MAX(ordinal), 0) AND COALESCE(MIN(ordinal), 1)=1 AND "
+            "COUNT(*)=COALESCE(i.transfer_manifest_files, NULLIF(p.nb_files, 0), COUNT(*)) FROM "
+            "post_files WHERE post_id=p.id) FROM posts p LEFT JOIN post_info i ON i.post_id=p.id "
+            "WHERE p.id=?"),
+        { postId },
+        error);
+    if (!intact)
+        return std::nullopt;
+    if (intact->isEmpty()) {
+        if (error)
+            *error = QStringLiteral("history post %1 was not found").arg(postId);
+        return std::nullopt;
+    }
+    return intact->first().toInt() != 0;
+}
+
+// --- restoration (lot C6.4) ---------------------------------------------------------------
+
+std::optional<RestoreFacts> PostHistoryStore::restoreFacts(qint64 postId, QString *error)
+{
+    if (!initialize(error))
+        return std::nullopt;
+    QSqlDatabase db = _database(error);
+    // One read: the facts of a post as one commit left them.
+    if (!db.isOpen() || !db.transaction()) {
+        if (error && db.isOpen())
+            *error = db.lastError().text();
+        return std::nullopt;
+    }
+    RestoreFacts facts;
+    const bool read = _readRestoreFacts(db, postId, &facts, error);
+    db.rollback(); // nothing written
+    if (!read)
+        return std::nullopt;
+    return facts;
+}
+
+bool PostHistoryStore::_readRestoreFacts(QSqlDatabase &db,
+                                         qint64 postId,
+                                         RestoreFacts *facts,
+                                         QString *error)
+{
+    QSqlQuery q(db);
+    // A file whose articles are all durably posted needs nothing more; one
+    // with no article to post, or a part outside it, contradicts its manifest.
+    q.prepare(QStringLiteral(
+        "SELECT q.run_id, COALESCE(r.state, ''), COALESCE(r.finalization_state, 'none'), "
+        "COALESCE(r.result_recorded, 0), EXISTS (SELECT 1 FROM post_files f WHERE "
+        "f.post_id=q.post_id), COALESCE(i.transfer_manifest_complete, 0), (NOT EXISTS (SELECT 1 "
+        "FROM post_files f WHERE f.post_id=q.post_id AND (COALESCE(f.total_articles, 0)<=0 OR "
+        "EXISTS (SELECT 1 FROM post_articles a WHERE a.file_id=f.id AND (a.part<1 OR "
+        "a.part>f.total_articles)))) AND (SELECT COUNT(*)=COALESCE(MAX(ordinal), 0) AND "
+        "COALESCE(MIN(ordinal), 1)=1 AND (COALESCE(i.transfer_manifest_complete, 0)=0 OR "
+        "COUNT(*)=COALESCE(i.transfer_manifest_files, NULLIF(p.nb_files, 0), -1)) FROM "
+        "post_files WHERE post_id=q.post_id)), "
+        "(SELECT COUNT(*) FROM post_files f WHERE f.post_id=q.post_id AND ((SELECT COUNT(*) FROM "
+        "post_articles a WHERE a.file_id=f.id AND a.status='posted')<f.total_articles OR EXISTS "
+        "(SELECT 1 FROM post_articles a WHERE a.file_id=f.id AND a.status<>'posted'))), EXISTS "
+        "(SELECT 1 FROM post_source_moves m WHERE m.post_id=q.post_id AND m.state IN ('planned',"
+        "'moved','blocked')), COALESCE(q.current_artifact_set_id, ''), COALESCE(s.state, ''), "
+        "COALESCE(s.tool_state, ''), p.owner_id, q.queue_id, q.restore_state, q.recipe_revision, "
+        "(SELECT COUNT(*) || ':' || TOTAL(f.ordinal) || ':' || TOTAL(f.size_bytes) || ':' || "
+        "TOTAL(f.mtime_epoch) || ':' || TOTAL(f.total_articles) FROM post_files f WHERE "
+        "f.post_id=q.post_id) || '/' || (SELECT COUNT(*) || ':' || TOTAL(a.part) || ':' || "
+        "TOTAL(a.pos) || ':' || TOTAL(a.bytes) || ':' || TOTAL(a.status='posted') FROM "
+        "post_articles a JOIN post_files f ON f.id=a.file_id WHERE f.post_id=q.post_id) || '/' || "
+        "COALESCE(i.article_size_bytes, -1) || '/' || COALESCE(p.nb_files, 0) || '/' || "
+        "COALESCE(i.transfer_manifest_files, -1), (SELECT group_concat(n, char(10)) FROM (SELECT "
+        "f.ordinal || '|' || COALESCE(f.original_path, '') || '|' || COALESCE(f.size_bytes, 0) || "
+        "'|' || COALESCE(f.mtime_epoch, 0) AS n FROM post_files f WHERE f.post_id=q.post_id AND "
+        "((SELECT COUNT(*) FROM post_articles a WHERE a.file_id=f.id AND a.status='posted')<"
+        "f.total_articles OR EXISTS (SELECT 1 FROM post_articles a WHERE a.file_id=f.id AND "
+        "a.status<>'posted')) ORDER BY f.ordinal)) "
+        "FROM post_queue q JOIN posts p ON p.id=q.post_id "
+        "LEFT JOIN post_runs r ON r.run_id=q.run_id LEFT JOIN post_info i ON i.post_id=q.post_id "
+        "LEFT JOIN post_artifact_sets s ON s.artifact_set_id=q.current_artifact_set_id WHERE "
+        "q.post_id=?"));
+    q.addBindValue(postId);
+    if (!q.exec()) {
+        _setQueryError(error, q);
+        return false;
+    }
+    if (!q.next()) {
+        if (q.lastError().isValid())
+            _setQueryError(error, q);
+        else if (error)
+            *error = QStringLiteral("stale_run: post %1 is not queued").arg(postId);
+        return false;
+    }
+    if (_ownerId.isEmpty() || q.value(12).toString() != _ownerId) {
+        if (error)
+            *error = QStringLiteral("not_owner: post %1 belongs to another session").arg(postId);
+        return false;
+    }
+    facts->runId = q.value(0).toString();
+    facts->runState = q.value(1).toString();
+    facts->finalization = q.value(2).toString();
+    facts->resultRecorded = q.value(3).toInt() != 0;
+    facts->hasFiles = q.value(4).toInt() != 0;
+    facts->manifestComplete = q.value(5).toInt() != 0;
+    facts->manifestConsistent = q.value(6).toInt() != 0;
+    facts->filesRemaining = q.value(7).toInt();
+    facts->unsettledMoves = q.value(8).toInt() != 0;
+    facts->setId = q.value(9).toString();
+    facts->setState = q.value(10).toString();
+    facts->setToolState = q.value(11).toString();
+    facts->queueId = q.value(13).toString();
+    facts->restoreState = q.value(14).toString();
+    facts->recipeRevision = static_cast<quint64>(q.value(15).toLongLong());
+    facts->manifestPrint = q.value(16).toString();
+    facts->neededFiles = q.value(17).toString();
+    q.finish();
+    // Its geometry, checked exactly as a resume needs it (files, parts and
+    // their places against one article size): read again under the guard.
+    if (facts->hasFiles) {
+        PostDetails details;
+        if (!loadPostDetails(postId, &details, error))
+            return false;
+        facts->articleSize = details.articleSizeBytes;
+    }
+    return true;
+}
+
+//! A restoration is written only while the facts it was decided on hold.
+bool PostHistoryStore::_checkRestoreGuards(QSqlDatabase &db,
+                                           const QueueTransaction &transaction,
+                                           QString *error)
+{
+    for (auto it = transaction.restoreGuards.cbegin(); it != transaction.restoreGuards.cend();
+         ++it) {
+        RestoreFacts now;
+        if (!_readRestoreFacts(db, it.key(), &now, error))
+            return false;
+        if (now != it.value()) {
+            if (error)
+                *error = QStringLiteral("stale_facts: post %1").arg(it.key());
+            return false;
+        }
+    }
+    return true;
+}
+
+//! An entry whose post is already over leaves: its run and result stay as
+//! they are, and so does its owner, until what is left of it is recovered.
+bool PostHistoryStore::_retireRestoredEntry(QSqlDatabase &db, qint64 postId, QString *error)
+{
+    return run(db,
+               QStringLiteral("DELETE FROM post_queue_intents WHERE target_post_id=?"),
+               { postId },
+               error)
+        && run(db, QStringLiteral("DELETE FROM post_queue WHERE post_id=?"), { postId }, error);
+}
+
+//! A generated password drawn again before any transfer is the post's from now
+//! on, kept as the history keeps passwords (§5.3): with the rest of its
+//! restoration, never alone.
+bool PostHistoryStore::_recordDrawnSecret(QSqlDatabase &db,
+                                          qint64 postId,
+                                          const QString &secret,
+                                          QString *error)
+{
+    int rows = 0;
+    if (!run(db,
+             QStringLiteral("UPDATE posts SET rar_pass=?, has_password=1, password_stored=?, "
+                            "password_origin='generated' WHERE id=? AND status='queued'"),
+             { _storePasswords ? QVariant(secret) : nullString(), _storePasswords ? 1 : 0, postId },
+             error,
+             &rows))
+        return false;
+    if (rows != 1) {
+        if (error)
+            *error = QStringLiteral("stale_facts: post %1 has begun").arg(postId);
+        return false;
+    }
+    return true;
+}
+
+//! What a cut transfer had on its way is unknown, for this post only: what
+//! is posted and its Message-IDs stay.
+bool PostHistoryStore::_normalizeCaughtArticles(QSqlDatabase &db, qint64 postId, QString *error)
+{
+    const QString stopped = QStringLiteral("application stopped before confirmation");
+    return run(db,
+               QStringLiteral("UPDATE post_articles SET status='unknown', error=?, "
+                              "updated_at=datetime('now') WHERE status='posting' AND file_id IN "
+                              "(SELECT id FROM post_files WHERE post_id=?)"),
+               { stopped, postId },
+               error)
+        && run(db,
+               QStringLiteral("UPDATE post_article_attempts SET status='unknown', error=?, "
+                              "finished_at=datetime('now') WHERE status='posting' AND file_id IN "
+                              "(SELECT id FROM post_files WHERE post_id=?)"),
+               { stopped, postId },
+               error);
 }
 
 bool PostHistoryStore::_writeQueueOrder(QSqlDatabase &db,
@@ -1430,7 +1723,8 @@ std::optional<QueueSnapshot> PostHistoryStore::_readQueueSnapshot(QSqlDatabase &
         "COALESCE(i.transfer_manifest_complete, 0),"
         "EXISTS(SELECT 1 FROM post_source_moves m WHERE m.post_id=q.post_id AND m.state <> "
         "'restored'),"
-        "q.current_artifact_set_id, q.source_bytes, q.options_json, q.enqueued_at, p.rar_pass "
+        "q.current_artifact_set_id, q.source_bytes, q.options_json, q.enqueued_at, CASE WHEN "
+        "p.password_stored=1 THEN p.rar_pass END "
         "FROM post_queue q JOIN posts p ON p.id = q.post_id LEFT JOIN post_info i ON i.post_id = "
         "q.post_id "
         "LEFT JOIN post_runs r ON r.run_id = q.run_id WHERE q.queue_id=? "

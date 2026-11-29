@@ -742,8 +742,12 @@ bool PostHistoryStore::_captureSourceInventory(QSqlDatabase &db,
               error,
               nullptr))
         return false;
-    // Only a post that deletes its sources needs to know what they were.
-    if (!options.job.delFilesAfterPost)
+    // A post that deletes its sources must know what they were; one that
+    // reads a folder, to tell it changed before a new preparation (§5.3).
+    const bool folder = std::any_of(options.sources.cbegin(),
+                                    options.sources.cend(),
+                                    [](const PersistedSource &source) { return source.isDir; });
+    if (!options.job.delFilesAfterPost && !folder)
         return true;
     int sequence = 0;
     for (const PersistedSource &source : options.sources)
@@ -774,6 +778,11 @@ QList<PostHistoryStore::InventoryEntry> PostHistoryStore::sourceInventory(qint64
                                    q.value(2).toString(),
                                    q.value(3).toInt() == 1,
                                    q.value(4).toString() };
+    // A scan that broke off is no shorter inventory.
+    if (q.lastError().isValid()) {
+        failed(q, error, nullptr);
+        return {};
+    }
     return entries;
 }
 

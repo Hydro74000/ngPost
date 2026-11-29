@@ -145,6 +145,8 @@ QueueCommit InMemoryQueueStore::commit(const QueueTransaction &transaction)
         if (transaction.outcomes.contains(id))
             _outcomes.insert(id, transaction.outcomes.value(id));
     }
+    for (qint64 id : transaction.restoreRetirals)
+        _entries.remove(id);
     for (const FinalizationStep &step : transaction.finalizations) {
         _entries.remove(step.postId);
         _finalizations.insert(step.runId, step.kind);

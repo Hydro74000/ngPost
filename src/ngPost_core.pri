@@ -131,6 +131,7 @@ SOURCES += \
         $$PWD/history/PostHistoryService.cpp \
         $$PWD/history/NzbSecret.cpp \
         $$PWD/history/OrphanClaims.cpp \
+        $$PWD/history/QueueReconstruction.cpp \
         $$PWD/history/HistoryQueueStore.cpp \
         $$PWD/history/PostHistoryStore.cpp \
         $$PWD/history/PostHistoryStoreQueue.cpp \
@@ -142,6 +143,7 @@ SOURCES += \
         $$PWD/tools/SourceMoves.cpp \
         $$PWD/tools/ToolProofs.cpp \
         $$PWD/tools/PreparationRecovery.cpp \
+        $$PWD/tools/PreparedSet.cpp \
         $$PWD/utils/NativeFileIdentity.cpp \
         $$PWD/utils/NoReplaceRename.cpp \
         $$PWD/utils/AtomicPublish.cpp \
@@ -191,6 +193,7 @@ HEADERS += \
     $$PWD/history/PostHistoryService.h \
     $$PWD/history/NzbSecret.h \
     $$PWD/history/OrphanClaims.h \
+    $$PWD/history/QueueReconstruction.h \
     $$PWD/history/HistoryQueueStore.h \
     $$PWD/history/PostHistoryStore.h \
     $$PWD/history/PostHistorySql.h \
@@ -200,6 +203,7 @@ HEADERS += \
     $$PWD/tools/SourceMoves.h \
     $$PWD/tools/ToolProofs.h \
     $$PWD/tools/PreparationRecovery.h \
+    $$PWD/tools/PreparedSet.h \
     $$PWD/utils/NativeFileIdentity.h \
     $$PWD/utils/NoReplaceRename.h \
     $$PWD/utils/AtomicPublish.h \

@@ -4734,6 +4734,10 @@ O seu ficheiro de configuração activo é:
         <source>%1 could not be queued after %2 attempts: drop it again to post it</source>
         <translation>%1 não pôde entrar na fila após %2 tentativas: volte a colocá-lo para o publicar</translation>
     </message>
+    <message>
+        <source>the history no longer holds every file of post %1</source>
+        <translation>o histórico já não contém todos os arquivos da publicação %1</translation>
+    </message>
 </context>
 <context>
     <name>NntpCheckCon</name>
@@ -7119,6 +7123,10 @@ Defina PAR2_SOURCE = custom e corrija PAR2_PATH na configuração (Configuraçõ
         <source>The temporary files of %1 are kept in %2: this system cannot prove that the tool that wrote them has stopped. Delete that folder once you are sure it has.</source>
         <translation>Os ficheiros temporários de %1 são mantidos em %2: este sistema não consegue provar que a ferramenta que os escreveu parou. Elimine essa pasta quando tiver a certeza de que parou.</translation>
     </message>
+    <message>
+        <source>The history no longer holds every file of %1: nothing is posted.</source>
+        <translation>O histórico já não contém todos os arquivos de %1: nada é publicado.</translation>
+    </message>
 </context>
 <context>
     <name>PostingWidget</name>
@@ -7553,6 +7561,10 @@ Alguns índices Usenet pedem um.</translation>
         <location line="+3"/>
         <source>post can be resumed</source>
         <translation>o post pode ser retomado</translation>
+    </message>
+    <message>
+        <source>the history no longer holds every file of this post</source>
+        <translation>o histórico já não contém todos os arquivos desta publicação</translation>
     </message>
 </context>
 <context>

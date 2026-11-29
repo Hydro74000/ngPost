@@ -4739,6 +4739,10 @@ Eén ding verandert wel voor zo&apos;n script: het oude configuratiebestand heef
         <source>%1 could not be queued after %2 attempts: drop it again to post it</source>
         <translation>%1 kon na %2 pogingen niet in de wachtrij worden gezet: zet het opnieuw neer om het te posten</translation>
     </message>
+    <message>
+        <source>the history no longer holds every file of post %1</source>
+        <translation>de geschiedenis bevat niet meer alle bestanden van post %1</translation>
+    </message>
 </context>
 <context>
     <name>NntpCheckCon</name>
@@ -7124,6 +7128,10 @@ Stel PAR2_SOURCE = custom in en corrigeer PAR2_PATH in de configuratie (PAR2-ins
         <source>The temporary files of %1 are kept in %2: this system cannot prove that the tool that wrote them has stopped. Delete that folder once you are sure it has.</source>
         <translation>De tijdelijke bestanden van %1 blijven bewaard in %2: dit systeem kan niet aantonen dat het programma dat ze schreef is gestopt. Verwijder die map zodra u zeker weet dat dat zo is.</translation>
     </message>
+    <message>
+        <source>The history no longer holds every file of %1: nothing is posted.</source>
+        <translation>De geschiedenis bevat niet meer alle bestanden van %1: er wordt niets gepost.</translation>
+    </message>
 </context>
 <context>
     <name>PostingWidget</name>
@@ -7558,6 +7566,10 @@ Sommige Usenet-indexen vragen erom.</translation>
         <location line="+3"/>
         <source>post can be resumed</source>
         <translation>post kan worden hervat</translation>
+    </message>
+    <message>
+        <source>the history no longer holds every file of this post</source>
+        <translation>de geschiedenis bevat niet meer alle bestanden van deze post</translation>
     </message>
 </context>
 <context>

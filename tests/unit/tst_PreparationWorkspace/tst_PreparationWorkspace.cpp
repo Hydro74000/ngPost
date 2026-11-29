@@ -8,6 +8,7 @@
 //========================================================================
 
 #include "tools/PreparationWorkspace.h"
+#include "tools/PreparedSet.h"
 #include "utils/NativeFileIdentity.h"
 
 #include <QDir>
@@ -206,6 +207,45 @@ private slots:
         QVERIFY(QDir(w->setDir).removeRecursively());
         QCOMPARE(w->verify(QStringLiteral("set-1"), recorded),
                  PreparationWorkspace::Status::Missing);
+    }
+
+    void aResumeChecksOnlyThePreparedFilesItStillPosts()
+    {
+        QTemporaryDir dir;
+        const auto w = PreparationWorkspace::plan(dir.path(), 7, 1);
+        NativeFileIdentity marker;
+        QString error;
+        QVERIFY2(w->create(QStringLiteral("set-1"), &marker, &error), qPrintable(error));
+        PostHistoryStore::ArtifactSetRecord set;
+        set.plan.setId = QStringLiteral("set-1");
+        set.plan.postId = 7;
+        set.plan.generation = 1;
+        set.plan.root = dir.path();
+        set.plan.archiveDir = w->archiveDir;
+        set.state = QStringLiteral("verified");
+        set.markerIdentityJson = marker.toJson();
+        const QString first = w->archiveDir + QStringLiteral("/a.rar");
+        const QString second = w->archiveDir + QStringLiteral("/b.rar");
+        for (const QString &path : { first, second }) {
+            QVERIFY(writeFile(path, "volume"));
+            PostHistoryStore::ArtifactRecord artifact;
+            artifact.path = path;
+            artifact.publish = true;
+            artifact.identityJson = NativeFileIdentity::of(path)->toJson();
+            set.artifacts << artifact;
+        }
+        QVERIFY(preparedset::refusal(set, 7).isEmpty());
+        QCOMPARE(preparedset::refusal(set, 8), QStringLiteral("not a verified set of this post"));
+        // The first one posted in full, and gone since: only a resume that no
+        // longer posts from it can go on.
+        QVERIFY(QFile::remove(first));
+        QCOMPARE(preparedset::refusal(set, 7), first);
+        const auto stillPosted = [&first](const QString &path) { return path != first; };
+        QVERIFY(preparedset::refusal(set, 7, stillPosted).isEmpty());
+        // One it still posts from, replaced: never posted from.
+        QVERIFY(QFile::remove(second));
+        QVERIFY(writeFile(second, "another"));
+        QCOMPARE(preparedset::refusal(set, 7, stillPosted), second);
     }
 
     void aFolderLeadingOutsideIsNotOurs()

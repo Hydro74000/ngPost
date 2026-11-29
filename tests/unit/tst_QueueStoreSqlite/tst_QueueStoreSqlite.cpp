@@ -167,11 +167,11 @@ private slots:
             QVERIFY(q.exec(QStringLiteral(
                 "CREATE TABLE schema_meta(key TEXT PRIMARY KEY, value TEXT NOT NULL)")));
             QVERIFY(q.exec(QStringLiteral("INSERT INTO schema_meta VALUES('version','5')")));
-            QVERIFY(
-                q.exec(QStringLiteral("CREATE TABLE posts(id INTEGER PRIMARY KEY AUTOINCREMENT,"
-                                      "created_at TEXT NOT NULL, started_at TEXT, finished_at TEXT,"
-                                      "nzb_name TEXT NOT NULL, nzb_path TEXT, status TEXT NOT NULL,"
-                                      "rar_pass TEXT)")));
+            QVERIFY(q.exec(QStringLiteral(
+                "CREATE TABLE posts(id INTEGER PRIMARY KEY AUTOINCREMENT,"
+                "created_at TEXT NOT NULL, started_at TEXT, finished_at TEXT,"
+                "nzb_name TEXT NOT NULL, nzb_path TEXT, status TEXT NOT NULL,"
+                "rar_pass TEXT, password_stored INTEGER DEFAULT 0, nb_files INTEGER DEFAULT 0)")));
             QVERIFY(q.exec(QStringLiteral("INSERT INTO posts(created_at, nzb_name, status) "
                                           "VALUES('2026-01-01', 'old', 'done')")));
         }
@@ -1826,7 +1826,9 @@ private slots:
         };
         const qint64 reading = submit(QStringLiteral("reading"), false);
         QVERIFY(f.queue->find(reading));
-        QVERIFY(listed(*f.store, reading, show).isEmpty()); // deletes nothing, lists nothing
+        // Deletes nothing, but lists the folder it reads, to tell it changed
+        // before a new preparation (lot C6.4).
+        QVERIFY(!listed(*f.store, reading, show).isEmpty());
         QVERIFY(f.queue->remove({ reading }, RemovePolicy::Default, f.queue->view()).ok());
         const qint64 deleting = submit(QStringLiteral("deleting"), true);
         QVERIFY(f.queue->find(deleting));
@@ -1843,7 +1845,11 @@ private slots:
         // Out of the history, it goes with its post.
         QVERIFY(f.queue->remove({ deleting }, RemovePolicy::Default, f.queue->view()).ok());
         QVERIFY2(f.store->deletePost(deleting, &error), qPrintable(error));
-        QCOMPARE(f.scalar(QStringLiteral("SELECT COUNT(*) FROM post_source_inventory")).toInt(), 0);
+        QCOMPARE(f.scalar(QStringLiteral("SELECT COUNT(*) FROM post_source_inventory WHERE "
+                                         "post_id=?"),
+                          { deleting })
+                     .toInt(),
+                 0);
     }
 
     void anEditListsTheSourcesAgain()
@@ -3273,6 +3279,602 @@ private slots:
         QCOMPARE(claimant.claimOwnerlessPosts(QStringLiteral("owner-C"), &error), 0);
     }
 
+    //! A transfer manifest begun for @p post: @p files files of @p parts articles
+    //! of 16384 bytes, the first of each caught on its way; engaged when @p whole.
+    static void beginManifest(Fixture &f, qint64 post, bool whole, int parts = 2, int files = 1)
+    {
+        for (int ordinal = 1; ordinal <= files; ++ordinal) {
+            f.scalar(QStringLiteral("INSERT INTO post_files(post_id, ordinal, original_path, "
+                                    "size_bytes, total_articles, status) VALUES(?, ?, ?, ?, ?, "
+                                    "'posting')"),
+                     { post,
+                       ordinal,
+                       QStringLiteral("/m/%1-%2.bin").arg(post).arg(ordinal),
+                       16384 * (parts - 1) + 100,
+                       parts });
+            f.scalar(QStringLiteral("INSERT INTO post_articles(file_id, part, status, msg_id) "
+                                    "SELECT id, 1, 'posting', ? FROM post_files WHERE post_id=? "
+                                    "AND ordinal=?"),
+                     { QStringLiteral("m%1-%2@x").arg(post).arg(ordinal), post, ordinal });
+            f.scalar(QStringLiteral("INSERT INTO post_article_attempts(file_id, part, attempt_no, "
+                                    "status, created_at) SELECT id, 1, 1, 'posting', "
+                                    "'2026-11-29' FROM post_files WHERE post_id=? AND ordinal=?"),
+                     { post, ordinal });
+        }
+        f.scalar(QStringLiteral(
+                     "INSERT INTO post_info(post_id, article_size_bytes) VALUES(?, "
+                     "16384) ON CONFLICT(post_id) DO UPDATE SET article_size_bytes=16384"),
+                 { post });
+        if (whole)
+            f.scalar(QStringLiteral("UPDATE post_info SET transfer_manifest_complete=1, "
+                                    "transfer_manifest_files=? WHERE post_id=?"),
+                     { files, post });
+    }
+
+    void aRestorationIsWrittenOnlyWhileItsFactsHold()
+    {
+        Fixture f;
+        QString error;
+        const qint64 a = f.add(QStringLiteral("cut"), true);
+        const QString first = f.queue->find(a)->runId;
+        const ArtifactSetRef set{ QStringLiteral("set-c"), 1, 0, 0, QStringLiteral("/c") };
+        QVERIFY(f.queue->engineBeginPreparation(a, set));
+        QVERIFY2(f.store->createArtifactSet(
+                     { set.id, a, first, 1, 0, set.root, QStringLiteral("/c/a"), {} },
+                     &error),
+                 qPrintable(error));
+        // ngPost gone while it prepared: a cut attempt.
+        const auto facts = f.store->restoreFacts(a, &error);
+        QVERIFY2(facts, qPrintable(error));
+        QCOMPARE(facts->runState, QStringLiteral("preparing"));
+        QCOMPARE(facts->setState, QStringLiteral("preparing"));
+        const RestoreDecision decision = decideRestore(*f.queue->find(a), *facts, RestoreChecks{});
+        QCOMPARE(decision.step, RestoreStep::Requeue);
+        QVERIFY(decision.interruptRun);
+        // Something changed since they were read: nothing is written.
+        f.scalar(QStringLiteral("UPDATE post_artifact_sets SET state='verified' WHERE "
+                                "artifact_set_id='set-c'"));
+        QVERIFY(!f.queue->engineRestore(a, decision, *facts));
+        QCOMPARE(f.queue->find(a)->lifecycle, Lifecycle::Preparing);
+        QCOMPARE(f.queue->find(a)->runId, first);
+        f.scalar(QStringLiteral("UPDATE post_artifact_sets SET state='preparing' WHERE "
+                                "artifact_set_id='set-c'"));
+        // They hold: the cut attempt ends once, for a technical cause; its set
+        // goes as keepRar says, the post is prepared anew.
+        QVERIFY(f.queue->engineRestore(a, decision, *facts));
+        const QueueEntry *e = f.queue->find(a);
+        // Its set kept by nobody is settled first: it never runs meanwhile.
+        QCOMPARE(e->lifecycle, Lifecycle::Recovering);
+        QVERIFY(!e->isEligible());
+        QVERIFY(e->artifacts.isNull());
+        QCOMPARE(e->runNo, 2);
+        QCOMPARE(f.scalar(QStringLiteral("SELECT end_cause || '/' || state FROM post_runs WHERE "
+                                         "run_id=?"),
+                          { first })
+                     .toString(),
+                 QStringLiteral("technical/interrupted"));
+        QCOMPARE(f.store->artifactSet(set.id)->state, QStringLiteral("invalidated"));
+        // Taken up again: its successor is no cut attempt; settled, it is
+        // queued, never interrupted again.
+        HistoryQueueStore adapter(f.store.get());
+        PostQueue again(&adapter, QStringLiteral("queue-A"));
+        QVERIFY(again.load());
+        const auto later = f.store->restoreFacts(a, &error);
+        QVERIFY2(later, qPrintable(error));
+        QCOMPARE(later->runState, QStringLiteral("queued"));
+        const RestoreDecision settled = decideRestore(*again.find(a), *later, RestoreChecks{});
+        QCOMPARE(settled.step, RestoreStep::Requeue);
+        QVERIFY(!settled.interruptRun);
+        QVERIFY(again.engineRestore(a, settled, *later));
+        QCOMPARE(again.find(a)->lifecycle, Lifecycle::Queued);
+        QCOMPARE(again.find(a)->runNo, 2);
+    }
+
+    void aBlockedRestorationKeepsWhatItsRunWentThrough()
+    {
+        Fixture f;
+        QString error;
+        const qint64 b = f.add(QStringLiteral("begun"));
+        QVERIFY(f.queue->engineActivate(b));
+        const QString run = f.queue->find(b)->runId;
+        beginManifest(f, b, false);
+        const auto facts = f.store->restoreFacts(b, &error);
+        QVERIFY2(facts, qPrintable(error));
+        const RestoreDecision decision = decideRestore(*f.queue->find(b), *facts, RestoreChecks{});
+        QCOMPARE(decision.reason.code, QStringLiteral("manifest_incomplete"));
+        QVERIFY(decision.interruptRun);
+        QVERIFY(f.queue->engineRestore(b, decision, *facts));
+        QCOMPARE(f.queue->find(b)->lifecycle, Lifecycle::Queued);
+        // Its cut attempt ended once, there and then: nothing written later
+        // (a hold, an edit) can make it look fresh.
+        QCOMPARE(f.scalar(QStringLiteral("SELECT end_cause || '/' || state FROM post_runs WHERE "
+                                         "run_id=?"),
+                          { run })
+                     .toString(),
+                 QStringLiteral("technical/interrupted"));
+        QCOMPARE(f.scalar(QStringLiteral("SELECT blocked_reason FROM post_queue WHERE post_id=?"),
+                          { b })
+                     .toString(),
+                 QStringLiteral("manifest_incomplete"));
+        QVERIFY(f.queue->setHeld({ b }, true, f.queue->view()).ok());
+        const auto later = f.store->restoreFacts(b, &error);
+        QVERIFY2(later, qPrintable(error));
+        const RestoreDecision again = decideRestore(*f.queue->find(b), *later, RestoreChecks{});
+        QCOMPARE(again.reason.code, QStringLiteral("manifest_incomplete"));
+        QVERIFY(!again.interruptRun);
+    }
+
+    void aManifestShortOfAFileOrChangedSinceIsNeverTakenForWhole()
+    {
+        Fixture f;
+        QString error;
+        const qint64 a = f.add(QStringLiteral("short"));
+        QVERIFY(f.queue->engineActivate(a));
+        beginManifest(f, a, true, 1, 2);
+        f.scalar(QStringLiteral("UPDATE post_articles SET status='posted' WHERE file_id IN "
+                                "(SELECT id FROM post_files WHERE post_id=?)"),
+                 { a });
+        auto facts = f.store->restoreFacts(a, &error);
+        QVERIFY2(facts, qPrintable(error));
+        QVERIFY(facts->manifestConsistent);
+        QCOMPARE(facts->articleSize, qint64(16384));
+        QCOMPARE(facts->filesRemaining, 0);
+        auto decide = [&f, a](const RestoreFacts &now) {
+            return decideRestore(*f.queue->find(a), now, RestoreChecks{});
+        };
+        QCOMPARE(decide(*facts).step, RestoreStep::Finalize);
+        // A file numbered past a gap: no whole manifest.
+        f.scalar(QStringLiteral("UPDATE post_files SET ordinal=3 WHERE post_id=? AND ordinal=2"),
+                 { a });
+        QVERIFY(!f.store->restoreFacts(a, &error)->manifestConsistent);
+        f.scalar(QStringLiteral("UPDATE post_files SET ordinal=2 WHERE post_id=? AND ordinal=3"),
+                 { a });
+        // Its geometry changed after the decision, before it is written:
+        // nothing is.
+        facts = f.store->restoreFacts(a, &error);
+        QVERIFY2(facts, qPrintable(error));
+        const RestoreDecision decision = decide(*facts);
+        f.scalar(QStringLiteral("UPDATE post_info SET article_size_bytes=1 WHERE post_id=?"),
+                 { a });
+        QCOMPARE(f.store->restoreFacts(a, &error)->articleSize, qint64(-1));
+        QVERIFY(!f.queue->engineRestore(a, decision, *facts));
+        QCOMPARE(f.queue->find(a)->lifecycle, Lifecycle::Posting);
+        f.scalar(QStringLiteral("UPDATE post_info SET article_size_bytes=16384 WHERE post_id=?"),
+                 { a });
+        // Its last file gone: what is left is not the manifest it engaged.
+        f.scalar(QStringLiteral("DELETE FROM post_articles WHERE file_id IN (SELECT id FROM "
+                                "post_files WHERE post_id=? AND ordinal=2)"),
+                 { a });
+        f.scalar(QStringLiteral("DELETE FROM post_article_attempts WHERE file_id IN (SELECT id "
+                                "FROM post_files WHERE post_id=? AND ordinal=2)"),
+                 { a });
+        f.scalar(QStringLiteral("DELETE FROM post_files WHERE post_id=? AND ordinal=2"), { a });
+        facts = f.store->restoreFacts(a, &error);
+        QVERIFY2(facts, qPrintable(error));
+        QVERIFY(!facts->manifestConsistent);
+        QCOMPARE(decide(*facts).reason.code, QStringLiteral("manifest_incomplete"));
+        // Blocked so, and written again: its engaged count is never taken
+        // from the rows left, nor made up when it was never known.
+        f.scalar(QStringLiteral("UPDATE post_info SET transfer_manifest_files=NULL WHERE "
+                                "post_id=?"),
+                 { a });
+        HistoryQueueStore adapter(f.store.get());
+        PostQueue reopened(&adapter, QStringLiteral("queue-A"));
+        QVERIFY(reopened.load());
+        QVERIFY(reopened.find(a)->transferManifestEngaged);
+        facts = f.store->restoreFacts(a, &error);
+        QVERIFY2(facts, qPrintable(error));
+        QVERIFY(reopened.engineRestore(a, decideRestore(*reopened.find(a), *facts, {}), *facts));
+        QVERIFY(f.scalar(QStringLiteral("SELECT transfer_manifest_files FROM post_info WHERE "
+                                        "post_id=?"),
+                         { a })
+                    .isNull());
+        QVERIFY(!f.store->restoreFacts(a, &error)->manifestConsistent);
+        // Engaged again by a resume starting: never counted from the rows left,
+        // the count its post ended with first.
+        f.scalar(QStringLiteral("UPDATE posts SET nb_files=2 WHERE id=?"), { a });
+        QVERIFY2(f.store->markTransferManifestComplete(a, &error), qPrintable(error));
+        QCOMPARE(f.scalar(QStringLiteral("SELECT transfer_manifest_files FROM post_info WHERE "
+                                         "post_id=?"),
+                          { a })
+                     .toInt(),
+                 2);
+        f.scalar(QStringLiteral("UPDATE posts SET nb_files=0 WHERE id=?"), { a });
+        QVERIFY2(f.store->markTransferManifestComplete(a, &error), qPrintable(error));
+        QCOMPARE(f.scalar(QStringLiteral("SELECT transfer_manifest_files FROM post_info WHERE "
+                                         "post_id=?"),
+                          { a })
+                     .toInt(),
+                 2);
+        QVERIFY(!f.store->restoreFacts(a, &error)->manifestConsistent);
+        // Engaged already, its count unknown: never counted from what is left.
+        f.scalar(QStringLiteral("UPDATE post_info SET transfer_manifest_files=NULL WHERE "
+                                "post_id=?"),
+                 { a });
+        QVERIFY2(f.store->markTransferManifestComplete(a, &error), qPrintable(error));
+        QVERIFY(f.scalar(QStringLiteral("SELECT transfer_manifest_files FROM post_info WHERE "
+                                        "post_id=?"),
+                         { a })
+                    .isNull());
+        // A resume from the history: refused once its count says it is short,
+        // left to the rows when nothing can tell.
+        QCOMPARE(f.store->manifestIntact(a, &error).value_or(false), true);
+        f.scalar(QStringLiteral("UPDATE posts SET nb_files=2 WHERE id=?"), { a });
+        QCOMPARE(f.store->manifestIntact(a, &error).value_or(true), false);
+    }
+
+    void aHugeManifestIsReadWithoutOverflow()
+    {
+        Fixture f;
+        QString error;
+        const qint64 a = f.add(QStringLiteral("huge"));
+        QVERIFY(f.queue->engineActivate(a));
+        beginManifest(f, a, true, 2);
+        // Parts far into a file of several TiB: their places add up past 2^63.
+        f.scalar(QStringLiteral("UPDATE post_articles SET pos=6000000000000000000 WHERE file_id IN "
+                                "(SELECT id FROM post_files WHERE post_id=?)"),
+                 { a });
+        f.scalar(QStringLiteral("INSERT INTO post_articles(file_id, part, pos, status) SELECT id, "
+                                "2, 7000000000000000000, 'posting' FROM post_files WHERE "
+                                "post_id=?"),
+                 { a });
+        const auto facts = f.store->restoreFacts(a, &error);
+        QVERIFY2(facts, qPrintable(error));
+        QVERIFY(!facts->manifestPrint.isEmpty());
+    }
+
+    void aResumeIsWrittenOnlyForTheFilesItWasDecidedOn()
+    {
+        Fixture f;
+        QString error;
+        const qint64 a = f.add(QStringLiteral("files"));
+        QVERIFY(f.queue->engineActivate(a));
+        beginManifest(f, a, true, 1, 2);
+        f.scalar(QStringLiteral("UPDATE post_articles SET status='posted' WHERE file_id=(SELECT "
+                                "id FROM post_files WHERE post_id=? AND ordinal=1)"),
+                 { a });
+        f.scalar(QStringLiteral("UPDATE post_articles SET status='unknown' WHERE file_id=(SELECT "
+                                "id FROM post_files WHERE post_id=? AND ordinal=2)"),
+                 { a });
+        const auto facts = f.store->restoreFacts(a, &error);
+        QVERIFY2(facts, qPrintable(error));
+        QCOMPARE(facts->filesRemaining, 1);
+        QVERIFY(facts->neededFiles.startsWith(QStringLiteral("2|")));
+        const RestoreDecision decision = decideRestore(*f.queue->find(a), *facts, RestoreChecks{});
+        QCOMPARE(decision.step, RestoreStep::Resume);
+        // Its statuses swapped since: another file to check on disk, nothing
+        // written.
+        f.scalar(QStringLiteral("UPDATE post_articles SET status=CASE status WHEN 'posted' THEN "
+                                "'unknown' ELSE 'posted' END WHERE file_id IN (SELECT id FROM "
+                                "post_files WHERE post_id=?)"),
+                 { a });
+        QVERIFY(f.store->restoreFacts(a, &error)->neededFiles.startsWith(QStringLiteral("1|")));
+        QVERIFY(!f.queue->engineRestore(a, decision, *facts));
+        QCOMPARE(f.queue->find(a)->lifecycle, Lifecycle::Posting);
+    }
+
+    void aPasswordNotKeptIsNeverReadBackForAnotherRecipe()
+    {
+        Fixture f; // keeps passwords at the admission
+        QString error;
+        const qint64 a = f.add(QStringLiteral("changed"), true);
+        QCOMPARE(
+            f.scalar(QStringLiteral("SELECT rar_pass FROM posts WHERE id=?"), { a }).toString(),
+            QStringLiteral("secret-changed"));
+        // Then no longer: a password entered again is not written, and the
+        // older one is no longer said to be its own.
+        PostHistoryStore unkept(f.dir.filePath(QStringLiteral("history.sqlite")), false);
+        unkept.setOwnerId(QStringLiteral("owner-A"));
+        HistoryQueueStore adapter(&unkept);
+        PostQueue queue(&adapter, QStringLiteral("queue-A"));
+        QVERIFY(queue.load());
+        QCOMPARE(queue.find(a)->options.job.rarPass, QStringLiteral("secret-changed"));
+        PersistedQueueOptions entered = queue.find(a)->options;
+        entered.job.rarPass = QStringLiteral("entered-again");
+        QVERIFY(queue.edit(a, entered, queue.view()).ok());
+        QCOMPARE(f.scalar(QStringLiteral("SELECT rar_pass || '/' || password_stored FROM posts "
+                                         "WHERE id=?"),
+                          { a })
+                     .toString(),
+                 QStringLiteral("secret-changed/0"));
+        PostQueue reopened(&adapter, QStringLiteral("queue-A"));
+        QVERIFY(reopened.load());
+        QVERIFY(reopened.find(a)->options.job.rarPass.isEmpty());
+        // Nor by a resume: it reads the secret its own NZB files hold.
+        PostHistoryStore::PostDetails details;
+        QVERIFY2(unkept.loadPostDetails(a, &details, &error), qPrintable(error));
+        QVERIFY(details.rarPass.isEmpty());
+        QVERIFY(details.post.hasPassword);
+        // Nor by its post info sheet.
+        PostHistoryStore::PostInfoRecord record;
+        QVERIFY2(unkept.loadPostInfoRecord(a, &record, &error), qPrintable(error));
+        QVERIFY(record.rarPass.isEmpty());
+    }
+
+    void thePasswordFlagsFollowTheRecipe()
+    {
+        Fixture f;
+        QString error;
+        const qint64 a = f.queue
+                             ->submit(makeOptions(QStringLiteral("flags"), true), Origin::Quick, 0)
+                             .postIds.value(0);
+        auto flags = [&f, a] {
+            return f
+                .scalar(QStringLiteral("SELECT COALESCE(rar_pass, '-') || '/' || has_password || "
+                                       "'/' || password_stored FROM posts WHERE id=?"),
+                        { a })
+                .toString();
+        };
+        QCOMPARE(flags(), QStringLiteral("-/0/0"));
+        // A password given while the history keeps none: one is said to be
+        // there, none kept, and a resume looks for it in its own files.
+        PostHistoryStore unkept(f.dir.filePath(QStringLiteral("history.sqlite")), false);
+        unkept.setOwnerId(QStringLiteral("owner-A"));
+        HistoryQueueStore adapter(&unkept);
+        PostQueue queue(&adapter, QStringLiteral("queue-A"));
+        QVERIFY(queue.load());
+        PersistedQueueOptions given = queue.find(a)->options;
+        given.passwordOrigin = PasswordOrigin::Provided;
+        given.job.rarPass = QStringLiteral("given");
+        QVERIFY(queue.edit(a, given, queue.view()).ok());
+        QCOMPARE(flags(), QStringLiteral("-/1/0"));
+        // Kept, then taken away: none is said again, the old one never read.
+        QVERIFY(f.queue->load());
+        given = f.queue->find(a)->options;
+        given.job.rarPass = QStringLiteral("kept");
+        QVERIFY(f.queue->edit(a, given, f.queue->view()).ok());
+        QCOMPARE(flags(), QStringLiteral("kept/1/1"));
+        given = f.queue->find(a)->options;
+        given.passwordOrigin = PasswordOrigin::Absent;
+        given.job.rarPass.clear();
+        QVERIFY(f.queue->edit(a, given, f.queue->view()).ok());
+        QCOMPARE(flags(), QStringLiteral("kept/0/0"));
+        PostHistoryStore::PostDetails details;
+        QVERIFY2(f.store->loadPostDetails(a, &details, &error), qPrintable(error));
+        QVERIFY(details.rarPass.isEmpty());
+        // Given again, then purged from the history: a hold writes none back.
+        given = f.queue->find(a)->options;
+        given.passwordOrigin = PasswordOrigin::Provided;
+        given.job.rarPass = QStringLiteral("purged");
+        QVERIFY(f.queue->edit(a, given, f.queue->view()).ok());
+        QCOMPARE(flags(), QStringLiteral("purged/1/1"));
+        QVERIFY2(f.store->purgePassword(a, &error), qPrintable(error));
+        QVERIFY(f.queue->setHeld({ a }, true, f.queue->view()).ok());
+        QCOMPARE(flags(), QStringLiteral("/1/0"));
+    }
+
+    void aPasswordDrawnAgainIsTheHistorysOrNothingIsLetGo()
+    {
+        Fixture f; // keeps passwords
+        QString error;
+        PersistedQueueOptions o = makeOptions(QStringLiteral("drawn"), true);
+        o.passwordOrigin = PasswordOrigin::Generated;
+        o.job.rarPass = QStringLiteral("lost-secret");
+        const qint64 a = f.queue->submit(o, Origin::Quick, 3).postIds.value(0);
+        const QString run = f.queue->find(a)->runId;
+        const ArtifactSetRef ref{ QStringLiteral("set-d"), 1, 0, 0, QStringLiteral("/d") };
+        QVERIFY(f.queue->engineBeginPreparation(a, ref));
+        QVERIFY2(f.store->createArtifactSet(
+                     { ref.id, a, run, 1, 0, ref.root, QStringLiteral("/d/a"), {} },
+                     &error),
+                 qPrintable(error));
+        // Its secret is lost, as when the history keeps none.
+        f.scalar(QStringLiteral("UPDATE posts SET rar_pass=NULL WHERE id=?"), { a });
+        HistoryQueueStore adapter(f.store.get());
+        PostQueue reopened(&adapter, QStringLiteral("queue-A"));
+        QVERIFY(reopened.load());
+        QVERIFY(reopened.find(a)->options.job.rarPass.isEmpty());
+        RestoreChecks checks;
+        checks.secret = RestoreChecks::Secret::Missing;
+        auto facts = f.store->restoreFacts(a, &error);
+        QVERIFY2(facts, qPrintable(error));
+        RestoreDecision decision = decideRestore(*reopened.find(a), *facts, checks);
+        QVERIFY(decision.reroll);
+        // Nothing to draw it with: blocked, its set kept, its attempt ended once.
+        RestoreDecision applied;
+        QVERIFY(reopened.engineRestore(a, decision, *facts, &applied));
+        QCOMPARE(applied.step, RestoreStep::Block);
+        QCOMPARE(reopened.find(a)->blocked.code, QStringLiteral("password_required"));
+        QCOMPARE(reopened.find(a)->artifacts.id, ref.id);
+        // Drawn: written with the rest, its old set let go.
+        reopened.setRerollFunction([](PersistedQueueOptions &options) {
+            options.job.rarPass = QStringLiteral("drawn-again");
+        });
+        facts = f.store->restoreFacts(a, &error);
+        QVERIFY2(facts, qPrintable(error));
+        decision = decideRestore(*reopened.find(a), *facts, checks);
+        QVERIFY(reopened.engineRestore(a, decision, *facts, &applied));
+        QCOMPARE(applied.step, RestoreStep::Requeue);
+        QVERIFY(reopened.find(a)->artifacts.isNull());
+        QVERIFY(!reopened.find(a)->blocked.isBlocked());
+        QCOMPARE(f.scalar(QStringLiteral("SELECT rar_pass || '/' || password_stored || '/' || "
+                                         "password_origin FROM posts WHERE id=?"),
+                          { a })
+                     .toString(),
+                 QStringLiteral("drawn-again/1/generated"));
+        QCOMPARE(f.store->artifactSet(ref.id)->state, QStringLiteral("invalidated"));
+    }
+
+    void anEditAfterARestorationsBlockLetsItsSetGo()
+    {
+        Fixture f;
+        QString error;
+        PersistedQueueOptions o = makeOptions(QStringLiteral("confirm"), true);
+        o.passwordOrigin = PasswordOrigin::Fixed;
+        const qint64 a = f.queue->submit(o, Origin::Quick, 3).postIds.value(0);
+        const ArtifactSetRef ref{ QStringLiteral("set-e"), 1, 0, 0, QStringLiteral("/e") };
+        QVERIFY(f.queue->engineBeginPreparation(a, ref));
+        // Blocked by its restoration, its set still attached.
+        const auto facts = f.store->restoreFacts(a, &error);
+        QVERIFY2(facts, qPrintable(error));
+        const RestoreDecision block{ RestoreStep::Block,
+                                     { QStringLiteral("password_confirm"), {} },
+                                     false,
+                                     false };
+        QVERIFY(f.queue->engineRestore(a, block, *facts));
+        QCOMPARE(f.queue->find(a)->lifecycle, Lifecycle::Queued);
+        QCOMPARE(f.queue->find(a)->artifacts.id, ref.id);
+        // A password entered again: the set made with the lost one goes.
+        PersistedQueueOptions entered = f.queue->find(a)->options;
+        entered.job.rarPass = QStringLiteral("entered");
+        QVERIFY(f.queue->edit(a, entered, f.queue->view()).ok());
+        QVERIFY(f.queue->find(a)->artifacts.isNull());
+        // Kept as the history keeps passwords, with the edit.
+        QCOMPARE(
+            f.scalar(QStringLiteral("SELECT rar_pass FROM posts WHERE id=?"), { a }).toString(),
+            QStringLiteral("entered"));
+    }
+
+    void aResumedPostForgetsOnlyItsOwnArticlesOnTheirWay()
+    {
+        Fixture f;
+        QString error;
+        const qint64 c = f.add(QStringLiteral("resumed"));
+        const qint64 d = f.add(QStringLiteral("other"));
+        QVERIFY(f.queue->engineActivate(c));
+        const QString run = f.queue->find(c)->runId;
+        beginManifest(f, c, true);
+        beginManifest(f, d, true);
+        const auto facts = f.store->restoreFacts(c, &error);
+        QVERIFY2(facts, qPrintable(error));
+        QCOMPARE(facts->filesRemaining, 1);
+        const RestoreDecision decision = decideRestore(*f.queue->find(c), *facts, RestoreChecks{});
+        QCOMPARE(decision.step, RestoreStep::Resume);
+        // A write refused half way: nothing of it is kept.
+        f.scalar(QStringLiteral("CREATE TRIGGER refuse_attempts BEFORE UPDATE ON "
+                                "post_article_attempts BEGIN SELECT RAISE(ABORT, 'injected'); "
+                                "END"));
+        QVERIFY(!f.queue->engineRestore(c, decision, *facts));
+        QCOMPARE(f.queue->find(c)->runId, run);
+        QCOMPARE(f.scalar(QStringLiteral("SELECT a.status FROM post_articles a JOIN post_files pf "
+                                         "ON pf.id=a.file_id WHERE pf.post_id=?"),
+                          { c })
+                     .toString(),
+                 QStringLiteral("posting"));
+        QCOMPARE(f.scalar(QStringLiteral("SELECT run_id FROM post_queue WHERE post_id=?"), { c })
+                     .toString(),
+                 run);
+        f.scalar(QStringLiteral("DROP TRIGGER refuse_attempts"));
+        QVERIFY(f.queue->engineRestore(c, decision, *facts));
+        QVERIFY(f.queue->find(c)->transferManifestEngaged);
+        QVERIFY(f.queue->find(c)->runId != run);
+        auto statusOf = [&f](qint64 post, const QString &table) {
+            return f
+                .scalar(QStringLiteral("SELECT t.status FROM %1 t JOIN post_files pf ON "
+                                       "pf.id=t.file_id WHERE pf.post_id=?")
+                            .arg(table),
+                        { post })
+                .toString();
+        };
+        QCOMPARE(statusOf(c, QStringLiteral("post_articles")), QStringLiteral("unknown"));
+        QCOMPARE(statusOf(c, QStringLiteral("post_article_attempts")), QStringLiteral("unknown"));
+        QCOMPARE(statusOf(d, QStringLiteral("post_articles")), QStringLiteral("posting"));
+        QCOMPARE(statusOf(d, QStringLiteral("post_article_attempts")), QStringLiteral("posting"));
+        // Its Message-ID stays.
+        QCOMPARE(f.scalar(QStringLiteral("SELECT a.msg_id FROM post_articles a JOIN post_files pf "
+                                         "ON pf.id=a.file_id WHERE pf.post_id=?"),
+                          { c })
+                     .toString(),
+                 QStringLiteral("m%1-1@x").arg(c));
+    }
+
+    void aFinishedPostLeavesWithItsResultAndItsOwner()
+    {
+        Fixture f;
+        QString error;
+        const qint64 e = f.add(QStringLiteral("finished"));
+        QVERIFY(f.queue->engineActivate(e));
+        const QString run = f.queue->find(e)->runId;
+        // F3 written, ngPost gone before the entry was taken out.
+        f.scalar(QStringLiteral("UPDATE post_runs SET state='terminal', result='success', "
+                                "result_recorded=1, finalization_state='complete' WHERE run_id=?"),
+                 { run });
+        const auto facts = f.store->restoreFacts(e, &error);
+        QVERIFY2(facts, qPrintable(error));
+        const RestoreDecision decision = decideRestore(*f.queue->find(e), *facts, RestoreChecks{});
+        QCOMPARE(decision.step, RestoreStep::Retire);
+        QVERIFY(f.queue->engineRestore(e, decision, *facts));
+        QVERIFY(!f.queue->find(e));
+        QVERIFY(!f.queue->order().contains(e));
+        QCOMPARE(f.scalar(QStringLiteral("SELECT result FROM post_runs WHERE run_id=?"), { run })
+                     .toString(),
+                 QStringLiteral("success"));
+        QCOMPARE(
+            f.scalar(QStringLiteral("SELECT owner_id FROM posts WHERE id=?"), { e }).toString(),
+            QStringLiteral("owner-A"));
+        QCOMPARE(f.scalar(QStringLiteral("SELECT COUNT(*) FROM post_queue WHERE post_id=?"), { e })
+                     .toInt(),
+                 0);
+    }
+
+    void aPreparedSetHeldSinceIsPreparedAgain()
+    {
+        Fixture f;
+        QString error;
+        PersistedQueueOptions o = makeOptions(QStringLiteral("held"), true);
+        const qint64 a = f.queue->submit(o, Origin::Quick, 3).postIds.value(0);
+        const QString run = f.queue->find(a)->runId;
+        const ArtifactSetRef ref{ QStringLiteral("set-h"), 1, 0, 0, QStringLiteral("/h") };
+        QVERIFY(f.queue->engineBeginPreparation(a, ref));
+        QVERIFY2(f.store->createArtifactSet(
+                     { ref.id, a, run, 1, 0, ref.root, QStringLiteral("/h/archives"), {} },
+                     &error),
+                 qPrintable(error));
+        QVERIFY(f.queue->engineRecordPrepared(a, ref));
+        QVERIFY2(f.store->recordPreparedArtifacts(a,
+                                                  run,
+                                                  ref.id,
+                                                  { { 0,
+                                                      QStringLiteral("/h/archives/held.rar"),
+                                                      1000,
+                                                      QStringLiteral("2026-11-29T10:00:00Z"),
+                                                      QStringLiteral("{\"dev\":1,\"ino\":11}"),
+                                                      QStringLiteral("archive"),
+                                                      true,
+                                                      QStringLiteral("alt.binaries.test") } },
+                                                  &error),
+                 qPrintable(error));
+        // Held after its preparation: its revision moved on, not its set.
+        QVERIFY(f.queue->setHeld({ a }, true, f.queue->view()).ok());
+        const quint64 revision = f.queue->find(a)->recipeRevision;
+        QVERIFY(revision > 0);
+        const auto facts = f.store->restoreFacts(a, &error);
+        QVERIFY2(facts, qPrintable(error));
+        QCOMPARE(facts->setState, QStringLiteral("verified"));
+        RestoreChecks checks;
+        checks.setIntact = true; // as the disk would say
+        const RestoreDecision decision = decideRestore(*f.queue->find(a), *facts, checks);
+        QCOMPARE(decision.step, RestoreStep::Prepared);
+        QVERIFY(f.queue->engineRestore(a, decision, *facts));
+        const QueueEntry *e = f.queue->find(a);
+        QCOMPARE(e->lifecycle, Lifecycle::Prepared);
+        QCOMPARE(e->artifacts.id, ref.id);
+        QVERIFY(e->held);
+        QCOMPARE(e->runId, run);
+        QCOMPARE(e->tabNumber, 3);
+        QCOMPARE(e->recipeRevision, revision);
+    }
+
+    void anotherSessionsPostIsNeverRestoredHere()
+    {
+        Fixture f;
+        QString error;
+        const qint64 a = f.add(QStringLiteral("theirs"));
+        QVERIFY(f.queue->engineActivate(a));
+        const auto facts = f.store->restoreFacts(a, &error);
+        QVERIFY2(facts, qPrintable(error));
+        f.scalar(QStringLiteral("UPDATE posts SET owner_id='owner-B' WHERE id=?"), { a });
+        error.clear();
+        QVERIFY(!f.store->restoreFacts(a, &error));
+        QVERIFY2(error.startsWith(QStringLiteral("not_owner")), qPrintable(error));
+        const RestoreDecision decision = decideRestore(*f.queue->find(a), *facts, RestoreChecks{});
+        QVERIFY(!f.queue->engineRestore(a, decision, *facts));
+        QCOMPARE(f.scalar(QStringLiteral("SELECT state FROM post_runs WHERE run_id=?"),
+                          { f.queue->find(a)->runId })
+                     .toString(),
+                 QStringLiteral("posting"));
+    }
+
     void aScanThatBreaksOffIsNoShorterList()
     {
         Fixture f;
@@ -3709,11 +4311,11 @@ private slots:
             QVERIFY(q.exec(QStringLiteral(
                 "CREATE TABLE schema_meta(key TEXT PRIMARY KEY, value TEXT NOT NULL)")));
             QVERIFY(q.exec(QStringLiteral("INSERT INTO schema_meta VALUES('version','5')")));
-            QVERIFY(
-                q.exec(QStringLiteral("CREATE TABLE posts(id INTEGER PRIMARY KEY AUTOINCREMENT,"
-                                      "created_at TEXT NOT NULL, started_at TEXT, finished_at TEXT,"
-                                      "nzb_name TEXT NOT NULL, nzb_path TEXT, status TEXT NOT NULL,"
-                                      "rar_pass TEXT)")));
+            QVERIFY(q.exec(QStringLiteral(
+                "CREATE TABLE posts(id INTEGER PRIMARY KEY AUTOINCREMENT,"
+                "created_at TEXT NOT NULL, started_at TEXT, finished_at TEXT,"
+                "nzb_name TEXT NOT NULL, nzb_path TEXT, status TEXT NOT NULL,"
+                "rar_pass TEXT, password_stored INTEGER DEFAULT 0, nb_files INTEGER DEFAULT 0)")));
             QVERIFY(q.exec(QStringLiteral("INSERT INTO posts(created_at, nzb_name, status) "
                                           "VALUES('2026-01-01', 'old', 'done')")));
         }

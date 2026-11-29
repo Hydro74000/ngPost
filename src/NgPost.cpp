@@ -1227,12 +1227,22 @@ bool NgPost::_resumePostFromHistory(const QString &ids, bool dryRun, bool assume
         if (groups.isEmpty())
             groups = getPostingGroups();
 
-        const PostingJobOptions options = ResumePlanner::jobOptions(_baseJobOptions(),
-                                                                    details,
-                                                                    nzbPath,
-                                                                    groups,
-                                                                    resumePlan,
-                                                                    from());
+        // Queued, its unstored secret only from what provably is its own (lot
+        // C5.10), never from whatever NZB sits at its path.
+        const PostingJobOptions options = _queueEngine
+            ? ResumePlanner::queuedJobOptions(_baseJobOptions(),
+                                              details,
+                                              nzbPath,
+                                              groups,
+                                              resumePlan,
+                                              from(),
+                                              _secretFiles(postId))
+            : ResumePlanner::jobOptions(_baseJobOptions(),
+                                        details,
+                                        nzbPath,
+                                        groups,
+                                        resumePlan,
+                                        from());
         if (_queueEngine) {
             if (!admitResume(postId, options, queue::Origin::Resume).accepted)
                 continue;
@@ -1290,15 +1300,19 @@ bool NgPost::resumePostGui(qint64 postId, PostingWidget *widget, QString *error)
         groups = getPostingGroups();
 
     if (_queueEngine) {
-        const QueueAdmission admission = admitResume(postId,
-                                                     ResumePlanner::jobOptions(_baseJobOptions(),
-                                                                               details,
-                                                                               nzbPath,
-                                                                               groups,
-                                                                               resumePlan,
-                                                                               from()),
-                                                     queue::Origin::Resume,
-                                                     widget);
+        // Its unstored secret only from what provably is its own, as at its
+        // activation (lot C5.10): never from whatever NZB sits at its path.
+        const QueueAdmission admission = admitResume(
+            postId,
+            ResumePlanner::queuedJobOptions(_baseJobOptions(),
+                                            details,
+                                            nzbPath,
+                                            groups,
+                                            resumePlan,
+                                            from(),
+                                            _secretFiles(postId)),
+            queue::Origin::Resume,
+            widget);
         if (!admission.accepted) {
             if (error)
                 *error = admission.error;

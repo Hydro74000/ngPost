@@ -7,6 +7,7 @@
 //========================================================================
 
 #include "QueueCapabilities.h"
+#include "QueueRestore.h"
 
 namespace queue
 {
@@ -111,6 +112,11 @@ Capability deferredCapability(Action action, const QueueEntry &entry)
     switch (action) {
     case Action::Move: return Capability::yes(false, QStringLiteral("maintenance_only"));
     case Action::Remove: return removeCapability(entry);
+    // Its restoration replayed: never run from there (lot C6.4).
+    case Action::Revalidate:
+        return isRestoreBlock(entry.blocked.code) || entry.lifecycle == Lifecycle::Recovering
+            ? Capability::yes()
+            : Capability::no(QStringLiteral("deferred"));
     default: return Capability::no(QStringLiteral("deferred"));
     }
 }
@@ -129,7 +135,9 @@ Capability capability(Action action, const QueueEntry &entry, const QueueFacts &
     const bool busy = entry.lifecycle == Lifecycle::Quiescing
         || entry.lifecycle == Lifecycle::Recovering;
     if (busy) {
-        if (action == Action::Revalidate && entry.blocked.isBlocked())
+        // A restoration's recovery is replayed until it is over (lot C6.4).
+        if (action == Action::Revalidate
+            && (entry.blocked.isBlocked() || entry.lifecycle == Lifecycle::Recovering))
             return Capability::yes();
         return Capability::no(QStringLiteral("busy"));
     }

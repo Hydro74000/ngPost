@@ -19,6 +19,7 @@
 #include "history/HistoryQueueStore.h"
 #include "history/NzbSecret.h"
 #include "history/OrphanClaims.h"
+#include "history/QueueReconstruction.h"
 #include "history/PostHistoryService.h"
 #include "history/ResumePlanner.h"
 #include "queue/OwnerLock.h"
@@ -182,6 +183,12 @@ struct Env
     quint16 externalPort = 0;
     //! Extra lines of the configuration.
     QString extraConfig;
+    //! The history of another session to start on (a crashed one's, lot C6.4).
+    QString dbOverride;
+    //! Runtimes as NgPost itself creates them: a resume from its history.
+    bool runtimesAsNgPost = false;
+    //! The session queue it runs.
+    QString queueId = QStringLiteral("session-test");
 
     ~Env()
     {
@@ -231,7 +238,7 @@ struct Env
         qputenv("NGPOST_FAKE_PAR2",
                 par2Script.isEmpty() ? QByteArray("write=4000") : par2Script.toLocal8Bit());
         store = std::make_unique<ServiceQueueStore>(ngPost->historyService());
-        queue = std::make_unique<PostQueue>(store.get(), QStringLiteral("session-test"));
+        queue = std::make_unique<PostQueue>(store.get(), queueId);
         renewExecutor();
         return true;
     }
@@ -244,12 +251,17 @@ struct Env
         executor = std::make_unique<PostingJobExecutor>(queue.get(),
                                                         [this](const QueueEntry &entry,
                                                                const JobExecutionContext &context) {
+            if (runtimesAsNgPost)
+                return ngPost->createQueueRuntimeForTest(entry, context);
             return new PostingJob(ngPost.get(), entry.options.job, context);
         },
                                                         QStringLiteral("owner-test"));
     }
 
-    QString dbPath() const { return root + QStringLiteral("/history.sqlite"); }
+    QString dbPath() const
+    {
+        return dbOverride.isEmpty() ? root + QStringLiteral("/history.sqlite") : dbOverride;
+    }
 
     PersistedQueueOptions post(const QString &name,
                                bool compress = false,
@@ -638,6 +650,38 @@ struct Claimant
         return out;
     }
 };
+
+//! Restored again until its tools' stops are recorded, as at each start, or
+//! until @p settled says it is as far as it goes.
+queuerestore::EntryReport restoreUntilSettled(
+    PostQueue &queue,
+    PostHistoryStore &store,
+    qint64 post,
+    const queuerestore::Hooks &hooks = {},
+    const std::function<bool(const queuerestore::EntryReport &)> &settled = {})
+{
+    queuerestore::EntryReport report;
+    QElapsedTimer waited;
+    waited.start();
+    do {
+        report = queuerestore::restore(queue, store, post, hooks);
+        if (report.step != RestoreStep::Recover || !report.error.isEmpty()
+            || (settled && settled(report)))
+            break;
+        QTest::qWait(100);
+    } while (waited.elapsed() < 20000);
+    return report;
+}
+
+//! The secret a post wrote in its own NZB files, as NgPost reads it back.
+RestoreChecks::Secret secretFromItsFiles(PostHistoryStore &store, qint64 post)
+{
+    QList<nzbsecret::Candidate> candidates;
+    for (const PostHistoryStore::RunHeader &header : store.runHeaders(post))
+        candidates << nzbsecret::Candidate{ header.headPath, { header.headIdentityJson } };
+    return nzbsecret::read(candidates) ? RestoreChecks::Secret::Available
+                                       : RestoreChecks::Secret::Missing;
+}
 
 //! Before the test application: the fake tools, or a controller that crashes.
 int beforeTests(int argc, char *argv[])
@@ -2510,6 +2554,415 @@ private slots:
         QVERIFY(!out.done());
         QCOMPARE(out.setsCleaned, 0);
         QVERIFY(!out.released);
+    }
+
+    void aResumeNeedsOnlyTheFilesItStillPosts()
+    {
+        Env env;
+        QString error;
+        QVERIFY2(env.start(&error), qPrintable(error));
+        const qint64 id = env.submit(env.post(QStringLiteral("partial")));
+        QVERIFY(env.queue->engineActivate(id));
+        // Its manifest: one file posted in full and gone since, one with an
+        // article still to post.
+        const QString gone = env.root + QStringLiteral("/gone.bin");
+        const QString left = env.root + QStringLiteral("/left.bin");
+        // Two articles of 16384 bytes, as its recipe cuts them.
+        QVERIFY(writeFile(left, QByteArray(20000, 'l')));
+        const qint64 mtime = QFileInfo(left).lastModified().toSecsSinceEpoch();
+        const QString db = env.dbPath();
+        QVERIFY(execSql(db,
+                        QStringLiteral("INSERT INTO post_files(post_id, ordinal, original_path, "
+                                       "size_bytes, mtime_epoch, total_articles, status) VALUES(?, "
+                                       "1, ?, 10, 1, 1, 'posted'), (?, 2, ?, 20000, ?, 2, "
+                                       "'posting')"),
+                        { id, gone, id, left, mtime }));
+        QVERIFY(execSql(db,
+                        QStringLiteral("INSERT INTO post_articles(file_id, part, status, msg_id) "
+                                       "SELECT id, 1, 'posted', 'p' || ordinal || '@x' FROM "
+                                       "post_files WHERE post_id=?"),
+                        { id }));
+        QVERIFY(execSql(db,
+                        QStringLiteral("INSERT INTO post_info(post_id, transfer_manifest_complete, "
+                                       "transfer_manifest_files) VALUES(?, 1, 2) ON CONFLICT("
+                                       "post_id) DO UPDATE SET transfer_manifest_complete=1, "
+                                       "transfer_manifest_files=2"),
+                        { id }));
+        PostHistoryStore store(db, false);
+        store.setOwnerId(QStringLiteral("owner-test"));
+        auto report = queuerestore::restore(*env.queue, store, id);
+        QVERIFY2(report.error.isEmpty(), qPrintable(report.error));
+        QCOMPARE(report.step, RestoreStep::Resume);
+        // What it still posts from gone: it waits, blocked.
+        QVERIFY(QFile::remove(left));
+        report = queuerestore::restore(*env.queue, store, id);
+        QVERIFY2(report.error.isEmpty(), qPrintable(report.error));
+        QCOMPARE(report.step, RestoreStep::Block);
+        QCOMPARE(report.reason, QStringLiteral("sources_changed"));
+        // Back, and revalidated: the restoration replayed, it resumes.
+        QVERIFY(writeFile(left, QByteArray(20000, 'l'), QDateTime::fromSecsSinceEpoch(mtime)));
+        env.queue->setRestoreFunction([&env, &store](qint64 post) {
+            return queuerestore::restore(*env.queue, store, post).error.isEmpty();
+        });
+        QVERIFY(env.queue->revalidate(id, env.queue->view()).ok());
+        QVERIFY(!env.queue->find(id)->blocked.isBlocked());
+        QVERIFY(env.queue->find(id)->transferManifestEngaged);
+    }
+
+    void aResumeWhoseManifestWentShortIsNeverPosted()
+    {
+        Env env;
+        env.runtimesAsNgPost = true;
+        QString error;
+        QVERIFY2(env.start(&error), qPrintable(error));
+        const qint64 id = env.submit(env.post(QStringLiteral("shortened")));
+        QVERIFY(env.queue->engineActivate(id));
+        // Two files engaged, the first one posted in full, the second with an
+        // article left.
+        const QString first = env.root + QStringLiteral("/first.bin");
+        const QString second = env.root + QStringLiteral("/second.bin");
+        QVERIFY(writeFile(first, QByteArray(10, 'f')));
+        QVERIFY(writeFile(second, QByteArray(20000, 's')));
+        const QString db = env.dbPath();
+        QVERIFY(execSql(db,
+                        QStringLiteral("INSERT INTO post_files(post_id, ordinal, original_path, "
+                                       "size_bytes, mtime_epoch, total_articles, status) VALUES(?, "
+                                       "1, ?, 10, 0, 1, 'posted'), (?, 2, ?, 20000, 0, 2, "
+                                       "'posting')"),
+                        { id, first, id, second }));
+        QVERIFY(execSql(db,
+                        QStringLiteral("INSERT INTO post_articles(file_id, part, status, msg_id) "
+                                       "SELECT id, 1, 'posted', 'p' || ordinal || '@x' FROM "
+                                       "post_files WHERE post_id=?"),
+                        { id }));
+        QVERIFY(execSql(db,
+                        QStringLiteral("INSERT INTO post_info(post_id, transfer_manifest_complete, "
+                                       "transfer_manifest_files) VALUES(?, 1, 2) ON CONFLICT("
+                                       "post_id) DO UPDATE SET transfer_manifest_complete=1, "
+                                       "transfer_manifest_files=2"),
+                        { id }));
+        PostHistoryStore store(db, false);
+        store.setOwnerId(QStringLiteral("owner-test"));
+        QCOMPARE(queuerestore::restore(*env.queue, store, id).step, RestoreStep::Resume);
+        // Its first file gone from the history since: nothing is posted.
+        QVERIFY(execSql(db,
+                        QStringLiteral("DELETE FROM post_articles WHERE file_id IN (SELECT id FROM "
+                                       "post_files WHERE post_id=? AND ordinal=1)"),
+                        { id }));
+        QVERIFY(execSql(db,
+                        QStringLiteral("DELETE FROM post_files WHERE post_id=? AND ordinal=1"),
+                        { id }));
+        const qsizetype before = env.mock.receivedArticles().size();
+        QVERIFY(env.queue->engineActivate(id));
+        QSignalSpy finished(env.executor.get(), &QueueExecutor::transferFinished);
+        env.executor->activate(id, env.queue->find(id)->runId, {});
+        QTRY_COMPARE_WITH_TIMEOUT(finished.size(), 1, 10000);
+        QTest::qWait(300);
+        QCOMPARE(env.mock.receivedArticles().size(), before);
+        QVERIFY(!finished.at(0).at(2).value<AttemptResult>().storeFailed);
+    }
+
+    void aResumeWhoseHistoryCannotBeReadIsKept()
+    {
+        Env env;
+        env.runtimesAsNgPost = true;
+        QString error;
+        QVERIFY2(env.start(&error), qPrintable(error));
+        const qint64 id = env.submit(env.post(QStringLiteral("unreadable")));
+        QVERIFY(env.queue->engineActivate(id));
+        const QString only = env.root + QStringLiteral("/only.bin");
+        QVERIFY(writeFile(only, QByteArray(20000, 'o')));
+        const QString db = env.dbPath();
+        QVERIFY(execSql(db,
+                        QStringLiteral("INSERT INTO post_files(post_id, ordinal, original_path, "
+                                       "size_bytes, mtime_epoch, total_articles, status) VALUES(?, "
+                                       "1, ?, 20000, 0, 2, 'posting')"),
+                        { id, only }));
+        QVERIFY(execSql(db,
+                        QStringLiteral("INSERT INTO post_articles(file_id, part, status, msg_id) "
+                                       "SELECT id, 1, 'posted', 'u1@x' FROM post_files WHERE "
+                                       "post_id=?"),
+                        { id }));
+        QVERIFY(execSql(db,
+                        QStringLiteral("INSERT INTO post_info(post_id, transfer_manifest_complete, "
+                                       "transfer_manifest_files) VALUES(?, 1, 1) ON CONFLICT("
+                                       "post_id) DO UPDATE SET transfer_manifest_complete=1, "
+                                       "transfer_manifest_files=1"),
+                        { id }));
+        PostHistoryStore store(db, false);
+        store.setOwnerId(QStringLiteral("owner-test"));
+        QCOMPARE(queuerestore::restore(*env.queue, store, id).step, RestoreStep::Resume);
+        // Its articles can no longer be read when it is to start: nothing is
+        // sent, and the attempt is kept for the history to come back.
+        QVERIFY(execSql(db, QStringLiteral("ALTER TABLE post_articles RENAME TO real_articles")));
+        QVERIFY(execSql(db,
+                        QStringLiteral("CREATE VIEW post_articles AS SELECT file_id, part, "
+                                       "abs(-9223372036854775808) AS pos, bytes, body_bytes, "
+                                       "status, msg_id, error, updated_at FROM real_articles")));
+        const qsizetype before = env.mock.receivedArticles().size();
+        QVERIFY(env.queue->engineActivate(id));
+        QSignalSpy finished(env.executor.get(), &QueueExecutor::transferFinished);
+        env.executor->activate(id, env.queue->find(id)->runId, {});
+        QTRY_COMPARE_WITH_TIMEOUT(finished.size(), 1, 10000);
+        const auto attempt = finished.at(0).at(2).value<AttemptResult>();
+        QVERIFY(attempt.storeFailed);
+        QVERIFY(!attempt.transferred);
+        QTest::qWait(300);
+        QCOMPARE(env.mock.receivedArticles().size(), before);
+    }
+
+    void aSourceGoneSinceItWasQueuedIsNeverPreparedFrom()
+    {
+        Env env;
+        QString error;
+        QVERIFY2(env.start(&error), qPrintable(error));
+        const qint64 id = env.submit(env.post(QStringLiteral("vanished"), true));
+        PostHistoryStore store(env.dbPath(), false);
+        store.setOwnerId(QStringLiteral("owner-test"));
+        QCOMPARE(queuerestore::restore(*env.queue, store, id).step, RestoreStep::Keep);
+        QVERIFY(QFile::remove(env.source(QStringLiteral("vanished"))));
+        const auto report = queuerestore::restore(*env.queue, store, id);
+        QVERIFY2(report.error.isEmpty(), qPrintable(report.error));
+        QCOMPARE(report.step, RestoreStep::Block);
+        QCOMPARE(report.reason, QStringLiteral("sources_changed"));
+    }
+
+    void aFolderChangedSinceItWasQueuedIsNeverPreparedFrom()
+    {
+        Env env;
+        QString error;
+        QVERIFY2(env.start(&error), qPrintable(error));
+        const QString folder = env.root + QStringLiteral("/show");
+        QVERIFY(QDir().mkpath(folder));
+        const QString episode = folder + QStringLiteral("/e01.mkv");
+        const QDateTime before = QDateTime::currentDateTimeUtc().addSecs(-3600);
+        QVERIFY(writeFile(episode, "first cut", before));
+#ifndef Q_OS_WIN
+        // A link in it, never listed: no change for all that.
+        QVERIFY(QFile::link(episode, folder + QStringLiteral("/latest.mkv")));
+#endif
+        PersistedQueueOptions options = env.post(QStringLiteral("show"), true);
+        options.job.files = { QFileInfo(folder) };
+        options.job.inputPaths = { folder };
+        PersistedSource source;
+        source.path = folder;
+        source.isDir = true;
+        source.sizeBytes = 4096 + 9;
+        options.sources = { source };
+        const qint64 id = env.submit(options);
+        QVERIFY(id > 0);
+        PostHistoryStore store(env.dbPath(), false);
+        store.setOwnerId(QStringLiteral("owner-test"));
+        QCOMPARE(queuerestore::restore(*env.queue, store, id).step, RestoreStep::Keep);
+        // Rewritten since, the same size: its inventory tells.
+        QVERIFY(writeFile(episode, "other cut", before.addSecs(60)));
+        const auto report = queuerestore::restore(*env.queue, store, id);
+        QVERIFY2(report.error.isEmpty(), qPrintable(report.error));
+        QCOMPARE(report.step, RestoreStep::Block);
+        QCOMPARE(report.reason, QStringLiteral("sources_changed"));
+    }
+
+    void aCrashedPreparationTakenUpAgainIsPreparedAnew()
+    {
+#ifndef PROVEN_SUPERVISION
+        QSKIP("nothing proves the stop of a tool here (lot C5.12b)");
+#else
+        MockNntpServer mock;
+        QVERIFY(mock.start());
+        QTemporaryDir facts;
+        const QJsonObject known = crashController(QStringLiteral("prep"),
+                                                  facts.path(),
+                                                  mock.port());
+        QVERIFY(!known.isEmpty());
+        const QString root = known.value(QStringLiteral("root")).toString();
+        const auto removeRoot = qScopeGuard([&root] { QDir(root).removeRecursively(); });
+        const qint64 post = known.value(QStringLiteral("post")).toInteger();
+        const QString setId = known.value(QStringLiteral("set")).toString();
+        const QString source = known.value(QStringLiteral("source")).toString();
+        const QString db = known.value(QStringLiteral("db")).toString();
+        Claimant next(db);
+        QVERIFY2(next.error.isEmpty(), qPrintable(next.error));
+        HistoryQueueStore adapter(&next.store);
+        PostQueue queue(&adapter, QStringLiteral("queue-R"));
+        QVERIFY(queue.load());
+        // Its generated password, never kept by the history, is drawn again.
+        const auto reroll = [](PersistedQueueOptions &o) {
+            o.job.rarPass = QStringLiteral("drawn-again");
+        };
+        queue.setRerollFunction(reroll);
+        const QString cut = queue.find(post)->runId;
+        const QString folder = next.store.artifactSet(setId)->plan.archiveDir;
+        // Something not provably its own in its old folder: let go of, the
+        // set is not settled, and the entry never runs meanwhile.
+        const auto old = next.store.artifactSet(setId);
+        const auto oldPlaces = PreparationWorkspace::plan(old->plan.root,
+                                                          post,
+                                                          old->plan.generation);
+        QVERIFY(oldPlaces);
+        const QString stranger = oldPlaces->setDir + QStringLiteral("/stranger.bin");
+        QVERIFY(writeFile(stranger, "not ours"));
+        auto report = restoreUntilSettled(queue,
+                                          next.store,
+                                          post,
+                                          {},
+                                          [](const queuerestore::EntryReport &r) {
+            return r.recovery.contains(QStringLiteral("workspace_kept"));
+        });
+        QVERIFY2(report.error.isEmpty(), qPrintable(report.error));
+        QCOMPARE(report.step, RestoreStep::Recover);
+        QCOMPARE(queue.find(post)->lifecycle, Lifecycle::Recovering);
+        QVERIFY(!queue.find(post)->isEligible());
+        QVERIFY(report.recovery.contains(QStringLiteral("workspace_kept")));
+        // Gone, and asked again: settled, then prepared anew.
+        QVERIFY(QFile::remove(stranger));
+        queue.setRestoreFunction([&queue, &next](qint64 id) {
+            return queuerestore::restore(queue, next.store, id).error.isEmpty();
+        });
+        QVERIFY(queue.revalidate(post, queue.view()).ok());
+        report = queuerestore::restore(queue, next.store, post);
+        QCOMPARE(report.step, RestoreStep::Keep);
+        const QueueEntry *e = queue.find(post);
+        QCOMPARE(e->lifecycle, Lifecycle::Queued);
+        QVERIFY(e->artifacts.isNull());
+        QVERIFY(e->runId != cut);
+        QCOMPARE(e->options.job.rarPass, QStringLiteral("drawn-again"));
+        QVERIFY(QFileInfo::exists(source));
+        QCOMPARE(
+            sqlValue(db,
+                     QStringLiteral("SELECT end_cause FROM post_runs WHERE run_id='%1'").arg(cut))
+                .toString(),
+            QStringLiteral("technical"));
+        // Its old set, let go of, settled with it as keepRar says.
+        QVERIFY(!QDir(folder).exists());
+        QVERIFY(!QDir(oldPlaces->setDir).exists());
+        QCOMPARE(sqlValue(db,
+                          QStringLiteral("SELECT state FROM post_artifact_sets WHERE "
+                                         "artifact_set_id='%1'")
+                              .arg(setId))
+                     .toString(),
+                 QStringLiteral("discarded"));
+        // Its next preparation is a new generation, in folders of its own.
+        QCOMPARE(e->lastGeneration, 1);
+        const ArtifactSetRef nextSet{ QStringLiteral("set-next"),
+                                      2,
+                                      e->recipeRevision,
+                                      0,
+                                      next.store.artifactSet(setId)->plan.root };
+        QVERIFY(queue.engineBeginPreparation(post, nextSet));
+        const auto places = PreparationWorkspace::plan(nextSet.root, post, 2);
+        QVERIFY(places && places->archiveDir != folder);
+        QString error;
+        QVERIFY2(next.store.createArtifactSet({ nextSet.id,
+                                                post,
+                                                queue.find(post)->runId,
+                                                2,
+                                                nextSet.recipeRevision,
+                                                places->root,
+                                                places->archiveDir,
+                                                places->stagingDir },
+                                              &error),
+                 qPrintable(error));
+        // Taken up again, its new preparation cut too: ended once more, the
+        // successor of the first never interrupted twice.
+        const QString second = queue.find(post)->runId;
+        PostQueue again(&adapter, QStringLiteral("queue-R"));
+        QVERIFY(again.load());
+        again.setRerollFunction(reroll);
+        QCOMPARE(again.find(post)->lastGeneration, 2);
+        QCOMPARE(queuerestore::restore(again, next.store, post).step, RestoreStep::Requeue);
+        QVERIFY(again.find(post)->runId != second);
+        QCOMPARE(sqlValue(db,
+                          QStringLiteral("SELECT COUNT(*) FROM post_runs WHERE post_id=%1 AND "
+                                         "end_cause='technical'")
+                              .arg(post))
+                     .toInt(),
+                 2);
+#endif
+    }
+
+    void aCrashedTransferTakenUpAgainPostsOnlyWhatIsLeft()
+    {
+#ifndef PROVEN_SUPERVISION
+        QSKIP("nothing proves the stop of a tool here (lot C5.12b)");
+#else
+        MockNntpServer mock;
+        QVERIFY(mock.start({ QStringLiteral("--slow-mode-ms"), QStringLiteral("400") }));
+        QTemporaryDir facts;
+        const QJsonObject known = crashController(QStringLiteral("transfer"),
+                                                  facts.path(),
+                                                  mock.port());
+        QVERIFY(!known.isEmpty());
+        const QString root = known.value(QStringLiteral("root")).toString();
+        const auto removeRoot = qScopeGuard([&root] { QDir(root).removeRecursively(); });
+        const qint64 post = known.value(QStringLiteral("post")).toInteger();
+        const QString db = known.value(QStringLiteral("db")).toString();
+        const int total = sqlValue(db,
+                                   QStringLiteral("SELECT SUM(total_articles) FROM post_files "
+                                                  "WHERE post_id=%1")
+                                       .arg(post))
+                              .toInt();
+        const int confirmed = sqlValue(db,
+                                       QStringLiteral("SELECT COUNT(*) FROM post_articles a JOIN "
+                                                      "post_files f ON f.id=a.file_id WHERE "
+                                                      "f.post_id=%1 AND a.status='posted'")
+                                           .arg(post))
+                                  .toInt();
+        QVERIFY(total > confirmed);
+        // Another ngPost starting on that history takes the crashed queue over.
+        Env env;
+        env.externalPort = mock.port();
+        env.dbOverride = db;
+        env.runtimesAsNgPost = true;
+        env.queueId = QStringLiteral("session-next");
+        env.extraConfig = QStringLiteral("HISTORY_STORE_PASSWORDS = false\n");
+        QString error;
+        QVERIFY2(env.start(&error), qPrintable(error));
+        PostHistoryStore store(db, false);
+        QVERIFY2(store.initialize(&error), qPrintable(error));
+        store.setOwnerId(QStringLiteral("owner-test"));
+        const orphanclaims::Result claimed = orphanclaims::claim(store,
+                                                                 store.databaseFile(),
+                                                                 env.queueId,
+                                                                 Domain::Session);
+        QVERIFY2(claimed.error.isEmpty(), qPrintable(claimed.error));
+        QCOMPARE(claimed.entries, 1);
+        QVERIFY(env.queue->load());
+        const QString cut = env.queue->find(post)->runId;
+        // Its secret was never kept by the history: once a transfer began, no
+        // new one is drawn, the resume waits.
+        auto report = restoreUntilSettled(*env.queue, store, post);
+        QVERIFY2(report.error.isEmpty(), qPrintable(report.error));
+        QCOMPARE(report.step, RestoreStep::Block);
+        QCOMPARE(report.reason, QStringLiteral("password_required"));
+        // Its cut attempt ended there and then, once.
+        const QString successor = env.queue->find(post)->runId;
+        QVERIFY(successor != cut);
+        // Read back from what it wrote: the resume goes on, never interrupted
+        // a second time.
+        queuerestore::Hooks hooks;
+        hooks.secret = [&store, post](const QueueEntry &, bool) {
+            return secretFromItsFiles(store, post);
+        };
+        report = queuerestore::restore(*env.queue, store, post, hooks);
+        QVERIFY2(report.error.isEmpty(), qPrintable(report.error));
+        QCOMPARE(report.step, RestoreStep::Resume);
+        const QueueEntry *e = env.queue->find(post);
+        QVERIFY(e->transferManifestEngaged);
+        QCOMPARE(e->runId, successor);
+        QCOMPARE(
+            sqlValue(db,
+                     QStringLiteral("SELECT end_cause FROM post_runs WHERE run_id='%1'").arg(cut))
+                .toString(),
+            QStringLiteral("technical"));
+        // Only what was not confirmed is posted again.
+        const qsizetype before = mock.receivedArticles().size();
+        QVERIFY(env.queue->engineActivate(post));
+        QSignalSpy finished(env.executor.get(), &QueueExecutor::transferFinished);
+        env.executor->activate(post, e->runId, e->artifacts.id);
+        QTRY_COMPARE_WITH_TIMEOUT(finished.size(), 1, 30000);
+        QCOMPARE(mock.receivedArticles().size() - before,
+                 static_cast<qsizetype>(total - confirmed));
+#endif
     }
 
     void aCrashedTransferKeepsWhatItsResumeNeeds()

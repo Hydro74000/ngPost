@@ -241,6 +241,7 @@ private:
     //! The groups of each file to post, as its manifest froze them (lot C5.8).
     QHash<QString, QStringList> _frozenGroups;
     bool _activationStoreFailed = false; //!< its manifest could not be read
+    QString _activationRefused;          //!< why its history could not be read
     int _nfoCopiesAsked = 0;             //!< .nfo copies into the archive folder attempted
 
     const QList<QString>
@@ -438,6 +439,9 @@ public:
     bool activateTransfer(const PreparedManifest &given);
     //! activateTransfer() failed because the history could not be read.
     bool activationStoreFailed() const { return _activationStoreFailed; }
+    //! A queue runtime whose options could not be read from the history (lot
+    //! C6.4): its activation sends nothing and says the history failed.
+    void refuseActivation(const QString &why) { _activationRefused = why; }
     //! What a verified set publishes, from its durable record (lot C5.8).
     static PreparedManifest manifestOf(const PostHistoryStore::ArtifactSetRecord &set);
     //! Why a compression with obfuscated names is refused where no stop of a
@@ -579,6 +583,7 @@ private:
     bool _loadWorkspace(const PostHistoryStore::ArtifactSetRecord *known = nullptr);
     bool _syncPreparedFiles(QString *failure);
     bool _recordPreparedSet(QString *failure);
+    bool _resumeManifestIntact();
     PreparedManifest _loadPreparedSet(QString *failure);
     void _freezeGroups(const QList<PostHistoryStore::ArtifactRecord> &artifacts);
     QString _archiveFolder(const QString &tmpFolder, const QString &archiveName) const;

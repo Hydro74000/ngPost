@@ -2480,7 +2480,8 @@ bool PostHistoryStore::loadPostInfoRecord(qint64 postId, PostInfoRecord *record,
     record->startedAt = valueString(p, "started_at");
     record->nzbPath = valueString(p, "nzb_path");
     record->rarName = valueString(p, "rar_name");
-    record->rarPass = valueString(p, "rar_pass");
+    // As loadPostDetails(): only a password said to be this post's (lot C6.4).
+    record->rarPass = record->post.passwordStored ? valueString(p, "rar_pass") : QString();
     record->from = valueString(p, "from_addr");
     record->nbArticlesPosted = valueInt(p, "nb_articles_posted");
 
@@ -2547,12 +2548,15 @@ bool PostHistoryStore::loadPostDetails(qint64 postId, PostDetails *details, QStr
         return false;
     QSqlDatabase db = dbFor(_connectionName(), _dbPath, error);
     QSqlQuery p(db);
-    p.prepare(QStringLiteral("SELECT p.*, COALESCE(group_concat(g.group_name, ','), '') AS groups_text,"
-                             "i.par2_pct AS info_par2_pct,"
-                             "i.article_size_bytes AS info_article_size_bytes "
-                             "FROM posts p LEFT JOIN post_groups g ON g.post_id=p.id "
-                             "LEFT JOIN post_info i ON i.post_id=p.id "
-                             "WHERE p.id=? GROUP BY p.id"));
+    p.prepare(
+        QStringLiteral("SELECT p.*, COALESCE(group_concat(g.group_name, ','), '') AS groups_text,"
+                       "i.par2_pct AS info_par2_pct,"
+                       "i.article_size_bytes AS info_article_size_bytes,"
+                       "i.transfer_manifest_files AS info_manifest_files,"
+                       "COALESCE(i.transfer_manifest_complete, 0) AS info_manifest_engaged "
+                       "FROM posts p LEFT JOIN post_groups g ON g.post_id=p.id "
+                       "LEFT JOIN post_info i ON i.post_id=p.id "
+                       "WHERE p.id=? GROUP BY p.id"));
     p.addBindValue(postId);
     if (!p.exec()) {
         setError(error, p);
@@ -2564,6 +2568,9 @@ bool PostHistoryStore::loadPostDetails(qint64 postId, PostDetails *details, QStr
         return false;
     }
     details->post.id = postId;
+    const QVariant engaged = p.value(QStringLiteral("info_manifest_files"));
+    details->engagedFiles = engaged.isNull() ? -1 : engaged.toInt();
+    details->manifestEngaged = p.value(QStringLiteral("info_manifest_engaged")).toInt() != 0;
     details->post.nzbName = valueString(p, "nzb_name");
     details->post.status = valueString(p, "status");
     details->post.groups = valueString(p, "groups_text");
@@ -2579,7 +2586,9 @@ bool PostHistoryStore::loadPostDetails(qint64 postId, PostDetails *details, QStr
     details->post.resumeReason = valueString(p, "resume_reason");
     details->nzbPath = valueString(p, "nzb_path");
     details->rarName = valueString(p, "rar_name");
-    details->rarPass = valueString(p, "rar_pass");
+    // Only a password said to be this post's: one an edit replaced while the
+    // history kept none is never read back (lot C6.4).
+    details->rarPass = details->post.passwordStored ? valueString(p, "rar_pass") : QString();
     details->passwordOrigin = valueString(p, "password_origin");
     details->from = valueString(p, "from_addr");
     details->obfuscateArticles = valueBool(p, "obfuscate_articles");

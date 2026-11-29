@@ -59,7 +59,24 @@ ResumePlanner::Decision ResumePlanner::check(qint64 postId, QString *error)
 
     if (details.files.isEmpty()) {
         decision.state = ResumeState::NotResumable;
-        decision.reason = tr("posting never started; nothing to resume");
+        // Said to have ended, or engaged its manifest, with files: it has none
+        // left in the history.
+        decision.reason = details.post.nbFiles > 0 || details.manifestEngaged
+                || details.engagedFiles > 0
+            ? tr("the history no longer holds every file of this post")
+            : tr("posting never started; nothing to resume");
+        return decision;
+    }
+    // As its admission to the queue checks it (lot C6.4): never a manifest
+    // the history no longer holds whole.
+    const auto intact = _store->manifestIntact(postId, error);
+    if (!intact) {
+        decision.reason = error ? *error : tr("cannot load post");
+        return decision;
+    }
+    if (!*intact) {
+        decision.state = ResumeState::NotResumable;
+        decision.reason = tr("the history no longer holds every file of this post");
         return decision;
     }
 

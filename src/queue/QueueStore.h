@@ -16,6 +16,7 @@
 #define QUEUE_QUEUESTORE_H
 
 #include "queue/QueueEntry.h"
+#include "queue/QueueRestore.h"
 
 #include <QHash>
 #include <QList>
@@ -113,6 +114,12 @@ struct QueueTransaction
                 return QStringLiteral("conflicting_operations");
         if (finished.intersects(renewed))
             return QStringLiteral("conflicting_operations");
+        for (qint64 id : restoreRetirals)
+            if (renewed.contains(id) || finished.contains(id) || removals.contains(id))
+                return QStringLiteral("conflicting_operations");
+        for (auto it = restoreGuards.cbegin(); it != restoreGuards.cend(); ++it)
+            if (!expectedRuns.contains(it.key()) || !expectedRevisions.contains(it.key()))
+                return QStringLiteral("missing_precondition");
         QSet<qint64> stated = renewed + finished;
         for (const AttemptResult &attempt : results)
             stated.insert(attempt.postId);
@@ -136,11 +143,34 @@ struct QueueTransaction
     std::optional<PostNowIntent> setIntent;
     QString dropIntentId;
 
+    // --- restoration of a queue taken up again (lot C6.4) ---
+    //! Post id -> the facts its restoration was decided on: anything else in
+    //! the history now, and nothing is written.
+    QHash<qint64, RestoreFacts> restoreGuards;
+    //! Entries written while their run keeps the state it has: a restored
+    //! entry's lifecycle says nothing of what its run went through.
+    QSet<qint64> keepRunStates;
+    //! Of renewRuns, the runs cut on their way (a crash): ended interrupted
+    //! for a technical cause, not kept.
+    QSet<qint64> technicalRenewals;
+    //! Posts whose articles caught on their way are unknown again.
+    QList<qint64> normalizeArticles;
+    //! Entries leaving with their run and result as they are, their owner
+    //! kept for what is left to recover.
+    QList<qint64> restoreRetirals;
+    //! Posts whose recipe's secret this command changed (an edit): the history's
+    //! password flags follow it, and only then (lot C6.4).
+    QSet<qint64> secretEdits;
+    //! Post id -> a generated password drawn again before any transfer (§5.3),
+    //! written as the history keeps passwords. A secret: never logged.
+    QHash<qint64, QString> drawnSecrets;
+
     bool isEmpty() const
     {
         return upserts.isEmpty() && existingAdmissions.isEmpty() && removals.isEmpty()
             && renewRuns.isEmpty() && orders.isEmpty() && !setIntent && dropIntentId.isEmpty()
-            && results.isEmpty() && finalizations.isEmpty() && releases.isEmpty();
+            && results.isEmpty() && finalizations.isEmpty() && releases.isEmpty()
+            && restoreRetirals.isEmpty() && normalizeArticles.isEmpty();
     }
 };
 

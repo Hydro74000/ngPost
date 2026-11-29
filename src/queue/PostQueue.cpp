@@ -69,6 +69,11 @@ void PostQueue::setRevalidateFunction(std::function<BlockReason(const QueueEntry
     _revalidate = std::move(revalidate);
 }
 
+void PostQueue::setRestoreFunction(std::function<bool(qint64 postId)> restore)
+{
+    _restore = std::move(restore);
+}
+
 bool PostQueue::load(QString *error)
 {
     QString err;
@@ -297,6 +302,7 @@ bool PostQueue::apply(const QueueTransaction &transaction, QueueCommit *result)
             changedIds << it.key();
     }
     QList<qint64> removedIds = transaction.removals;
+    removedIds << transaction.restoreRetirals;
     for (const FinalizationStep &step : transaction.finalizations)
         removedIds << step.postId;
     for (qint64 id : removedIds)
@@ -646,19 +652,26 @@ QueueCommandResult PostQueue::edit(qint64 postId,
     // again; a file added since would go without ever being posted.
     const bool deletesFromNow = !entry.options.job.delFilesAfterPost
         && options.job.delFilesAfterPost;
-    if ((entry.lifecycle == Lifecycle::Prepared
-         && changedClass.contains(FieldClass::ArtifactRecipe))
-        || (deletesFromNow && !entry.artifacts.isNull())) {
+    // Its recipe changed: whatever holds its set, prepared or blocked since a
+    // restoration (lot C6.4), the set is no longer what it would make.
+    if (!entry.artifacts.isNull()
+        && (changedClass.contains(FieldClass::ArtifactRecipe) || deletesFromNow)) {
         releaseArtifacts(entry, entry.options.job.keepRar);
         if (entry.lifecycle == Lifecycle::Prepared)
             entry.lifecycle = Lifecycle::Queued;
     }
+    // Its secret changed: the history says so with the edit (lot C6.4).
+    const bool secret = entry.options.job.rarPass != options.job.rarPass
+        || entry.options.job.declaredPassword != options.job.declaredPassword
+        || entry.options.passwordOrigin != options.passwordOrigin;
     entry.options = options;
     entry.name = QFileInfo(options.job.nzbFilePath).completeBaseName();
     ++entry.recipeRevision;
 
     QueueTransaction tx;
     tx.upserts << entry;
+    if (secret)
+        tx.secretEdits << postId;
     // A set kept while its groups change: the groups drawn for its files go,
     // the transfer draws them from the new ones (lot C5.8).
     if (!entry.artifacts.isNull() && changedClass.contains(FieldClass::TransferGeometry))
@@ -750,6 +763,20 @@ QueueCommandResult PostQueue::revalidate(qint64 postId, const QueueView &seen)
     if (!error.isEmpty())
         return QueueCommandResult::rejected(error);
     QueueEntry entry = _entries.value(postId);
+    // A restoration's block, or its recovery, is lifted only by the
+    // restoration replayed.
+    if (isRestoreBlock(entry.blocked.code) || entry.lifecycle == Lifecycle::Recovering) {
+        if (!_restore || !_restore(postId))
+            return QueueCommandResult::rejected(QStringLiteral("still_blocked"),
+                                                entry.blocked.code);
+        const QueueEntry *now = find(postId);
+        if (now && now->blocked.isBlocked())
+            return QueueCommandResult::rejected(QStringLiteral("still_blocked"), now->blocked.code);
+        // Its sources or tools to settle again first: not runnable yet.
+        if (now && now->lifecycle == Lifecycle::Recovering)
+            return QueueCommandResult::rejected(QStringLiteral("recovering"));
+        return QueueCommandResult::done({ postId });
+    }
     entry.blocked = _revalidate ? _revalidate(entry) : BlockReason{};
     ++entry.recipeRevision;
     QueueTransaction tx;
@@ -1110,6 +1137,103 @@ bool PostQueue::engineFailPreparation(qint64 postId, PrepStep step, const QStrin
                                         { QStringLiteral("error"), error } } } })
             .toJson(QJsonDocument::Compact));
     return removeData({ postId }, RemovePolicy::Default, { { postId, outcome } }).ok();
+}
+
+namespace
+{
+//! The lifecycle a restoration leaves @p entry in, and what goes with it.
+void restoredEntry(QueueEntry &entry, const RestoreDecision &decision, QueueTransaction &tx)
+{
+    switch (decision.step) {
+    case RestoreStep::Recover: entry.lifecycle = Lifecycle::Recovering; break;
+    case RestoreStep::Finalize: entry.lifecycle = Lifecycle::Finalizing; break;
+    case RestoreStep::Resume:
+        entry.lifecycle = Lifecycle::Queued;
+        entry.transferManifestEngaged = true;
+        break;
+    case RestoreStep::Prepared: entry.lifecycle = Lifecycle::Prepared; break;
+    case RestoreStep::Block:
+        entry.lifecycle = Lifecycle::Queued;
+        entry.blocked = decision.reason;
+        break;
+    default: entry.lifecycle = Lifecycle::Queued; break;
+    }
+    // The attempt ended: what it had on its way is unknown, and it is over once.
+    if (decision.interruptRun || decision.step == RestoreStep::Resume)
+        tx.normalizeArticles << entry.postId;
+    if (decision.interruptRun) {
+        tx.renewRuns << entry.postId;
+        tx.technicalRenewals << entry.postId;
+        tx.interruptedActiveMs.insert(entry.postId, 0);
+    }
+}
+} // namespace
+
+bool PostQueue::engineRestore(qint64 postId,
+                              const RestoreDecision &decision,
+                              const RestoreFacts &facts,
+                              RestoreDecision *applied)
+{
+    if (applied)
+        *applied = decision;
+    // Only the entry the decision was taken on, as the history held it.
+    const auto found = _entries.constFind(postId);
+    if (found == _entries.cend() || found->runId != facts.runId
+        || found->recipeRevision != facts.recipeRevision)
+        return false;
+    if (decision.step == RestoreStep::Keep)
+        return true;
+    QueueEntry entry = *found;
+    QueueTransaction tx;
+    tx.expectedRuns.insert(postId, facts.runId);
+    tx.expectedRevisions.insert(postId, facts.recipeRevision);
+    tx.restoreGuards.insert(postId, facts);
+    if (decision.step == RestoreStep::Retire) {
+        // Its run and result as they are; its owner kept for what is left.
+        tx.restoreRetirals << postId;
+        const bool dropsIntent = addLeaving(tx, { postId });
+        if (!apply(tx))
+            return false;
+        if (dropsIntent)
+            emit intentDropped(postId, QStringLiteral("target_removed"));
+        return true;
+    }
+    const QString before = entry.blocked.code;
+    clearUnprovenStop(entry);
+    if (isRestoreBlock(entry.blocked.code))
+        entry.blocked = {};
+    entry.slot = Slot::None;
+    RestoreDecision written = decision;
+    if (decision.reroll) {
+        // Drawn first: without a new secret, its set and its secret stay.
+        PersistedQueueOptions drawn = entry.options;
+        drawn.job.rarPass.clear();
+        if (_reroll)
+            _reroll(drawn);
+        if (drawn.job.rarPass.isEmpty()) {
+            written.step = RestoreStep::Block;
+            written.reason = { QStringLiteral("password_required"), {} };
+            written.reroll = false;
+        } else {
+            entry.options = drawn;
+            tx.drawnSecrets.insert(postId, drawn.job.rarPass);
+        }
+    }
+    // A set let go of and kept by nobody is settled before the entry may run.
+    const bool settleFirst = written.step == RestoreStep::Requeue && !entry.artifacts.isNull()
+        && !entry.options.job.keepRar;
+    if (written.step == RestoreStep::Requeue)
+        releaseArtifacts(entry, entry.options.job.keepRar);
+    if (applied)
+        *applied = written;
+    restoredEntry(entry, written, tx);
+    if (settleFirst)
+        entry.lifecycle = Lifecycle::Recovering;
+    if (entry.blocked.code != before || written.reroll)
+        ++entry.recipeRevision;
+    tx.keepRunStates << postId;
+    tx.upserts << entry;
+    return apply(tx);
 }
 
 } // namespace queue

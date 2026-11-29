@@ -344,6 +344,20 @@ NgPost::QueueAdmission NgPost::admitResume(qint64 postId,
     QueueAdmission admission;
     if (!_queueAdmissionConfirmed(&admission))
         return admission;
+    // Never from a manifest the history no longer holds whole (lot C6.4).
+    QString error;
+    const auto intact = _historyService ? _historyService->manifestIntact(postId, &error)
+                                        : std::optional<bool>();
+    if (!intact || !*intact) {
+        admission.outcome = intact ? QueueAdmission::Outcome::Refused
+                                   : QueueAdmission::Outcome::RetryableFailure;
+        admission.error = intact
+            ? tr("the history no longer holds every file of post %1").arg(postId)
+            : error;
+        _error(tr("Post %1 cannot be resumed: %2").arg(postId).arg(admission.error),
+               ERROR_CODE::ERR_HISTORY);
+        return admission;
+    }
     const QueueCommandResult result = _postQueue->enqueueExisting(postId,
                                                                   _queueRecipe(options),
                                                                   origin);
@@ -430,10 +444,21 @@ PostingJob *NgPost::_createQueueRuntime(const QueueEntry &entry, const JobExecut
         // Its transfer manifest is engaged: what is left of it is resumed from
         // the history, never prepared nor sent again.
         QString error;
-        if (!_queuedResumeOptions(entry.postId, entry.options.job, &options, &error)) {
+        bool storeFailed = false;
+        if (!_queuedResumeOptions(entry.postId,
+                                  entry.options.job,
+                                  &options,
+                                  &error,
+                                  &storeFailed)) {
             _error(tr("Post %1 cannot be resumed: %2").arg(entry.postId).arg(error),
                    ERROR_CODE::ERR_HISTORY);
-            return nullptr;
+            if (!storeFailed)
+                return nullptr;
+            // The history unreadable: the attempt is kept for later, never
+            // ended for it (lot C6.4).
+            auto *job = new PostingJob(this, entry.options.job, context, view);
+            job->refuseActivation(error);
+            return job;
         }
     }
     return new PostingJob(this, options, context, view);
@@ -453,12 +478,15 @@ static bool forgetsSessionSecretsForTest()
 bool NgPost::_queuedResumeOptions(qint64 postId,
                                   const PostingJobOptions &original,
                                   PostingJobOptions *options,
-                                  QString *error)
+                                  QString *error,
+                                  bool *storeFailed)
 {
     PostHistoryStore::PostDetails details;
     QString err;
     if (!_historyService || !_historyService->loadPostDetails(postId, &details, &err)) {
         *error = err.isEmpty() ? tr("history store is not available") : err;
+        if (storeFailed)
+            *storeFailed = true;
         return false;
     }
     const ResumePlanner::JobPlan plan = ResumePlanner::buildJobPlan(details);

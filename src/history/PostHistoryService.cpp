@@ -1042,6 +1042,17 @@ bool PostHistoryService::recordArtifactMarker(qint64 postId,
     return ok;
 }
 
+std::optional<bool> PostHistoryService::manifestIntact(qint64 postId, QString *error)
+{
+    QString err;
+    std::optional<bool> intact;
+    _invokeBlocking(
+        [&](PostHistoryWorker *worker) { intact = worker->store().manifestIntact(postId, &err); });
+    if (error)
+        *error = err;
+    return intact;
+}
+
 QList<PostHistoryStore::InventoryEntry> PostHistoryService::sourceInventory(qint64 postId,
                                                                             QString *error)
 {

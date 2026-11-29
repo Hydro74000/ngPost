@@ -4713,6 +4713,10 @@ One thing does change for such a script: the old configuration file has no POST_
         <source>%1 could not be queued after %2 attempts: drop it again to post it</source>
         <translation>%1 could not be queued after %2 attempts: drop it again to post it</translation>
     </message>
+    <message>
+        <source>the history no longer holds every file of post %1</source>
+        <translation>the history no longer holds every file of post %1</translation>
+    </message>
 </context>
 <context>
     <name>NntpCheckCon</name>
@@ -7087,6 +7091,10 @@ Set PAR2_SOURCE = custom and fix PAR2_PATH in the configuration (PAR2 Settings i
         <source>The temporary files of %1 are kept in %2: this system cannot prove that the tool that wrote them has stopped. Delete that folder once you are sure it has.</source>
         <translation>The temporary files of %1 are kept in %2: this system cannot prove that the tool that wrote them has stopped. Delete that folder once you are sure it has.</translation>
     </message>
+    <message>
+        <source>The history no longer holds every file of %1: nothing is posted.</source>
+        <translation>The history no longer holds every file of %1: nothing is posted.</translation>
+    </message>
 </context>
 <context>
     <name>PostingWidget</name>
@@ -7520,6 +7528,10 @@ Some Usenet indexes ask for one.</translation>
         <location line="+3"/>
         <source>post can be resumed</source>
         <translation>post can be resumed</translation>
+    </message>
+    <message>
+        <source>the history no longer holds every file of this post</source>
+        <translation>the history no longer holds every file of this post</translation>
     </message>
 </context>
 <context>

@@ -29,6 +29,7 @@
 #include "postinfo/PostInfoTemplate.h"
 #include "tools/ExternalToolProcess.h"
 #include "tools/ExternalToolResolver.h"
+#include "tools/PreparedSet.h"
 #include "utils/AtomicPublish.h"
 #include "utils/NativeFileIdentity.h"
 #include "utils/NoReplaceRename.h"
@@ -1102,6 +1103,8 @@ bool PostingJob::activateTransfer(const PreparedManifest &given)
     // (lot C5.8); the history unreadable, nothing starts and its runtime says so.
     PreparedManifest manifest = given;
     QString failure;
+    if (!_resumeManifestIntact())
+        return false;
     if (_queueRuntime && !_context.setId.isEmpty()) {
         const PreparedManifest checked = _loadPreparedSet(&failure);
         if (_activationStoreFailed) {
@@ -4235,6 +4238,36 @@ PreparedManifest PostingJob::manifestOf(const PostHistoryStore::ArtifactSetRecor
     return manifest;
 }
 
+//! A queued resume posts only from a manifest the history holds whole (lot
+//! C6.4); the history unreadable, nothing starts and the post waits for it.
+bool PostingJob::_resumeManifestIntact()
+{
+    if (!_activationRefused.isEmpty()) {
+        _activationStoreFailed = true;
+        _error(tr("History database error: %1").arg(_activationRefused));
+        return false;
+    }
+    if (!_queueRuntime || !_resumeFromHistory)
+        return true;
+    PostHistoryService *history = _ngPost->historyService();
+    QString err;
+    const auto intact = history ? history->manifestIntact(_context.postId, &err)
+                                : std::optional<bool>();
+    if (!intact) {
+        _activationStoreFailed = true;
+        _error(tr("History database error: %1")
+                   .arg(err.isEmpty() ? QStringLiteral("no history") : err));
+        return false;
+    }
+    if (!*intact) {
+        _error(
+            tr("The history no longer holds every file of %1: nothing is posted.").arg(_nzbName));
+        _abortBeforeTransfer(_resumeFromHistory);
+        return false;
+    }
+    return true;
+}
+
 //! Queue runtime activated on a prepared set (lot C5.8): its durable manifest
 //! only, never a scan, checked in full; any doubt and nothing is posted.
 PreparedManifest PostingJob::_loadPreparedSet(QString *failure)
@@ -4255,24 +4288,20 @@ PreparedManifest PostingJob::_loadPreparedSet(QString *failure)
                                     err.isEmpty() ? QStringLiteral("no history") : err);
         return {};
     }
-    if (set->state != QLatin1String("verified") || set->plan.postId != _context.postId)
-        return refuse(QStringLiteral("not a verified set of this post"));
     if (!_context.setCurrent)
         return refuse(QStringLiteral("no longer the set of its post"));
-    if (!_loadWorkspace(&*set) || !_workspace
-        || _workspace->verify(_context.setId, _markerJson) != PreparationWorkspace::Status::Ours)
+    // A resume checks only the files it still posts from (lot C6.4): one
+    // already posted in full may be gone, its proofs and places stay.
+    const auto needed = _resumeFromHistory
+        ? std::function<bool(const QString &)>([this](const QString &path) {
+        return _resumeFileStatesByPath.contains(QFileInfo(path).absoluteFilePath());
+    })
+        : std::function<bool(const QString &)>();
+    const QString why = preparedset::refusal(*set, _context.postId, needed);
+    if (!why.isEmpty())
+        return refuse(why);
+    if (!_loadWorkspace(&*set) || !_workspace)
         return refuse(QStringLiteral("its folder is no longer provably its own"));
-    for (const PostHistoryStore::ArtifactRecord &artifact : set->artifacts) {
-        if (!artifact.publish)
-            continue;
-        NativeFileIdentity now;
-        const auto recorded = NativeFileIdentity::fromJson(artifact.identityJson);
-        if (!recorded
-            || NativeFileIdentity::probe(artifact.path, &now)
-                != NativeFileIdentity::Presence::Present
-            || now.directory || now.link || !now.unchanged(*recorded))
-            return refuse(artifact.path);
-    }
     _freezeGroups(set->artifacts);
     return manifestOf(*set);
 }
