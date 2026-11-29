@@ -500,7 +500,8 @@ private slots:
                                  10000);
         QVERIFY(queue->find(id)->held);
         QVERIFY(queue->find(id)->transferManifestEngaged);
-        const int beforeResume = env.mock.receivedArticles().size();
+        const int beforeResume = env.settledArticles(); // what was on its way has landed
+        QVERIFY(beforeResume >= 0);
         QTest::qWait(300);
         QCOMPARE(env.mock.receivedArticles().size(), beforeResume); // held: nothing goes
         QCOMPARE(
@@ -601,7 +602,8 @@ private slots:
             again.write(QByteArray(2000000, '\0'));
             QVERIFY(again.setFileTime(mtime, QFileDevice::FileModificationTime));
         }
-        const int before = env.mock.receivedArticles().size();
+        const int before = env.settledArticles(); // what was on its way has landed
+        QVERIFY(before >= 0);
         // First the history cannot be read at its activation: a technical
         // pause, its set kept for the next attempt (lot C5.8).
         qputenv("NGPOST_TEST_ARTIFACTS_UNREADABLE", "1");
@@ -1440,7 +1442,8 @@ private slots:
         body.replace("tampered-42", "forged--42!");
         QVERIFY(witness.seek(0) && witness.write(body) == body.size());
         witness.close();
-        const int before = env.mock.receivedArticles().size();
+        const int before = env.settledArticles(); // what was on its way has landed
+        QVERIFY(before >= 0);
         qputenv("NGPOST_TEST_FORGET_SESSION_SECRETS", "1");
         QVERIFY(queue->setHeld({ id }, false, queue->view()).ok());
         QTest::qWait(1500);
