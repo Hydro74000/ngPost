@@ -445,6 +445,8 @@ private:
     const bool _queueEngine = qEnvironmentVariable("NGPOST_QUEUE_ENGINE") == QLatin1String("1");
     bool _queueLeftBlocked = false; //!< the command line run said it once
     bool _queueClosing = false;     //!< closeQueueKeeping() under way
+    QString _queueLockSpace;        //!< the database's real path, kept once the queue runs
+    QString _historyDbPath() const;
     bool _queueClosed = false;      //!< kept by a close: nothing new until the end
     bool _queueExitRequested = false; //!< a fatal exit already closed the queue
     bool _stopRequested = false;      //!< requestGracefulExit() ran

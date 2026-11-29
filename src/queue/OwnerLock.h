@@ -30,7 +30,10 @@ public:
         Unknown
     };
 
-    explicit OwnerLock(const QString &dbPath);
+    //! Locks under @p lockSpace: the database file as SQLite opened it
+    //! (PostHistoryStore::dbPath() once initialized), taken as it is, never
+    //! resolved again, so that every instance meets the same lock files.
+    explicit OwnerLock(const QString &lockSpace);
     ~OwnerLock();
 
     //! Draws a new owner id and takes its lock; false leaves no owner.
@@ -38,17 +41,20 @@ public:
     QString ownerId() const { return _ownerId; }
     bool isHeld() const;
 
+    //! How many names the file at @p path has (hard links); 1 when it cannot
+    //! be told. A history database with several is never opened (lot C6.2).
+    static qint64 hardLinks(const QString &path);
     //! Lock files of every owner registered next to the database.
-    static QStringList ownersOnDisk(const QString &dbPath);
+    static QStringList ownersOnDisk(const QString &lockSpace);
     //! Tries to take another owner's lock. Dead: @p guard keeps it held, so the
     //! owner cannot come back until the caller has committed its claim.
-    static Vitality probe(const QString &dbPath,
+    static Vitality probe(const QString &lockSpace,
                           const QString &ownerId,
                           std::unique_ptr<QLockFile> *guard = nullptr);
     //! An owner id read from the database is used in a file name only when it
     //! has the exact shape this class generates.
     static bool isValidOwnerId(const QString &ownerId);
-    static QString lockPath(const QString &dbPath, const QString &ownerId);
+    static QString lockPath(const QString &lockSpace, const QString &ownerId);
 
 private:
     QString _dbPath;

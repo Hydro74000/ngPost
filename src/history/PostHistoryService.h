@@ -69,6 +69,8 @@ public:
     ~PostHistoryService() override;
 
     void configure(const QString &dbPath, bool storePasswords);
+    //! See PostHistoryStore::databaseFile() (lot C6.2).
+    QString databaseFile();
     //! Queue startup crash/resume cleanup on the history worker. Subsequent
     //! queued snapshots run after it, without blocking the GUI thread.
     void prepareForUse();

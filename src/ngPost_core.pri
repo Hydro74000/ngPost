@@ -130,6 +130,7 @@ SOURCES += \
         $$PWD/history/NzbHistoryRegenerator.cpp \
         $$PWD/history/PostHistoryService.cpp \
         $$PWD/history/NzbSecret.cpp \
+        $$PWD/history/OrphanClaims.cpp \
         $$PWD/history/HistoryQueueStore.cpp \
         $$PWD/history/PostHistoryStore.cpp \
         $$PWD/history/PostHistoryStoreQueue.cpp \
@@ -188,6 +189,7 @@ HEADERS += \
     $$PWD/history/NzbHistoryRegenerator.h \
     $$PWD/history/PostHistoryService.h \
     $$PWD/history/NzbSecret.h \
+    $$PWD/history/OrphanClaims.h \
     $$PWD/history/HistoryQueueStore.h \
     $$PWD/history/PostHistoryStore.h \
     $$PWD/history/PostHistorySql.h \

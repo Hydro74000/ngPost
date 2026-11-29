@@ -1661,6 +1661,13 @@ queue::QueueCommit PostHistoryService::commitQueueTransaction(
     return result;
 }
 
+QString PostHistoryService::databaseFile()
+{
+    QString file;
+    _invokeBlocking([&](PostHistoryWorker *worker) { file = worker->store().databaseFile(); });
+    return file;
+}
+
 std::optional<queue::QueueSnapshot> PostHistoryService::loadQueueSnapshot(const QString &queueId,
                                                                           QString *error)
 {

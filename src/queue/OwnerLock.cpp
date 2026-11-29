@@ -3,29 +3,47 @@
 #include "OwnerLock.h"
 
 #include <QDir>
+#include <QFile>
 #include <QFileInfo>
 #include <QLockFile>
 #include <QRegularExpression>
 #include <QUuid>
 
+#ifdef Q_OS_WIN
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#else
+#include <sys/stat.h>
+#endif
+
 namespace queue
 {
 
-namespace
+qint64 OwnerLock::hardLinks(const QString &path)
 {
-
-//! Same database, same locks: a symbolic link must not give two lock spaces.
-QString canonicalBase(const QString &dbPath)
-{
-    const QFileInfo info(dbPath);
-    if (info.exists())
-        return info.canonicalFilePath();
-    const QFileInfo dir(info.absolutePath());
-    const QString parent = dir.exists() ? dir.canonicalFilePath() : dir.absoluteFilePath();
-    return QDir(parent).filePath(info.fileName());
+#ifdef Q_OS_WIN
+    const HANDLE handle = ::CreateFileW(reinterpret_cast<const wchar_t *>(
+                                            QDir::toNativeSeparators(path).utf16()),
+                                        0,
+                                        FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                                        nullptr,
+                                        OPEN_EXISTING,
+                                        FILE_FLAG_BACKUP_SEMANTICS,
+                                        nullptr);
+    if (handle == INVALID_HANDLE_VALUE)
+        return 1;
+    BY_HANDLE_FILE_INFORMATION info = {};
+    const bool known = ::GetFileInformationByHandle(handle, &info);
+    ::CloseHandle(handle);
+    return known ? static_cast<qint64>(info.nNumberOfLinks) : 1;
+#else
+    struct stat st = {};
+    return ::stat(QFile::encodeName(path).constData(), &st) == 0 ? static_cast<qint64>(st.st_nlink)
+                                                                 : 1;
+#endif
 }
-
-} // namespace
 
 OwnerLock::OwnerLock(const QString &dbPath)
     : _dbPath(dbPath)
@@ -41,9 +59,9 @@ bool OwnerLock::isValidOwnerId(const QString &ownerId)
     return shape.match(ownerId).hasMatch();
 }
 
-QString OwnerLock::lockPath(const QString &dbPath, const QString &ownerId)
+QString OwnerLock::lockPath(const QString &lockSpace, const QString &ownerId)
 {
-    return QStringLiteral("%1.owner-%2.lock").arg(canonicalBase(dbPath), ownerId);
+    return QStringLiteral("%1.owner-%2.lock").arg(lockSpace, ownerId);
 }
 
 bool OwnerLock::acquire(QString *error)
@@ -66,9 +84,9 @@ bool OwnerLock::isHeld() const
     return _lock && _lock->isLocked();
 }
 
-QStringList OwnerLock::ownersOnDisk(const QString &dbPath)
+QStringList OwnerLock::ownersOnDisk(const QString &lockSpace)
 {
-    const QFileInfo base(canonicalBase(dbPath));
+    const QFileInfo base(lockSpace);
     const QString prefix = base.fileName() + QStringLiteral(".owner-");
     QStringList owners;
     const QStringList files = QDir(base.absolutePath())

@@ -266,7 +266,12 @@ public:
 
     void configure(const QString &dbPath, bool storePasswords);
     void closeConnection();
+    //! The database file as SQLite opened it, once initialized (lot C6.2):
+    //! the name the queue's locks live by. Before, as configured.
     QString dbPath() const;
+    //! dbPath() once initialized on a file SQLite named; empty for a database
+    //! kept in no file, or not opened yet. What a queue needs (lot C6.2).
+    QString databaseFile() const;
     bool storePasswords() const;
 
     bool initialize(QString *error = nullptr);
@@ -448,15 +453,33 @@ public:
     bool normalizeInterruptedPosts(const QStringList &liveOwners, QString *error = nullptr);
     //! The resume clean-up of start-up, with the same ownership limits.
     bool cleanupInvalidResumePosts(const QStringList &liveOwners, QString *error);
-    //! Moves the entries of a dead owner's queue to @p toQueueId, after its
-    //! entries of the same domain and in their own order, and hands their posts
-    //! to @p toOwnerId. Its "post now" intent is abandoned. Returns the count.
+    //! Moves the entries of a dead owner's queue to @p toQueueId, this store's
+    //! session, after its entries and in their own order: deferred ones stay
+    //! deferred, the others go to @p sessionDomain; hands their posts, and only
+    //! theirs, to @p toOwnerId. Refused whole (claim_conflict) unless every
+    //! entry is still @p fromOwnerId's (lot C6.2). Its "post now" intent is
+    //! abandoned. Returns the count, -1 on failure. The caller holds the dead
+    //! owner's lock (OwnerLock::probe) until it returns.
     int claimQueue(const QString &fromQueueId,
                    const QString &fromOwnerId,
                    const QString &toQueueId,
                    const QString &toOwnerId,
-                   queue::Domain domain,
+                   queue::Domain sessionDomain,
                    QString *error = nullptr);
+    //! What a dead owner left out of any queue (lot C6.2): a post with
+    //! something still to recover (needsRecovery()) becomes @p toOwnerId's;
+    //! its other posts become nobody's, their places let go with them.
+    //! Returns how many were taken, or -1.
+    int claimOrphanPosts(const QString &fromOwnerId,
+                         const QString &toOwnerId,
+                         QString *error = nullptr);
+    //! Posts out of any queue that no session holds but that have something
+    //! still to recover: this session's (lot C6.2). Returns the count, or -1.
+    int claimOwnerlessPosts(const QString &toOwnerId, QString *error = nullptr);
+    //! Owners the history names, ours included; nothing when it cannot be read.
+    std::optional<QStringList> historyOwners(QString *error = nullptr);
+    //! Queues holding posts of @p ownerId.
+    std::optional<QStringList> queuesOwnedBy(const QString &ownerId, QString *error = nullptr);
     //! Queue ids present in the database, with their entry count.
     QHash<QString, int> queueIds(QString *error = nullptr);
 
@@ -667,7 +690,9 @@ public:
     }
 
 private:
-    QString _dbPath;
+    QString _dbPath;          //!< the file SQLite opened, once initialized
+    QString _configuredPath;  //!< as given (POST_DB)
+    bool _fileBacked = false; //!< SQLite named a file for it
     bool _storePasswords;
     bool _initialized;
     QString _initializedDbPath;
@@ -793,6 +818,20 @@ private:
     bool _applyQueueTransaction(QSqlDatabase &db,
                                 const queue::QueueTransaction &transaction,
                                 queue::QueueCommit &result);
+    bool _appendToQueue(QSqlDatabase &db,
+                        const QString &queueId,
+                        queue::Domain domain,
+                        const QList<qint64> &ids,
+                        QString *error);
+    std::optional<QStringList> _strings(const QString &sql,
+                                        const QVariantList &values,
+                                        QString *error);
+    std::optional<QStringList> _stringsIn(QSqlDatabase &db,
+                                          const QString &sql,
+                                          const QVariantList &values,
+                                          QString *error);
+    //! SQL condition: something of a post is still to recover (lot C6.2).
+    static QString needsRecovery();
     std::optional<queue::QueueSnapshot> _readQueueSnapshot(QSqlDatabase &db,
                                                            const QString &queueId,
                                                            QString *error);

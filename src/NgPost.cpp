@@ -784,10 +784,18 @@ void NgPost::_finishPosting()
     }
 }
 
+QString NgPost::_historyDbPath() const
+{
+    // Once the queue engine holds its lock space, the history keeps that
+    // database for the rest of the session, whatever POST_DB says (lot C6.2).
+    return _queueLockSpace.isEmpty() ? _postDbFile : _queueLockSpace;
+}
+
 bool NgPost::_ensureHistoryStore()
 {
+    const QString dbPath = _historyDbPath();
     if (!_historyService) {
-        _historyService = new PostHistoryService(_postDbFile, _historyStorePasswords, this);
+        _historyService = new PostHistoryService(dbPath, _historyStorePasswords, this);
         connect(_historyService,
                 &PostHistoryService::error,
                 this,
@@ -799,7 +807,7 @@ bool NgPost::_ensureHistoryStore()
                 [this](bool ok) { _historyCrashedArticlesChecked = ok; },
                 Qt::QueuedConnection);
     } else {
-        _historyService->configure(_postDbFile, _historyStorePasswords);
+        _historyService->configure(dbPath, _historyStorePasswords);
     }
 
     QString err;
@@ -1485,7 +1493,7 @@ int NgPost::startHMI()
     // snapshot. Both operations run in FIFO order on the history worker, so a
     // large database never blocks the GUI thread during startup.
     if (_historyService) {
-        _historyService->configure(_postDbFile, _historyStorePasswords);
+        _historyService->configure(_historyDbPath(), _historyStorePasswords);
         _historyService->prepareForUse();
     }
     _reportConfigDirMigration();
@@ -3126,7 +3134,7 @@ void NgPost::_applyCliConfigOverrides(const QCommandLineParser &parser)
         _postDbFile = parser.value(sOptionNames[Opt::POST_DB]);
 
     if (_historyService)
-        _historyService->configure(_postDbFile, _historyStorePasswords);
+        _historyService->configure(_historyDbPath(), _historyStorePasswords);
 }
 
 void NgPost::_parseCliDisplayOptions(const QCommandLineParser &parser)

@@ -78,6 +78,7 @@ QStringList v6QueueStatements()
             "state TEXT NOT NULL CHECK(state IN "
             "('preparing','verified','invalidated','discarded')),"
             "retained INTEGER NOT NULL DEFAULT 0 CHECK(retained IN (0,1)),"
+            "retention_known INTEGER NOT NULL DEFAULT 0 CHECK(retention_known IN (0,1)),"
             "root TEXT NOT NULL, archive_dir TEXT, staging_dir TEXT, marker_identity_json TEXT,"
             "supervision TEXT, tool_state TEXT NOT NULL DEFAULT 'idle' CHECK(tool_state IN "
             "('idle','starting','running','quiescing','stopped_verified','unproven','exited')),"
@@ -259,9 +260,10 @@ bool PostHistoryStore::_migrateToV6(QSqlDatabase &db, QString *error)
             return false;
     struct Column
     {
-        const char *table;
-        const char *name;
-        const char *ddl;
+        const char *table = nullptr;
+        const char *name = nullptr;
+        const char *ddl = nullptr;
+        const char *then = nullptr; //!< run once, right after the column is added
     };
     static const Column columns[] = {
         { "posts", "owner_id", "ALTER TABLE posts ADD COLUMN owner_id TEXT" },
@@ -282,6 +284,16 @@ bool PostHistoryStore::_migrateToV6(QSqlDatabase &db, QString *error)
         { "post_artifact_sets",
           "tool_identity_json",
           "ALTER TABLE post_artifact_sets ADD COLUMN tool_identity_json TEXT" },
+        // Lot C6.2: whether `retained` says what keepRar wants of the set; never
+        // known for a set an earlier build wrote, whose archives then stay.
+        // Earlier builds wrote `retained` rightly for a set let go of and kept;
+        // one not kept may have lost keepRar at a resume: unknown, it stays.
+        { "post_artifact_sets",
+          "retention_known",
+          "ALTER TABLE post_artifact_sets ADD COLUMN retention_known INTEGER NOT NULL DEFAULT 0 "
+          "CHECK(retention_known IN (0,1))",
+          "UPDATE post_artifact_sets SET retention_known=1 WHERE state='invalidated' AND "
+          "retained=1" },
         // Lot C5.9c: the NZB a post last wrote, to know it again at its next publication.
         { "post_info",
           "nzb_publication_json",
@@ -310,7 +322,9 @@ bool PostHistoryStore::_migrateToV6(QSqlDatabase &db, QString *error)
                 *error = columnError;
             return false;
         }
-        if (!present && !run(db, QLatin1String(c.ddl), {}, error))
+        if (!present
+            && (!run(db, QLatin1String(c.ddl), {}, error)
+                || (c.then && !run(db, QLatin1String(c.then), {}, error))))
             return false;
     }
     _widenToolStates(db);
@@ -964,15 +978,19 @@ bool PostHistoryStore::_writeArtifactSets(QSqlDatabase &db, const QueueEntry &en
     QStringList keep;
     for (const auto &[set, state] : sets) {
         keep << set.id;
-        const bool retained = state == QStringLiteral("invalidated");
+        // Kept by keepRar: a set let go of and retained, or the current one
+        // while keepRar asks for it, which a recovery after F3 must know once
+        // the entry is gone (lot C6.2).
+        const bool retained = state == QStringLiteral("invalidated") || entry.options.job.keepRar;
         if (!run(db,
                  QStringLiteral(
                      "INSERT INTO post_artifact_sets(artifact_set_id, post_id, created_by_run, "
                      "generation,"
-                     "recipe_revision, state, retained, root, bytes, created_at) "
-                     "VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(artifact_set_id) DO UPDATE "
-                     "SET state=CASE WHEN excluded.state='invalidated' THEN 'invalidated' ELSE "
-                     "post_artifact_sets.state END, retained=excluded.retained, bytes=CASE WHEN "
+                     "recipe_revision, state, retained, retention_known, root, bytes, created_at) "
+                     "VALUES(?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?) ON CONFLICT(artifact_set_id) DO "
+                     "UPDATE SET state=CASE WHEN excluded.state='invalidated' THEN 'invalidated' "
+                     "ELSE post_artifact_sets.state END, retained=excluded.retained, "
+                     "retention_known=1, bytes=CASE WHEN "
                      "EXISTS (SELECT 1 FROM post_run_artifacts a WHERE a.artifact_set_id="
                      "post_artifact_sets.artifact_set_id) THEN post_artifact_sets.bytes ELSE "
                      "excluded.bytes END"),
@@ -998,10 +1016,11 @@ bool PostHistoryStore::_writeArtifactSets(QSqlDatabase &db, const QueueEntry &en
     const QString others = keep.isEmpty()
         ? QString()
         : QStringLiteral(" AND artifact_set_id NOT IN (%1)").arg(marks.join(QLatin1Char(',')));
+    // Let go of: what keepRar decided for it stays (a resume lets its set go
+    // and keeps that choice), and so does not knowing it (lot C6.2).
     return run(db,
-               QStringLiteral(
-                   "UPDATE post_artifact_sets SET state='invalidated', retained=0 WHERE post_id=? "
-                   "AND state IN ('preparing','verified')%1")
+               QStringLiteral("UPDATE post_artifact_sets SET state='invalidated' WHERE post_id=? "
+                              "AND state IN ('preparing','verified')%1")
                    .arg(others),
                values,
                error);
@@ -1587,62 +1606,274 @@ bool PostHistoryStore::cleanupInvalidResumePosts(const QStringList &liveOwners, 
                error);
 }
 
-int PostHistoryStore::claimQueue(const QString &fromQueueId,
-                                 const QString &fromOwnerId,
-                                 const QString &toQueueId,
-                                 const QString &toOwnerId,
-                                 Domain domain,
-                                 QString *error)
+//! @p ids appended, in their order, after what list (@p queueId, @p domain)
+//! holds; its revision moves on, so that a view taken before is stale.
+bool PostHistoryStore::_appendToQueue(QSqlDatabase &db,
+                                      const QString &queueId,
+                                      Domain domain,
+                                      const QList<qint64> &ids,
+                                      QString *error)
 {
-    if (!initialize(error))
-        return -1;
-    QSqlDatabase db = _database(error);
-    if (!db.transaction())
-        return -1;
-    QSqlQuery q(db);
-    q.prepare(QStringLiteral("SELECT post_id FROM post_queue WHERE queue_id=? "
-                             "ORDER BY restore_state DESC, position, post_id"));
-    q.addBindValue(fromQueueId);
-    QList<qint64> ids;
-    if (q.exec())
-        while (q.next())
-            ids << q.value(0).toLongLong();
+    if (ids.isEmpty())
+        return true;
     QSqlQuery base(db);
     base.prepare(
         QStringLiteral("SELECT COALESCE(MAX(position) + 1, 0) FROM post_queue WHERE queue_id=? "
                        "AND restore_state=?"));
-    base.addBindValue(toQueueId);
+    base.addBindValue(queueId);
     base.addBindValue(restoreState(domain));
-    const int first = base.exec() && base.next() ? base.value(0).toInt() : 0;
-    bool ok = ensureOrderRow(db, toQueueId, domain, error);
-    for (int i = 0; ok && i < ids.size(); ++i)
-        ok = run(
-            db,
-            QStringLiteral(
-                "UPDATE post_queue SET queue_id=?, restore_state=?, position=? WHERE post_id=?"),
-            { toQueueId, restoreState(domain), first + i, ids.at(i) },
-            error);
-    ok = ok
-        && run(db,
-               QStringLiteral("UPDATE posts SET owner_id=? WHERE owner_id=? AND id IN (SELECT "
-                              "post_id FROM post_queue)"),
-               { toOwnerId, fromOwnerId },
-               error)
-        && run(db,
-               QStringLiteral("UPDATE posts SET owner_id=NULL WHERE owner_id=?"),
-               { fromQueueId },
-               error)
-        && run(db,
-               QStringLiteral("DELETE FROM post_queue_intents WHERE queue_id=?"),
-               { fromQueueId },
-               error)
-        && run(db,
-               QStringLiteral("DELETE FROM post_queue_orders WHERE queue_id=?"),
-               { fromQueueId },
+    if (!base.exec() || !base.next()) {
+        _setQueryError(error, base);
+        return false;
+    }
+    const int first = base.value(0).toInt();
+    if (!ensureOrderRow(db, queueId, domain, error))
+        return false;
+    for (int i = 0; i < ids.size(); ++i)
+        if (!run(db,
+                 QStringLiteral("UPDATE post_queue SET queue_id=?, restore_state=?, position=? "
+                                "WHERE post_id=?"),
+                 { queueId, restoreState(domain), first + i, ids.at(i) },
+                 error))
+            return false;
+    return run(db,
+               QStringLiteral("UPDATE post_queue_orders SET order_revision=order_revision+1 "
+                              "WHERE queue_id=? AND restore_state=?"),
+               { queueId, restoreState(domain) },
                error);
-    if (!ok || !db.commit()) {
-        db.rollback();
+}
+
+int PostHistoryStore::claimQueue(const QString &fromQueueId,
+                                 const QString &fromOwnerId,
+                                 const QString &toQueueId,
+                                 const QString &toOwnerId,
+                                 Domain sessionDomain,
+                                 QString *error)
+{
+    // For this store's own session only, from an owner that is not it.
+    if (toOwnerId != _ownerId || fromOwnerId.isEmpty() || fromOwnerId == toOwnerId) {
+        if (error)
+            *error = QStringLiteral("not_owner: a queue is claimed for this session only");
         return -1;
     }
-    return static_cast<int>(ids.size());
+    int claimed = -1;
+    const bool ok = _immediateWrite([&](QSqlDatabase &db, QString *err, bool *) {
+        claimed = -1;
+        // Appended only to a queue of this session's own entries.
+        QSqlQuery target(db);
+        target.prepare(QStringLiteral("SELECT COUNT(*) FROM post_queue q JOIN posts p ON "
+                                      "p.id=q.post_id WHERE q.queue_id=? AND (p.owner_id IS NULL "
+                                      "OR p.owner_id<>?)"));
+        target.addBindValue(toQueueId);
+        target.addBindValue(toOwnerId);
+        if (!target.exec() || !target.next()) {
+            _setQueryError(err, target);
+            return false;
+        }
+        if (target.value(0).toInt() != 0) {
+            if (err)
+                *err = QStringLiteral("claim_conflict: queue %1 holds posts of another session")
+                           .arg(toQueueId);
+            return false;
+        }
+        // Every entry still the dead owner's: anything else was claimed or
+        // changed meanwhile, and nothing of the lot is taken (lot C6.2).
+        QSqlQuery q(db);
+        q.prepare(QStringLiteral("SELECT q.post_id, q.restore_state, p.owner_id FROM post_queue "
+                                 "q JOIN posts p ON p.id=q.post_id WHERE q.queue_id=? ORDER BY "
+                                 "q.restore_state DESC, q.position, q.post_id"));
+        q.addBindValue(fromQueueId);
+        if (!q.exec()) {
+            _setQueryError(err, q);
+            return false;
+        }
+        QList<qint64> session;
+        QList<qint64> deferred;
+        while (q.next()) {
+            if (q.value(2).toString() != fromOwnerId) {
+                if (err)
+                    *err = QStringLiteral("claim_conflict: post %1 of %2 is not %3's")
+                               .arg(q.value(0).toLongLong())
+                               .arg(fromQueueId, fromOwnerId);
+                return false;
+            }
+            (q.value(1).toString() == QStringLiteral("deferred") ? deferred : session)
+                << q.value(0).toLongLong();
+        }
+        if (q.lastError().isValid()) {
+            _setQueryError(err, q);
+            return false;
+        }
+        // A deferred entry stays deferred; the session ones go where asked.
+        if (!_appendToQueue(db, toQueueId, sessionDomain, session, err)
+            || !_appendToQueue(db, toQueueId, Domain::Deferred, deferred, err))
+            return false;
+        // Only the posts of this lot change hands, each of them exactly once.
+        for (qint64 id : session + deferred) {
+            int rows = 0;
+            if (!run(db,
+                     QStringLiteral("UPDATE posts SET owner_id=? WHERE id=? AND owner_id=?"),
+                     { toOwnerId, id, fromOwnerId },
+                     err,
+                     &rows))
+                return false;
+            if (rows != 1) {
+                if (err)
+                    *err = QStringLiteral("claim_conflict: post %1").arg(id);
+                return false;
+            }
+        }
+        if (!run(db,
+                 QStringLiteral("DELETE FROM post_queue_intents WHERE queue_id=?"),
+                 { fromQueueId },
+                 err)
+            || !run(db,
+                    QStringLiteral("DELETE FROM post_queue_orders WHERE queue_id=?"),
+                    { fromQueueId },
+                    err))
+            return false;
+        claimed = static_cast<int>(session.size() + deferred.size());
+        return true;
+    }, error);
+    return ok ? claimed : -1;
+}
+
+//! SQL condition on posts out of any queue: something of it is still to
+//! recover, a source aside or a set whose files cannot be trusted or must
+//! still go (a tool not proven stopped, a preparation never finished, a set
+//! let go of or posted, kept by nobody, that no resume can need any more: its
+//! post posted whole, or never transferred anything). A set keepRar keeps is
+//! not, nor archives a resume still posts (a resume lets its set go but posts
+//! its files), nor a posted set an earlier build wrote, whose keepRar choice
+//! was never recorded.
+QString PostHistoryStore::needsRecovery()
+{
+    return QStringLiteral(
+        "(EXISTS (SELECT 1 FROM post_source_moves m WHERE m.post_id=posts.id AND m.state IN "
+        "('planned','moved','blocked')) OR EXISTS (SELECT 1 FROM post_artifact_sets s WHERE "
+        "s.post_id=posts.id AND s.state<>'discarded' AND (s.tool_state NOT IN "
+        "('idle','stopped_verified') OR s.state='preparing' OR (s.retained=0 AND "
+        "s.retention_known=1 AND s.state IN ('invalidated','verified') AND (posts.status="
+        "'success' OR NOT EXISTS (SELECT 1 FROM post_files f WHERE f.post_id=posts.id))))))");
+}
+
+int PostHistoryStore::claimOrphanPosts(const QString &fromOwnerId,
+                                       const QString &toOwnerId,
+                                       QString *error)
+{
+    if (toOwnerId != _ownerId || fromOwnerId.isEmpty() || fromOwnerId == toOwnerId) {
+        if (error)
+            *error = QStringLiteral("not_owner: posts are claimed for this session only");
+        return -1;
+    }
+    int claimed = -1;
+    const bool ok = _immediateWrite([&](QSqlDatabase &db, QString *err, bool *) {
+        // Out of any queue, what is still to recover follows the claim.
+        int rows = 0;
+        if (!run(db,
+                 QStringLiteral("UPDATE posts SET owner_id=? WHERE owner_id=? AND NOT EXISTS "
+                                "(SELECT 1 FROM post_queue q WHERE q.post_id=posts.id) AND %1")
+                     .arg(needsRecovery()),
+                 { toOwnerId, fromOwnerId },
+                 err,
+                 &rows))
+            return false;
+        // The rest is nobody's, and lets its places go with its owner, as the
+        // end of its local work would have (a crash after F3, say).
+        const auto released = _stringsIn(db,
+                                         QStringLiteral("SELECT id FROM posts WHERE owner_id=? "
+                                                        "AND NOT EXISTS (SELECT 1 FROM post_queue "
+                                                        "q WHERE q.post_id=posts.id)"),
+                                         { fromOwnerId },
+                                         err);
+        if (!released
+            || !run(db,
+                    QStringLiteral("UPDATE posts SET owner_id=NULL WHERE owner_id=? AND NOT "
+                                   "EXISTS (SELECT 1 FROM post_queue q WHERE q.post_id=posts.id)"),
+                    { fromOwnerId },
+                    err))
+            return false;
+        for (const QString &id : *released)
+            if (!_releaseDestination(db, id.toLongLong(), err))
+                return false;
+        claimed = rows;
+        return true;
+    }, error);
+    return ok ? claimed : -1;
+}
+
+int PostHistoryStore::claimOwnerlessPosts(const QString &toOwnerId, QString *error)
+{
+    if (toOwnerId != _ownerId || toOwnerId.isEmpty()) {
+        if (error)
+            *error = QStringLiteral("not_owner: posts are claimed for this session only");
+        return -1;
+    }
+    int claimed = -1;
+    const bool ok = _immediateWrite([&](QSqlDatabase &db, QString *err, bool *) {
+        // Let go by their session while something of them was still to
+        // recover: taken by one session, the first to ask.
+        int rows = 0;
+        if (!run(db,
+                 QStringLiteral("UPDATE posts SET owner_id=? WHERE owner_id IS NULL AND NOT "
+                                "EXISTS (SELECT 1 FROM post_queue q WHERE q.post_id=posts.id) "
+                                "AND %1")
+                     .arg(needsRecovery()),
+                 { toOwnerId },
+                 err,
+                 &rows))
+            return false;
+        claimed = rows;
+        return true;
+    }, error);
+    return ok ? claimed : -1;
+}
+
+std::optional<QStringList> PostHistoryStore::historyOwners(QString *error)
+{
+    return _strings(QStringLiteral("SELECT DISTINCT owner_id FROM posts WHERE owner_id IS NOT "
+                                   "NULL ORDER BY owner_id"),
+                    {},
+                    error);
+}
+
+std::optional<QStringList> PostHistoryStore::queuesOwnedBy(const QString &ownerId, QString *error)
+{
+    return _strings(QStringLiteral("SELECT DISTINCT q.queue_id FROM post_queue q JOIN posts p ON "
+                                   "p.id=q.post_id WHERE p.owner_id=? ORDER BY q.queue_id"),
+                    { ownerId },
+                    error);
+}
+
+std::optional<QStringList> PostHistoryStore::_strings(const QString &sql,
+                                                      const QVariantList &values,
+                                                      QString *error)
+{
+    if (!initialize(error))
+        return std::nullopt;
+    QSqlDatabase db = _database(error);
+    return _stringsIn(db, sql, values, error);
+}
+
+std::optional<QStringList> PostHistoryStore::_stringsIn(QSqlDatabase &db,
+                                                        const QString &sql,
+                                                        const QVariantList &values,
+                                                        QString *error)
+{
+    QSqlQuery q(db);
+    q.prepare(sql);
+    for (const QVariant &value : values)
+        q.addBindValue(value);
+    if (!q.exec()) {
+        _setQueryError(error, q);
+        return std::nullopt;
+    }
+    QStringList strings;
+    while (q.next())
+        strings << q.value(0).toString();
+    if (q.lastError().isValid()) {
+        _setQueryError(error, q);
+        return std::nullopt;
+    }
+    return strings;
 }

@@ -1,0 +1,51 @@
+// Copyright (C) 2026 Hydro74000 <acymap@gmail.com>
+//========================================================================
+//
+// What ngPost instances that are gone left in a shared history (plan_queue.md
+// §5.2, lot C6.2). Each owner the history names, ours aside, is probed by
+// actually taking its lock: only an owner proven gone is claimed, its lock
+// held until its queues and its journals out of any queue are this session's.
+// A live owner is left alone; an owner whose lock cannot be told (permissions,
+// a malformed id) is left alone and said. Owners are taken one at a time, in
+// a fixed order: two ngPost starting together never wait on each other, and
+// the one that loses the race claims nothing.
+//
+//========================================================================
+
+#ifndef HISTORY_ORPHANCLAIMS_H
+#define HISTORY_ORPHANCLAIMS_H
+
+#include "queue/QueueTypes.h"
+
+#include <QString>
+#include <QStringList>
+
+class PostHistoryStore;
+
+namespace orphanclaims
+{
+
+struct Result
+{
+    int queues = 0;        //!< queues taken over
+    int entries = 0;       //!< their entries
+    int journals = 0;      //!< posts out of any queue taken to be recovered
+    int ownerless = 0;     //!< of them, those no session held
+    QStringList alive;     //!< owners still running: their lots are theirs
+    QStringList uncertain; //!< owners whose state cannot be told: left as they are
+    QString error;         //!< a claim or a read the history refused
+};
+
+//! Claims for @p store's session (its owner id) what owners proven gone left,
+//! their session entries going to @p sessionDomain of @p toQueueId, then the
+//! posts no session holds that are still to recover. @p lockSpace is the
+//! database file as SQLite opened it (PostHistoryStore::dbPath()), kept for
+//! the session: refused unless @p store opened that very name.
+Result claim(PostHistoryStore &store,
+             const QString &lockSpace,
+             const QString &toQueueId,
+             queue::Domain sessionDomain);
+
+} // namespace orphanclaims
+
+#endif // HISTORY_ORPHANCLAIMS_H

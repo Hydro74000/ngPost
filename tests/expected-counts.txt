@@ -64,7 +64,7 @@ tst_PostQueue                 30  Linux
 tst_PostingJobOptionsCodec    28  Linux
 tst_QueuePanel                10  Linux
 tst_QueueScheduler            43  Linux
-tst_QueueStoreSqlite          85  Linux
+tst_QueueStoreSqlite          99  Linux
 tst_PostingJobExecutor        69  Linux
 tst_PreparationWorkspace      13  Linux
 tst_SourceMoves               23  Linux
@@ -110,7 +110,7 @@ tst_PostQueue                 30  Darwin
 tst_PostingJobOptionsCodec    28  Darwin
 tst_QueuePanel                10  Darwin
 tst_QueueScheduler            43  Darwin
-tst_QueueStoreSqlite          85  Darwin
+tst_QueueStoreSqlite          99  Darwin
 tst_PostingJobExecutor        37  Darwin
 tst_PreparationWorkspace      13  Darwin
 tst_SourceMoves               23  Darwin
@@ -155,7 +155,7 @@ tst_PostQueue                 30  Windows
 tst_PostingJobOptionsCodec    28  Windows
 tst_QueuePanel                10  Windows
 tst_QueueScheduler            43  Windows
-tst_QueueStoreSqlite          82  Windows
+tst_QueueStoreSqlite          94  Windows
 tst_PostingJobExecutor        65  Windows
 tst_PreparationWorkspace      13  Windows
 tst_SourceMoves               22  Windows

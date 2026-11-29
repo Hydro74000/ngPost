@@ -13,6 +13,7 @@ SOURCES += tst_QueueStoreSqlite.cpp \
            ../../../src/history/PostHistoryStorePaths.cpp \
            ../../../src/utils/NativeFileIdentity.cpp \
            ../../../src/utils/PathKey.cpp \
-           ../../../src/history/HistoryQueueStore.cpp
+           ../../../src/history/HistoryQueueStore.cpp \
+           ../../../src/history/OrphanClaims.cpp
 HEADERS += ../../../src/history/PostHistoryStore.h \
            ../../../src/history/HistoryQueueStore.h

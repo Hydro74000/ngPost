@@ -69,10 +69,22 @@ bool NgPost::_ensureQueueEngine()
     if (_queueEngineUnavailableForTest)
         return false;
 #endif
+    QString error;
     if (!_ensureHistoryStore())
         return false;
-    auto lock = std::make_unique<OwnerLock>(_postDbFile);
-    QString error;
+    // The database file as SQLite opened it, by its one name (the history is
+    // never opened by another, lot C6.2): the locks live by it, and, once
+    // the queue runs, the history keeps it for the whole session. No file,
+    // no locks: a queue needs a history that outlives its process.
+    const QString lockSpace = _historyService->databaseFile();
+    if (lockSpace.isEmpty()) {
+        _error(tr("History database error: %1")
+                   .arg(QStringLiteral("the history database is kept in no file: set POST_DB to "
+                                       "a file to queue posts")),
+               ERROR_CODE::ERR_HISTORY);
+        return false;
+    }
+    auto lock = std::make_unique<OwnerLock>(lockSpace);
     if (!lock->acquire(&error)) {
         _error(tr("History database error: %1").arg(error), ERROR_CODE::ERR_HISTORY);
         return false;
@@ -131,6 +143,7 @@ bool NgPost::_ensureQueueEngine()
     });
     _connectQueueEvents();
     _ownerLock = lock.release();
+    _queueLockSpace = lockSpace; // kept only once the queue runs
     return true;
 }
 
