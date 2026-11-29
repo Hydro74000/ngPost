@@ -1096,16 +1096,19 @@
 44	src/history/PostHistoryStoreQueue.cpp	PostHistoryStore::claimOrphanPosts( const QString & fromOwnerId , const QString & toOwnerId , QString * error)
 26	src/history/PostHistoryStoreQueue.cpp	PostHistoryStore::claimOwnerlessPosts( const QString & toOwnerId , QString * error)
 94	src/history/PostHistoryStoreQueue.cpp	PostHistoryStore::claimQueue( const QString & fromQueueId , const QString & fromOwnerId , const QString & toQueueId , const QString & toOwnerId , Domain sessionDomain , QString * error)
+17	src/history/PostHistoryStoreQueue.cpp	PostHistoryStore::cleanableSets( qint64 postId , QString * error)
 18	src/history/PostHistoryStoreQueue.cpp	PostHistoryStore::cleanupInvalidResumePosts( const QStringList & liveOwners , QString * error)
 24	src/history/PostHistoryStoreQueue.cpp	PostHistoryStore::commitQueueTransaction( const QueueTransaction & transaction)
 7	src/history/PostHistoryStoreQueue.cpp	PostHistoryStore::historyOwners( QString * error)
 16	src/history/PostHistoryStoreQueue.cpp	PostHistoryStore::loadQueueSnapshot( const QString & queueId , QString * error)
 14	src/history/PostHistoryStoreQueue.cpp	PostHistoryStore::markTransferManifestComplete( qint64 postId , QString * error)
-10	src/history/PostHistoryStoreQueue.cpp	PostHistoryStore::needsRecovery()
+11	src/history/PostHistoryStoreQueue.cpp	PostHistoryStore::needsRecovery()
 46	src/history/PostHistoryStoreQueue.cpp	PostHistoryStore::normalizeInterruptedPosts( const QStringList & liveOwners , QString * error)
+20	src/history/PostHistoryStoreQueue.cpp	PostHistoryStore::postsToRecover( QString * error)
 15	src/history/PostHistoryStoreQueue.cpp	PostHistoryStore::queueIds( QString * error)
 7	src/history/PostHistoryStoreQueue.cpp	PostHistoryStore::queuesOwnedBy( const QString & ownerId , QString * error)
 29	src/history/PostHistoryStoreQueue.cpp	PostHistoryStore::recordRunHeader( qint64 postId , const RunHeader & header , QString * error)
+20	src/history/PostHistoryStoreQueue.cpp	PostHistoryStore::releaseIfRecovered( qint64 postId , bool * released , QString * error)
 24	src/history/PostHistoryStoreQueue.cpp	PostHistoryStore::runHeaders( qint64 postId , QString * error)
 19	src/history/PostHistoryStoreQueue.cpp	PostHistoryStore::setRunScratchNzb( const QString & runId , const QString & path , QString * error)
 7	src/history/PostHistoryStoreQueue.cpp	asValues( const QStringList & list)
@@ -2095,6 +2098,9 @@
 17	src/tools/ExternalToolResolver.cpp	externaltool::resolve( const QString & tool , PathMode mode , const QString & customPath)
 17	src/tools/ExternalToolResolver.cpp	externaltool::toolForFile( const QString & path)
 1	src/tools/ExternalToolResolver.h	externaltool::Resolved::available() const
+39	src/tools/PreparationRecovery.cpp	preparationrecovery::cleanSet( PostHistoryStore & store , qint64 postId , const QString & setId , Outcome & out)
+39	src/tools/PreparationRecovery.cpp	preparationrecovery::recover( PostHistoryStore & store , qint64 postId)
+1	src/tools/PreparationRecovery.h	preparationrecovery::Outcome::done() const
 27	src/tools/PreparationWorkspace.cpp	PreparationWorkspace::containsStrictly( const QString & path) const
 34	src/tools/PreparationWorkspace.cpp	PreparationWorkspace::create( const QString & setId , NativeFileIdentity * marker , QString * error) const
 20	src/tools/PreparationWorkspace.cpp	PreparationWorkspace::plan( const QString & root , qint64 postId , int generation , QString * error)

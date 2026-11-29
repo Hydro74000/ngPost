@@ -3152,6 +3152,88 @@ private slots:
         QCOMPARE(claimant.claimOwnerlessPosts(QStringLiteral("owner-D"), &error), -1);
     }
 
+    void aRecoveryCleansOnlyWhatNothingStandsOn()
+    {
+        Fixture f;
+        QString error;
+        auto setOf = [&](qint64 post, const QString &id) {
+            return f.store->createArtifactSet({ id,
+                                                post,
+                                                f.queue->find(post)->runId,
+                                                1,
+                                                0,
+                                                QStringLiteral("/r-%1").arg(id),
+                                                QStringLiteral("/r-%1/a").arg(id),
+                                                {} },
+                                              &error);
+        };
+        // Queued, its preparation under way: what its entry stands on is C6.4's.
+        const qint64 queued = f.add(QStringLiteral("queued"), true);
+        const ArtifactSetRef current{ QStringLiteral("set-q"),
+                                      1,
+                                      0,
+                                      0,
+                                      QStringLiteral("/r-set-q") };
+        QVERIFY(f.queue->engineBeginPreparation(queued, current));
+        QVERIFY2(setOf(queued, current.id), qPrintable(error));
+        // Removed while preparing, by a session gone since: nobody's.
+        const qint64 left = f.add(QStringLiteral("left"), true);
+        QVERIFY2(setOf(left, QStringLiteral("set-l")), qPrintable(error));
+        QVERIFY(f.queue->remove({ left }, RemovePolicy::Default, f.queue->view()).ok());
+        auto ownerOf = [&f](qint64 post) {
+            return f.scalar(QStringLiteral("SELECT owner_id FROM posts WHERE id=?"), { post });
+        };
+        QVERIFY(ownerOf(left).isNull());
+        QCOMPARE(f.store->postsToRecover(&error).value_or(QList<qint64>{ -1 }),
+                 QList<qint64>{ queued });
+        QCOMPARE(
+            f.store->cleanableSets(queued, &error).value_or(QStringList{ QStringLiteral("?") }),
+            QStringList());
+        bool released = true;
+        QVERIFY(f.store->releaseIfRecovered(queued, &released, &error));
+        QVERIFY(!released); // still queued
+        QCOMPARE(ownerOf(queued).toString(), QStringLiteral("owner-A"));
+
+        PostHistoryStore claimant(f.dir.filePath(QStringLiteral("history.sqlite")), true);
+        claimant.setOwnerId(QStringLiteral("owner-C"));
+        QCOMPARE(claimant.claimOwnerlessPosts(QStringLiteral("owner-C"), &error), 1);
+        QCOMPARE(claimant.postsToRecover(&error).value_or(QList<qint64>{ -1 }),
+                 QList<qint64>{ left });
+        // Another session's post: nothing of it to clean, nothing to let go.
+        QCOMPARE(f.store->cleanableSets(left, &error).value_or(QStringList{ QStringLiteral("?") }),
+                 QStringList());
+        QVERIFY(f.store->releaseIfRecovered(left, &released, &error));
+        QVERIFY(!released);
+        QCOMPARE(ownerOf(left).toString(), QStringLiteral("owner-C"));
+        // A tool that may still write keeps its set out of reach.
+        f.scalar(QStringLiteral("UPDATE post_artifact_sets SET tool_state='running' WHERE "
+                                "artifact_set_id='set-l'"));
+        QCOMPARE(claimant.cleanableSets(left, &error).value_or(QStringList{ QStringLiteral("?") }),
+                 QStringList());
+        f.scalar(QStringLiteral("UPDATE post_artifact_sets SET tool_state='stopped_verified' "
+                                "WHERE artifact_set_id='set-l'"));
+        QCOMPARE(claimant.cleanableSets(left, &error).value_or(QStringList{ QStringLiteral("?") }),
+                 QStringList{ QStringLiteral("set-l") });
+        // Its set still there: not let go.
+        QVERIFY(claimant.releaseIfRecovered(left, &released, &error));
+        QVERIFY(!released);
+        QVERIFY2(claimant.discardArtifactSet(left, QStringLiteral("set-l"), &error),
+                 qPrintable(error));
+        QVERIFY(claimant.releaseIfRecovered(left, &released, &error));
+        QVERIFY(released);
+        QVERIFY(ownerOf(left).isNull());
+        QCOMPARE(f.scalar(QStringLiteral("SELECT COUNT(*) FROM post_path_refs WHERE post_id=? "
+                                         "AND released_at IS NULL"),
+                          { left })
+                     .toInt(),
+                 0);
+        QCOMPARE(claimant.postsToRecover(&error).value_or(QList<qint64>{ -1 }), QList<qint64>());
+        // Kept by keepRar, a set a crash cut is no leftover: nothing holds its post.
+        f.scalar(QStringLiteral("UPDATE post_artifact_sets SET state='preparing', retained=1 "
+                                "WHERE artifact_set_id='set-l'"));
+        QCOMPARE(claimant.claimOwnerlessPosts(QStringLiteral("owner-C"), &error), 0);
+    }
+
     void aPostedSetACrashLeftBehindIsStillToRecover_data()
     {
         QTest::addColumn<bool>("keepRar");

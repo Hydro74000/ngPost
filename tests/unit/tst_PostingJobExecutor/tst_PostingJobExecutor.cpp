@@ -18,12 +18,15 @@
 #include "TestMain.h"
 #include "history/HistoryQueueStore.h"
 #include "history/NzbSecret.h"
+#include "history/OrphanClaims.h"
 #include "history/PostHistoryService.h"
 #include "history/ResumePlanner.h"
+#include "queue/OwnerLock.h"
 #include "queue/PostQueue.h"
 #include "queue/QueueScheduler.h"
 #include "tools/ExternalToolProcess.h"
 #include "tools/PreparationWorkspace.h"
+#include "tools/PreparationRecovery.h"
 #include "tools/SourceMoves.h"
 #include "tools/ToolProofs.h"
 #include "utils/PathHelper.h"
@@ -45,6 +48,7 @@
 #include <chrono>
 #include <cstdlib>
 #include <cstring>
+#include <functional>
 #include <memory>
 #include <thread>
 
@@ -536,6 +540,11 @@ int crashFixture(int argc, char *argv[])
         : QStringLiteral("linger=%1/descendant.pid;sleep=60000").arg(facts);
     if (!env.start(&error, rarScript))
         return 3;
+    // A real session: its lock, left behind by the crash, tells it is gone.
+    auto self = std::make_unique<OwnerLock>(env.ngPost->historyService()->databaseFile());
+    if (!self->acquire(&error))
+        return 3;
+    env.ngPost->historyService()->setOwnerId(self->ownerId());
     PersistedQueueOptions options = env.post(QStringLiteral("crashed"), true, false, 400000, true);
     options.job.keepRar = mode == QLatin1String("prep-keep");
     options.job.rarPass = QString::fromLatin1(kCrashSecret);
@@ -558,6 +567,7 @@ int crashFixture(int argc, char *argv[])
     if (!out.open(QIODevice::WriteOnly))
         return 7;
     out.write(QJsonDocument(QJsonObject{ { QStringLiteral("root"), env.root },
+                                         { QStringLiteral("owner"), self->ownerId() },
                                          { QStringLiteral("db"), env.dbPath() },
                                          { QStringLiteral("post"), id },
                                          { QStringLiteral("run"), run },
@@ -568,6 +578,48 @@ int crashFixture(int argc, char *argv[])
     out.close();
     std::_Exit(9);
 }
+
+//! A store of another ngPost starting on @p db, its own lock taken, having
+//! claimed what owners proven gone left into queue "queue-R".
+struct Claimant
+{
+    PostHistoryStore store;
+    std::unique_ptr<OwnerLock> self;
+    orphanclaims::Result claimed;
+    QString error;
+
+    explicit Claimant(const QString &db)
+        : store(db, false)
+    {
+        if (!store.initialize(&error))
+            return;
+        self = std::make_unique<OwnerLock>(store.databaseFile());
+        if (!self->acquire(&error))
+            return;
+        store.setOwnerId(self->ownerId());
+        claimed = orphanclaims::claim(store,
+                                      store.databaseFile(),
+                                      QStringLiteral("queue-R"),
+                                      Domain::Session);
+        error = claimed.error;
+    }
+    //! Recovery asked again until @p done says it is over, as at each start.
+    preparationrecovery::Outcome recoverUntil(
+        qint64 post,
+        const std::function<bool(const preparationrecovery::Outcome &)> &done)
+    {
+        preparationrecovery::Outcome out;
+        QElapsedTimer waited;
+        waited.start();
+        do {
+            out = preparationrecovery::recover(store, post);
+            if (done(out))
+                break;
+            QTest::qWait(100);
+        } while (waited.elapsed() < 20000);
+        return out;
+    }
+};
 
 //! Before the test application: the fake tools, or a controller that crashes.
 int beforeTests(int argc, char *argv[])
@@ -2221,7 +2273,7 @@ private slots:
         const QString source = known.value(QStringLiteral("source")).toString();
         // Reopened for the session that crashed, as its claim will (lot C6).
         PostHistoryStore store(known.value(QStringLiteral("db")).toString(), false);
-        store.setOwnerId(QStringLiteral("owner-test"));
+        store.setOwnerId(known.value(QStringLiteral("owner")).toString());
         QString error;
         const auto set = store.artifactSet(setId, &error);
         QVERIFY2(set, qPrintable(error));
@@ -2271,6 +2323,146 @@ private slots:
 #endif
     }
 
+    void aClaimedCrashedPreparationIsRecovered_data()
+    {
+        QTest::addColumn<bool>("keepRar");
+        QTest::newRow("archives deleted") << false;
+        QTest::newRow("archives kept") << true;
+    }
+
+    void aClaimedCrashedPreparationIsRecovered()
+    {
+#ifndef PROVEN_SUPERVISION
+        QSKIP("nothing proves the stop of a tool here (lot C5.12b)");
+#else
+        QFETCH(bool, keepRar);
+        MockNntpServer mock;
+        QVERIFY(mock.start());
+        QTemporaryDir facts;
+        const QJsonObject known = crashController(keepRar ? QStringLiteral("prep-keep")
+                                                          : QStringLiteral("prep"),
+                                                  facts.path(),
+                                                  mock.port());
+        QVERIFY(!known.isEmpty());
+        const QString root = known.value(QStringLiteral("root")).toString();
+        const auto removeRoot = qScopeGuard([&root] { QDir(root).removeRecursively(); });
+        const qint64 post = known.value(QStringLiteral("post")).toInteger();
+        const QString setId = known.value(QStringLiteral("set")).toString();
+        const QString source = known.value(QStringLiteral("source")).toString();
+        // Another ngPost starts on that history: the crashed session's lot is its.
+        Claimant next(known.value(QStringLiteral("db")).toString());
+        QVERIFY2(next.error.isEmpty(), qPrintable(next.error));
+        QCOMPARE(next.claimed.entries, 1);
+        QVERIFY(!QFileInfo::exists(source));
+        // Asked until the supervisor's proof is recorded: then its sources come back.
+        auto out = next.recoverUntil(post, [](const auto &o) { return o.proofsRecorded > 0; });
+        QCOMPARE(out.proofsRecorded, 1);
+        QVERIFY(out.sourcesRestored > 0);
+        QVERIFY2(out.done(), qPrintable(out.blocked.join(QLatin1Char(','))));
+        QVERIFY(QFileInfo::exists(source));
+        // The set its queued entry stands on stays for that entry (lot C6.4)...
+        const auto set = next.store.artifactSet(setId);
+        QVERIFY(set && set->state != QStringLiteral("discarded"));
+        QVERIFY(QDir(set->plan.archiveDir).exists());
+        // ...until the entry lets it go: then cleaned as keepRar says, and the
+        // post, with nothing left to recover, is nobody's again.
+        HistoryQueueStore adapter(&next.store);
+        PostQueue queue(&adapter, QStringLiteral("queue-R"));
+        QVERIFY(queue.load());
+        // (C6.4's decision for a preparation a crash cut: here, it fails and leaves.)
+        QVERIFY(queue.engineFailPreparation(post, PrepStep::Compress, QStringLiteral("crashed")));
+        QCOMPARE(next.store.claimOwnerlessPosts(next.self->ownerId()), keepRar ? 0 : 1);
+        if (!keepRar) {
+            out = preparationrecovery::recover(next.store, post);
+            QVERIFY2(out.done(), qPrintable(out.blocked.join(QLatin1Char(','))));
+            QCOMPARE(out.setsCleaned, 1);
+            QVERIFY(out.released);
+            QVERIFY(!QDir(set->plan.archiveDir).exists());
+        } else {
+            QVERIFY(QDir(set->plan.archiveDir).exists()); // keepRar keeps them
+        }
+        // Asked again: nothing more to do.
+        out = preparationrecovery::recover(next.store, post);
+        QCOMPARE(out.proofsRecorded + out.sourcesRestored + out.setsCleaned, 0);
+#endif
+    }
+
+    void aRecoveryTouchesNothingWhileItsProofCannotBeRecorded()
+    {
+#ifndef PROVEN_SUPERVISION
+        QSKIP("nothing proves the stop of a tool here (lot C5.12b)");
+#else
+        MockNntpServer mock;
+        QVERIFY(mock.start());
+        QTemporaryDir facts;
+        const QJsonObject known = crashController(QStringLiteral("prep"),
+                                                  facts.path(),
+                                                  mock.port());
+        QVERIFY(!known.isEmpty());
+        const QString root = known.value(QStringLiteral("root")).toString();
+        const auto removeRoot = qScopeGuard([&root] { QDir(root).removeRecursively(); });
+        const qint64 post = known.value(QStringLiteral("post")).toInteger();
+        const QString source = known.value(QStringLiteral("source")).toString();
+        const QString db = known.value(QStringLiteral("db")).toString();
+        QVERIFY(refuseToolStates(db, QStringLiteral("stopped_verified")));
+        Claimant next(db);
+        QVERIFY2(next.error.isEmpty(), qPrintable(next.error));
+        // Proven on disk, refused by the history: said, and nothing comes back.
+        auto out = next.recoverUntil(post, [](const auto &o) {
+            return o.blocked.contains(QStringLiteral("store_failed"));
+        });
+        QVERIFY(out.blocked.contains(QStringLiteral("store_failed")));
+        QCOMPARE(out.sourcesRestored, 0);
+        QVERIFY(!QFileInfo::exists(source));
+        // The history holds it again: asked again, all of it.
+        const QString name = QUuid::createUuid().toString();
+        {
+            QSqlDatabase lift = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), name);
+            lift.setDatabaseName(db);
+            QVERIFY(lift.open());
+            QSqlQuery q(lift);
+            QVERIFY(q.exec(QStringLiteral("DROP TRIGGER refuse_tool_states")));
+        }
+        QSqlDatabase::removeDatabase(name);
+        out = preparationrecovery::recover(next.store, post);
+        QCOMPARE(out.proofsRecorded, 1);
+        QVERIFY2(out.done(), qPrintable(out.blocked.join(QLatin1Char(','))));
+        QVERIFY(QFileInfo::exists(source));
+#endif
+    }
+
+    void aSourceInTheWayIsNeverOverwrittenByRecovery()
+    {
+#ifndef PROVEN_SUPERVISION
+        QSKIP("nothing proves the stop of a tool here (lot C5.12b)");
+#else
+        MockNntpServer mock;
+        QVERIFY(mock.start());
+        QTemporaryDir facts;
+        const QJsonObject known = crashController(QStringLiteral("prep"),
+                                                  facts.path(),
+                                                  mock.port());
+        QVERIFY(!known.isEmpty());
+        const QString root = known.value(QStringLiteral("root")).toString();
+        const auto removeRoot = qScopeGuard([&root] { QDir(root).removeRecursively(); });
+        const qint64 post = known.value(QStringLiteral("post")).toInteger();
+        const QString source = known.value(QStringLiteral("source")).toString();
+        // Something else took the source's name meanwhile.
+        QVERIFY(writeFile(source, "someone else's"));
+        Claimant next(known.value(QStringLiteral("db")).toString());
+        QVERIFY2(next.error.isEmpty(), qPrintable(next.error));
+        const auto out = next.recoverUntil(post,
+                                           [](const auto &o) { return o.proofsRecorded > 0; });
+        QCOMPARE(out.proofsRecorded, 1);
+        QVERIFY(out.blocked.contains(QStringLiteral("source_blocked")));
+        QCOMPARE(out.sourcesRestored, 0);
+        QFile there(source);
+        QVERIFY(there.open(QIODevice::ReadOnly));
+        QCOMPARE(there.readAll(), QByteArray("someone else's")); // never overwritten
+        QVERIFY(!out.released); // something is left to recover: it stays this session's
+#endif
+    }
+
     void aCrashedTransferKeepsWhatItsResumeNeeds()
     {
 #ifndef PROVEN_SUPERVISION
@@ -2306,7 +2498,7 @@ private slots:
                      .toInt(),
                  0);
         PostHistoryStore store(db, false);
-        store.setOwnerId(QStringLiteral("owner-test"));
+        store.setOwnerId(known.value(QStringLiteral("owner")).toString());
         QString error;
         // Its archives, each still the very file the manifest recorded.
         const auto set = store.artifactSet(known.value(QStringLiteral("set")).toString(), &error);

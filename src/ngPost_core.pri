@@ -141,6 +141,7 @@ SOURCES += \
         $$PWD/tools/ToolSupervisor.cpp \
         $$PWD/tools/SourceMoves.cpp \
         $$PWD/tools/ToolProofs.cpp \
+        $$PWD/tools/PreparationRecovery.cpp \
         $$PWD/utils/NativeFileIdentity.cpp \
         $$PWD/utils/NoReplaceRename.cpp \
         $$PWD/utils/AtomicPublish.cpp \
@@ -198,6 +199,7 @@ HEADERS += \
     $$PWD/tools/ToolSupervisor.h \
     $$PWD/tools/SourceMoves.h \
     $$PWD/tools/ToolProofs.h \
+    $$PWD/tools/PreparationRecovery.h \
     $$PWD/utils/NativeFileIdentity.h \
     $$PWD/utils/NoReplaceRename.h \
     $$PWD/utils/AtomicPublish.h \
