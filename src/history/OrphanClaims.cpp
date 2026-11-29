@@ -83,6 +83,13 @@ Result claim(PostHistoryStore &store,
     }
     result.ownerless = ownerless;
     result.journals += ownerless;
+    // Never claimed for that, nor cleaned: only said (lot C6.3).
+    const auto unknown = store.unknownRetentionSets(&error);
+    if (!unknown) {
+        result.error = error;
+        return result;
+    }
+    result.retentionUnknown = *unknown;
     return result;
 }
 

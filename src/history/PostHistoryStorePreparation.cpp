@@ -34,6 +34,13 @@ void fail(QString *error, const QString &reason)
         *error = reason;
 }
 
+//! Why a scan broke off, never empty.
+QString brokenOff(const QSqlQuery &q)
+{
+    const QString text = q.lastError().text();
+    return text.isEmpty() ? QStringLiteral("read_interrupted") : text;
+}
+
 //! A tool at a time per set; a write repeated after a lost acknowledgement
 //! changes nothing.
 bool toolStepAllowed(const QString &from, const QString &to)
@@ -585,6 +592,11 @@ QList<PostHistoryStore::SourceMove> PostHistoryStore::unsettledSourceMoves(qint6
         move.setId = q.value(6).toString();
         moves << move;
     }
+    // A scan that broke off is no shorter journal: the whole read is refused.
+    if (q.lastError().isValid()) {
+        fail(error, brokenOff(q));
+        return {};
+    }
     return moves;
 }
 
@@ -743,6 +755,10 @@ QStringList PostHistoryStore::artifactSetIds(qint64 postId, QString *error)
     }
     while (q.next())
         ids << q.value(0).toString();
+    if (q.lastError().isValid()) {
+        fail(error, brokenOff(q));
+        return {};
+    }
     return ids;
 }
 
@@ -790,8 +806,11 @@ std::optional<PostHistoryStore::ArtifactSetRecord> PostHistoryStore::artifactSet
         fail(error, q.lastError().text());
         return std::nullopt;
     }
-    if (!q.next())
+    if (!q.next()) {
+        if (q.lastError().isValid()) // unreadable, not absent
+            fail(error, brokenOff(q));
         return std::nullopt;
+    }
     ArtifactSetRecord set;
     set.plan.setId = setId;
     set.plan.postId = q.value(0).toLongLong();

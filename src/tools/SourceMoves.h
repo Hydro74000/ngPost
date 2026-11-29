@@ -79,7 +79,8 @@ struct Settlement
     int unrecorded = 0; //!< the history refused: still to settle
 };
 
-//! moveBack() for every move of @p postId not settled yet.
+//! moveBack() for every move of @p postId not settled yet; @p error says why
+//! the history refused a write or could not be read.
 Settlement settle(PostHistoryStore &store, qint64 postId, QString *error = nullptr);
 
 } // namespace sourcemoves

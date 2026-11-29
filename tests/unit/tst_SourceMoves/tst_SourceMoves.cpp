@@ -234,6 +234,25 @@ private slots:
         QCOMPARE(f.state(0), QStringLiteral("restored"));
     }
 
+    void aJournalTheHistoryCannotReadIsSaidSo()
+    {
+        Fixture f;
+        const QString source = f.path(QStringLiteral("movie.mkv"));
+        QVERIFY(writeFile(source, "data"));
+        QVERIFY2(f.plan(0, source, f.path(QStringLiteral("staging/x1")), f.set),
+                 qPrintable(f.error));
+        f.reopen();
+        QVERIFY(!f.store->unsettledSourceMoves(f.post).isEmpty()); // opened
+        // Its set can no longer be read: nothing is touched, and why is said.
+        f.scalar(QStringLiteral("ALTER TABLE post_artifact_sets RENAME TO unreadable_sets"));
+        QString error;
+        const auto settled = sourcemoves::settle(*f.store, f.post, &error);
+        QCOMPARE(settled.restored, 0);
+        QCOMPARE(settled.untouched, 1);
+        QVERIFY(!error.isEmpty());
+        QCOMPARE(readFile(source), QByteArray("data"));
+    }
+
     void aCrashAfterTheRenameBringsItBack()
     {
         Fixture f;

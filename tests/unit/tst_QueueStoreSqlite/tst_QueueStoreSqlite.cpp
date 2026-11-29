@@ -3101,9 +3101,12 @@ private slots:
     void orphanJournalsFollowTheClaim()
     {
         Fixture f;
-        // A preparation left behind by its removal: let go by its session.
+        // A preparation left behind by its failure: let go by its session.
         const qint64 kept = f.add(QStringLiteral("kept"), true);
         QString error;
+        QVERIFY(f.queue->engineBeginPreparation(
+            kept,
+            { QStringLiteral("set-o"), 1, 0, 0, QStringLiteral("/r") }));
         QVERIFY(f.store->createArtifactSet({ QStringLiteral("set-o"),
                                              kept,
                                              f.queue->find(kept)->runId,
@@ -3113,7 +3116,7 @@ private slots:
                                              QStringLiteral("/r/o"),
                                              {} },
                                            &error));
-        QVERIFY(f.queue->remove({ kept }, RemovePolicy::Default, f.queue->view()).ok());
+        QVERIFY(f.queue->engineFailPreparation(kept, PrepStep::Compress, QStringLiteral("cut")));
         // Retired by F3, its owner gone before its local work ended.
         const qint64 retired = f.add(QStringLiteral("retired"));
         QVERIFY(f.queue->engineActivate(retired));
@@ -3176,10 +3179,13 @@ private slots:
                                       QStringLiteral("/r-set-q") };
         QVERIFY(f.queue->engineBeginPreparation(queued, current));
         QVERIFY2(setOf(queued, current.id), qPrintable(error));
-        // Removed while preparing, by a session gone since: nobody's.
+        // Failed while preparing, by a session gone since: nobody's.
         const qint64 left = f.add(QStringLiteral("left"), true);
+        QVERIFY(f.queue->engineBeginPreparation(
+            left,
+            { QStringLiteral("set-l"), 1, 0, 0, QStringLiteral("/r-set-l") }));
         QVERIFY2(setOf(left, QStringLiteral("set-l")), qPrintable(error));
-        QVERIFY(f.queue->remove({ left }, RemovePolicy::Default, f.queue->view()).ok());
+        QVERIFY(f.queue->engineFailPreparation(left, PrepStep::Compress, QStringLiteral("cut")));
         auto ownerOf = [&f](qint64 post) {
             return f.scalar(QStringLiteral("SELECT owner_id FROM posts WHERE id=?"), { post });
         };
@@ -3214,11 +3220,40 @@ private slots:
                                 "WHERE artifact_set_id='set-l'"));
         QCOMPARE(claimant.cleanableSets(left, &error).value_or(QStringList{ QStringLiteral("?") }),
                  QStringList{ QStringLiteral("set-l") });
+        // A source of the post still away: its staging folder is where it comes
+        // back from, so nothing of the post is cleaned.
+        f.scalar(QStringLiteral("INSERT INTO post_source_moves(post_id, run_id, artifact_set_id, "
+                                "sequence, source_path, staged_path, native_identity_json, state) "
+                                "SELECT post_id, created_by_run, artifact_set_id, 0, '/s', "
+                                "'/r-set-l/a/s', '{}', 'moved' FROM post_artifact_sets WHERE "
+                                "artifact_set_id='set-l'"));
+        QCOMPARE(claimant.cleanableSets(left, &error).value_or(QStringList{ QStringLiteral("?") }),
+                 QStringList());
+        f.scalar(QStringLiteral("UPDATE post_source_moves SET state='restored'"));
+        // What keepRar wanted unknown (an earlier build's set): kept, and said.
+        f.scalar(QStringLiteral("UPDATE post_artifact_sets SET retention_known=0 WHERE "
+                                "artifact_set_id='set-l'"));
+        QCOMPARE(claimant.cleanableSets(left, &error).value_or(QStringList{ QStringLiteral("?") }),
+                 QStringList());
+        QCOMPARE(claimant.setsOfUnknownRetention(left, &error).value_or(-1), 1);
+        f.scalar(QStringLiteral("UPDATE post_artifact_sets SET retention_known=1 WHERE "
+                                "artifact_set_id='set-l'"));
+        QCOMPARE(claimant.setsOfUnknownRetention(left, &error).value_or(-1), 0);
         // Its set still there: not let go.
         QVERIFY(claimant.releaseIfRecovered(left, &released, &error));
         QVERIFY(!released);
         QVERIFY2(claimant.discardArtifactSet(left, QStringLiteral("set-l"), &error),
                  qPrintable(error));
+        // Its places cannot be let go: nothing is, and nothing is said to be.
+        f.scalar(QStringLiteral("INSERT INTO post_path_refs(post_id, role, path_key, scope, "
+                                "access) VALUES(?, 'metadata', 'left-info', 'exact', 'write')"),
+                 { left });
+        f.scalar(QStringLiteral("CREATE TRIGGER refuse_release BEFORE UPDATE OF released_at ON "
+                                "post_path_refs BEGIN SELECT RAISE(ABORT, 'injected'); END"));
+        QVERIFY(!claimant.releaseIfRecovered(left, &released, &error));
+        QVERIFY(!released);
+        QCOMPARE(ownerOf(left).toString(), QStringLiteral("owner-C"));
+        f.scalar(QStringLiteral("DROP TRIGGER refuse_release"));
         QVERIFY(claimant.releaseIfRecovered(left, &released, &error));
         QVERIFY(released);
         QVERIFY(ownerOf(left).isNull());
@@ -3228,10 +3263,42 @@ private slots:
                      .toInt(),
                  0);
         QCOMPARE(claimant.postsToRecover(&error).value_or(QList<qint64>{ -1 }), QList<qint64>());
-        // Kept by keepRar, a set a crash cut is no leftover: nothing holds its post.
+        // Kept by keepRar, or for a keepRar no one knows, a set a crash cut is no
+        // leftover: nothing holds its post.
         f.scalar(QStringLiteral("UPDATE post_artifact_sets SET state='preparing', retained=1 "
                                 "WHERE artifact_set_id='set-l'"));
         QCOMPARE(claimant.claimOwnerlessPosts(QStringLiteral("owner-C"), &error), 0);
+        f.scalar(QStringLiteral("UPDATE post_artifact_sets SET retained=0, retention_known=0 "
+                                "WHERE artifact_set_id='set-l'"));
+        QCOMPARE(claimant.claimOwnerlessPosts(QStringLiteral("owner-C"), &error), 0);
+    }
+
+    void aScanThatBreaksOffIsNoShorterList()
+    {
+        Fixture f;
+        QString error;
+        const qint64 a = f.add(QStringLiteral("broken"), true);
+        const QString run = f.queue->find(a)->runId;
+        for (int generation : { 1, 2 })
+            QVERIFY2(f.store->createArtifactSet({ QStringLiteral("set-%1").arg(generation),
+                                                  a,
+                                                  run,
+                                                  generation,
+                                                  0,
+                                                  QStringLiteral("/b%1").arg(generation),
+                                                  QStringLiteral("/b%1/a").arg(generation),
+                                                  {} },
+                                                &error),
+                     qPrintable(error));
+        QCOMPARE(f.store->artifactSetIds(a, &error).size(), 2);
+        // The second row cannot be computed: the read breaks off after the first.
+        f.scalar(QStringLiteral("ALTER TABLE post_artifact_sets RENAME TO real_sets"));
+        f.scalar(QStringLiteral("CREATE VIEW post_artifact_sets AS SELECT CASE WHEN generation=2 "
+                                "THEN abs(-9223372036854775808) ELSE artifact_set_id END AS "
+                                "artifact_set_id, post_id, state, generation FROM real_sets"));
+        error.clear();
+        QVERIFY(f.store->artifactSetIds(a, &error).isEmpty());
+        QVERIFY(!error.isEmpty());
     }
 
     void aPostedSetACrashLeftBehindIsStillToRecover_data()
@@ -3324,6 +3391,17 @@ private slots:
         f.scalar(QStringLiteral("UPDATE post_artifact_sets SET retained=0, retention_known=0"));
         f.scalar(QStringLiteral("UPDATE posts SET owner_id=NULL"));
         QCOMPARE(claimant.claimOwnerlessPosts(QStringLiteral("owner-C"), &error), 0);
+        // Never claimed for that, but said, by the discovery too.
+        QCOMPARE(claimant.unknownRetentionSets(&error).value_or(-1), 1);
+        const orphanclaims::Result found = orphanclaims::claim(claimant,
+                                                               claimant.databaseFile(),
+                                                               QStringLiteral("queue-C"),
+                                                               Domain::Session);
+        QVERIFY2(found.error.isEmpty(), qPrintable(found.error));
+        QCOMPARE(found.journals, 0);
+        QCOMPARE(found.retentionUnknown, 1);
+        f.scalar(QStringLiteral("UPDATE posts SET owner_id='owner-B'"));
+        QCOMPARE(claimant.unknownRetentionSets(&error).value_or(-1), 0); // someone else's
     }
 
     //! The file a store at @p path opens, as SQLite named it; empty if refused.

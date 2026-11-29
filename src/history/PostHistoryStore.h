@@ -479,9 +479,15 @@ public:
     //! This session's posts with something to recover, or still queued (lot C6.3).
     std::optional<QList<qint64>> postsToRecover(QString *error = nullptr);
     //! The sets of this session's @p postId that recovery may clean now (lot
-    //! C6.3): tool proven stopped, kept by nobody (keepRar), not the current
-    //! set of a queued entry, and never finished or needed by no resume.
+    //! C6.3): tool proven stopped, kept by nobody (keepRar known), not the
+    //! current set of a queued entry, none of the post's sources still away,
+    //! and never finished or needed by no resume.
     std::optional<QStringList> cleanableSets(qint64 postId, QString *error = nullptr);
+    //! Sets of @p postId no entry stands on whose keepRar choice an earlier
+    //! build left unknown: never cleaned, their archives stay (lot C6.3).
+    std::optional<int> setsOfUnknownRetention(qint64 postId, QString *error = nullptr);
+    //! The same, for every post nobody holds or this session holds.
+    std::optional<int> unknownRetentionSets(QString *error = nullptr);
     //! @p postId out of any queue with nothing left to recover: nobody's again,
     //! its places let go (@p released tells if it was).
     bool releaseIfRecovered(qint64 postId, bool *released, QString *error = nullptr);

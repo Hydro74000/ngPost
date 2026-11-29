@@ -31,6 +31,9 @@ struct Result
     int entries = 0;       //!< their entries
     int journals = 0;      //!< posts out of any queue taken to be recovered
     int ownerless = 0;     //!< of them, those no session held
+    //! Sets left by nobody's posts or ours, no entry standing on them, whose
+    //! keepRar choice an earlier build did not record: kept for good, said.
+    int retentionUnknown = 0;
     QStringList alive;     //!< owners still running: their lots are theirs
     QStringList uncertain; //!< owners whose state cannot be told: left as they are
     QString error;         //!< a claim or a read the history refused

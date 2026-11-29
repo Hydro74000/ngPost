@@ -242,7 +242,12 @@ Settlement settle(PostHistoryStore &store, qint64 postId, QString *error)
             if (error)
                 *error = result.error;
             break;
-        default: ++settled.untouched; break;
+        default:
+            ++settled.untouched;
+            // Refused or not proven because the history could not be read: said.
+            if (!result.error.isEmpty() && error)
+                *error = result.error;
+            break;
         }
     }
     return settled;

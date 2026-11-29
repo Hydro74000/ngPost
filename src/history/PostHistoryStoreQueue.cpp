@@ -1752,10 +1752,9 @@ QString PostHistoryStore::needsRecovery()
         "(EXISTS (SELECT 1 FROM post_source_moves m WHERE m.post_id=posts.id AND m.state IN "
         "('planned','moved','blocked')) OR EXISTS (SELECT 1 FROM post_artifact_sets s WHERE "
         "s.post_id=posts.id AND s.state<>'discarded' AND (s.tool_state NOT IN "
-        "('idle','stopped_verified') OR (s.state='preparing' AND s.retained=0) OR (s.retained=0 "
-        "AND "
-        "s.retention_known=1 AND s.state IN ('invalidated','verified') AND (posts.status="
-        "'success' OR NOT EXISTS (SELECT 1 FROM post_files f WHERE f.post_id=posts.id))))))");
+        "('idle','stopped_verified') OR (s.retained=0 AND s.retention_known=1 AND (s.state="
+        "'preparing' OR (s.state IN ('invalidated','verified') AND (posts.status='success' OR "
+        "NOT EXISTS (SELECT 1 FROM post_files f WHERE f.post_id=posts.id))))))))");
 }
 
 int PostHistoryStore::claimOrphanPosts(const QString &fromOwnerId,
@@ -1853,28 +1852,67 @@ std::optional<QList<qint64>> PostHistoryStore::postsToRecover(QString *error)
 
 std::optional<QStringList> PostHistoryStore::cleanableSets(qint64 postId, QString *error)
 {
-    // This session's post; its tool proven stopped; kept by nobody; not what a
+    // This session's post, none of its sources still away; its tool proven
+    // stopped; kept by nobody, as keepRar is known to have said; not what a
     // queued entry stands on (C6.4 decides for that one); and either never
     // finished, or no longer needed by any resume (lot C6.3).
     return _strings(
         QStringLiteral(
             "SELECT s.artifact_set_id FROM post_artifact_sets s JOIN posts p ON p.id=s.post_id "
-            "WHERE s.post_id=? AND p.owner_id=? AND s.state<>'discarded' AND s.tool_state IN "
-            "('idle','stopped_verified') AND s.retained=0 AND NOT EXISTS (SELECT 1 FROM "
-            "post_queue q WHERE q.post_id=s.post_id AND q.current_artifact_set_id="
-            "s.artifact_set_id) AND (s.state='preparing' OR (s.retention_known=1 AND s.state IN "
-            "('invalidated','verified') AND (p.status='success' OR NOT EXISTS (SELECT 1 FROM "
-            "post_files f WHERE f.post_id=p.id)))) ORDER BY s.generation"),
+            "WHERE s.post_id=? AND p.owner_id=? AND NOT EXISTS (SELECT 1 FROM post_source_moves m "
+            "WHERE m.post_id=s.post_id AND m.state IN ('planned','moved','blocked')) AND "
+            "s.state<>'discarded' AND s.tool_state IN ('idle','stopped_verified') AND "
+            "s.retained=0 AND s.retention_known=1 AND NOT EXISTS (SELECT 1 FROM post_queue q "
+            "WHERE q.post_id=s.post_id AND q.current_artifact_set_id=s.artifact_set_id) AND "
+            "(s.state='preparing' OR (s.state IN ('invalidated','verified') AND (p.status="
+            "'success' OR NOT EXISTS (SELECT 1 FROM post_files f WHERE f.post_id=p.id)))) "
+            "ORDER BY s.generation"),
         { postId, _ownerId },
         error);
+}
+
+namespace
+{
+//! Sets kept for a keepRar no build recorded, no entry standing on them.
+const char kUnknownRetention[] = "s.state<>'discarded' AND s.retained=0 AND s.retention_known=0 "
+                                 "AND NOT EXISTS (SELECT 1 FROM post_queue q WHERE "
+                                 "q.post_id=s.post_id AND q.current_artifact_set_id="
+                                 "s.artifact_set_id)";
+} // namespace
+
+std::optional<int> PostHistoryStore::setsOfUnknownRetention(qint64 postId, QString *error)
+{
+    const auto ids = _strings(QStringLiteral("SELECT s.artifact_set_id FROM post_artifact_sets s "
+                                             "WHERE s.post_id=? AND %1")
+                                  .arg(QLatin1String(kUnknownRetention)),
+                              { postId },
+                              error);
+    if (!ids)
+        return std::nullopt;
+    return static_cast<int>(ids->size());
+}
+
+std::optional<int> PostHistoryStore::unknownRetentionSets(QString *error)
+{
+    const auto ids = _strings(QStringLiteral("SELECT s.artifact_set_id FROM post_artifact_sets s "
+                                             "JOIN posts p ON p.id=s.post_id WHERE (p.owner_id "
+                                             "IS NULL OR p.owner_id=?) AND %1")
+                                  .arg(QLatin1String(kUnknownRetention)),
+                              { _ownerId },
+                              error);
+    if (!ids)
+        return std::nullopt;
+    return static_cast<int>(ids->size());
 }
 
 bool PostHistoryStore::releaseIfRecovered(qint64 postId, bool *released, QString *error)
 {
     *released = false;
-    return _immediateWrite([&](QSqlDatabase &db, QString *err, bool *) {
+    bool freed = false;
+    const bool ok = _immediateWrite([&](QSqlDatabase &db, QString *err, bool *) {
         // Out of any queue, this session's, and nothing of it left to recover:
         // nobody's again, its places let go with it, as after its local work.
+        freed = false;
         int rows = 0;
         if (!run(db,
                  QStringLiteral("UPDATE posts SET owner_id=NULL WHERE id=? AND owner_id=? AND "
@@ -1885,9 +1923,12 @@ bool PostHistoryStore::releaseIfRecovered(qint64 postId, bool *released, QString
                  err,
                  &rows))
             return false;
-        *released = rows == 1;
-        return rows != 1 || _releaseDestination(db, postId, err);
+        freed = rows == 1;
+        return !freed || _releaseDestination(db, postId, err);
     }, error);
+    // Said only once committed.
+    *released = ok && freed;
+    return ok;
 }
 
 std::optional<QStringList> PostHistoryStore::historyOwners(QString *error)

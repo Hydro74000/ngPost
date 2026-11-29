@@ -142,6 +142,24 @@ bool refuseToolStates(const QString &dbPath, const QString &state = {})
     return ok;
 }
 
+//! One statement on @p dbPath, through a connection of its own.
+bool execSql(const QString &dbPath, const QString &sql, const QVariantList &values = {})
+{
+    const QString connection = QUuid::createUuid().toString();
+    bool ok = false;
+    {
+        QSqlDatabase db = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), connection);
+        db.setDatabaseName(dbPath);
+        QSqlQuery q(db);
+        ok = db.open() && q.prepare(sql);
+        for (const QVariant &value : values)
+            q.addBindValue(value);
+        ok = ok && q.exec();
+    }
+    QSqlDatabase::removeDatabase(connection);
+    return ok;
+}
+
 //! One NgPost with a server on the mock, its history, a queue on that history
 //! and the executor under test.
 struct Env
@@ -2461,6 +2479,37 @@ private slots:
         QCOMPARE(there.readAll(), QByteArray("someone else's")); // never overwritten
         QVERIFY(!out.released); // something is left to recover: it stays this session's
 #endif
+    }
+
+    void aToolNothingProvesStoppedKeepsItsPostToRecover_data()
+    {
+        QTest::addColumn<QString>("toolState");
+        QTest::newRow("exited, as where no stop is proven") << QStringLiteral("exited");
+        QTest::newRow("running, its supervision never recorded") << QStringLiteral("running");
+    }
+
+    void aToolNothingProvesStoppedKeepsItsPostToRecover()
+    {
+        QFETCH(QString, toolState);
+        Env env;
+        QString error;
+        QVERIFY2(env.start(&error), qPrintable(error));
+        const qint64 id = env.submit(env.post(QStringLiteral("unproven"), true));
+        const QString set = env.beginSet(id);
+        QVERIFY(!set.isEmpty());
+        // Left so by a session gone: no proof can ever be read for it.
+        QVERIFY(execSql(env.dbPath(),
+                        QStringLiteral("UPDATE post_artifact_sets SET tool_state=?, "
+                                       "tool_identity_json=NULL WHERE artifact_set_id=?"),
+                        { toolState, set }));
+        PostHistoryStore store(env.dbPath(), false);
+        store.setOwnerId(QStringLiteral("owner-test"));
+        const auto out = preparationrecovery::recover(store, id);
+        QVERIFY2(out.blocked.contains(QStringLiteral("tool_unproven")),
+                 qPrintable(out.blocked.join(QLatin1Char(','))));
+        QVERIFY(!out.done());
+        QCOMPARE(out.setsCleaned, 0);
+        QVERIFY(!out.released);
     }
 
     void aCrashedTransferKeepsWhatItsResumeNeeds()

@@ -29,11 +29,14 @@ struct Outcome
     int proofsRecorded = 0;
     int sourcesRestored = 0;
     int setsCleaned = 0;   //!< files removed as proven ours, the set discarded
-    int setsKept = 0;      //!< left where they are (see blocked)
+    int setsKept = 0;      //!< left where they are (see blocked and kept)
     bool released = false; //!< out of any queue, nothing left: nobody's again
     //! Why something is left to do: tool_running, tool_unproven, source_waiting,
     //! source_blocked, workspace_ambiguous, workspace_kept, store_failed.
     QStringList blocked;
+    //! Why something stays for good, nothing left to do about it:
+    //! retention_unknown (an earlier build did not say what keepRar wanted).
+    QStringList kept;
     QString error; //!< the history could not be read or written
     bool done() const { return blocked.isEmpty() && error.isEmpty(); }
 };
