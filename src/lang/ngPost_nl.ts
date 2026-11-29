@@ -4743,6 +4743,10 @@ Eén ding verandert wel voor zo&apos;n script: het oude configuratiebestand heef
         <source>the history no longer holds every file of post %1</source>
         <translation>de geschiedenis bevat niet meer alle bestanden van post %1</translation>
     </message>
+    <message>
+        <source>The queue waits: the history cannot record what was just sent yet. ngPost tries again.</source>
+        <translation>De wachtrij wacht: de geschiedenis kan wat net is verzonden nog niet vastleggen. ngPost probeert het opnieuw.</translation>
+    </message>
 </context>
 <context>
     <name>NntpCheckCon</name>

@@ -20,6 +20,7 @@
 #ifndef POSTINGJOBEXECUTOR_H
 #define POSTINGJOBEXECUTOR_H
 
+#include "PostingJob.h"
 #include "PostingJobExecution.h"
 #include "queue/QueueEntry.h"
 #include "queue/QueueExecutor.h"
@@ -89,6 +90,7 @@ private:
     enum class Phase {
         Preparing,
         Transferring,
+        Flushing,   //!< transfer over, its confirmations not all in the history yet
         Finalizing, //!< transfer over: F2, then the work after F3
         Quiescing
     };
@@ -100,12 +102,31 @@ private:
         Phase phase = Phase::Preparing;
         bool ended = false;        //!< the transfer end was already reported
         bool quiesceAsked = false; //!< its preparation's stop awaits its answer
+        //! Flushing: what follows once the history holds its confirmations, a
+        //! kept interruption or the transfer's own end (lot C6.5)...
+        bool keepAfterFlush = false;
+        //! ...and a keep asked meanwhile, answered after that end.
+        bool keepAskedWhileFlushing = false;
+        //! Flushing: its outcome as it was decided, kept until it is reported.
+        PostingJob::TransferOutcome pending;
     };
 
     PostingJob *createJob(qint64 postId, const QString &runId, const QString &setId);
     bool isCurrent(qint64 postId, const PostingJob *job, const QString &runId, Phase phase) const;
     void releaseRuntime(qint64 postId);
     void quiescePreparation(qint64 postId, const QString &runId);
+    //! Its transfer over and its confirmations in the history: reported.
+    void endTransfer(qint64 postId,
+                     PostingJob *job,
+                     const QString &runId,
+                     const PostingJob::TransferOutcome &outcome);
+    //! Its interruption kept, its confirmations in the history: let go.
+    void completeKeep(qint64 postId,
+                      PostingJob *job,
+                      const QString &runId,
+                      const PostingJob::TransferOutcome &outcome);
+    //! Its confirmations flushed again later, until the history holds them.
+    void retryFlush(qint64 postId, const QString &runId);
     void onStepEnded(qint64 postId,
                      PostingJob *job,
                      const QString &runId,

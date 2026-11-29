@@ -41,6 +41,8 @@
 #include <QStringList>
 #include <QTextStream>
 #include <QThread>
+
+#include <functional>
 #include <QTime>
 #include <QTimer>
 #include <QVector>
@@ -241,6 +243,7 @@ private:
     //! The groups of each file to post, as its manifest froze them (lot C5.8).
     QHash<QString, QStringList> _frozenGroups;
     bool _activationStoreFailed = false; //!< its manifest could not be read
+    bool _historyFlushed = true;         //!< its confirmations reached the history
     QString _activationRefused;          //!< why its history could not be read
     int _nfoCopiesAsked = 0;             //!< .nfo copies into the archive folder attempted
 
@@ -463,12 +466,18 @@ public:
         QString avgSpeed;
         qint64 activeMs = 0;
         bool transferred = false; //!< the transfer started
+        //! What its transfer confirmed is in the history (lot C6.5): neither
+        //! its result nor a kept interruption stands on less.
+        bool flushed = true;
     };
     TransferOutcome transferOutcome() const;
     //! Queue runtime: stops the transfer (producers stopped and joined, history
     //! flushed, streamed NZB closed) and describes it. Records no result,
     //! publishes nothing, runs no post action. Idempotent.
     TransferOutcome finishTransfer();
+    //! Its confirmations flushed again, without waiting (lot C6.5): @p done
+    //! says whether the history now holds them.
+    void flushHistoryLater(std::function<void(bool flushed)> done);
     //! F2: the NZB rebuilt from the history at its destination.
     bool publishDeliverable(QString *error);
     //! After F3: post info file, post commands, .nfo copy and source deletion.
@@ -645,7 +654,7 @@ private:
     void _postFiles();
     void _finishPosting();
 
-    void _flushHistoryService();
+    bool _flushHistoryService();
 
     void _closeNzb();
     void _stopProducers();
@@ -706,7 +715,10 @@ QString PostingJob::avgSpeed() const
     double bandwidth = 0.;
 
     if (_timeStart.isValid()) {
-        double sec = (_timeStart.elapsed() - _pauseDuration) / 1000.;
+        // Over its transfer, the time it lasted then: never what came after (C6.5).
+        const qint64 ms = _activeMsAtEnd >= 0 ? _activeMsAtEnd
+                                              : _timeStart.elapsed() - _pauseDuration;
+        double sec = ms / 1000.;
         bandwidth = _uploadedSize / sec;
 
         if (bandwidth > 1024) {

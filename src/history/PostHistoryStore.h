@@ -481,6 +481,9 @@ public:
     //! Posts out of any queue that no session holds but that have something
     //! still to recover: this session's (lot C6.2). Returns the count, or -1.
     int claimOwnerlessPosts(const QString &toOwnerId, QString *error = nullptr);
+    //! Runs @p work with SQLite's busy timeout set to @p ms on this store's
+    //! connection, then sets it back (lot C6.5).
+    void withBusyTimeout(int ms, const std::function<void()> &work);
     //! Whether the transfer manifest of @p postId is all there, as a resume
     //! from the history needs it (lot C6.4): its files numbered from 1 with no
     //! gap, each part within its file, and as many files as engaged or as its

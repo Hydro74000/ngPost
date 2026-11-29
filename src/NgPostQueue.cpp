@@ -199,6 +199,11 @@ void NgPost::_connectQueueEvents()
                 _error(tr("The queue waits: some source files are still under their obfuscated "
                           "name. They are left as they are until ngPost restarts."),
                        ERROR_CODE::ERR_HISTORY);
+            // Said, but no failure: the post goes on once the history holds
+            // what it sent; a close that cannot wait says it failed (C6.5).
+            else if (reason == QLatin1String(queue::kHistoryFlushPending))
+                _error(tr("The queue waits: the history cannot record what was just sent yet. "
+                          "ngPost tries again."));
             else
                 _error(tr("History database error: %1").arg(reason), ERROR_CODE::ERR_HISTORY);
             // A stop that could not be written: Cancel and Resume must stay
@@ -771,10 +776,14 @@ void NgPost::_checkQueueClosed()
     if (_pendingExitCode >= 0) {
         // The exit goes on: what still runs is stopped, producers joined and
         // confirmed articles flushed, when the runtimes are torn down.
-        if (failed)
+        if (failed) {
+            // Never a success for an exit that could not save its queue; an
+            // error already set stays (lot C6.5).
+            if (_err == ERROR_CODE::NONE)
+                _err = ERROR_CODE::ERR_HISTORY;
             _error(tr("Exiting without the queue saved: the interrupted posts can be resumed "
                       "from the history."));
-        else if (!useHMI() && queueHasEntries() && !_queueLeftBlocked) {
+        } else if (!useHMI() && queueHasEntries() && !_queueLeftBlocked) {
             // A command line run that leaves posts behind did not complete.
             _queueLeftBlocked = true;
             if (_err == ERROR_CODE::NONE)

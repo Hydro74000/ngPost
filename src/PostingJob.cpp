@@ -709,15 +709,20 @@ bool PostingJob::supportsSsl()
     return NntpConnection::supportsSsl();
 }
 
-void PostingJob::_flushHistoryService()
+bool PostingJob::_flushHistoryService()
 {
     PostHistoryService *history = _ngPost->historyService();
     if (!history)
-        return;
+        return true;
 
     QString err;
-    if (!history->flush(&err) && _ngPost->debugMode())
-        _error(tr("History: could not flush pending article events: %1").arg(err));
+    if (history->flush(&err))
+        return true;
+    // Said whatever the log level, as a warning: what was confirmed is not in
+    // the history yet and waits for it; the post fails only if it never gets
+    // there (lot C6.5).
+    _warn(tr("History: could not flush pending article events: %1").arg(err));
+    return false;
 }
 
 qint64 PostingJob::registerHistoryFile(int ordinal, const QFileInfo &file, NntpFile *nntpFile)
@@ -2488,7 +2493,7 @@ void PostingJob::_stopProducers()
     for (Poster *poster : _posters)
         poster->stopThreads();
 
-    _flushHistoryService();
+    _historyFlushed = _flushHistoryService();
 
     // Closing the transports above classifies every in-flight article before
     // the final CLI counters are produced.
@@ -2512,6 +2517,7 @@ PostingJob::TransferOutcome PostingJob::transferOutcome() const
     outcome.avgSpeed = avgSpeed();
     outcome.activeMs = _activeMsAtEnd >= 0 ? _activeMsAtEnd : _activeMs();
     outcome.transferred = _timeStart.isValid();
+    outcome.flushed = _historyFlushed;
     return outcome;
 }
 
@@ -2867,6 +2873,20 @@ PostingJob::TransferOutcome PostingJob::finishTransfer()
         _closeNzbStream();
     }
     return transferOutcome();
+}
+
+void PostingJob::flushHistoryLater(std::function<void(bool flushed)> done)
+{
+    PostHistoryService *history = _ngPost->historyService();
+    if (!history) {
+        _historyFlushed = true;
+        QMetaObject::invokeMethod(this, [done] { done(true); }, Qt::QueuedConnection);
+        return;
+    }
+    history->flushLater(this, [this, done](bool ok, const QString &) {
+        _historyFlushed = _historyFlushed || ok;
+        done(ok);
+    });
 }
 
 bool PostingJob::publishDeliverable(QString *error)
@@ -3354,7 +3374,9 @@ void PostingJob::_printStats() const
 {
     QString size = postSize();
 
-    int duration = static_cast<int>(_timeStart.elapsed() - _pauseDuration);
+    // The time its transfer lasted, as its speed: not the history's wait after.
+    int duration = static_cast<int>(_activeMsAtEnd >= 0 ? _activeMsAtEnd
+                                                        : _timeStart.elapsed() - _pauseDuration);
     double sec = duration / 1000.0;
 
     QString msgEnd("\n"), ts = QString("[%1] ").arg(timestamp());

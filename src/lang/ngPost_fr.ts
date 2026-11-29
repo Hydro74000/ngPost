@@ -4729,6 +4729,10 @@ Votre fichier de configuration actif est :
         <source>the history no longer holds every file of post %1</source>
         <translation>l&apos;historique ne contient plus tous les fichiers du post %1</translation>
     </message>
+    <message>
+        <source>The queue waits: the history cannot record what was just sent yet. ngPost tries again.</source>
+        <translation>La file attend : l’historique ne peut pas encore enregistrer ce qui vient d’être envoyé. ngPost réessaie.</translation>
+    </message>
 </context>
 <context>
     <name>NntpCheckCon</name>

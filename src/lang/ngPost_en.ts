@@ -4717,6 +4717,10 @@ One thing does change for such a script: the old configuration file has no POST_
         <source>the history no longer holds every file of post %1</source>
         <translation>the history no longer holds every file of post %1</translation>
     </message>
+    <message>
+        <source>The queue waits: the history cannot record what was just sent yet. ngPost tries again.</source>
+        <translation>The queue waits: the history cannot record what was just sent yet. ngPost tries again.</translation>
+    </message>
 </context>
 <context>
     <name>NntpCheckCon</name>

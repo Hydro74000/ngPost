@@ -10,6 +10,8 @@
 #include "PostingJob.h"
 #include "queue/PostQueue.h"
 
+#include <QTimer>
+
 using namespace queue;
 
 PostingJobExecutor::PostingJobExecutor(const PostQueue *queue,
@@ -236,6 +238,12 @@ AttemptResult PostingJobExecutor::notSent(const QString &result)
     return attempt;
 }
 
+namespace
+{
+//! How often confirmations the history refused are flushed again (lot C6.5).
+constexpr int kFlushRetryMs = 1000;
+} // namespace
+
 void PostingJobExecutor::onTransferEnded(qint64 postId, PostingJob *job, const QString &runId)
 {
     if (!isCurrent(postId, job, runId, Phase::Transferring))
@@ -244,9 +252,30 @@ void PostingJobExecutor::onTransferEnded(qint64 postId, PostingJob *job, const Q
     if (runtime.ended)
         return;
     runtime.ended = true;
+    const PostingJob::TransferOutcome outcome = job->finishTransfer();
+    if (!outcome.flushed) {
+        // What it confirmed is not all in the history: nothing is reported, its
+        // run and its own end stay, until the history holds them (lot C6.5).
+        runtime.phase = Phase::Flushing;
+        runtime.keepAfterFlush = false;
+        runtime.pending = outcome;
+        emit historyRefused(postId, runId, QStringLiteral("history_flush_failed"));
+        retryFlush(postId, runId);
+        return;
+    }
+    endTransfer(postId, job, runId, outcome);
+}
+
+void PostingJobExecutor::endTransfer(qint64 postId,
+                                     PostingJob *job,
+                                     const QString &runId,
+                                     const PostingJob::TransferOutcome &outcome)
+{
+    Runtime &runtime = _runtimes[postId];
     // The runtime stays for F2 and for what follows F3: only the transfer ends.
     runtime.phase = Phase::Finalizing;
-    const PostingJob::TransferOutcome outcome = job->finishTransfer();
+    const bool keepAsked = runtime.keepAskedWhileFlushing;
+    runtime.keepAskedWhileFlushing = false;
     AttemptResult attempt;
     attempt.result = outcome.result;
     attempt.endCause = outcome.endCause;
@@ -255,6 +284,37 @@ void PostingJobExecutor::onTransferEnded(qint64 postId, PostingJob *job, const Q
     attempt.transferred = outcome.transferred;
     emit transferEnded(postId, job);
     emit transferFinished(postId, runId, attempt);
+    if (keepAsked) {
+        const bool manifest = job->transferManifestEngaged();
+        later([this, postId, runId, manifest] { emit quiesced(postId, runId, true, manifest); });
+    }
+}
+
+void PostingJobExecutor::retryFlush(qint64 postId, const QString &runId)
+{
+    const QPointer<PostingJob> job = _runtimes.value(postId).job;
+    QTimer::singleShot(kFlushRetryMs, this, [this, postId, runId, job] {
+        if (!job || !isCurrent(postId, job, runId, Phase::Flushing))
+            return;
+        // Never waited for: the history's worker tries, the interface goes on.
+        job->flushHistoryLater([this, postId, runId, job](bool flushed) {
+            if (!job || !isCurrent(postId, job, runId, Phase::Flushing))
+                return;
+            if (!flushed) {
+                emit historyRefused(postId, runId, QStringLiteral("history_flush_failed"));
+                retryFlush(postId, runId);
+                return;
+            }
+            // Its outcome as decided when it ended, its time and speed then.
+            const Runtime &runtime = _runtimes.value(postId);
+            PostingJob::TransferOutcome outcome = runtime.pending;
+            outcome.flushed = true;
+            if (runtime.keepAfterFlush)
+                completeKeep(postId, job, runId, outcome);
+            else
+                endTransfer(postId, job, runId, outcome);
+        });
+    });
 }
 
 void PostingJobExecutor::finalize(qint64 postId, const QString &runId)
@@ -334,6 +394,24 @@ void PostingJobExecutor::interrupt(qint64 postId, const QString &runId, Disposit
         keepTransfer(postId, runId);
         return;
     }
+    if (it->phase == Phase::Flushing) {
+        // Its outcome is already decided, waiting for the history: a keep asked
+        // after its own end is answered after that end, nothing else changes it.
+        if (!it->keepAfterFlush && disposition != Disposition::Stop)
+            it->keepAskedWhileFlushing = true;
+        return;
+    }
+    if (it->phase == Phase::Finalizing) {
+        // Its transfer already ended on its own: its result, on its way,
+        // answers a stop; a kept interruption is answered after it, so that
+        // the first durable outcome wins (lot C6.5). Its runtime stays for F2.
+        if (disposition != Disposition::Stop) {
+            const bool manifest = it->job && it->job->transferManifestEngaged();
+            later(
+                [this, postId, runId, manifest] { emit quiesced(postId, runId, true, manifest); });
+        }
+        return;
+    }
     quiescePreparation(postId, runId);
 }
 
@@ -377,6 +455,25 @@ void PostingJobExecutor::keepTransfer(qint64 postId, const QString &runId)
     }
     runtime.phase = Phase::Quiescing;
     const PostingJob::TransferOutcome outcome = job->finishTransfer();
+    if (!outcome.flushed) {
+        // What it confirmed is not all in the history: kept only once it is,
+        // the runtime staying meanwhile (lot C6.5).
+        runtime.phase = Phase::Flushing;
+        runtime.keepAfterFlush = true;
+        runtime.pending = outcome;
+        emit historyRefused(postId, runId, QStringLiteral("history_flush_failed"));
+        retryFlush(postId, runId);
+        return;
+    }
+    completeKeep(postId, job, runId, outcome);
+}
+
+void PostingJobExecutor::completeKeep(qint64 postId,
+                                      PostingJob *job,
+                                      const QString &runId,
+                                      const PostingJob::TransferOutcome &outcome)
+{
+    _runtimes[postId].phase = Phase::Quiescing;
     const bool manifest = job->transferManifestEngaged();
     emit runtimeKept(postId, job);
     // A source whose move is not settled keeps its runtime, and the stop is

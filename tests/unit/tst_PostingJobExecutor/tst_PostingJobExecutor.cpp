@@ -3028,6 +3028,153 @@ private slots:
 #endif
     }
 
+    void aKeepAskedAsTheTransferEndsLeavesItsRuntimeForF2()
+    {
+        Env env;
+        QString error;
+        QVERIFY2(env.start(&error), qPrintable(error));
+        const qint64 id = env.submit(env.post(QStringLiteral("ending")));
+        const QString run = env.queue->find(id)->runId;
+        QSignalSpy finished(env.executor.get(), &QueueExecutor::transferFinished);
+        QSignalSpy quiesced(env.executor.get(), &QueueExecutor::quiesced);
+        int finishedWhenQuiesced = -1;
+        connect(env.executor.get(), &QueueExecutor::quiesced, this, [&] {
+            finishedWhenQuiesced = static_cast<int>(finished.size());
+        });
+        // A keep asked from inside the end of its transfer (re-entrant).
+        connect(env.executor.get(), &PostingJobExecutor::transferEnded, this, [&](qint64 post) {
+            if (post == id)
+                env.executor->interrupt(id, run, Disposition::Keep);
+        });
+        env.executor->activate(id, run, {});
+        QTRY_COMPARE_WITH_TIMEOUT(finished.size(), 1, 20000);
+        QTRY_COMPARE_WITH_TIMEOUT(quiesced.size(), 1, 5000);
+        // Answered after the result, the runtime kept: F2 still publishes.
+        QCOMPARE(finishedWhenQuiesced, 1);
+        QVERIFY(env.executor->runtime(id));
+        QSignalSpy finalized(env.executor.get(), &QueueExecutor::finalized);
+        env.executor->finalize(id, run);
+        QTRY_COMPARE_WITH_TIMEOUT(finalized.size(), 1, 10000);
+        QVERIFY(finalized.at(0).at(2).toBool());
+        QVERIFY(QFileInfo::exists(env.root + QStringLiteral("/ending.nzb")));
+    }
+
+    void anEndTheHistoryCannotHoldYetIsReportedOnceItDoes_data()
+    {
+        QTest::addColumn<int>("how"); //!< 0 its own end, 1 kept, 2 stopped by the user
+        QTest::newRow("its own end") << 0;
+        QTest::newRow("kept for a restart") << 1;
+        QTest::newRow("stopped by the user") << 2;
+    }
+
+    void anEndTheHistoryCannotHoldYetIsReportedOnceItDoes()
+    {
+        QFETCH(int, how);
+        qputenv("NGPOST_TEST_FLUSH_WAIT_MS", "300");
+        const auto unset = qScopeGuard([] { qunsetenv("NGPOST_TEST_FLUSH_WAIT_MS"); });
+        Env env;
+        QString error;
+        QVERIFY2(env.start(&error, {}, { QStringLiteral("--slow-mode-ms"), QStringLiteral("150") }),
+                 qPrintable(error));
+        const qint64 id = env.submit(env.post(QStringLiteral("refused"), false, false, 200000));
+        const QString run = env.queue->find(id)->runId;
+        QSignalSpy started(env.executor.get(), &QueueExecutor::transferStarted);
+        QSignalSpy finished(env.executor.get(), &QueueExecutor::transferFinished);
+        QSignalSpy quiesced(env.executor.get(), &QueueExecutor::quiesced);
+        QSignalSpy refused(env.executor.get(), &QueueExecutor::historyRefused);
+        env.executor->activate(id, run, {});
+        QTRY_COMPARE_WITH_TIMEOUT(started.size(), 1, 10000);
+        // From now on the history refuses what is confirmed.
+        const QString db = env.dbPath();
+        for (const char *when : { "INSERT", "UPDATE" })
+            QVERIFY(execSql(db,
+                            QStringLiteral("CREATE TRIGGER refuse_posted_%1 BEFORE %1 ON "
+                                           "post_articles WHEN NEW.status='posted' BEGIN SELECT "
+                                           "RAISE(ABORT, 'injected'); END")
+                                .arg(QLatin1String(when))));
+        if (how == 0) {
+            QTRY_VERIFY_WITH_TIMEOUT(env.mock.receivedArticles().size() >= 13, 20000);
+        } else {
+            QTRY_VERIFY_WITH_TIMEOUT(env.mock.receivedArticles().size() >= 3, 20000);
+            env.executor->interrupt(id, run, how == 1 ? Disposition::Keep : Disposition::Stop);
+        }
+        // Its outcome waits for the history, kept, and says so; nothing is reported.
+        QTRY_VERIFY_WITH_TIMEOUT(refused.size() >= 1, 10000);
+        QTest::qWait(1500);
+        QCOMPARE(finished.size() + quiesced.size(), 0);
+        QVERIFY(env.executor->runtime(id));
+        for (const char *when : { "INSERT", "UPDATE" })
+            QVERIFY(
+                execSql(db,
+                        QStringLiteral("DROP TRIGGER refuse_posted_%1").arg(QLatin1String(when))));
+        // The history holds them again: the outcome reported as it was decided.
+        if (how == 1) {
+            QTRY_COMPARE_WITH_TIMEOUT(quiesced.size(), 1, 10000);
+            QVERIFY(quiesced.at(0).at(2).toBool());
+            QCOMPARE(finished.size(), 0);
+            return;
+        }
+        QTRY_COMPARE_WITH_TIMEOUT(finished.size(), 1, 10000);
+        const auto attempt = finished.at(0).at(2).value<AttemptResult>();
+        QVERIFY(!attempt.storeFailed);
+        if (how == 2) {
+            QCOMPARE(attempt.endCause, QStringLiteral("user_stop"));
+            return;
+        }
+        QCOMPARE(attempt.result, QStringLiteral("success"));
+        QCOMPARE(sqlValue(db,
+                          QStringLiteral(
+                              "SELECT COUNT(*) FROM post_articles a JOIN post_files f ON "
+                              "f.id=a.file_id WHERE f.post_id=%1 AND a.status<>'posted'")
+                              .arg(id))
+                     .toInt(),
+                 0);
+        // Recovered in full: no error is left for its exit code.
+        QCOMPARE(env.ngPost->errCode(), 0);
+    }
+
+    void aRetriedFlushNeverHoldsTheHistoryWorker()
+    {
+        qputenv("NGPOST_TEST_FLUSH_WAIT_MS", "300");
+        const auto unset = qScopeGuard([] { qunsetenv("NGPOST_TEST_FLUSH_WAIT_MS"); });
+        Env env;
+        QString error;
+        QVERIFY2(env.start(&error, {}, { QStringLiteral("--slow-mode-ms"), QStringLiteral("150") }),
+                 qPrintable(error));
+        const qint64 id = env.submit(env.post(QStringLiteral("locked"), false, false, 200000));
+        const QString run = env.queue->find(id)->runId;
+        QSignalSpy started(env.executor.get(), &QueueExecutor::transferStarted);
+        QSignalSpy finished(env.executor.get(), &QueueExecutor::transferFinished);
+        QSignalSpy refused(env.executor.get(), &QueueExecutor::historyRefused);
+        env.executor->activate(id, run, {});
+        QTRY_COMPARE_WITH_TIMEOUT(started.size(), 1, 10000);
+        // Another process holds the history: its writes wait, its reads do not.
+        const QString name = QUuid::createUuid().toString();
+        {
+            QSqlDatabase other = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), name);
+            other.setDatabaseName(env.dbPath());
+            QVERIFY(other.open());
+            QSqlQuery lock(other);
+            QVERIFY(lock.exec(QStringLiteral("BEGIN IMMEDIATE")));
+            QTRY_VERIFY_WITH_TIMEOUT(refused.size() >= 1, 30000);
+            // Meanwhile the worker the queue's commands wait for answers at once.
+            qint64 slowest = 0;
+            for (int i = 0; i < 6; ++i) {
+                QElapsedTimer waited;
+                waited.start();
+                env.ngPost->historyService()->artifactSet(QStringLiteral("none"));
+                slowest = std::max(slowest, waited.elapsed());
+                QTest::qWait(400);
+            }
+            QVERIFY2(slowest < 1500, qPrintable(QString::number(slowest)));
+            QCOMPARE(finished.size(), 0);
+            QVERIFY(lock.exec(QStringLiteral("ROLLBACK")));
+        }
+        QSqlDatabase::removeDatabase(name);
+        QTRY_COMPARE_WITH_TIMEOUT(finished.size(), 1, 15000);
+        QVERIFY(!finished.at(0).at(2).value<AttemptResult>().storeFailed);
+    }
+
     void aConfirmedArticleIsRecordedBeforeTheUiHearsOfIt()
     {
         Env env;

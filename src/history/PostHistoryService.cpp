@@ -37,6 +37,22 @@ constexpr int sErrorThrottleMs = 2000;
 constexpr int sMinBatchSize    = 32;
 constexpr int sMaxBatchSize    = 512;
 
+//! How long one try of a flush waits for a history held elsewhere (lot C6.5).
+constexpr int kTryBusyTimeoutMs = 100;
+
+//! How long a flush waits for a busy history before it gives up.
+int flushWaitMs()
+{
+#ifdef NGPOST_TESTING
+    // Tests of a history refusing a flush need not wait the half minute.
+    bool ok = false;
+    const int ms = qEnvironmentVariableIntValue("NGPOST_TEST_FLUSH_WAIT_MS", &ok);
+    if (ok && ms > 0)
+        return ms;
+#endif
+    return 30000;
+}
+
 bool isBusyError(const QString &err)
 {
     const QString lower = err.toLower();
@@ -63,8 +79,11 @@ public:
     {
         _flushTimer.setInterval(sFlushIntervalMs);
         _retryTimer.setSingleShot(true);
-        connect(&_flushTimer, &QTimer::timeout, this, [this]() { flushArticleEventsOnce(); });
-        connect(&_retryTimer, &QTimer::timeout, this, [this]() { flushArticleEventsOnce(); });
+        // In the background, a history held elsewhere is never waited for:
+        // what is not written stays to be retried, the worker stays free for
+        // what the interface asks (lot C6.5).
+        connect(&_flushTimer, &QTimer::timeout, this, [this]() { flushArticleEventsTry(nullptr); });
+        connect(&_retryTimer, &QTimer::timeout, this, [this]() { flushArticleEventsTry(nullptr); });
     }
 
     //! Starts the flush machinery only — deliberately without opening or
@@ -287,7 +306,17 @@ public:
             return;
         _articleEvents << event;
         if (_articleEvents.size() >= _batchSize && !_retryTimer.isActive())
-            flushArticleEventsOnce();
+            flushArticleEventsTry(nullptr);
+    }
+
+    //! One try, nothing waited for (lot C6.5): the history held elsewhere, it
+    //! gives up at once rather than holding the worker the queue's commands
+    //! wait for.
+    bool flushArticleEventsTry(QString *error)
+    {
+        bool ok = false;
+        _store.withBusyTimeout(kTryBusyTimeoutMs, [&] { ok = flushArticleEventsOnce(error); });
+        return ok;
     }
 
     bool flushArticleEventsBlocking(QString *error)
@@ -302,7 +331,7 @@ public:
                 *error = err;
             if (!isBusyError(err))
                 return false;
-            if (waitTimer.elapsed() > 30000)
+            if (waitTimer.elapsed() > flushWaitMs())
                 return false;
             QThread::msleep(sRetryIntervalMs);
         }
@@ -1417,6 +1446,32 @@ void PostHistoryService::enqueueArticleUnknown(qint64 fileId,
                                                qint64 bodyBytes)
 {
     _enqueueArticleEvent(ArticleKind::Unknown, fileId, part, msgId, reason, pos, bytes, bodyBytes);
+}
+
+void PostHistoryService::flushLater(QObject *context,
+                                    std::function<void(bool ok, const QString &error)> done)
+{
+    // Checked on this service's thread, which outlives every job: never a call
+    // into one that is gone.
+    const QPointer<QObject> receiver(context);
+    if (!_worker) {
+        QMetaObject::invokeMethod(this, [receiver, done] {
+            if (receiver)
+                done(false, QStringLiteral("history store is not available"));
+        }, Qt::QueuedConnection);
+        return;
+    }
+    // One try, the worker free again at once: the caller tries again later.
+    _invokeQueued(
+        [service = QPointer<PostHistoryService>(this), receiver, done](PostHistoryWorker *worker) {
+        QString err;
+        const bool ok = worker->flushArticleEventsTry(&err);
+        if (service)
+            QMetaObject::invokeMethod(service.data(), [receiver, done, ok, err] {
+                if (receiver)
+                    done(ok, err);
+            }, Qt::QueuedConnection);
+    });
 }
 
 bool PostHistoryService::flush(QString *error)

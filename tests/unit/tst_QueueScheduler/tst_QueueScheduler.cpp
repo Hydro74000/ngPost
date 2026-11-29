@@ -324,6 +324,190 @@ private slots:
         QCOMPARE(f.state(b), Lifecycle::Posting);
     }
 
+    void aKeepAfterTheNaturalEndIsMoot()
+    {
+        Fixture f;
+        const qint64 a = f.add(QStringLiteral("a"));
+        settle();
+        const QString run = f.queue.find(a)->runId;
+        // It ended on its own, its F1 waiting behind a refused write...
+        f.store.failNextCommits(1);
+        QVERIFY(f.executor.ackTransferFinished(a));
+        settle();
+        QVERIFY(f.scheduler->isTechnicallyPaused());
+        // ...when a hold asks it to stop and keep.
+        QCOMPARE(f.queue.setHeld({ a }, true, f.queue.view()).status,
+                 QueueCommandResult::Status::InProgress);
+        settle();
+        QVERIFY(f.executor.ackQuiesced(a, true, true));
+        settle();
+        // The first durable outcome wins: F1, then its finalization; the hold
+        // is moot, nothing is renewed and the queue goes on.
+        f.scheduler->retryAfterTechnicalPause();
+        settle();
+        QVERIFY(f.store.resultOf(run));
+        QCOMPARE(f.queue.find(a)->runId, run);
+        QCOMPARE(f.state(a), Lifecycle::Finalizing);
+        QVERIFY(!f.queue.find(a)->held);
+        QCOMPARE(f.executor.count(Kind::Finalize, a), 1);
+        QVERIFY(!f.scheduler->isTechnicallyPaused());
+    }
+
+    void aKeepWrittenFirstMakesTheLateEndStale()
+    {
+        Fixture f;
+        const qint64 a = f.add(QStringLiteral("a"));
+        settle();
+        const QString run = f.queue.find(a)->runId;
+        QCOMPARE(f.queue.setHeld({ a }, true, f.queue.view()).status,
+                 QueueCommandResult::Status::InProgress);
+        settle();
+        QVERIFY(f.executor.ackQuiesced(a, true, true));
+        settle();
+        QVERIFY(f.queue.find(a)->runId != run);
+        // Its old run's end, come late: nothing of it is recorded.
+        emit f.executor.transferFinished(a, run, AttemptResult{});
+        settle();
+        QVERIFY(!f.store.resultOf(run));
+        QCOMPARE(f.state(a), Lifecycle::Queued);
+        QVERIFY(f.queue.find(a)->held);
+        QCOMPARE(f.executor.count(Kind::Finalize, a), 0);
+    }
+
+    void aSwitchOnAnActiveThatEndsFirstIsLetGo()
+    {
+        Fixture f;
+        const qint64 a = f.add(QStringLiteral("a"));
+        const qint64 b = f.add(QStringLiteral("b"));
+        settle();
+        const QString run = f.queue.find(a)->runId;
+        QVERIFY(f.queue.postNow(b, f.queue.view()).ok());
+        settle();
+        QCOMPARE(f.state(a), Lifecycle::Quiescing);
+        // It ends on its own before the switch is written.
+        f.store.failNextCommits(1);
+        QVERIFY(f.executor.ackTransferFinished(a));
+        settle();
+        QVERIFY(f.executor.ackQuiesced(a, true, true));
+        settle();
+        QSignalSpy dropped(&f.queue, &PostQueue::intentDropped);
+        f.scheduler->retryAfterTechnicalPause();
+        settle();
+        QVERIFY(f.store.resultOf(run));
+        QCOMPARE(dropped.count(), 1);
+        QCOMPARE(dropped.at(0).at(1).toString(), QStringLiteral("active_finished"));
+        QVERIFY(f.queue.intent().isNull());
+        QVERIFY(!f.scheduler->isTechnicallyPaused());
+    }
+
+    void aSwitchWhoseStopWasNeverAskedIsLetGoByTheResult()
+    {
+        Fixture f;
+        const qint64 a = f.add(QStringLiteral("a"));
+        const qint64 b = f.add(QStringLiteral("b"));
+        settle();
+        const QString run = f.queue.find(a)->runId;
+        // The switch is written, the stop of the active is refused: never asked.
+        f.store.failCommitsWhere([](const QueueTransaction &tx) {
+            for (const QueueEntry &e : tx.upserts)
+                if (e.lifecycle == Lifecycle::Quiescing)
+                    return true;
+            return false;
+        });
+        QVERIFY(f.queue.postNow(b, f.queue.view()).ok());
+        settle();
+        QCOMPARE(f.queue.intent().state, PostNowIntent::State::Switching);
+        QCOMPARE(f.state(a), Lifecycle::Posting);
+        f.store.failCommitsWhere({});
+        // It ends on its own: its result lets the switch go.
+        QSignalSpy dropped(&f.queue, &PostQueue::intentDropped);
+        QVERIFY(f.executor.ackTransferFinished(a));
+        settle();
+        QVERIFY(f.store.resultOf(run));
+        QVERIFY(f.queue.intent().isNull());
+        QCOMPARE(dropped.count(), 1);
+        QCOMPARE(dropped.at(0).at(1).toString(), QStringLiteral("active_finished"));
+    }
+
+    void anOutcomeWaitingForTheHistoryPausesTheQueue()
+    {
+        Fixture f;
+        const qint64 a = f.add(QStringLiteral("a"));
+        settle();
+        const QString run = f.queue.find(a)->runId;
+        emit f.executor.historyRefused(a, QStringLiteral("other-run"), QStringLiteral("x"));
+        QVERIFY(!f.scheduler->isTechnicallyPaused()); // not its run
+        emit f.executor.historyRefused(a, run, QStringLiteral("history_flush_failed"));
+        QVERIFY(f.scheduler->isTechnicallyPaused());
+        QCOMPARE(f.scheduler->technicalPauseReason(), QLatin1String(kHistoryFlushPending));
+        // Resumed by the user meanwhile: the pause stays while it waits.
+        f.scheduler->retryAfterTechnicalPause();
+        settle();
+        QVERIFY(f.scheduler->isTechnicallyPaused());
+        // Its outcome, once the history holds it, goes on as usual, and the
+        // queue with it.
+        QVERIFY(f.executor.ackTransferFinished(a));
+        settle();
+        QVERIFY(f.store.resultOf(run));
+        QVERIFY(!f.scheduler->isTechnicallyPaused());
+    }
+
+    void aKeepAnsweredAfterTheEndLeavesNothingBehind()
+    {
+        Fixture f;
+        const qint64 a = f.add(QStringLiteral("a"));
+        settle();
+        const PersistedQueueOptions options = f.queue.find(a)->options;
+        QCOMPARE(f.queue.setHeld({ a }, true, f.queue.view()).status,
+                 QueueCommandResult::Status::InProgress);
+        settle();
+        // Its own end first: F1, then F2 and F3, and it leaves...
+        QVERIFY(f.executor.ackTransferFinished(a));
+        settle();
+        QVERIFY(f.executor.ackFinalized(a));
+        settle();
+        QVERIFY(!f.queue.find(a));
+        // ...before the keep's late answer.
+        QVERIFY(f.executor.ackQuiesced(a, true, true));
+        settle();
+        // Resumed from the history: what is asked of it is heard again.
+        QVERIFY(f.queue.enqueueExisting(a, options, Origin::Resume).ok());
+        settle();
+        QCOMPARE(f.state(a), Lifecycle::Posting);
+        const int before = f.executor.count(Kind::Interrupt, a);
+        QCOMPARE(f.queue.setHeld({ a }, true, f.queue.view()).status,
+                 QueueCommandResult::Status::InProgress);
+        settle();
+        QCOMPARE(f.executor.count(Kind::Interrupt, a), before + 1);
+    }
+
+    void aWaitForTheHistoryNeverHidesAnotherFailure()
+    {
+        Fixture f;
+        const qint64 a = f.add(QStringLiteral("a"));
+        const qint64 b = f.add(QStringLiteral("b"), true);
+        settle();
+        QVERIFY(f.executor.ackTransferStarted(a)); // b is prepared meanwhile
+        settle();
+        QCOMPARE(f.state(b), Lifecycle::Preparing);
+        emit f.executor.historyRefused(a, f.queue.find(a)->runId, QStringLiteral("x"));
+        QCOMPARE(f.scheduler->technicalPauseReason(), QLatin1String(kHistoryFlushPending));
+        // Meanwhile a preparation step is refused by the history.
+        QSignalSpy changed(f.scheduler.get(), &QueueScheduler::technicalPauseChanged);
+        QVERIFY(f.executor.ackStep(b, false, 0, stepError(kStepStoreFailed, QStringLiteral("x"))));
+        settle();
+        QCOMPARE(f.scheduler->technicalPauseReason(), QLatin1String(kStepStoreFailed));
+        QCOMPARE(changed.count(), 1);
+        QCOMPARE(changed.at(0).at(1).toString(), QLatin1String(kStepStoreFailed));
+        // The history holds a's outcome at last: b's failure keeps the queue
+        // paused until the user resumes it.
+        QVERIFY(f.executor.ackTransferFinished(a));
+        settle();
+        QVERIFY(f.scheduler->isTechnicallyPaused());
+        QCOMPARE(f.scheduler->technicalPauseReason(), QLatin1String(kStepStoreFailed));
+        QCOMPARE(f.executor.count(Kind::Prepare, b), 1); // b not started again on its own
+    }
+
     void aCloseKeepsTheTransferAndThePreparation()
     {
         Fixture f(0);

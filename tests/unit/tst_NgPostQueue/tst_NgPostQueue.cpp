@@ -987,6 +987,39 @@ private slots:
                      QStringLiteral("%1 recorded for %2 received").arg(posted).arg(received)));
     }
 
+    void aStopSignalWhileTheHistoryCannotHoldWhatWasSentFails()
+    {
+        qputenv("NGPOST_TEST_FLUSH_WAIT_MS", "300");
+        const auto unset = qScopeGuard([] { qunsetenv("NGPOST_TEST_FLUSH_WAIT_MS"); });
+        Env env;
+        QString error;
+        QVERIFY2(env.start(&error), qPrintable(error));
+        // The history refuses what is confirmed, from before anything is sent.
+        for (const char *when : { "INSERT", "UPDATE" })
+            QVERIFY(env.sql(QStringLiteral("CREATE TRIGGER refuse_posted_%1 BEFORE %1 ON "
+                                           "post_articles WHEN NEW.status='posted' BEGIN SELECT "
+                                           "RAISE(ABORT, 'injected'); END")
+                                .arg(QLatin1String(when))));
+        const NgPost::QueueAdmission admission = env.ngPost->admitPost(
+            env.post(QStringLiteral("refused"), 64 * 1024),
+            Origin::Cli);
+        QVERIFY(admission.accepted);
+        // Sent in full, its end waits for the history, and the queue with it.
+        queue::QueueScheduler *scheduler = env.ngPost->queueSchedulerForTest();
+        QTRY_VERIFY_WITH_TIMEOUT(scheduler->isTechnicallyPaused()
+                                     && scheduler->technicalPauseReason()
+                                         == QLatin1String(queue::kHistoryFlushPending),
+                                 20000);
+        // A stop signal: the queue cannot be saved, and the exit code says so.
+        QSignalSpy closed(env.ngPost.get(), &NgPost::queueClosed);
+        env.ngPost->requestGracefulExit();
+        QTRY_COMPARE_WITH_TIMEOUT(closed.count(), 1, 10000);
+        QVERIFY(!closed.at(0).at(0).toBool());
+        // NgPost::ERROR_CODE::ERR_HISTORY (private), the exit code of a history failure.
+        constexpr int kErrHistory = 18;
+        QCOMPARE(env.ngPost->errCode(), kErrHistory);
+    }
+
     void aFatalExitLetsTheTransferItWaitsForEnd()
     {
         Env env;

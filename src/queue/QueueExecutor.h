@@ -72,6 +72,9 @@ signals:
     //! The transfer is over, producers stopped and joined, history flushed:
     //! what F1 records.
     void transferFinished(qint64 postId, const QString &runId, const queue::AttemptResult &result);
+    //! What a runtime confirmed could not be written to the history: its
+    //! outcome waits, kept, until it can be (lot C6.5).
+    void historyRefused(qint64 postId, const QString &runId, const QString &error);
     void finalized(qint64 postId, const QString &runId, bool ok, const QString &error);
     //! Barriers passed: tools stopped, connections closed, article events flushed.
     //! @p activeMs: transfer time of the run kept, recorded with its interruption.

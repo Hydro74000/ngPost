@@ -4739,6 +4739,10 @@ Ihre aktive Konfigurationsdatei ist:
         <source>the history no longer holds every file of post %1</source>
         <translation>der Verlauf enthält nicht mehr alle Dateien von Post %1</translation>
     </message>
+    <message>
+        <source>The queue waits: the history cannot record what was just sent yet. ngPost tries again.</source>
+        <translation>Die Warteschlange wartet: Der Verlauf kann das gerade Gesendete noch nicht speichern. ngPost versucht es erneut.</translation>
+    </message>
 </context>
 <context>
     <name>NntpCheckCon</name>

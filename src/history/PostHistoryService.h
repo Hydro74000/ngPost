@@ -202,6 +202,9 @@ public:
                                qint64 pos,
                                qint64 bytes,
                                qint64 bodyBytes = 0);
+    //! One try of the same, without waiting (lot C6.5): @p done is called on
+    //! this service's thread once the worker tried; never if @p context is gone.
+    void flushLater(QObject *context, std::function<void(bool ok, const QString &error)> done);
     bool flush(QString *error = nullptr);
 
     // Queue manager (plan_queue.md §5.5): run on the worker, waited for.

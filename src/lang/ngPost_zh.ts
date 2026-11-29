@@ -4739,6 +4739,10 @@ Your active configuration file is:
         <source>the history no longer holds every file of post %1</source>
         <translation>历史记录中已不再包含帖子 %1 的全部文件</translation>
     </message>
+    <message>
+        <source>The queue waits: the history cannot record what was just sent yet. ngPost tries again.</source>
+        <translation>队列正在等待：历史记录暂时无法保存刚刚发送的内容。ngPost 会重试。</translation>
+    </message>
 </context>
 <context>
     <name>NntpCheckCon</name>

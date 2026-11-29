@@ -37,6 +37,17 @@ QueueScheduler::QueueScheduler(PostQueue *queue,
     });
     connect(_executor, &QueueExecutor::transferFinished, this, &QueueScheduler::onTransferFinished);
     connect(_executor, &QueueExecutor::finalized, this, &QueueScheduler::onFinalized);
+    // Its outcome waits for the history: the queue waits too, and a close
+    // says it could not save it (lot C6.5).
+    connect(_executor,
+            &QueueExecutor::historyRefused,
+            this,
+            [this](qint64 postId, const QString &runId, const QString &) {
+        if (!isCurrent(postId, runId))
+            return;
+        _awaitingHistory.insert(postId);
+        enterTechnicalPause(QLatin1String(kHistoryFlushPending));
+    });
     connect(_executor, &QueueExecutor::quiesced, this, &QueueScheduler::onQuiesced);
 }
 
@@ -392,6 +403,10 @@ void QueueScheduler::onTransferFinished(qint64 postId,
 {
     if (!isCurrent(postId, runId))
         return;
+    historyHeld(postId);
+    // The writes it let go on may have changed the queue: checked again.
+    if (!isCurrent(postId, runId))
+        return;
     // Nothing sent, the history at fault (lot C5.8): no result is recorded,
     // the post is kept for a new attempt and the queue waits for the history.
     if (result.storeFailed && !result.transferred) {
@@ -423,6 +438,16 @@ void QueueScheduler::onTransferFinished(qint64 postId,
         attempt.postId = postId;
         attempt.runId = runId;
         if (!_queue->engineRecordResult(attempt))
+            return false;
+        // Its result written first: a stop asked since is moot, whenever its
+        // answer comes (lot C6.5).
+        _pendingStops.remove(postId);
+        // A "post now" switching on it lets go, even when its stop was never
+        // asked (lot C6.5).
+        const PostNowIntent intent = _queue->intent();
+        if (!intent.isNull() && intent.state == PostNowIntent::State::Switching
+            && intent.activeRunId == runId
+            && !_queue->engineDropIntent(QStringLiteral("active_finished")))
             return false;
         _executor->finalize(postId, runId);
         return true;
@@ -473,6 +498,15 @@ void QueueScheduler::onQuiesced(qint64 postId,
                                 qint64 activeMs)
 {
     const QueueEntry *entry = _queue->find(postId);
+    if (!entry) {
+        _pendingStops.remove(postId); // gone since: nothing left to stop
+        return;
+    }
+    if (entry->runId != runId)
+        return;
+    historyHeld(postId);
+    // The writes it let go on may have changed the queue: read again.
+    entry = _queue->find(postId);
     if (!entry || entry->runId != runId)
         return;
     const bool wasTransfer = entry->slot == Slot::Transfer;
@@ -537,6 +571,20 @@ bool QueueScheduler::recordQuiesced(qint64 postId,
                                     bool wasTransfer,
                                     qint64 activeMs)
 {
+    // Its transfer ended on its own first, its result written: the stop asked
+    // since is moot, settled with no write, and so is a "post now" switching
+    // on it (lot C6.5).
+    const QueueEntry *entry = _queue->find(postId);
+    if (entry && entry->runId == runId && entry->lifecycle == Lifecycle::Finalizing
+        && why != PendingStop::CancelPreparation) {
+        const PostNowIntent intent = _queue->intent();
+        if (!intent.isNull() && intent.state == PostNowIntent::State::Switching
+            && intent.activeRunId == runId
+            && !_queue->engineDropIntent(QStringLiteral("active_finished")))
+            return false;
+        _pendingStops.remove(postId);
+        return true;
+    }
     bool written = false;
     // A kept run ends interrupted with its transfer time; its successor resumes
     // the transfer manifest when one was engaged (plan_queue.md §6.2).
@@ -602,10 +650,29 @@ void QueueScheduler::cancelClose()
     scheduleReevaluate();
 }
 
+//! Its outcome reported, so the history holds what it confirmed: the last one
+//! waiting lets the queue go on, as nothing else holds it (lot C6.5).
+void QueueScheduler::historyHeld(qint64 postId)
+{
+    // Only a pause that waited for nothing else: another failure is lifted as
+    // it always was, by the user (lot C6.5).
+    if (_awaitingHistory.remove(postId) && _awaitingHistory.isEmpty()
+        && _technicalReason == QLatin1String(kHistoryFlushPending))
+        retryAfterTechnicalPause();
+}
+
 void QueueScheduler::enterTechnicalPause(const QString &reason)
 {
-    if (_technicalPause)
+    if (_technicalPause) {
+        // Waiting for the history to hold what was sent never hides another
+        // failure: that one is said, as itself (lot C6.5).
+        if (_technicalReason == QLatin1String(kHistoryFlushPending)
+            && reason != QLatin1String(kHistoryFlushPending)) {
+            _technicalReason = reason;
+            emit technicalPauseChanged(true, reason);
+        }
         return;
+    }
     _technicalPause = true;
     _technicalReason = reason;
     emit technicalPauseChanged(true, reason);
@@ -626,8 +693,8 @@ void QueueScheduler::retryAfterTechnicalPause()
             return; // still failing: the pause stays
         _waitingWrites.removeFirst();
     }
-    if (!_technicalPause || !_stuck.isEmpty())
-        return; // an unproven stop keeps the queue waiting
+    if (!_technicalPause || !_stuck.isEmpty() || !_awaitingHistory.isEmpty())
+        return; // an unproven stop, or an outcome the history cannot hold yet, keeps it waiting
     _technicalPause = false;
     _technicalReason.clear();
     emit technicalPauseChanged(false, {});

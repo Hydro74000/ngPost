@@ -72,6 +72,9 @@ enum class PrepStep {
 constexpr const char *kStepToolUnproven = "tool_unproven";
 //! Its supervision could not be recorded: no tool runs without it.
 constexpr const char *kStepStoreFailed = "store_failed";
+//! The queue waits for the history to hold what a transfer confirmed (lot
+//! C6.5): no failure of the post, it goes on once the history does.
+constexpr const char *kHistoryFlushPending = "history_flush_pending";
 //! A source is still aside (lot C5.7): nothing is published before it is back.
 constexpr const char *kStepSourcesPending = "sources_pending";
 //! The prepared files are no longer the ones recorded (lot C5.8): never posted.

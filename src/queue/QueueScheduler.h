@@ -153,6 +153,7 @@ private:
                         bool manifest,
                         bool wasTransfer,
                         qint64 activeMs);
+    void historyHeld(qint64 postId);
     void enterTechnicalPause(const QString &reason);
     //! Applies @p write now, or after the acknowledgements already waiting;
     //! a failure keeps it waiting and pauses the queue technically.
@@ -175,6 +176,9 @@ private:
     bool _technicalPause = false;
     QString _technicalReason;
     QList<std::function<bool()>> _waitingWrites; //!< acknowledgements not yet durable
+    //! Runs whose outcome waits for the history to hold their confirmations
+    //! (lot C6.5): the technical pause stays while any does.
+    QSet<qint64> _awaitingHistory;
     QSet<qint64> _stuck; //!< runtimes whose stop is not proven: they keep their slot
     QSet<QString> _startedRuns; //!< runs whose transfer really started
 };

@@ -39,8 +39,13 @@ constexpr int kSqliteBusyTimeoutMs = 5000;
 int sSqliteBusyTimeoutMs = kSqliteBusyTimeoutMs;
 #endif
 
+//! A shorter wait asked for this thread's next statements (withBusyTimeout).
+thread_local int tBusyTimeoutOverrideMs = 0;
+
 int sqliteBusyTimeoutMs()
 {
+    if (tBusyTimeoutOverrideMs > 0)
+        return tBusyTimeoutOverrideMs;
 #ifdef NGPOST_TESTING
     return sSqliteBusyTimeoutMs;
 #else
@@ -2726,6 +2731,21 @@ bool PostHistoryStore::importLegacyCsv(const QString &path, QString *error)
 }
 
 // --- access for PostHistoryStoreQueue.cpp ---------------------------------------------
+
+void PostHistoryStore::withBusyTimeout(int ms, const std::function<void()> &work)
+{
+    // Every connection this thread takes meanwhile waits that long, not the
+    // usual time; the next one taken after waits the usual time again.
+    const int previous = tBusyTimeoutOverrideMs;
+    tBusyTimeoutOverrideMs = ms;
+    work();
+    tBusyTimeoutOverrideMs = previous;
+    QString ignored;
+    if (_initialized) {
+        QSqlDatabase db = _database(&ignored); // sets the usual wait back
+        Q_UNUSED(db)
+    }
+}
 
 QSqlDatabase PostHistoryStore::_database(QString *error)
 {
