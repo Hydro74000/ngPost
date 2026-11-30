@@ -18,6 +18,8 @@
 #include <QString>
 #include <QStringList>
 
+#include <QFile>
+
 #include <optional>
 
 namespace nzbsecret
@@ -40,6 +42,10 @@ enum class Head {
 //! Reads the head of an NZB from @p device, never past its first <file>: a
 //! body cut short does not matter, a head cut short does.
 Head readHead(QIODevice &device, QString *password);
+
+//! @p path opened for reading only if it is a regular file itself: never
+//! through a link, never a FIFO or a device that could keep the read waiting.
+bool openRegular(QFile &file, const QString &path);
 
 //! The password of the first of @p candidates that is a regular file, not a
 //! link, whose opened identity is unchanged from one recorded for it, and whose

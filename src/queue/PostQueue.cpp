@@ -1141,6 +1141,20 @@ bool PostQueue::engineFailPreparation(qint64 postId, PrepStep step, const QStrin
 
 namespace
 {
+//! The result a restoration writes for @p runId, everything posted and none
+//! recorded yet (lot C6.5): no time is proven, none is added.
+AttemptResult allPostedResult(qint64 postId, const QString &runId)
+{
+    AttemptResult attempt;
+    attempt.postId = postId;
+    attempt.runId = runId;
+    attempt.result = QStringLiteral("success");
+    attempt.endCause = QStringLiteral("normal");
+    attempt.transferred = true;
+    attempt.activeMs = 0;
+    return attempt;
+}
+
 //! The lifecycle a restoration leaves @p entry in, and what goes with it.
 void restoredEntry(QueueEntry &entry, const RestoreDecision &decision, QueueTransaction &tx)
 {
@@ -1229,6 +1243,10 @@ bool PostQueue::engineRestore(qint64 postId,
     restoredEntry(entry, written, tx);
     if (settleFirst)
         entry.lifecycle = Lifecycle::Recovering;
+    // Everything posted, and no result yet: written now, on the facts read
+    // (lot C6.5); its finalization follows without any transfer.
+    if (written.step == RestoreStep::Finalize && !facts.resultRecorded)
+        tx.results << allPostedResult(postId, facts.runId);
     if (entry.blocked.code != before || written.reroll)
         ++entry.recipeRevision;
     tx.keepRunStates << postId;

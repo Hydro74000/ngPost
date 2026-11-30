@@ -34,6 +34,28 @@ namespace nzbsecret
 namespace
 {
 
+
+//! In tests, the file is written again in place once its identity was checked
+//! and before its head is read (NGPOST_TEST_REWRITE_DURING_READ).
+void rewriteForTest(const QString &path)
+{
+#ifdef NGPOST_TESTING
+    if (!qEnvironmentVariableIsSet("NGPOST_TEST_REWRITE_DURING_READ"))
+        return;
+    QFile same(path);
+    if (same.open(QIODevice::ReadWrite)) {
+        const QByteArray body = same.readAll();
+        same.seek(0);
+        same.write(body);
+        same.write("\n<!-- again -->\n");
+    }
+#else
+    Q_UNUSED(path)
+#endif
+}
+
+} // namespace
+
 //! @p path opened for reading only if it is a regular file itself: never
 //! through a link, never a FIFO or a device that could keep the read waiting.
 bool openRegular(QFile &file, const QString &path)
@@ -80,27 +102,6 @@ bool openRegular(QFile &file, const QString &path)
     return file.open(fd, QIODevice::ReadOnly, QFileDevice::AutoCloseHandle);
 #endif
 }
-
-//! In tests, the file is written again in place once its identity was checked
-//! and before its head is read (NGPOST_TEST_REWRITE_DURING_READ).
-void rewriteForTest(const QString &path)
-{
-#ifdef NGPOST_TESTING
-    if (!qEnvironmentVariableIsSet("NGPOST_TEST_REWRITE_DURING_READ"))
-        return;
-    QFile same(path);
-    if (same.open(QIODevice::ReadWrite)) {
-        const QByteArray body = same.readAll();
-        same.seek(0);
-        same.write(body);
-        same.write("\n<!-- again -->\n");
-    }
-#else
-    Q_UNUSED(path)
-#endif
-}
-
-} // namespace
 
 Head readHead(QIODevice &device, QString *password)
 {

@@ -6,15 +6,19 @@
 //========================================================================
 
 #include "history/PostHistoryService.h"
+#include "tools/PreparationRecovery.h"
 
 #include "queue/QueueStore.h"
 
 #include "history/NzbHistoryRegenerator.h"
+#include "history/NzbSecret.h"
 #include "history/ResumePlanner.h"
 #include "utils/AtomicPublish.h"
 #include "utils/NativeFileIdentity.h"
 #include "utils/PathKey.h"
 
+#include <QSet>
+#include <QXmlStreamReader>
 #include <QCoreApplication>
 #include <QElapsedTimer>
 #include <QFile>
@@ -25,6 +29,10 @@
 #include <QTextStream>
 #include <QTimer>
 #include <QtGlobal>
+
+#ifndef Q_OS_WIN
+#include <sys/stat.h>
+#endif
 
 #include <utility>
 
@@ -402,56 +410,69 @@ public:
                     QStringList *warnings,
                     QString *error,
                     const QString &passwordOverride,
-                    bool *published)
+                    bool *published,
+                    bool *storeFailed,
+                    bool flushFirst)
     {
         *published = false;
-        if (!flushArticleEventsBlocking(error)
-            || (reservedOnly && !holdsPlace(postId, QStringLiteral("nzb"), outPath, error)))
+        *storeFailed = false;
+        if (flushFirst && !flushArticleEventsBlocking(error)) {
+            *storeFailed = true;
+            return false;
+        }
+        if (reservedOnly && !holdsPlace(postId, QStringLiteral("nzb"), outPath, error, storeFailed))
             return false;
         QString err;
         const auto recorded = settledPublication(postId, outPath, &err);
         if (!err.isEmpty()) {
+            *storeFailed = true;
             if (error)
                 *error = err;
             return false;
         }
-        const bool replacing = replace == PostHistoryService::NzbReplace::Always
+        bool replacing = replace == PostHistoryService::NzbReplace::Always
             || (replace == PostHistoryService::NzbReplace::Own && recorded
                 && isOwnNzb(*recorded, outPath));
         const QString staged = atomicpublish::stagingPath(outPath);
-        if (!writeStagedNzb(postId, staged, outPath, warnings, error, passwordOverride))
+        // Known again by what it is, whatever happens once it takes its name:
+        // the identity of the very file written (lot C6.5).
+        std::optional<NativeFileIdentity> identity;
+        if (!writeStagedNzb(postId,
+                            staged,
+                            outPath,
+                            warnings,
+                            error,
+                            passwordOverride,
+                            storeFailed,
+                            &identity))
             return false;
-        // Known again by what it is, whatever happens once it takes its name.
-        const auto identity = NativeFileIdentity::of(staged);
-        // A reserved place knows it too, before it is there: a watcher seeing
-        // it late, in any instance, knows it is a post's own (lot C5.11).
-        if (!identity || !_store.stageNzbPublication(postId, outPath, identity->toJson(), &err)
-            || (reservedOnly
-                && !_store.recordOutputIdentity(postId,
-                                                QStringLiteral("nzb"),
-                                                outPath,
-                                                identity->toJson(),
-                                                &err))) {
-            QFile::remove(staged);
-            if (error)
-                *error = QObject::tr("Could not record the NZB about to be published: %1")
-                             .arg(err.isEmpty() ? staged : err);
+        if (!identity) {
+            recordStaged(postId, outPath, staged, reservedOnly, identity, error, storeFailed);
+            return false; // never recorded without it
+        }
+        if (!recordStaged(postId, outPath, staged, reservedOnly, identity, error, storeFailed)) {
+            withdrawStaged(postId, outPath, *identity, storeFailed);
             return false;
         }
-        occupyBeforePublishForTest(outPath);
-        // Still the place reserved, now that it is about to take its name.
-        if (reservedOnly && !holdsPlace(postId, QStringLiteral("nzb"), outPath, error)) {
-            QFile::remove(staged);
+        occupyBeforePublishForTest(outPath, staged);
+        if (!readyToPublish({ postId, outPath, staged, *identity, recorded, replace, reservedOnly },
+                            &replacing,
+                            error,
+                            storeFailed)) {
+            withdrawStaged(postId, outPath, *identity, storeFailed);
             return false;
         }
         const atomicpublish::Result result = atomicpublish::publish(staged, outPath, replacing);
         *published = result.published();
+        if (!*published)
+            withdrawStaged(postId, outPath, *identity, storeFailed);
         if (result.stagedLeft && warnings)
             *warnings << QObject::tr("A temporary file was left next to the NZB: %1").arg(staged);
         if (!publicationEnded(result, outPath, error))
             return false;
         // Unconfirmed, it is still known as ours by its pending identity.
         if (!_store.confirmNzbPublication(postId, outPath, identity->toJson(), &err)) {
+            *storeFailed = true;
             if (error)
                 *error = QObject::tr("The NZB was published to %1, but the history could not "
                                      "record it: retry to confirm it (%2)")
@@ -461,14 +482,78 @@ public:
         return true;
     }
 
+    //! An attempt known to have renamed nothing: its staged identity is no
+    //! longer one its NZB may have (lot C6.5), the earlier ones stay. The
+    //! history refusing it is a store failure: the queue waits and retries.
+    void withdrawStaged(qint64 postId,
+                        const QString &outPath,
+                        const NativeFileIdentity &identity,
+                        bool *storeFailed)
+    {
+        QString err;
+        if (!_store.withdrawNzbStaging(postId, outPath, identity.toJson(), &err))
+            *storeFailed = true;
+    }
+
+    //! The NZB staged at @p staged, known by @p identity, recorded as about
+    //! to take @p outPath; a reserved place knows it too, before it is there:
+    //! a watcher seeing it late, in any instance, knows it is a post's own
+    //! (lot C5.11). On failure, @p storeFailed tells the history refused,
+    //! rather than the file could not be read or its place was lost.
+    bool recordStaged(qint64 postId,
+                      const QString &outPath,
+                      const QString &staged,
+                      bool reservedOnly,
+                      const std::optional<NativeFileIdentity> &identity,
+                      QString *error,
+                      bool *storeFailed)
+    {
+        QString err;
+        bool recorded = identity
+            && _store.stageNzbPublication(postId, outPath, identity->toJson(), &err);
+        *storeFailed = identity && !recorded;
+        if (recorded && reservedOnly
+            && !_store.recordOutputIdentity(postId,
+                                            QStringLiteral("nzb"),
+                                            outPath,
+                                            identity->toJson(),
+                                            &err)) {
+            recorded = false;
+            // Its place lost meanwhile is the post's failure; still held, or
+            // not told, the history refused.
+            QString placeError;
+            bool placeUnread = false;
+            *storeFailed = holdsPlace(postId,
+                                      QStringLiteral("nzb"),
+                                      outPath,
+                                      &placeError,
+                                      &placeUnread)
+                || placeUnread;
+        }
+        if (!recorded) {
+            QFile::remove(staged);
+            if (error)
+                *error = QObject::tr("Could not record the NZB about to be published: %1")
+                             .arg(err.isEmpty() ? staged : err);
+        }
+        return recorded;
+    }
+
     //! The place @p path names now is still the one reserved for this post
-    //! under @p role: no link nor folder changed under it since.
-    bool holdsPlace(qint64 postId, const QString &role, const QString &path, QString *error)
+    //! under @p role: no link nor folder changed under it since. @p storeFailed
+    //! tells the history could not say.
+    bool holdsPlace(qint64 postId,
+                    const QString &role,
+                    const QString &path,
+                    QString *error,
+                    bool *storeFailed = nullptr)
     {
         QString err;
         const auto key = pathkey::of(path, &err, pathkey::Last::Entry);
         if (key) {
             const auto refs = _store.livePathRefs(postId, &err);
+            if (storeFailed)
+                *storeFailed = !err.isEmpty();
             for (const PostHistoryStore::PathRef &ref : refs)
                 if (ref.role == role && ref.key == *key)
                     return true;
@@ -507,21 +592,151 @@ public:
                                                                        QString *error)
     {
         auto recorded = _store.nzbPublication(postId, error);
-        if (!recorded || recorded->path != outPath || recorded->pendingJson.isEmpty())
+        if (!recorded || recorded->path != outPath)
             return recorded;
-        PostHistoryStore::NzbPublication pending = *recorded;
-        pending.identityJson = recorded->pendingJson;
-        pending.pendingJson.clear();
-        if (!isOwnNzb(pending, outPath))
-            return recorded;
-        if (!_store.confirmNzbPublication(postId, outPath, pending.identityJson, error))
+        // The latest attempt's first, then earlier ones' (lot C6.5).
+        for (const QString &json : QStringList{ recorded->pendingJson } + recorded->earlierJsons) {
+            if (json.isEmpty())
+                continue;
+            PostHistoryStore::NzbPublication settled;
+            settled.path = outPath;
+            settled.identityJson = json;
+            if (!isOwnNzb(settled, outPath))
+                continue;
+            if (!_store.confirmNzbPublication(postId, outPath, json, error))
+                return std::nullopt;
+            return settled;
+        }
+        return recorded;
+    }
+
+    //! The Message-IDs the segments of the NZB in @p file list; nothing when
+    //! it cannot be read whole.
+    static std::optional<QSet<QString>> nzbSegments(QFile &file)
+    {
+        if (!file.isOpen() && !file.open(QIODevice::ReadOnly))
             return std::nullopt;
-        return pending;
+        QSet<QString> ids;
+        QXmlStreamReader xml(&file);
+        while (!xml.atEnd())
+            if (xml.readNext() == QXmlStreamReader::StartElement
+                && xml.name() == QLatin1String("segment"))
+                ids.insert(xml.readElementText().trimmed());
+        if (xml.hasError())
+            return std::nullopt;
+        return ids;
+    }
+
+    //! What publishNzb() is about to rename, and over what.
+    struct Publication
+    {
+        qint64 postId = 0;
+        QString outPath;
+        QString staged;
+        NativeFileIdentity written; //!< the staged file, as it was written
+        std::optional<PostHistoryStore::NzbPublication> recorded;
+        PostHistoryService::NzbReplace replace = PostHistoryService::NzbReplace::Own;
+        bool reservedOnly = false;
+    };
+
+    //! What comparing the NZB in place with the one rebuilt found.
+    struct Comparison
+    {
+        bool lost = false;                     //!< its own lists a segment the rebuilt lacks
+        std::optional<NativeFileIdentity> own; //!< its own, compared and nothing lost
+    };
+
+    //! The NZB at @p outPath compared with @p staged, if it is the one
+    //! @p recorded knows: the very files opened (regular ones, never waited
+    //! for), the rebuilt one still the file @p written (lot C6.5). Its own
+    //! that cannot be read is presumed to lose segments.
+    static Comparison compareWithOwn(const PostHistoryStore::NzbPublication &recorded,
+                                     const QString &outPath,
+                                     const QString &staged,
+                                     const NativeFileIdentity &written)
+    {
+        Comparison result;
+        QFile published;
+        if (!nzbsecret::openRegular(published, outPath)) {
+            result.lost = isOwnNzb(recorded, outPath);
+            return result;
+        }
+        const auto read = NativeFileIdentity::ofOpen(published);
+        bool own = false;
+        for (const QString &json : recorded.ownIdentities()) {
+            const auto mine = NativeFileIdentity::fromJson(json);
+            own = own || (mine && read && mine->unchanged(*read));
+        }
+        if (!own)
+            return result;
+        QFile rebuiltFile;
+        const bool stagedOpen = nzbsecret::openRegular(rebuiltFile, staged);
+        const auto opened = stagedOpen ? NativeFileIdentity::ofOpen(rebuiltFile) : std::nullopt;
+        const auto there = nzbSegments(published);
+        const auto rebuilt = opened && written.unchanged(*opened) ? nzbSegments(rebuiltFile)
+                                                                  : std::nullopt;
+        QSet<QString> missing = there.value_or(QSet<QString>());
+        if (rebuilt)
+            missing.subtract(*rebuilt);
+        result.lost = !there || !rebuilt || !missing.isEmpty();
+        if (!result.lost)
+            result.own = read;
+        return result;
+    }
+
+    //! @p path names the file @p identity knows, unchanged, itself.
+    static bool stillFile(const std::optional<NativeFileIdentity> &identity, const QString &path)
+    {
+        NativeFileIdentity there;
+        return identity
+            && NativeFileIdentity::probe(path, &there) == NativeFileIdentity::Presence::Present
+            && !there.link && !there.directory && identity->unchanged(there);
+    }
+
+    //! All that lets @p p.staged take its name checked again, as close to the
+    //! rename as can be (lot C6.5): its own NZB in place read first, then the
+    //! place still reserved, the file there still its own (@p replacing
+    //! narrowed to it under Own) and still the very file compared, and the
+    //! staged one still the file written. Never anything overwritten that was
+    //! not, nor a reconstruction lacking segments of its own published.
+    bool readyToPublish(const Publication &p, bool *replacing, QString *error, bool *storeFailed)
+    {
+        const Comparison compared = *replacing && p.recorded
+            ? compareWithOwn(*p.recorded, p.outPath, p.staged, p.written)
+            : Comparison{};
+        replaceAfterReadForTest(p.outPath);
+        if (p.reservedOnly
+            && !holdsPlace(p.postId, QStringLiteral("nzb"), p.outPath, error, storeFailed)) {
+            QFile::remove(p.staged);
+            return false;
+        }
+        const bool ownThere = p.recorded && isOwnNzb(*p.recorded, p.outPath);
+        if (*replacing && p.replace == PostHistoryService::NzbReplace::Own)
+            *replacing = ownThere;
+        QString why;
+        if (compared.lost)
+            why = QObject::tr("The NZB rebuilt from the history lacks segments of the one "
+                              "published at %1, which is left as it is")
+                      .arg(p.outPath);
+        else if (*replacing && ownThere && !stillFile(compared.own, p.outPath))
+            why = QObject::tr("The NZB at %1 changed while it was compared with the one rebuilt "
+                              "from the history; it is left as it is")
+                      .arg(p.outPath);
+        else if (!stillFile(p.written, p.staged))
+            why = QObject::tr("The NZB about to be published to %1 changed before it took its "
+                              "name; nothing was published")
+                      .arg(p.outPath);
+        if (why.isEmpty())
+            return true;
+        QFile::remove(p.staged);
+        if (error)
+            *error = why;
+        return false;
     }
 
     //! The NZB this post wrote at @p outPath, still as it was: a file there,
-    //! not a link, with the identity of the one confirmed or of the one about
-    //! to come (published, unconfirmed). Anything uncertain is not ours.
+    //! not a link, with the identity of the one confirmed or of one about to
+    //! come or that came (published, unconfirmed). Anything uncertain is not ours.
     static bool isOwnNzb(const PostHistoryStore::NzbPublication &recorded, const QString &outPath)
     {
         if (recorded.path != outPath)
@@ -530,7 +745,7 @@ public:
         if (NativeFileIdentity::probe(outPath, &there) != NativeFileIdentity::Presence::Present
             || there.link || there.directory)
             return false;
-        for (const QString &json : { recorded.identityJson, recorded.pendingJson }) {
+        for (const QString &json : recorded.ownIdentities()) {
             const auto mine = NativeFileIdentity::fromJson(json);
             if (mine && mine->unchanged(there))
                 return true;
@@ -543,7 +758,9 @@ public:
                         const QString &outPath,
                         QStringList *warnings,
                         QString *error,
-                        const QString &passwordOverride)
+                        const QString &passwordOverride,
+                        bool *storeFailed,
+                        std::optional<NativeFileIdentity> *written)
     {
         QFile file(staged);
         if (!file.open(QIODevice::WriteOnly | QIODevice::NewOnly | QIODevice::Text)) {
@@ -554,18 +771,31 @@ public:
         }
         QTextStream stream(&file);
         NzbHistoryRegenerator regenerator(&_store);
-        const bool written = regenerator
-                                 .writeNzb(postId, stream, true, warnings, error, passwordOverride);
+        const bool wrote = regenerator.writeNzb(postId,
+                                                stream,
+                                                true,
+                                                warnings,
+                                                error,
+                                                passwordOverride,
+                                                storeFailed);
         stream.flush();
-        if (!written || stream.status() != QTextStream::Ok || !atomicpublish::syncFile(file)) {
-            if (written && error)
+        if (!wrote || stream.status() != QTextStream::Ok || !atomicpublish::syncFile(file)) {
+            if (wrote && error)
                 *error = QObject::tr("Could not finish writing %1: %2")
                              .arg(outPath, file.errorString());
             file.close();
             file.remove();
             return false;
         }
+        // The file it wrote, known from its own descriptor, then by what it is
+        // once closed (Windows settles its times only then), still that file
+        // (lot C6.5).
+        const auto opened = NativeFileIdentity::ofOpen(file);
         file.close();
+        const auto closed = NativeFileIdentity::of(staged);
+        // ...and as long as it was written.
+        if (opened && closed && opened->sameFile(*closed) && opened->size == closed->size)
+            *written = closed;
         return true;
     }
 
@@ -601,18 +831,67 @@ public:
         return false;
     }
 
-    //! In tests, a file of someone else's comes at the destination right
-    //! before the publication (NGPOST_TEST_OCCUPY_BEFORE_PUBLISH).
-    static void occupyBeforePublishForTest(const QString &outPath)
+    //! In tests, someone else's file takes the place of the NZB once it was
+    //! read (NGPOST_TEST_REPLACE_AFTER_READ).
+    static void replaceAfterReadForTest(const QString &outPath)
     {
 #ifdef NGPOST_TESTING
-        if (!qEnvironmentVariableIsSet("NGPOST_TEST_OCCUPY_BEFORE_PUBLISH"))
+        // ...or its own NZB, moved away before the read, comes back
+        // (NGPOST_TEST_MOVE_DURING_READ).
+        if (qEnvironmentVariableIsSet("NGPOST_TEST_MOVE_DURING_READ")) {
+            QFile::rename(outPath + QStringLiteral(".away"), outPath);
+            return;
+        }
+        if (!qEnvironmentVariableIsSet("NGPOST_TEST_REPLACE_AFTER_READ"))
+            return;
+        QFile::remove(outPath);
+        QFile theirs(outPath);
+        if (theirs.open(QIODevice::WriteOnly | QIODevice::NewOnly))
+            theirs.write("theirs");
+#else
+        Q_UNUSED(outPath)
+#endif
+    }
+
+    //! In tests, a file of someone else's comes at the destination right
+    //! before the publication (NGPOST_TEST_OCCUPY_BEFORE_PUBLISH).
+    static void occupyBeforePublishForTest(const QString &outPath, const QString &staged)
+    {
+#ifdef NGPOST_TESTING
+        // ...or replaces the one there (NGPOST_TEST_REPLACE_BEFORE_PUBLISH).
+        if (qEnvironmentVariableIsSet("NGPOST_TEST_REPLACE_BEFORE_PUBLISH"))
+            QFile::remove(outPath);
+        // ...or moves its own away while it is read (NGPOST_TEST_MOVE_DURING_READ).
+        if (qEnvironmentVariableIsSet("NGPOST_TEST_MOVE_DURING_READ")) {
+            QFile::rename(outPath, outPath + QStringLiteral(".away"));
+            return;
+        }
+#ifndef Q_OS_WIN
+        // ...or puts a FIFO there, that no read may wait on
+        // (NGPOST_TEST_FIFO_BEFORE_PUBLISH).
+        if (qEnvironmentVariableIsSet("NGPOST_TEST_FIFO_BEFORE_PUBLISH")) {
+            QFile::remove(outPath);
+            ::mkfifo(QFile::encodeName(outPath).constData(), 0600);
+            return;
+        }
+        // ...or in place of the NZB it rebuilt (NGPOST_TEST_FIFO_FOR_STAGED).
+        if (qEnvironmentVariableIsSet("NGPOST_TEST_FIFO_FOR_STAGED")) {
+            QFile::remove(staged);
+            ::mkfifo(QFile::encodeName(staged).constData(), 0600);
+            return;
+        }
+#else
+        Q_UNUSED(staged)
+#endif
+        if (!qEnvironmentVariableIsSet("NGPOST_TEST_OCCUPY_BEFORE_PUBLISH")
+            && !qEnvironmentVariableIsSet("NGPOST_TEST_REPLACE_BEFORE_PUBLISH"))
             return;
         QFile theirs(outPath);
         if (theirs.open(QIODevice::WriteOnly | QIODevice::NewOnly))
             theirs.write("theirs");
 #else
         Q_UNUSED(outPath)
+        Q_UNUSED(staged)
 #endif
     }
 
@@ -1001,12 +1280,15 @@ bool PostHistoryService::markPostStarted(qint64 postId, QString *error)
     return ok;
 }
 
-bool PostHistoryService::setRunScratchNzb(const QString &runId, const QString &path, QString *error)
+bool PostHistoryService::setRunScratchNzb(const QString &runId,
+                                          const QString &path,
+                                          const QString &identityJson,
+                                          QString *error)
 {
     QString err;
     bool ok = false;
     _invokeBlocking([&](PostHistoryWorker *worker) {
-        ok = worker->store().setRunScratchNzb(runId, path, &err);
+        ok = worker->store().setRunScratchNzb(runId, path, identityJson, &err);
     });
     if (error)
         *error = err;
@@ -1071,6 +1353,23 @@ bool PostHistoryService::recordArtifactMarker(qint64 postId,
     return ok;
 }
 
+bool PostHistoryService::recoverPost(qint64 postId, bool *released, QString *error)
+{
+    QString err;
+    *released = false;
+    const bool invoked = _invokeBlocking([&](PostHistoryWorker *worker) {
+        const preparationrecovery::Outcome out = preparationrecovery::recover(worker->store(),
+                                                                              postId);
+        *released = out.released;
+        err = out.error;
+    });
+    if (!invoked && err.isEmpty())
+        err = QStringLiteral("history store is not available");
+    if (error)
+        *error = err;
+    return err.isEmpty();
+}
+
 std::optional<bool> PostHistoryService::manifestIntact(qint64 postId, QString *error)
 {
     QString err;
@@ -1080,6 +1379,20 @@ std::optional<bool> PostHistoryService::manifestIntact(qint64 postId, QString *e
     if (error)
         *error = err;
     return intact;
+}
+
+std::optional<PostHistoryStore::DeliverableFacts>
+PostHistoryService::deliverableFacts(qint64 postId, const QString &runId, QString *error)
+{
+    QString err = QStringLiteral("history store is not available");
+    std::optional<PostHistoryStore::DeliverableFacts> facts;
+    _invokeBlocking([&](PostHistoryWorker *worker) {
+        err.clear();
+        facts = worker->store().deliverableFacts(postId, runId, &err);
+    });
+    if (error)
+        *error = err;
+    return facts;
 }
 
 QList<PostHistoryStore::InventoryEntry> PostHistoryService::sourceInventory(qint64 postId,
@@ -1134,6 +1447,34 @@ bool PostHistoryService::recordRunHeader(qint64 postId,
     bool ok = false;
     _invokeBlocking([&](PostHistoryWorker *worker) {
         ok = worker->store().recordRunHeader(postId, header, &err);
+    });
+    if (error)
+        *error = err;
+    return ok;
+}
+
+QList<PostHistoryStore::RunHeader> PostHistoryService::runScratches(qint64 postId, QString *error)
+{
+    QString err = QStringLiteral("history store is not available");
+    QList<PostHistoryStore::RunHeader> scratches;
+    _invokeBlocking([&](PostHistoryWorker *worker) {
+        err.clear();
+        scratches = worker->store().runScratches(postId, &err);
+    });
+    if (error)
+        *error = err;
+    return scratches;
+}
+
+bool PostHistoryService::loadRecordedPostInfo(qint64 postId,
+                                              PostHistoryStore::PostInfoRecord *record,
+                                              QString *error)
+{
+    QString err = QStringLiteral("history store is not available");
+    bool ok = false;
+    _invokeBlocking([&](PostHistoryWorker *worker) {
+        err.clear();
+        ok = worker->store().loadPostInfoRecord(postId, record, &err);
     });
     if (error)
         *error = err;
@@ -1449,7 +1790,7 @@ void PostHistoryService::enqueueArticleUnknown(qint64 fileId,
 }
 
 void PostHistoryService::flushLater(QObject *context,
-                                    std::function<void(bool ok, const QString &error)> done)
+                                    const std::function<void(bool ok, const QString &error)> &done)
 {
     // Checked on this service's thread, which outlives every job: never a call
     // into one that is gone.
@@ -1588,12 +1929,16 @@ bool PostHistoryService::publishNzb(qint64 postId,
                                     QStringList *warnings,
                                     QString *error,
                                     const QString &passwordOverride,
-                                    bool *published)
+                                    bool *published,
+                                    bool *storeFailed,
+                                    bool flushFirst)
 {
-    QString err;
+    QString err = QStringLiteral("history store is not available");
     bool ok = false;
     bool wasPublished = false;
+    bool historyFailed = true;
     _invokeBlocking([&](PostHistoryWorker *worker) {
+        err.clear();
         ok = worker->publishNzb(postId,
                                 outPath,
                                 replace,
@@ -1601,12 +1946,16 @@ bool PostHistoryService::publishNzb(qint64 postId,
                                 warnings,
                                 &err,
                                 passwordOverride,
-                                &wasPublished);
+                                &wasPublished,
+                                &historyFailed,
+                                flushFirst);
     });
     if (error)
         *error = err;
     if (published)
         *published = wasPublished;
+    if (storeFailed)
+        *storeFailed = !ok && historyFailed;
     return ok;
 }
 

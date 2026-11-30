@@ -4747,6 +4747,10 @@ Eén ding verandert wel voor zo&apos;n script: het oude configuratiebestand heef
         <source>The queue waits: the history cannot record what was just sent yet. ngPost tries again.</source>
         <translation>De wachtrij wacht: de geschiedenis kan wat net is verzonden nog niet vastleggen. ngPost probeert het opnieuw.</translation>
     </message>
+    <message>
+        <source>the password of post %1 cannot be found: its NZB is left as it is</source>
+        <translation>het wachtwoord van post %1 is niet te vinden: de NZB blijft zoals hij is</translation>
+    </message>
 </context>
 <context>
     <name>NntpCheckCon</name>
@@ -7136,6 +7140,18 @@ Stel PAR2_SOURCE = custom in en corrigeer PAR2_PATH in de configuratie (PAR2-ins
         <source>The history no longer holds every file of %1: nothing is posted.</source>
         <translation>De geschiedenis bevat niet meer alle bestanden van %1: er wordt niets gepost.</translation>
     </message>
+    <message>
+        <source>The post commands and the NZB upload of %1 are not run again after a restart; run them by hand if they are still needed.</source>
+        <translation>De post-opdrachten en de NZB-upload van %1 worden na een herstart niet opnieuw uitgevoerd; voer ze handmatig uit als ze nog nodig zijn.</translation>
+    </message>
+    <message>
+        <source>The sources of %1 are not deleted after a restart; delete them by hand if they are no longer needed.</source>
+        <translation>De bronnen van %1 worden na een herstart niet verwijderd; verwijder ze handmatig als ze niet meer nodig zijn.</translation>
+    </message>
+    <message>
+        <source>The temporary files of %1 could not all be found again in the history; some may be left in its work folder (%2).</source>
+        <translation>Niet alle tijdelijke bestanden van %1 konden in de geschiedenis worden teruggevonden; sommige kunnen in de werkmap achterblijven (%2).</translation>
+    </message>
 </context>
 <context>
     <name>PostingWidget</name>
@@ -7526,6 +7542,18 @@ Sommige Usenet-indexen vragen erom.</translation>
     <message>
         <source>%1 is no longer the place reserved for this post: nothing was written there (%2)</source>
         <translation>%1 is niet langer de plek die voor deze post is gereserveerd: daar is niets geschreven (%2)</translation>
+    </message>
+    <message>
+        <source>The NZB rebuilt from the history lacks segments of the one published at %1, which is left as it is</source>
+        <translation>Aan de uit de geschiedenis herbouwde NZB ontbreken segmenten van de in %1 gepubliceerde, die blijft zoals hij is</translation>
+    </message>
+    <message>
+        <source>The NZB at %1 changed while it was compared with the one rebuilt from the history; it is left as it is</source>
+        <translation>De NZB in %1 is gewijzigd tijdens de vergelijking met de uit de geschiedenis herbouwde; hij blijft zoals hij is</translation>
+    </message>
+    <message>
+        <source>The NZB about to be published to %1 changed before it took its name; nothing was published</source>
+        <translation>De NZB die in %1 zou worden gepubliceerd is gewijzigd voordat hij zijn naam kreeg; er is niets gepubliceerd</translation>
     </message>
 </context>
 <context>

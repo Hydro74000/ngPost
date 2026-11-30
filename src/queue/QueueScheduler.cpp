@@ -12,6 +12,8 @@
 
 #include <QUuid>
 
+#include <utility>
+
 namespace queue
 {
 
@@ -49,6 +51,16 @@ QueueScheduler::QueueScheduler(PostQueue *queue,
         enterTechnicalPause(QLatin1String(kHistoryFlushPending));
     });
     connect(_executor, &QueueExecutor::quiesced, this, &QueueScheduler::onQuiesced);
+    // A local finalization lasts until its local work is handed over.
+    connect(_executor,
+            &QueueExecutor::localWorkQueued,
+            this,
+            [this](qint64 postId, const QString &runId, bool) {
+        if (_localFinalization == postId && _localFinalizationRun == runId) {
+            endLocalFinalization();
+            scheduleReevaluate();
+        }
+    });
 }
 
 void QueueScheduler::setAdmission(std::function<Admission(const QueueEntry &)> admission)
@@ -87,8 +99,19 @@ void QueueScheduler::reevaluate()
     if (_technicalPause)
         return; // only the last durable state is known: nothing starts
     handleIntent();
-    if (_queue->isPaused() || _closing)
+    if (_technicalPause)
+        return;
+    // A transfer's F2 the history refused, asked again once it goes on.
+    finalizeAgain();
+    if (_queue->isPaused() || _closing || _technicalPause)
         return; // a running step finishes; nothing new starts, not even a preparation
+    // An F2 answered first, whichever asked it: a history that refused it
+    // pauses the queue before anything else starts (lot C6.5).
+    if (!_awaitingF2.isEmpty())
+        return;
+    startLocalFinalization();
+    if (!_awaitingF2.isEmpty())
+        return;
     // The head first: anticipation never delays a transfer that can start.
     activateHead();
     // A write just failed, or the admission's handlers closed or paused the
@@ -107,6 +130,64 @@ bool QueueScheduler::isCurrent(qint64 postId, const QString &runId) const
 {
     const QueueEntry *entry = _queue->find(postId);
     return entry && entry->runId == runId;
+}
+
+void QueueScheduler::startLocalFinalization()
+{
+    if (_localFinalization != 0)
+        return;
+    for (const QueueEntry &entry : _queue->snapshot(Domain::Session)) {
+        if (entry.lifecycle != Lifecycle::Finalizing || entry.slot != Slot::None
+            || entry.blocked.isBlocked() || _pendingStops.contains(entry.postId))
+            continue;
+        // No transfer slot: it sends nothing, and may go on beside a transfer.
+        _localFinalization = entry.postId;
+        _localFinalizationRun = entry.runId;
+        _awaitingF2.insert(entry.postId);
+        _executor->finalize(entry.postId, entry.runId);
+        return;
+    }
+}
+
+bool QueueScheduler::abandonWaitingFinalizations()
+{
+    for (const QueueEntry &entry : _queue->snapshot(Domain::Session)) {
+        if (entry.lifecycle != Lifecycle::Finalizing || entry.slot != Slot::None
+            || entry.postId == _localFinalization || _awaitingF2.contains(entry.postId))
+            continue;
+        if (!_queue->engineFinishFinalization(entry.postId,
+                                              entry.runId,
+                                              FinalizationStep::Kind::Abandon)) {
+            enterTechnicalPause(QStringLiteral("store_failed"));
+            return false;
+        }
+        _executor->abandonPlanning(entry.postId, entry.runId);
+    }
+    return true;
+}
+
+void QueueScheduler::endLocalFinalization()
+{
+    _localFinalization = 0;
+    _localFinalizationRun.clear();
+}
+
+void QueueScheduler::finalizeAgain()
+{
+    const QHash<qint64, QString> again = std::exchange(_finalizeAgain, {});
+    for (auto it = again.cbegin(); it != again.cend(); ++it)
+        if (isCurrent(it.key(), it.value())) {
+            _awaitingF2.insert(it.key());
+            _executor->finalize(it.key(), it.value());
+        }
+}
+
+void QueueScheduler::dropStaleLocalFinalization(qint64 postId, const QString &runId)
+{
+    // Its entry gone or renewed meanwhile: no F3 for that run, its runtime
+    // just goes, and the next one may start (lot C6.5).
+    if (_localFinalization == postId && _localFinalizationRun == runId)
+        _executor->abandonPlanning(postId, runId);
 }
 
 // --- "post now" -------------------------------------------------------------------
@@ -449,6 +530,7 @@ void QueueScheduler::onTransferFinished(qint64 postId,
             && intent.activeRunId == runId
             && !_queue->engineDropIntent(QStringLiteral("active_finished")))
             return false;
+        _awaitingF2.insert(postId);
         _executor->finalize(postId, runId);
         return true;
     });
@@ -456,16 +538,33 @@ void QueueScheduler::onTransferFinished(qint64 postId,
 
 void QueueScheduler::onFinalized(qint64 postId, const QString &runId, bool ok, const QString &error)
 {
-    if (!isCurrent(postId, runId))
+    _awaitingF2.remove(postId); // answered: what waited for it may start
+    if (!isCurrent(postId, runId)) {
+        dropStaleLocalFinalization(postId, runId);
         return;
+    }
     applyInOrder([this, postId, runId, ok, error] {
-        if (!isCurrent(postId, runId))
+        if (!isCurrent(postId, runId)) {
+            dropStaleLocalFinalization(postId, runId);
             return true;
+        }
         if (ok) {
             // F3: only now may its post commands, upload and cleanup run.
             if (!_queue->engineFinishFinalization(postId, runId, FinalizationStep::Kind::Complete))
                 return false;
             _executor->completeLocalWork(postId, runId);
+            return true;
+        }
+        const bool local = _localFinalization == postId;
+        if (local)
+            endLocalFinalization();
+        // The history could not be read or written: the queue waits, the
+        // finalization is asked again once it goes on (lot C6.5), a local one
+        // when it is taken up again, a transfer's (it keeps its slot) here.
+        if (stepErrorIs(error, kStepStoreFailed)) {
+            enterTechnicalPause(QLatin1String(kStepStoreFailed));
+            if (!local)
+                _finalizeAgain.insert(postId, runId);
             return true;
         }
         return _queue->engineBlock(postId,
@@ -731,7 +830,9 @@ void QueueScheduler::onRuntimeActionRequested(qint64 postId, RuntimeRequest requ
             enterTechnicalPause(QStringLiteral("store_failed"));
             break;
         }
-        _executor->retryFinalization(postId, copy.runId);
+        // A blocked finalization holds no slot: unblocked, it is retried as a
+        // local one, under the same guards, one at a time (lot C6.5).
+        scheduleReevaluate();
         break;
     case RuntimeRequest::AbandonPlanning:
         // Facts kept, no deliverable, nothing after: the runtime just goes.

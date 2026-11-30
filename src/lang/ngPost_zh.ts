@@ -4743,6 +4743,10 @@ Your active configuration file is:
         <source>The queue waits: the history cannot record what was just sent yet. ngPost tries again.</source>
         <translation>队列正在等待：历史记录暂时无法保存刚刚发送的内容。ngPost 会重试。</translation>
     </message>
+    <message>
+        <source>the password of post %1 cannot be found: its NZB is left as it is</source>
+        <translation>找不到帖子 %1 的密码：其 NZB 保持原样</translation>
+    </message>
 </context>
 <context>
     <name>NntpCheckCon</name>
@@ -7132,6 +7136,18 @@ Set PAR2_SOURCE = custom and fix PAR2_PATH in the configuration (PAR2 Settings i
         <source>The history no longer holds every file of %1: nothing is posted.</source>
         <translation>历史记录中已不再包含 %1 的全部文件：不会发布任何内容。</translation>
     </message>
+    <message>
+        <source>The post commands and the NZB upload of %1 are not run again after a restart; run them by hand if they are still needed.</source>
+        <translation>重启后不会再次运行 %1 的发布后命令和 NZB 上传；如仍需要，请手动运行。</translation>
+    </message>
+    <message>
+        <source>The sources of %1 are not deleted after a restart; delete them by hand if they are no longer needed.</source>
+        <translation>重启后不会删除 %1 的源文件；如不再需要，请手动删除。</translation>
+    </message>
+    <message>
+        <source>The temporary files of %1 could not all be found again in the history; some may be left in its work folder (%2).</source>
+        <translation>无法在历史记录中找回 %1 的全部临时文件；部分文件可能留在其工作文件夹中（%2）。</translation>
+    </message>
 </context>
 <context>
     <name>PostingWidget</name>
@@ -7522,6 +7538,18 @@ Some Usenet indexes ask for one.</source>
     <message>
         <source>%1 is no longer the place reserved for this post: nothing was written there (%2)</source>
         <translation>%1 已不再是为此发布保留的位置：未在此写入任何内容（%2）</translation>
+    </message>
+    <message>
+        <source>The NZB rebuilt from the history lacks segments of the one published at %1, which is left as it is</source>
+        <translation>从历史记录重建的 NZB 缺少已发布于 %1 的 NZB 中的分段，已发布的文件保持原样</translation>
+    </message>
+    <message>
+        <source>The NZB at %1 changed while it was compared with the one rebuilt from the history; it is left as it is</source>
+        <translation>%1 处的 NZB 在与从历史记录重建的 NZB 比较期间发生了变化；保持原样</translation>
+    </message>
+    <message>
+        <source>The NZB about to be published to %1 changed before it took its name; nothing was published</source>
+        <translation>即将发布到 %1 的 NZB 在获得其名称前发生了变化；未发布任何内容</translation>
     </message>
 </context>
 <context>

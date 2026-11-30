@@ -2829,9 +2829,15 @@ void NgPost::cancelAllPostingJobs()
         // command: nothing starts in between. The queue is resumed once it is
         // empty (_ensureQueueEngine()).
         _postQueue->setPaused(true);
-        if (!_removeQueuedPosts(false)) {
-            // Not all written: nothing may start or go on against the request,
-            // and Cancel can be asked again.
+        // A finalization still waiting to start (no runtime of its own, the
+        // queue paused) is abandoned, its facts kept; one under way ends on
+        // its own (lot C6.5).
+        if (!_removeQueuedPosts(false)
+            || (_queueScheduler && !_queueScheduler->abandonWaitingFinalizations())
+            || (_queueScheduler && _queueScheduler->isTechnicallyPaused())) {
+            // Not all written, or a write still waits for the history (a
+            // technical pause, lot C6.5): nothing may start or go on against
+            // the request, and Resume (which retries) and Cancel stay asked.
             _cancelingAll = false;
             _queuePaused = true;
         } else if (!hasPostingJobs()) {

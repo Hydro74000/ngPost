@@ -586,15 +586,19 @@ bool PostHistoryStore::_checkPreconditions(QSqlDatabase &db,
     return _checkRestoreGuards(db, transaction, error);
 }
 
-bool PostHistoryStore::setRunScratchNzb(const QString &runId, const QString &path, QString *error)
+bool PostHistoryStore::setRunScratchNzb(const QString &runId,
+                                        const QString &path,
+                                        const QString &identityJson,
+                                        QString *error)
 {
     if (!initialize(error))
         return false;
     QSqlDatabase db = _database(error);
     int rows = 0;
     if (!run(db,
-             QStringLiteral("UPDATE post_runs SET scratch_nzb_path=? WHERE run_id=?"),
-             { path, runId },
+             QStringLiteral(
+                 "UPDATE post_runs SET scratch_nzb_path=?, scratch_identity_json=? WHERE run_id=?"),
+             { path, identityJson.isEmpty() ? nullString() : QVariant(identityJson), runId },
              error,
              &rows))
         return false;
@@ -658,7 +662,37 @@ QList<PostHistoryStore::RunHeader> PostHistoryStore::runHeaders(qint64 postId, Q
                               q.value(2).toString(),
                               q.value(3).toString(),
                               q.value(4).toString() };
+    // Cut short: what was read is kept, and said to be partial.
+    if (q.lastError().isValid())
+        _setQueryError(error, q);
     return headers;
+}
+
+QList<PostHistoryStore::RunHeader> PostHistoryStore::runScratches(qint64 postId, QString *error)
+{
+    QList<RunHeader> scratches;
+    if (!initialize(error))
+        return scratches;
+    QSqlDatabase db = _database(error);
+    QSqlQuery q(db);
+    q.prepare(QStringLiteral("SELECT run_id, scratch_nzb_path, scratch_identity_json FROM "
+                             "post_runs WHERE post_id=? AND scratch_nzb_path IS NOT NULL AND "
+                             "scratch_identity_json IS NOT NULL ORDER BY run_no DESC"));
+    q.addBindValue(postId);
+    if (!q.exec()) {
+        _setQueryError(error, q);
+        return scratches;
+    }
+    while (q.next()) {
+        RunHeader scratch;
+        scratch.runId = q.value(0).toString();
+        scratch.scratchPath = q.value(1).toString();
+        scratch.scratchIdentityJson = q.value(2).toString();
+        scratches << scratch;
+    }
+    if (q.lastError().isValid())
+        _setQueryError(error, q);
+    return scratches;
 }
 
 bool PostHistoryStore::markTransferManifestComplete(qint64 postId, QString *error)
@@ -1421,7 +1455,8 @@ bool PostHistoryStore::_readRestoreFacts(QSqlDatabase &db,
         "f.post_id=q.post_id), COALESCE(i.transfer_manifest_complete, 0), (NOT EXISTS (SELECT 1 "
         "FROM post_files f WHERE f.post_id=q.post_id AND (COALESCE(f.total_articles, 0)<=0 OR "
         "EXISTS (SELECT 1 FROM post_articles a WHERE a.file_id=f.id AND (a.part<1 OR "
-        "a.part>f.total_articles)))) AND (SELECT COUNT(*)=COALESCE(MAX(ordinal), 0) AND "
+        "a.part>f.total_articles OR (a.status='posted' AND COALESCE(a.msg_id, '')=''))))) AND "
+        "(SELECT COUNT(*)=COALESCE(MAX(ordinal), 0) AND "
         "COALESCE(MIN(ordinal), 1)=1 AND (COALESCE(i.transfer_manifest_complete, 0)=0 OR "
         "COUNT(*)=COALESCE(i.transfer_manifest_files, NULLIF(p.nb_files, 0), -1)) FROM "
         "post_files WHERE post_id=q.post_id)), "
@@ -2184,6 +2219,42 @@ std::optional<int> PostHistoryStore::setsOfUnknownRetention(qint64 postId, QStri
     if (!ids)
         return std::nullopt;
     return static_cast<int>(ids->size());
+}
+
+std::optional<PostHistoryStore::DeliverableFacts>
+PostHistoryStore::deliverableFacts(qint64 postId, const QString &runId, QString *error)
+{
+    // A posted article no NZB can name (its Message-ID lost) breaks it too.
+    const auto row = _strings(
+        QStringLiteral("SELECT COALESCE(i.transfer_manifest_complete, 0) || ':' || EXISTS (SELECT "
+                       "1 FROM post_articles a JOIN post_files f ON f.id=a.file_id WHERE "
+                       "f.post_id=p.id AND a.status='posted') || ':' || EXISTS (SELECT 1 FROM "
+                       "post_articles a JOIN post_files f ON f.id=a.file_id WHERE f.post_id=p.id "
+                       "AND a.status='posted' AND COALESCE(a.msg_id, '')='') || ':' || COALESCE("
+                       "(SELECT r.result FROM post_runs r WHERE r.run_id=? AND r.post_id=p.id), "
+                       "'') || ':' || NOT EXISTS (SELECT 1 FROM post_files f WHERE f.post_id=p.id "
+                       "AND (SELECT COUNT(*) FROM post_articles a WHERE a.file_id=f.id AND "
+                       "a.status='posted')<f.total_articles) FROM posts p LEFT JOIN post_info i "
+                       "ON i.post_id=p.id WHERE p.id=?"),
+        { runId, postId },
+        error);
+    if (!row)
+        return std::nullopt;
+    if (row->isEmpty()) {
+        if (error)
+            *error = QStringLiteral("history post %1 was not found").arg(postId);
+        return std::nullopt;
+    }
+    DeliverableFacts facts;
+    facts.engaged = row->first().section(QLatin1Char(':'), 0, 0) == QLatin1String("1");
+    facts.posted = row->first().section(QLatin1Char(':'), 1, 1) == QLatin1String("1");
+    const auto intact = manifestIntact(postId, error);
+    if (!intact)
+        return std::nullopt;
+    facts.intact = *intact && row->first().section(QLatin1Char(':'), 2, 2) != QLatin1String("1");
+    facts.result = row->first().section(QLatin1Char(':'), 3, 3);
+    facts.complete = row->first().section(QLatin1Char(':'), 4, 4) == QLatin1String("1");
+    return facts;
 }
 
 std::optional<int> PostHistoryStore::unknownRetentionSets(QString *error)

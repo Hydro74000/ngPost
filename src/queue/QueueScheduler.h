@@ -87,6 +87,13 @@ public:
     void cancelClose();
     bool isClosing() const { return _closing; }
     QString technicalPauseReason() const { return _technicalReason; }
+    //! A finalization repaired without any transfer is under way (lot C6.5): a
+    //! close waits for it as for a runtime.
+    bool hasLocalFinalization() const { return _localFinalization != 0; }
+    //! Cancel all: every finalization still waiting to start (no slot, not
+    //! under way, blocked or not) is abandoned, its facts kept (lot C6.5);
+    //! false when that could not be written (the queue then waits).
+    bool abandonWaitingFinalizations();
 
 signals:
     void technicalPauseChanged(bool paused, const QString &reason);
@@ -133,6 +140,12 @@ private:
     void continuePreparation(const QueueEntry &entry);
     void startPreparation();
     void activateHead();
+    //! An entry left Finalizing without its runtime (a restored queue): its
+    //! NZB published again from the history, no transfer, one at a time.
+    void startLocalFinalization();
+    void endLocalFinalization();
+    void finalizeAgain();
+    void dropStaleLocalFinalization(qint64 postId, const QString &runId);
     const QueueEntry *requiredPreparation() const;
     const QueueEntry *speculativePreparation() const;
     bool spaceAllows(const QueueEntry &entry) const;
@@ -179,6 +192,15 @@ private:
     //! Runs whose outcome waits for the history to hold their confirmations
     //! (lot C6.5): the technical pause stays while any does.
     QSet<qint64> _awaitingHistory;
+    //! The post (and run) whose finalization goes on without a transfer slot,
+    //! until its local work is handed over.
+    qint64 _localFinalization = 0;
+    QString _localFinalizationRun;
+    //! Posts whose F2 was asked and not answered yet: nothing new starts
+    //! meanwhile, a refusal of the history pauses the queue first (lot C6.5).
+    QSet<qint64> _awaitingF2;
+    //! Transfers whose F2 the history refused: asked again once the queue goes on.
+    QHash<qint64, QString> _finalizeAgain;
     QSet<qint64> _stuck; //!< runtimes whose stop is not proven: they keep their slot
     QSet<QString> _startedRuns; //!< runs whose transfer really started
 };

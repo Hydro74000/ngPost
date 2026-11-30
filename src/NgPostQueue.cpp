@@ -119,6 +119,10 @@ bool NgPost::_ensureQueueEngine()
     },
                                             lock->ownerId(),
                                             this);
+    _queueExecutor->setRepairFactory(
+        [this](const QueueEntry &entry, const JobExecutionContext &context, QString *why) {
+        return _createRepairRuntime(entry, context, why);
+    });
     _connectQueueExecutor();
 
     QueueScheduler::Budget budget;
@@ -163,10 +167,7 @@ void NgPost::_connectQueueExecutor()
             &PostingJobExecutor::localWorkQueued,
             this,
             [this](qint64 postId, const QString &, bool postActionsQueued) {
-        if (postActionsQueued)
-            _ownersAwaitingTasks.insert(postId);
-        else
-            _releaseQueuedPost(postId);
+        _onQueueLocalWorkQueued(postId, postActionsQueued);
     });
     // Queued: a task may report its end while it is being handed over, before
     // its post is known to wait for it.
@@ -243,9 +244,27 @@ void NgPost::_connectQueueEvents()
     });
     connect(_postQueue, &PostQueue::entryChanged, this, [this](qint64 postId) {
         const QueueEntry *entry = _postQueue->find(postId);
-        if (entry && entry->blocked.isBlocked())
-            QMetaObject::invokeMethod(this, &NgPost::maybeFinishApplication, Qt::QueuedConnection);
+        if (!entry || !entry->blocked.isBlocked())
+            return;
+        // Cancel all asked while its F2 was under way: that F2 failed, it is
+        // abandoned too, so the cancel ends (lot C6.5).
+        if (_cancelingAll && entry->lifecycle == Lifecycle::Finalizing)
+            QMetaObject::invokeMethod(this,
+                                      &NgPost::_abandonFinalizationsForCancel,
+                                      Qt::QueuedConnection);
+        QMetaObject::invokeMethod(this, &NgPost::maybeFinishApplication, Qt::QueuedConnection);
     });
+}
+
+void NgPost::_abandonFinalizationsForCancel()
+{
+    if (!_cancelingAll || !_queueScheduler)
+        return;
+    if (!_queueScheduler->abandonWaitingFinalizations()) {
+        // Not written: as a cancel that could not be written, asked again.
+        _cancelingAll = false;
+        emit postingStateChanged();
+    }
 }
 
 void NgPost::_stopQueueRuntimes()
@@ -436,6 +455,65 @@ NgPost::QueueAdmission NgPost::_queueAdmitted(const QueueCommandResult &result, 
     return admission;
 }
 
+PostingJob *NgPost::_createRepairRuntime(const QueueEntry &entry,
+                                         const JobExecutionContext &context,
+                                         QString *error)
+{
+    Q_UNUSED(error)
+    const PostingJobOptions &options = entry.options.job;
+    auto *job = new PostingJob(this, options, context, nullptr);
+    // Its NZB announces its own password, or none: one this session does not
+    // know is read, at each F2 that publishes, from what it proves its own.
+    job->enterFinalizationRepair(entry.options.passwordOrigin != PasswordOrigin::Absent
+                                 && options.rarPass.isEmpty()
+                                 && options.declaredPassword.isEmpty());
+    _repairedPosts.insert(entry.postId);
+    return job;
+}
+
+void NgPost::_onQueueLocalWorkQueued(qint64 postId, bool postActionsQueued)
+{
+    const bool repaired = _repairedPosts.remove(postId);
+    // Still queued, under a run renewed since: only an old runtime went, its
+    // post neither recovered nor let go (lot C6.5).
+    if (!_postQueue || !_postQueue->find(postId)) {
+        if (repaired)
+            _recoverRepairedPost(postId);
+        else if (postActionsQueued)
+            _ownersAwaitingTasks.insert(postId);
+        else
+            _releaseQueuedPost(postId);
+    }
+    // A close may have waited for this local work alone: checked once the
+    // scheduler has let it go too (lot C6.5).
+    QMetaObject::invokeMethod(this, &NgPost::_checkQueueClosed, Qt::QueuedConnection);
+}
+
+QString NgPost::_provenSecretOf(qint64 postId, QString *why) const
+{
+    // Never one it cannot prove its own (lot C5.10).
+    bool unread = false;
+    const auto secret = nzbsecret::read(_secretFiles(postId, &unread));
+    if (secret && !secret->isEmpty())
+        return *secret;
+    *why = tr("the password of post %1 cannot be found: its NZB is left as it is").arg(postId);
+    // Not found because the history could not say where to look: the queue
+    // waits for it and asks again (lot C6.5).
+    if (unread)
+        *why = queue::stepError(queue::kStepStoreFailed, *why);
+    return {};
+}
+
+void NgPost::_recoverRepairedPost(qint64 postId)
+{
+    bool released = false;
+    QString err;
+    if (!_historyService || !_historyService->recoverPost(postId, &released, &err))
+        _error(tr("History database error: %1").arg(err), ERROR_CODE::ERR_HISTORY);
+    // Not released: something of it is left to recover, at the next start.
+    QMetaObject::invokeMethod(this, &NgPost::maybeFinishApplication, Qt::QueuedConnection);
+}
+
 PostingJob *NgPost::_createQueueRuntime(const QueueEntry &entry, const JobExecutionContext &context)
 {
 #ifdef __USE_HMI__
@@ -550,22 +628,27 @@ bool NgPost::_queuedResumeOptions(qint64 postId,
 //! The files a queued post wrote that may give its unstored password back:
 //! the NZB it published and the frozen header witnesses of its runs, each
 //! with the identities recorded for it (lot C5.10).
-QList<nzbsecret::Candidate> NgPost::_secretFiles(qint64 postId) const
+QList<nzbsecret::Candidate> NgPost::_secretFiles(qint64 postId, bool *unread) const
 {
     QList<nzbsecret::Candidate> files;
-    if (!_historyService)
+    if (!_historyService) {
+        if (unread)
+            *unread = true;
         return files;
-    if (const auto published = _historyService->nzbPublication(postId); published) {
-        QStringList identities;
-        for (const QString &json : { published->identityJson, published->pendingJson })
-            if (!json.isEmpty())
-                identities << json;
+    }
+    QString err;
+    if (const auto published = _historyService->nzbPublication(postId, &err); published) {
+        const QStringList identities = published->ownIdentities();
         if (!identities.isEmpty())
             files << nzbsecret::Candidate{ published->path, identities };
     }
-    const QList<PostHistoryStore::RunHeader> headers = _historyService->runHeaders(postId);
+    QString headersError;
+    const QList<PostHistoryStore::RunHeader> headers = _historyService->runHeaders(postId,
+                                                                                   &headersError);
     for (const PostHistoryStore::RunHeader &header : headers)
         files << nzbsecret::Candidate{ header.headPath, { header.headIdentityJson } };
+    if (unread && (!err.isEmpty() || !headersError.isEmpty()))
+        *unread = true;
     return files;
 }
 
@@ -827,6 +910,9 @@ bool NgPost::_queueHasRuntimes() const
 {
     if (!_postQueue)
         return false;
+    // A finalization repaired locally holds no slot, and is waited for too.
+    if (_queueScheduler && _queueScheduler->hasLocalFinalization())
+        return true;
     for (const QueueEntry &entry : _postQueue->snapshot(Domain::Session))
         if (entry.hasRuntime())
             return true;

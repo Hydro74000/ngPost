@@ -30,6 +30,7 @@
 #include "tools/PreparationRecovery.h"
 #include "tools/SourceMoves.h"
 #include "tools/ToolProofs.h"
+#include "utils/NativeFileIdentity.h"
 #include "utils/PathHelper.h"
 
 #include <QProcess>
@@ -159,6 +160,13 @@ bool execSql(const QString &dbPath, const QString &sql, const QVariantList &valu
     }
     QSqlDatabase::removeDatabase(connection);
     return ok;
+}
+
+//! What @p path holds now, or a marker when it cannot be read.
+QByteArray contentsOf(const QString &path)
+{
+    QFile file(path);
+    return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray("<missing>");
 }
 
 //! One NgPost with a server on the mock, its history, a queue on that history
@@ -3026,6 +3034,456 @@ private slots:
         QCOMPARE(decision.postedArticles, confirmed);
         QVERIFY(decision.pendingArticles + decision.unknownArticles > 0);
 #endif
+    }
+
+    void aFinalizationLeftByAnEarlierSessionIsPublishedFromItsHistory()
+    {
+        Env env;
+        QString error;
+        QVERIFY2(env.start(&error), qPrintable(error));
+        const qint64 id = env.submit(env.post(QStringLiteral("repaired")));
+        const QString run = env.queue->find(id)->runId;
+        QVERIFY(env.queue->engineActivate(id));
+        QSignalSpy finished(env.executor.get(), &QueueExecutor::transferFinished);
+        env.executor->activate(id, run, {});
+        QTRY_COMPARE_WITH_TIMEOUT(finished.size(), 1, 20000);
+        const qsizetype sent = env.mock.receivedArticles().size();
+        QVERIFY(sent > 0);
+        // ngPost gone before its result: the next one finds everything posted,
+        // and the scratch NZB that run streamed, its password or not.
+        env.renewExecutor();
+        const QString scratch = sqlValue(env.dbPath(),
+                                         QStringLiteral("SELECT scratch_nzb_path FROM post_runs "
+                                                        "WHERE run_id='%1'")
+                                             .arg(run))
+                                    .toString();
+        QVERIFY(!scratch.isEmpty());
+        QVERIFY(QFileInfo::exists(scratch));
+        QString refused;
+        env.executor->setRepairFactory([&env, &refused](const QueueEntry &entry,
+                                                        const JobExecutionContext &context,
+                                                        QString *why) -> PostingJob * {
+            if (!refused.isEmpty()) {
+                *why = refused;
+                return nullptr;
+            }
+            return env.ngPost->createRepairRuntimeForTest(entry, context, why);
+        });
+        PostHistoryStore store(env.dbPath(), false);
+        store.setOwnerId(QStringLiteral("owner-test"));
+        const auto report = queuerestore::restore(*env.queue, store, id);
+        QVERIFY2(report.error.isEmpty(), qPrintable(report.error));
+        QCOMPARE(report.step, RestoreStep::Finalize);
+        QCOMPARE(env.queue->find(id)->lifecycle, Lifecycle::Finalizing);
+        QCOMPARE(env.queue->find(id)->runId, run);
+        // No runtime it can be repaired with: never taken for published.
+        const QString nzb = env.root + QStringLiteral("/repaired.nzb");
+        QVERIFY(!QFileInfo::exists(nzb));
+        refused = QStringLiteral("its password cannot be found");
+        QSignalSpy finalized(env.executor.get(), &QueueExecutor::finalized);
+        env.executor->finalize(id, run);
+        QTRY_COMPARE_WITH_TIMEOUT(finalized.size(), 1, 10000);
+        QVERIFY(!finalized.at(0).at(2).toBool());
+        QCOMPARE(finalized.at(0).at(3).toString(), refused);
+        QVERIFY(!QFileInfo::exists(nzb));
+        // One confirmation of its successful run lost, its post said partial:
+        // never published short of it, its destination left empty.
+        refused.clear();
+        const QString ofIt = QStringLiteral("SELECT id FROM post_files WHERE post_id=%1").arg(id);
+        QVERIFY(execSql(env.dbPath(),
+                        QStringLiteral("CREATE TABLE kept_part AS SELECT * FROM post_articles "
+                                       "WHERE part=2 AND file_id IN (%1)")
+                            .arg(ofIt)));
+        QVERIFY(execSql(env.dbPath(),
+                        QStringLiteral("DELETE FROM post_articles WHERE part=2 AND file_id IN (%1)")
+                            .arg(ofIt)));
+        QVERIFY(execSql(env.dbPath(),
+                        QStringLiteral("UPDATE posts SET status='partial' WHERE id=?"),
+                        { id }));
+        env.executor->retryFinalization(id, run);
+        QTRY_COMPARE_WITH_TIMEOUT(finalized.size(), 2, 10000);
+        QVERIFY(!finalized.at(1).at(2).toBool());
+        QVERIFY(!QFileInfo::exists(nzb));
+        QVERIFY(execSql(env.dbPath(),
+                        QStringLiteral("INSERT INTO post_articles SELECT * FROM kept_part")));
+        QVERIFY(execSql(env.dbPath(), QStringLiteral("DROP TABLE kept_part")));
+        QVERIFY(execSql(env.dbPath(),
+                        QStringLiteral("UPDATE posts SET status='success' WHERE id=?"),
+                        { id }));
+        // The history refusing what it is about to publish: a store failure,
+        // for the queue to wait and ask again, nothing published.
+        QVERIFY(execSql(env.dbPath(),
+                        QStringLiteral("CREATE TRIGGER refuse_publication BEFORE UPDATE OF "
+                                       "nzb_publication_json ON post_info BEGIN SELECT "
+                                       "RAISE(ABORT, 'injected'); END")));
+        env.executor->retryFinalization(id, run);
+        QTRY_COMPARE_WITH_TIMEOUT(finalized.size(), 3, 10000);
+        QVERIFY(!finalized.at(2).at(2).toBool());
+        QVERIFY2(queue::stepErrorIs(finalized.at(2).at(3).toString(), queue::kStepStoreFailed),
+                 qPrintable(finalized.at(2).at(3).toString()));
+        QVERIFY(!QFileInfo::exists(nzb));
+        QVERIFY(execSql(env.dbPath(), QStringLiteral("DROP TRIGGER refuse_publication")));
+        // Its reserved place refusing the identity of what it is about to
+        // publish: nothing published, and nothing left pending in its name.
+        QVERIFY(execSql(env.dbPath(),
+                        QStringLiteral("CREATE TRIGGER refuse_output BEFORE UPDATE OF "
+                                       "native_identity_json ON post_path_refs BEGIN SELECT "
+                                       "RAISE(ABORT, 'injected'); END")));
+        env.executor->retryFinalization(id, run);
+        QTRY_COMPARE_WITH_TIMEOUT(finalized.size(), 4, 10000);
+        QVERIFY(!finalized.at(3).at(2).toBool());
+        QVERIFY(!QFileInfo::exists(nzb));
+        QCOMPARE(sqlValue(env.dbPath(),
+                          QStringLiteral("SELECT COALESCE(json_extract(nzb_publication_json, "
+                                         "'$.pending'), '') FROM post_info WHERE post_id=%1")
+                              .arg(id))
+                     .toString(),
+                 QString());
+        QVERIFY(execSql(env.dbPath(), QStringLiteral("DROP TRIGGER refuse_output")));
+        // Repaired: F2 from the history alone, every article in its NZB, none
+        // sent again.
+        env.executor->retryFinalization(id, run);
+        QTRY_COMPARE_WITH_TIMEOUT(finalized.size(), 5, 10000);
+        QVERIFY2(finalized.at(4).at(2).toBool(), qPrintable(finalized.at(4).at(3).toString()));
+        QFile published(nzb);
+        QVERIFY(published.open(QIODevice::ReadOnly));
+        QCOMPARE(published.readAll().count("<segment "), sent);
+        QVERIFY(!QFileInfo::exists(scratch)); // its purpose served
+        // F3, then its local work: nothing is run again, nothing is sent.
+        QVERIFY(env.queue->engineFinishFinalization(id, run, FinalizationStep::Kind::Complete));
+        QSignalSpy local(env.executor.get(), &QueueExecutor::localWorkQueued);
+        env.executor->completeLocalWork(id, run);
+        QTRY_COMPARE_WITH_TIMEOUT(local.size(), 1, 10000);
+        QVERIFY(!local.at(0).at(2).toBool());
+        QVERIFY(!env.executor->runtime(id));
+        QCOMPARE(env.mock.receivedArticles().size(), sent);
+    }
+
+    //! @p body published at @p path as @p id's own NZB, as F2 records it.
+    static bool publishAsOwn(Env &env, qint64 id, const QString &path, const QByteArray &body)
+    {
+        QFile::remove(path);
+        if (!writeFile(path, body))
+            return false;
+        const auto identity = NativeFileIdentity::of(path);
+        if (!identity)
+            return false;
+        const QJsonObject publication{ { QStringLiteral("path"), path },
+                                       { QStringLiteral("identity"), identity->toJson() },
+                                       { QStringLiteral("pending"), QString() } };
+        return execSql(
+            env.dbPath(),
+            QStringLiteral("UPDATE post_info SET nzb_publication_json=? WHERE post_id=?"),
+            { QString::fromUtf8(QJsonDocument(publication).toJson(QJsonDocument::Compact)), id });
+    }
+
+    void aStoppedTransferThatPublishedAnEmptyNzbStillEnds()
+    {
+        Env env;
+        QString error;
+        QVERIFY2(env.start(&error), qPrintable(error));
+        const qint64 id = env.submit(env.post(QStringLiteral("empty")));
+        const QString run = env.queue->find(id)->runId;
+        QVERIFY(env.queue->engineActivate(id));
+        // Its manifest engaged, nothing confirmed, an NZB listing no segment
+        // published: a transfer stopped before its first confirmation, then
+        // ngPost gone before F3.
+        QVERIFY(execSql(env.dbPath(),
+                        QStringLiteral("INSERT INTO post_files(post_id, ordinal, original_path, "
+                                       "size_bytes, total_articles, status) VALUES(?, 1, ?, 64000, "
+                                       "4, 'posting')"),
+                        { id, env.root + QStringLiteral("/empty.bin") }));
+        QVERIFY(execSql(env.dbPath(),
+                        QStringLiteral("INSERT INTO post_info(post_id, article_size_bytes, "
+                                       "transfer_manifest_complete, transfer_manifest_files) "
+                                       "VALUES(?, 16384, 1, 1) ON CONFLICT(post_id) DO UPDATE SET "
+                                       "article_size_bytes=16384, transfer_manifest_complete=1, "
+                                       "transfer_manifest_files=1"),
+                        { id }));
+        const QString nzb = env.root + QStringLiteral("/empty.nzb");
+        const QByteArray empty = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<nzb "
+                                 "xmlns=\"http://www.newzbin.com/DTD/2003/nzb\">\n</nzb>\n";
+        QVERIFY(publishAsOwn(env, id, nzb, empty));
+        AttemptResult stopped;
+        stopped.postId = id;
+        stopped.runId = run;
+        stopped.result = QStringLiteral("cancelled");
+        stopped.endCause = QStringLiteral("user_stop");
+        stopped.transferred = true;
+        QVERIFY(env.queue->engineRecordResult(stopped));
+        env.executor->setRepairFactory(
+            [&env](const QueueEntry &entry, const JobExecutionContext &context, QString *why) {
+            return env.ngPost->createRepairRuntimeForTest(entry, context, why);
+        });
+        // Consistent with its history: it ends, its NZB as it is (lot C6.5).
+        QSignalSpy finalized(env.executor.get(), &QueueExecutor::finalized);
+        env.executor->finalize(id, run);
+        QTRY_COMPARE_WITH_TIMEOUT(finalized.size(), 1, 10000);
+        QVERIFY2(finalized.at(0).at(2).toBool(), qPrintable(finalized.at(0).at(3).toString()));
+        QCOMPARE(contentsOf(nzb), empty);
+        // Cut before its rename instead: only a pending identity, nothing at
+        // its destination; it still ends, nothing published.
+        QVERIFY(QFile::remove(nzb));
+        QVERIFY(execSql(env.dbPath(),
+                        QStringLiteral("UPDATE post_info SET nzb_publication_json=json_set("
+                                       "nzb_publication_json, '$.pending', json_extract("
+                                       "nzb_publication_json, '$.identity'), '$.identity', '') "
+                                       "WHERE post_id=?"),
+                        { id }));
+        env.executor->retryFinalization(id, run);
+        QTRY_COMPARE_WITH_TIMEOUT(finalized.size(), 2, 10000);
+        QVERIFY2(finalized.at(1).at(2).toBool(), qPrintable(finalized.at(1).at(3).toString()));
+        QVERIFY(!QFileInfo::exists(nzb));
+    }
+
+    void aRepairedFinalizationNeverPublishesWhatWasNeverPosted()
+    {
+        Env env;
+        QString error;
+        QVERIFY2(env.start(&error), qPrintable(error));
+        // Its password announced, never kept, never found.
+        PersistedQueueOptions unsent = env.post(QStringLiteral("unsent"));
+        unsent.passwordOrigin = PasswordOrigin::Declared;
+        const qint64 id = env.submit(unsent);
+        const QString run = env.queue->find(id)->runId;
+        QVERIFY(env.queue->engineActivate(id));
+        // Stopped by hand before anything was confirmed, ngPost gone since:
+        // it ends all the same, with no NZB to publish.
+        AttemptResult stopped;
+        stopped.postId = id;
+        stopped.runId = run;
+        stopped.result = QStringLiteral("cancelled");
+        stopped.endCause = QStringLiteral("user_stop");
+        QVERIFY(env.queue->engineRecordResult(stopped));
+        env.executor->setRepairFactory(
+            [&env](const QueueEntry &entry, const JobExecutionContext &context, QString *why) {
+            return env.ngPost->createRepairRuntimeForTest(entry, context, why);
+        });
+        // A file of somebody else's already where its NZB goes: left as it is.
+        const QString nzb = env.root + QStringLiteral("/unsent.nzb");
+        QVERIFY(writeFile(nzb, QByteArray("not ours")));
+        QSignalSpy finalized(env.executor.get(), &QueueExecutor::finalized);
+        env.executor->finalize(id, run);
+        QTRY_COMPARE_WITH_TIMEOUT(finalized.size(), 1, 10000);
+        QVERIFY2(finalized.at(0).at(2).toBool(), qPrintable(finalized.at(0).at(3).toString()));
+        QFile there(nzb);
+        QVERIFY(there.open(QIODevice::ReadOnly));
+        QCOMPARE(there.readAll(), QByteArray("not ours"));
+        // The history unreadable: the queue is told it is a store failure.
+        env.renewExecutor();
+        env.executor->setRepairFactory(
+            [&env](const QueueEntry &entry, const JobExecutionContext &context, QString *why) {
+            return env.ngPost->createRepairRuntimeForTest(entry, context, why);
+        });
+        QVERIFY(execSql(env.dbPath(), QStringLiteral("ALTER TABLE post_articles RENAME TO gone")));
+        QSignalSpy unread(env.executor.get(), &QueueExecutor::finalized);
+        env.executor->finalize(id, run);
+        QTRY_COMPARE_WITH_TIMEOUT(unread.size(), 1, 10000);
+        QVERIFY(!unread.at(0).at(2).toBool());
+        QVERIFY2(queue::stepErrorIs(unread.at(0).at(3).toString(), queue::kStepStoreFailed),
+                 qPrintable(unread.at(0).at(3).toString()));
+        QVERIFY(execSql(env.dbPath(), QStringLiteral("ALTER TABLE gone RENAME TO post_articles")));
+    }
+
+    //! A post published by its F2, then ngPost gone before its F3: the next
+    //! session's queue, read back from the history, holds it Finalizing; its
+    //! password was never kept, its witnesses are gone: only its NZB has it.
+    static void publishThenCut(Env &env, qint64 *id, QString *run, QByteArray *nzb)
+    {
+        PersistedQueueOptions options = env.post(QStringLiteral("cut"));
+        options.job.declaredPassword = QStringLiteral("only-in-its-nzb");
+        options.passwordOrigin = PasswordOrigin::Declared;
+        *id = env.submit(options);
+        *run = env.queue->find(*id)->runId;
+        QVERIFY(env.queue->engineActivate(*id));
+        QSignalSpy finished(env.executor.get(), &QueueExecutor::transferFinished);
+        env.executor->activate(*id, *run, {});
+        QTRY_COMPARE_WITH_TIMEOUT(finished.size(), 1, 20000);
+        AttemptResult ended;
+        ended.postId = *id;
+        ended.runId = *run;
+        ended.result = QStringLiteral("success");
+        ended.endCause = QStringLiteral("normal");
+        ended.transferred = true;
+        QVERIFY(env.queue->engineRecordResult(ended));
+        QSignalSpy finalized(env.executor.get(), &QueueExecutor::finalized);
+        env.executor->finalize(*id, *run);
+        QTRY_COMPARE_WITH_TIMEOUT(finalized.size(), 1, 10000);
+        QVERIFY2(finalized.at(0).at(2).toBool(), qPrintable(finalized.at(0).at(3).toString()));
+        QFile published(env.root + QStringLiteral("/cut.nzb"));
+        QVERIFY(published.open(QIODevice::ReadOnly));
+        *nzb = published.readAll();
+        QVERIFY(nzb->contains("only-in-its-nzb"));
+        // Published and confirmed: its witnesses are gone.
+        const auto headers = env.ngPost->historyService()->runHeaders(*id);
+        QVERIFY(!headers.isEmpty());
+        for (const PostHistoryStore::RunHeader &header : headers)
+            QVERIFY2(!QFileInfo::exists(header.headPath), qPrintable(header.headPath));
+        env.executor.reset();
+        env.queue = std::make_unique<PostQueue>(env.store.get(), env.queueId);
+        QVERIFY(env.queue->load());
+        env.renewExecutor();
+        QCOMPARE(env.queue->find(*id)->lifecycle, Lifecycle::Finalizing);
+        QVERIFY(env.queue->find(*id)->options.job.declaredPassword.isEmpty());
+    }
+
+    void aFinalizationCutAfterItsPublicationEndsWithTheSameNzb()
+    {
+        Env env;
+        env.extraConfig = QStringLiteral("HISTORY_STORE_PASSWORDS = false\n"
+                                         "NZB_POST_CMD = never-run-again\n");
+        QString error;
+        QVERIFY2(env.start(&error), qPrintable(error));
+        qint64 id = 0;
+        QString run;
+        QByteArray nzb;
+        publishThenCut(env, &id, &run, &nzb);
+        if (QTest::currentTestFailed())
+            return;
+        const qsizetype sent = env.mock.receivedArticles().size();
+        env.executor->setRepairFactory(
+            [&env](const QueueEntry &entry, const JobExecutionContext &context, QString *why) {
+            return env.ngPost->createRepairRuntimeForTest(entry, context, why);
+        });
+        PostHistoryStore store(env.dbPath(), false);
+        store.setOwnerId(QStringLiteral("owner-test"));
+        const auto report = queuerestore::restore(*env.queue, store, id);
+        QVERIFY2(report.error.isEmpty(), qPrintable(report.error));
+        QCOMPARE(report.step, RestoreStep::Finalize);
+        QCOMPARE(env.queue->find(id)->runId, run);
+        // Its NZB away for a moment: its password cannot be found, nothing is
+        // published, and it is looked for again at the next attempt.
+        const QString path = env.root + QStringLiteral("/cut.nzb");
+        const QString aside = env.root + QStringLiteral("/cut.aside");
+        QVERIFY(QFile::rename(path, aside));
+        QSignalSpy finalized(env.executor.get(), &QueueExecutor::finalized);
+        env.executor->finalize(id, run);
+        QTRY_COMPARE_WITH_TIMEOUT(finalized.size(), 1, 10000);
+        QVERIFY(!finalized.at(0).at(2).toBool());
+        QVERIFY(!QFileInfo::exists(path));
+        QVERIFY(QFile::rename(aside, path));
+        // Its own NZB, its password read back from it: published again as it was.
+        env.executor->retryFinalization(id, run);
+        QTRY_COMPARE_WITH_TIMEOUT(finalized.size(), 2, 10000);
+        QVERIFY2(finalized.at(1).at(2).toBool(), qPrintable(finalized.at(1).at(3).toString()));
+        QCOMPARE(contentsOf(path), nzb);
+        // F3, then its local work: its post command is never run again.
+        QVERIFY(env.queue->engineFinishFinalization(id, run, FinalizationStep::Kind::Complete));
+        QVERIFY(!env.queue->find(id));
+        QSignalSpy local(env.executor.get(), &QueueExecutor::localWorkQueued);
+        env.executor->completeLocalWork(id, run);
+        QTRY_COMPARE_WITH_TIMEOUT(local.size(), 1, 10000);
+        QVERIFY(!local.at(0).at(2).toBool());
+        QCOMPARE(env.mock.receivedArticles().size(), sent);
+    }
+
+    void aRepairedFinalizationNeverRebuildsFromAManifestCutShort()
+    {
+        Env env;
+        env.extraConfig = QStringLiteral("HISTORY_STORE_PASSWORDS = false\n");
+        QString error;
+        QVERIFY2(env.start(&error), qPrintable(error));
+        qint64 id = 0;
+        QString run;
+        QByteArray nzb;
+        publishThenCut(env, &id, &run, &nzb);
+        if (QTest::currentTestFailed())
+            return;
+        env.executor->setRepairFactory(
+            [&env](const QueueEntry &entry, const JobExecutionContext &context, QString *why) {
+            return env.ngPost->createRepairRuntimeForTest(entry, context, why);
+        });
+        PostHistoryStore store(env.dbPath(), false);
+        store.setOwnerId(QStringLiteral("owner-test"));
+        const auto report = queuerestore::restore(*env.queue, store, id);
+        QVERIFY2(report.error.isEmpty(), qPrintable(report.error));
+        QCOMPARE(report.step, RestoreStep::Finalize);
+        // One confirmation lost since, the post said partial: its run
+        // succeeded, an NZB missing that segment is never published.
+        QVERIFY(execSql(env.dbPath(),
+                        QStringLiteral("DELETE FROM post_articles WHERE part=2 AND file_id IN "
+                                       "(SELECT id FROM post_files WHERE post_id=?)"),
+                        { id }));
+        QVERIFY(execSql(env.dbPath(),
+                        QStringLiteral("UPDATE posts SET status='partial' WHERE id=?"),
+                        { id }));
+        QSignalSpy finalized(env.executor.get(), &QueueExecutor::finalized);
+        env.executor->finalize(id, run);
+        QTRY_COMPARE_WITH_TIMEOUT(finalized.size(), 1, 10000);
+        QVERIFY(!finalized.at(0).at(2).toBool());
+        QCOMPARE(contentsOf(env.root + QStringLiteral("/cut.nzb")), nzb);
+        // Its file and every confirmation gone from the history since; its
+        // result, recorded, is kept. Never an NZB rebuilt from what is left,
+        // nor nothing taken for done: the one published stays, the post
+        // waits in the queue.
+        QVERIFY(execSql(env.dbPath(),
+                        QStringLiteral("DELETE FROM post_articles WHERE file_id IN (SELECT id FROM "
+                                       "post_files WHERE post_id=?)"),
+                        { id }));
+        QVERIFY(execSql(env.dbPath(),
+                        QStringLiteral("DELETE FROM post_files WHERE post_id=?"),
+                        { id }));
+        QVERIFY(execSql(env.dbPath(),
+                        QStringLiteral("UPDATE posts SET status='success' WHERE id=?"),
+                        { id }));
+        env.executor->retryFinalization(id, run);
+        QTRY_COMPARE_WITH_TIMEOUT(finalized.size(), 2, 10000);
+        QVERIFY(!finalized.at(1).at(2).toBool());
+        QVERIFY(!queue::stepErrorIs(finalized.at(1).at(3).toString(), queue::kStepStoreFailed));
+        QCOMPARE(contentsOf(env.root + QStringLiteral("/cut.nzb")), nzb);
+        QVERIFY(env.queue->find(id));
+        QCOMPARE(sqlValue(env.dbPath(),
+                          QStringLiteral("SELECT result FROM post_runs WHERE run_id='%1'").arg(run))
+                     .toString(),
+                 QStringLiteral("success"));
+        // The post's status says partial: its run's result, success, still
+        // rules, never taken for done with nothing posted.
+        QVERIFY(execSql(env.dbPath(),
+                        QStringLiteral("UPDATE posts SET status='partial' WHERE id=?"),
+                        { id }));
+        env.executor->retryFinalization(id, run);
+        QTRY_COMPARE_WITH_TIMEOUT(finalized.size(), 3, 10000);
+        QVERIFY(!finalized.at(2).at(2).toBool());
+        // Its run partial, its manifest mark gone too: nothing posted and no
+        // success, nothing to publish; the NZB there is never touched.
+        QVERIFY(execSql(env.dbPath(),
+                        QStringLiteral("UPDATE post_info SET transfer_manifest_complete=0 WHERE "
+                                       "post_id=?"),
+                        { id }));
+        QVERIFY(execSql(env.dbPath(),
+                        QStringLiteral("UPDATE post_runs SET result='partial' WHERE run_id=?"),
+                        { run }));
+        env.executor->retryFinalization(id, run);
+        QTRY_COMPARE_WITH_TIMEOUT(finalized.size(), 4, 10000);
+        QVERIFY2(finalized.at(3).at(2).toBool(), qPrintable(finalized.at(3).at(3).toString()));
+        QCOMPARE(contentsOf(env.root + QStringLiteral("/cut.nzb")), nzb);
+    }
+
+    void aFinalizationCutAfterItsF3IsOnlyRecovered()
+    {
+        Env env;
+        env.extraConfig = QStringLiteral("HISTORY_STORE_PASSWORDS = false\n"
+                                         "NZB_POST_CMD = never-run-again\n");
+        QString error;
+        QVERIFY2(env.start(&error), qPrintable(error));
+        qint64 id = 0;
+        QString run;
+        QByteArray nzb;
+        publishThenCut(env, &id, &run, &nzb);
+        if (QTest::currentTestFailed())
+            return;
+        const qsizetype sent = env.mock.receivedArticles().size();
+        // Its F3 written, ngPost gone again before its local work: the entry
+        // is out of the queue, only its recovery is left, nothing run again.
+        QVERIFY(env.queue->engineFinishFinalization(id, run, FinalizationStep::Kind::Complete));
+        env.renewExecutor();
+        PostHistoryStore store(env.dbPath(), false);
+        store.setOwnerId(QStringLiteral("owner-test"));
+        const preparationrecovery::Outcome recovered = preparationrecovery::recover(store, id);
+        QVERIFY2(recovered.error.isEmpty(), qPrintable(recovered.error));
+        QVERIFY(recovered.released);
+        QCOMPARE(contentsOf(env.root + QStringLiteral("/cut.nzb")), nzb);
+        QCOMPARE(env.mock.receivedArticles().size(), sent);
     }
 
     void aKeepAskedAsTheTransferEndsLeavesItsRuntimeForF2()

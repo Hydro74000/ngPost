@@ -18,6 +18,7 @@
 #include "TestEnv.h"
 #include "TestMain.h"
 #include "history/PostHistoryService.h"
+#include "history/QueueReconstruction.h"
 #include "queue/PostQueue.h"
 #include "queue/QueueScheduler.h"
 #include "utils/NativeFileIdentity.h"
@@ -928,6 +929,210 @@ private slots:
         QCOMPARE(env.scalar(QStringLiteral("SELECT COUNT(*) FROM post_runs")).toInt(), 1);
     }
 
+    //! A post queued in @p env, posted in full by an earlier session that
+    //! ended before its result, its source gone since, restored Finalizing
+    //! without any runtime (lot C6.5); the queue left paused.
+    static void leaveFinalizing(Env &env, const QString &name, qint64 *id)
+    {
+        QString error;
+        const NgPost::QueueAdmission admission = env.ngPost->admitPost(env.post(name), Origin::Cli);
+        QVERIFY(admission.accepted);
+        *id = admission.postId;
+        env.ngPost->pause(); // nothing starts before its restoration
+        queue::PostQueue *queue = env.ngPost->postQueue();
+        QVERIFY(queue->engineActivate(*id));
+        // An earlier session posted all of it, its source gone since, and
+        // ended before its result.
+        QVERIFY(QFile::remove(env.root + QStringLiteral("/%1.bin").arg(name)));
+        QVERIFY(env.sql(QStringLiteral("INSERT INTO post_files(post_id, ordinal, original_path, "
+                                       "size_bytes, total_articles, status) VALUES(%1, 1, '%2', "
+                                       "20000, 2, 'posted')")
+                            .arg(*id)
+                            .arg(env.root + QStringLiteral("/%1.bin").arg(name))));
+        QVERIFY(env.sql(QStringLiteral("INSERT INTO post_articles(file_id, part, status, msg_id) "
+                                       "SELECT id, p.n, 'posted', 'w' || p.n || '@x' FROM "
+                                       "post_files, (SELECT 1 AS n UNION SELECT 2) p WHERE "
+                                       "post_id=%1")
+                            .arg(*id)));
+        QVERIFY(env.sql(QStringLiteral("INSERT INTO post_info(post_id, article_size_bytes, "
+                                       "transfer_manifest_complete, transfer_manifest_files) "
+                                       "VALUES(%1, 16384, 1, 1) ON CONFLICT(post_id) DO UPDATE SET "
+                                       "article_size_bytes=16384, transfer_manifest_complete=1, "
+                                       "transfer_manifest_files=1")
+                            .arg(*id)));
+        PostHistoryStore store(env.dbPath(), false);
+        QVERIFY2(store.initialize(&error), qPrintable(error));
+        store.setOwnerId(
+            env.scalar(QStringLiteral("SELECT owner_id FROM posts WHERE id=%1").arg(*id))
+                .toString());
+        const auto report = queuerestore::restore(*queue, store, *id);
+        QVERIFY2(report.error.isEmpty(), qPrintable(report.error));
+        QCOMPARE(report.step, RestoreStep::Finalize);
+        QCOMPARE(queue->find(*id)->slot, Slot::None);
+    }
+
+    void aFinalizationWithoutItsTransferIsFinishedByTheQueueAlone()
+    {
+        Env env;
+        QString error;
+        const QString dir = QDir::tempPath() + QStringLiteral("/ngpost-c65b-")
+            + QUuid::createUuid().toString(QUuid::Id128).left(8);
+        QVERIFY(QDir().mkpath(dir));
+        const auto removeDir = qScopeGuard([&dir] { QDir(dir).removeRecursively(); });
+        // Its sheet written only on success, the default: its history's.
+        QVERIFY2(env.start(&error,
+                           {},
+                           postInfoConfig(dir, dir + QStringLiteral("/__nzbName__.info"))
+                               + QStringLiteral("POST_INFO_ONLY_ON_SUCCESS = true\n")),
+                 qPrintable(error));
+        qint64 id = 0;
+        leaveFinalizing(env, QStringLiteral("whole"), &id);
+        if (QTest::currentTestFailed())
+            return;
+        queue::PostQueue *queue = env.ngPost->postQueue();
+        // Taken up: finalized with no transfer, its NZB rebuilt from the
+        // history, the post nobody's again.
+        env.ngPost->resume();
+        QTRY_VERIFY_WITH_TIMEOUT(!queue->find(id), 20000);
+        QTRY_VERIFY_WITH_TIMEOUT(
+            env.scalar(QStringLiteral("SELECT owner_id IS NULL FROM posts WHERE id=%1").arg(id))
+                .toBool(),
+            10000);
+        const QByteArray nzb = contentsOf(env.root + QStringLiteral("/whole.nzb"));
+        QCOMPARE(nzb.count("<segment "), 2);
+        QVERIFY(nzb.contains("w2@x"));
+        QCOMPARE(env.mock.receivedArticles().size(), 0);
+        QCOMPARE(
+            env.scalar(QStringLiteral("SELECT status FROM posts WHERE id=%1").arg(id)).toString(),
+            QStringLiteral("success"));
+        QCOMPARE(env.scalar(QStringLiteral("SELECT COUNT(*) FROM post_runs")).toInt(), 1);
+        QCOMPARE(contentsOf(dir + QStringLiteral("/whole.info")), QByteArray("post whole\n"));
+    }
+
+    void aCloseWaitsForAFinalizationWithoutTransfer()
+    {
+        Env env;
+        QString error;
+        QVERIFY2(env.start(&error), qPrintable(error));
+        qint64 id = 0;
+        leaveFinalizing(env, QStringLiteral("closing"), &id);
+        if (QTest::currentTestFailed())
+            return;
+        QSignalSpy closed(env.ngPost.get(), &NgPost::queueClosed);
+        env.ngPost->resume(); // its finalization starts at once
+        QVERIFY(env.ngPost->queueSchedulerForTest()->hasLocalFinalization());
+        env.ngPost->closeQueueKeeping();
+        // The close waits for it, then ends: nothing kept, nothing sent.
+        QTRY_COMPARE_WITH_TIMEOUT(closed.count(), 1, 20000);
+        QVERIFY(closed.at(0).at(0).toBool());
+        QVERIFY(!env.ngPost->postQueue()->find(id));
+        QCOMPARE(contentsOf(env.root + QStringLiteral("/closing.nzb")).count("<segment "), 2);
+        QCOMPARE(env.mock.receivedArticles().size(), 0);
+    }
+
+    void aCancelAllEndsAFinalizationThatNeverStarted()
+    {
+        Env env;
+        QString error;
+        QVERIFY2(env.start(&error), qPrintable(error));
+        qint64 id = 0;
+        leaveFinalizing(env, QStringLiteral("cancelled"), &id); // the queue paused
+        if (QTest::currentTestFailed())
+            return;
+        QVERIFY(!env.ngPost->queueSchedulerForTest()->hasLocalFinalization());
+        // Cancel all while it waits to start: abandoned, never stuck (lot C6.5).
+        env.ngPost->cancelAllPostingJobs();
+        QTRY_VERIFY_WITH_TIMEOUT(!env.ngPost->postQueue()->find(id), 10000);
+        QTRY_VERIFY_WITH_TIMEOUT(!env.ngPost->cancelingAllForTest(), 10000);
+        QVERIFY(!env.ngPost->hasPostingJobs());
+        QVERIFY(!QFileInfo::exists(env.root + QStringLiteral("/cancelled.nzb")));
+        QCOMPARE(env.mock.receivedArticles().size(), 0);
+    }
+
+    void aCancelAllEndsAFinalizationWhoseF2FailsMeanwhile()
+    {
+        Env env;
+        QString error;
+        QVERIFY2(env.start(&error), qPrintable(error));
+        qint64 id = 0;
+        leaveFinalizing(env, QStringLiteral("taken"), &id);
+        if (QTest::currentTestFailed())
+            return;
+        // A folder where its NZB goes: its F2 fails, whatever may be replaced.
+        const QString nzb = env.root + QStringLiteral("/taken.nzb");
+        QVERIFY(QDir().mkpath(nzb));
+        env.ngPost->resume(); // its F2 under way, answered on the next turn
+        QVERIFY(env.ngPost->queueSchedulerForTest()->hasLocalFinalization());
+        env.ngPost->cancelAllPostingJobs();
+        // Its F2 failed meanwhile: abandoned too, the cancel ends (lot C6.5).
+        QTRY_VERIFY_WITH_TIMEOUT(!env.ngPost->postQueue()->find(id), 10000);
+        QTRY_VERIFY_WITH_TIMEOUT(!env.ngPost->cancelingAllForTest(), 10000);
+        QVERIFY(!env.ngPost->hasPostingJobs());
+        QVERIFY(QFileInfo(nzb).isDir());
+        QCOMPARE(env.mock.receivedArticles().size(), 0);
+    }
+
+    void aCancelAllDuringATechnicalPauseCanBeRetried()
+    {
+        Env env;
+        QString error;
+        QVERIFY2(env.start(&error), qPrintable(error));
+        qint64 id = 0;
+        leaveFinalizing(env, QStringLiteral("refused"), &id);
+        if (QTest::currentTestFailed())
+            return;
+        // Its NZB published, its F3 refused by the history: the queue waits.
+        QVERIFY(env.sql(QStringLiteral("CREATE TRIGGER refuse_f3 BEFORE UPDATE OF "
+                                       "finalization_state ON post_runs WHEN "
+                                       "NEW.finalization_state='complete' BEGIN SELECT "
+                                       "RAISE(ABORT, 'injected'); END")));
+        env.ngPost->resume();
+        QTRY_VERIFY_WITH_TIMEOUT(env.ngPost->queueSchedulerForTest()->isTechnicallyPaused(), 10000);
+        // Cancel all meanwhile: never left stuck, Resume and Cancel still
+        // there (lot C6.5).
+        env.ngPost->cancelAllPostingJobs();
+        QVERIFY(!env.ngPost->cancelingAllForTest());
+        QVERIFY(env.sql(QStringLiteral("DROP TRIGGER refuse_f3")));
+        env.ngPost->resume(); // the waiting F3 written
+        QTRY_VERIFY_WITH_TIMEOUT(!env.ngPost->postQueue()->find(id), 10000);
+        QVERIFY(QFileInfo::exists(env.root + QStringLiteral("/refused.nzb")));
+        QCOMPARE(env.mock.receivedArticles().size(), 0);
+    }
+
+    void aCloseWaitingForAMootFinalizationStillEnds()
+    {
+        Env env;
+        QString error;
+        QVERIFY2(env.start(&error), qPrintable(error));
+        qint64 id = 0;
+        leaveFinalizing(env, QStringLiteral("moot"), &id);
+        if (QTest::currentTestFailed())
+            return;
+        queue::PostQueue *queue = env.ngPost->postQueue();
+        const QString run = queue->find(id)->runId;
+        QSignalSpy closed(env.ngPost.get(), &NgPost::queueClosed);
+        env.ngPost->resume(); // its F2 answered on the next turn
+        QVERIFY(env.ngPost->queueSchedulerForTest()->hasLocalFinalization());
+        env.ngPost->closeQueueKeeping();
+        // Its entry ended by the engine before that answer: the answer is
+        // moot, no F3; the close it held ends, the post recovered.
+        QVERIFY(queue->engineFinishFinalization(id, run, FinalizationStep::Kind::Abandon));
+        // The checks that removal asked for run first, the answer still on
+        // its way: the close still waits for it.
+        QCoreApplication::sendPostedEvents(env.ngPost.get(), QEvent::MetaCall);
+        QCOMPARE(closed.count(), 0);
+        QVERIFY(env.ngPost->queueSchedulerForTest()->hasLocalFinalization());
+        // Then only that answer, and the check its local work asks for, end it.
+        QTRY_COMPARE_WITH_TIMEOUT(closed.count(), 1, 20000);
+        QVERIFY(closed.at(0).at(0).toBool());
+        QVERIFY(!env.ngPost->queueSchedulerForTest()->hasLocalFinalization());
+        QTRY_VERIFY_WITH_TIMEOUT(
+            env.scalar(QStringLiteral("SELECT owner_id IS NULL FROM posts WHERE id=%1").arg(id))
+                .toBool(),
+            10000);
+        QCOMPARE(env.mock.receivedArticles().size(), 0);
+    }
+
     void aFatalExitKeepsTheTransferForARestart()
     {
         Env env;
@@ -1236,10 +1441,12 @@ private slots:
                                            "role='postinfo'"))
                      .toInt(),
                  1);
-        QCOMPARE(env.scalar(QStringLiteral("SELECT COUNT(*) FROM post_path_refs WHERE "
-                                           "released_at IS NULL"))
-                     .toInt(),
-                 0);
+        // Let go once its local work is over, on its own time on a slow machine.
+        QTRY_COMPARE_WITH_TIMEOUT(env.scalar(QStringLiteral("SELECT COUNT(*) FROM post_path_refs "
+                                                            "WHERE released_at IS NULL"))
+                                      .toInt(),
+                                  0,
+                                  10000);
         QDir(dir).removeRecursively();
     }
 

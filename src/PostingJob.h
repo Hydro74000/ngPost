@@ -245,6 +245,11 @@ private:
     bool _activationStoreFailed = false; //!< its manifest could not be read
     bool _historyFlushed = true;         //!< its confirmations reached the history
     QString _activationRefused;          //!< why its history could not be read
+    bool _finalizationRepair = false;    //!< finishes a finalization, sends nothing
+    bool _repairPublished = false;       //!< ...and its F2 published the NZB
+    bool _repairSucceeded = false;       //!< ...for a run its history records a success
+    bool _repairNeedsSecret = false;     //!< ...whose password is still to be found
+    QString _repairSecret;               //!< ...once found
     int _nfoCopiesAsked = 0;             //!< .nfo copies into the archive folder attempted
 
     const QList<QString>
@@ -477,9 +482,22 @@ public:
     TransferOutcome finishTransfer();
     //! Its confirmations flushed again, without waiting (lot C6.5): @p done
     //! says whether the history now holds them.
-    void flushHistoryLater(std::function<void(bool flushed)> done);
+    void flushHistoryLater(const std::function<void(bool flushed)> &done);
     //! F2: the NZB rebuilt from the history at its destination.
     bool publishDeliverable(QString *error);
+    //! A runtime made only to finish a post whose transfer ended in an earlier
+    //! session (lot C6.5): F2 from the history, then its post info sheet, never
+    //! replaced; no transfer, post command, upload nor deletion of sources.
+    //! @p needsSecret: its password is announced but not known here, read
+    //! again before each publication; a run that posted nothing needs none.
+    void enterFinalizationRepair(bool needsSecret)
+    {
+        _finalizationRepair = true;
+        _repairNeedsSecret = needsSecret;
+    }
+    bool isFinalizationRepair() const { return _finalizationRepair; }
+    //! Its F2 published an NZB (a repaired finalization).
+    bool repairPublished() const { return _repairPublished; }
     //! After F3: post info file, post commands, .nfo copy and source deletion.
     void runPostFinalizationWork(bool nzbReady);
     //! Its post commands or upload were handed to the runner, which will say
@@ -664,6 +682,14 @@ private:
     void _afterCompletePost();
     void _closeNzbStream();
     bool _publishNzb(QString *error);
+    //! F2 of a repaired finalization: published only if the history holds
+    //! something posted; a history it cannot read is a store failure (lot C6.5).
+    bool _publishRepairedDeliverable(QString *error);
+    //! F2 itself: the NZB rebuilt from the history at its destination, its
+    //! pending confirmations written first when @p flushFirst.
+    bool _publishFromHistory(QString *error, bool flushFirst = true);
+    //! The password its NZB and post info sheet announce, if any.
+    QString _livePassword() const;
     void _runPostActions(bool nzbReady);
     void _printStats() const;
 

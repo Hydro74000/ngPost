@@ -52,6 +52,12 @@ public:
                        QObject *parent = nullptr);
     ~PostingJobExecutor() override;
 
+    //! Builds the runtime that finishes the finalization of an entry whose
+    //! transfer's runtime is gone (lot C6.5); null, with why, when it cannot.
+    using RepairFactory = std::function<
+        PostingJob *(const queue::QueueEntry &, const JobExecutionContext &, QString *error)>;
+    void setRepairFactory(RepairFactory factory) { _repairFactory = std::move(factory); }
+
     void prepareStep(qint64 postId,
                      const QString &runId,
                      const QString &setId,
@@ -82,9 +88,6 @@ signals:
     //! The transfer of @p job was kept for a restart: its post stays queued
     //! under a new run. Alive during this signal only.
     void runtimeKept(qint64 postId, PostingJob *job);
-    //! What followed F3 was handed over: when @p postActionsQueued, the post
-    //! commands runner reports its end (PostCmdRunner::taskFinished).
-    void localWorkQueued(qint64 postId, const QString &runId, bool postActionsQueued);
 
 private:
     enum class Phase {
@@ -111,6 +114,8 @@ private:
         PostingJob::TransferOutcome pending;
     };
 
+    //! A finalization repaired without its transfer's runtime (lot C6.5).
+    void repairFinalization(qint64 postId, const QString &runId);
     PostingJob *createJob(qint64 postId, const QString &runId, const QString &setId);
     bool isCurrent(qint64 postId, const PostingJob *job, const QString &runId, Phase phase) const;
     void releaseRuntime(qint64 postId);
@@ -143,6 +148,7 @@ private:
 
     const queue::PostQueue *_queue;
     Factory _factory;
+    RepairFactory _repairFactory;
     QString _ownerId;
     QHash<qint64, Runtime> _runtimes;
 };

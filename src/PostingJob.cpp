@@ -1233,8 +1233,13 @@ void PostingJob::_postFiles()
             return;
         }
         PostHistoryService *history = _ngPost->historyService();
+        // The scratch known by the file it is: removed once published, by
+        // whatever session publishes it (lot C6.5).
         bool ready = _scratchNzbPath.isEmpty()
-            || history->setRunScratchNzb(_context.runId, _scratchNzbPath, &err);
+            || history->setRunScratchNzb(_context.runId,
+                                         _scratchNzbPath,
+                                         _scratchIdentity ? _scratchIdentity->toJson() : QString(),
+                                         &err);
         if (!ready)
             err = tr("History database error: %1").arg(err);
         ready = ready && _recordRunHeader(&err); // says itself what failed
@@ -1416,9 +1421,10 @@ void PostingJob::_writeNzbHeaderTo(QTextStream &stream) const
 //! only where it is still itself; one that changed stays, as does its record.
 void PostingJob::_dropRunHeaders()
 {
-    const QList<PostHistoryStore::RunHeader> headers = _ngPost->historyService()->runHeaders(
-        _historyPostId);
-    for (const PostHistoryStore::RunHeader &header : headers) {
+    PostHistoryService *history = _ngPost->historyService();
+    QString headersError;
+    for (const PostHistoryStore::RunHeader &header :
+         history->runHeaders(_historyPostId, &headersError)) {
         NativeFileIdentity there;
         const auto head = NativeFileIdentity::fromJson(header.headIdentityJson);
         if (head
@@ -1426,15 +1432,26 @@ void PostingJob::_dropRunHeaders()
                 == NativeFileIdentity::Presence::Present
             && head->unchanged(there))
             QFile::remove(header.headPath);
-        const auto scratch = NativeFileIdentity::fromJson(header.scratchIdentityJson);
+    }
+    // Every run's scratch, a witness or not, each only while it is the file
+    // that run created (lot C6.5).
+    QString scratchesError;
+    for (const PostHistoryStore::RunHeader &run :
+         history->runScratches(_historyPostId, &scratchesError)) {
+        NativeFileIdentity there;
+        const auto scratch = NativeFileIdentity::fromJson(run.scratchIdentityJson);
         if (scratch
-            && NativeFileIdentity::probe(header.scratchPath, &there)
+            && NativeFileIdentity::probe(run.scratchPath, &there)
                 == NativeFileIdentity::Presence::Present
             && !there.link && scratch->sameFile(there))
-            QFile::remove(header.scratchPath);
-        if (!header.scratchPath.isEmpty())
-            QDir().rmdir(QFileInfo(header.scratchPath).absolutePath()); // only if now empty
+            QFile::remove(run.scratchPath);
+        QDir().rmdir(QFileInfo(run.scratchPath).absolutePath()); // only if now empty
     }
+    // Not all of them known again: whatever is left stays, and is said.
+    if (!headersError.isEmpty() || !scratchesError.isEmpty())
+        _warn(tr("The temporary files of %1 could not all be found again in the history; some "
+                 "may be left in its work folder (%2).")
+                  .arg(_nzbName, headersError.isEmpty() ? scratchesError : headersError));
 }
 
 //! In tests, a file of someone else's takes the witness's name first
@@ -2875,7 +2892,7 @@ PostingJob::TransferOutcome PostingJob::finishTransfer()
     return transferOutcome();
 }
 
-void PostingJob::flushHistoryLater(std::function<void(bool flushed)> done)
+void PostingJob::flushHistoryLater(const std::function<void(bool flushed)> &done)
 {
     PostHistoryService *history = _ngPost->historyService();
     if (!history) {
@@ -2893,8 +2910,93 @@ bool PostingJob::publishDeliverable(QString *error)
 {
     if (!_queueRuntime)
         return _publishNzb(error);
+    // Nothing was sent: there is nothing to publish, but a repaired
+    // finalization publishes what an earlier session sent (lot C6.5).
+    if (_finalizationRepair)
+        return _publishRepairedDeliverable(error);
     if (!_timeStart.isValid())
-        return true; // nothing was sent: there is nothing to publish
+        return true;
+    return _publishFromHistory(error);
+}
+
+namespace
+{
+enum class RepairedDeliverable {
+    None,
+    Refused,
+    Publish
+};
+
+//! What a repaired F2 does with what its history holds (lot C6.5).
+RepairedDeliverable repairedDeliverable(const PostHistoryStore::DeliverableFacts &facts,
+                                        bool succeeded)
+{
+    if (!facts.posted) {
+        // A success with nothing posted left contradicts itself: said, never
+        // taken for done. Otherwise nothing is published, and whatever NZB
+        // is already there (an empty one, or one the history no longer
+        // backs) is left as it is.
+        return succeeded ? RepairedDeliverable::Refused : RepairedDeliverable::None;
+    }
+    // Rebuilt only from a whole manifest whose posted articles NZBs can name,
+    // and, for a run that succeeded, with every article of it posted.
+    return facts.engaged && facts.intact && (!succeeded || facts.complete)
+        ? RepairedDeliverable::Publish
+        : RepairedDeliverable::Refused;
+}
+} // namespace
+
+bool PostingJob::_publishRepairedDeliverable(QString *error)
+{
+    PostHistoryService *history = _ngPost->historyService();
+    QString err = QStringLiteral("no history");
+    // Its own facts are durable already: never held by the confirmations
+    // another transfer still has on their way.
+    const auto facts = history && _historyPostId
+        ? history->deliverableFacts(_historyPostId, _context.runId, &err)
+        : std::nullopt;
+    if (!facts) {
+        // The history cannot tell: the queue waits for it, nothing is decided.
+        if (error)
+            *error = queue::stepError(queue::kStepStoreFailed, err);
+        return false;
+    }
+    // The result F1 recorded for this very run, not this runtime that sent
+    // nothing nor the post's status: what its post info sheet goes by too.
+    _repairSucceeded = facts->result == QLatin1String("success");
+    switch (repairedDeliverable(*facts, _repairSucceeded)) {
+    case RepairedDeliverable::None: return true; // none to publish, none touched
+    case RepairedDeliverable::Refused:
+        // Never rebuilt from what remains: the NZB there stays as it is.
+        if (error)
+            *error = NgPost::tr("the history no longer holds every file of post %1")
+                         .arg(_historyPostId);
+        return false;
+    case RepairedDeliverable::Publish: break;
+    }
+    if (_repairNeedsSecret && _repairSecret.isEmpty()) {
+        // Read again at each attempt: its NZB may be readable again since.
+        QString why;
+        _repairSecret = _ngPost->_provenSecretOf(_historyPostId, &why);
+        if (_repairSecret.isEmpty()) {
+            if (error)
+                *error = why;
+            return false;
+        }
+    }
+    return _publishFromHistory(error, false);
+}
+
+QString PostingJob::_livePassword() const
+{
+    if (!_rarPass.isEmpty())
+        return _rarPass;
+    // A repaired finalization's, read from what the post proves its own.
+    return _options.declaredPassword.isEmpty() ? _repairSecret : _options.declaredPassword;
+}
+
+bool PostingJob::_publishFromHistory(QString *error, bool flushFirst)
+{
     if (_historyDataUnreliable || !_historyPostId || !_ngPost->historyService()) {
         if (error)
             *error = tr("Could not consolidate the resumed NZB because its history is incomplete; "
@@ -2903,7 +3005,7 @@ bool PostingJob::publishDeliverable(QString *error)
     }
     QStringList warnings;
     QString err;
-    const QString livePassword = _rarPass.isEmpty() ? _options.declaredPassword : _rarPass;
+    const QString livePassword = _livePassword();
     // Over what is there only when overwriting is allowed, or when it is the
     // NZB this post wrote there itself and nobody changed (lot C5.9c).
     const auto replace = _overwriteNzb ? PostHistoryService::NzbReplace::Always
@@ -2912,6 +3014,7 @@ bool PostingJob::publishDeliverable(QString *error)
     // left to the watcher to consume once it is there.
     _ngPost->ignoreMonitorPath(_nzbFilePath);
     bool published = false;
+    bool storeFailed = false;
     if (!_ngPost->historyService()->publishNzb(_historyPostId,
                                                _nzbFilePath,
                                                replace,
@@ -2919,18 +3022,30 @@ bool PostingJob::publishDeliverable(QString *error)
                                                &warnings,
                                                &err,
                                                livePassword,
-                                               &published)) {
+                                               &published,
+                                               &storeFailed,
+                                               flushFirst)) {
         // Nothing of ours took that name: whatever is there is not ours.
         if (!published)
             _ngPost->stopIgnoringMonitorPath(_nzbFilePath);
         for (const QString &warning : warnings)
             _error(tr("NZB history warning: %1").arg(warning));
+        const QString why = tr("Could not regenerate final NZB from history: %1").arg(err);
+        if (storeFailed) {
+            // The history, not the NZB, failed: the queue waits and asks again
+            // (lot C6.5); said here, the pause only names its cause.
+            _error(why);
+            if (error)
+                *error = queue::stepError(queue::kStepStoreFailed, why);
+            return false;
+        }
         if (error)
-            *error = tr("Could not regenerate final NZB from history: %1").arg(err);
+            *error = why;
         return false;
     }
     for (const QString &warning : warnings)
         _error(tr("NZB history warning: %1").arg(warning));
+    _repairPublished = _finalizationRepair;
     // Its info file's place, while the post is still queued (lot C5.9d).
     _reservePostInfo();
     // Published and confirmed: the streamed copies and header witnesses of
@@ -2950,6 +3065,21 @@ bool PostingJob::publishDeliverable(QString *error)
 
 void PostingJob::runPostFinalizationWork(bool nzbReady)
 {
+    if (_finalizationRepair) {
+        // Its sheet only, never over another file; what else may have run
+        // before the earlier session ended is never run again (lot C6.5).
+        if (nzbReady && _buildFinalPostInfoData())
+            _writePostInfoFile();
+        if (_ngPost->hasPostActionsConfigured())
+            _warn(tr("The post commands and the NZB upload of %1 are not run again after a "
+                     "restart; run them by hand if they are still needed.")
+                      .arg(_nzbName));
+        if (MB_LoadAtomic(_delFilesAfterPost))
+            _warn(tr("The sources of %1 are not deleted after a restart; delete them by hand if "
+                     "they are no longer needed.")
+                      .arg(_nzbName));
+        return;
+    }
     _runPostActions(nzbReady);
     _reportUnpostedFiles();
     if (nzbReady && _filesToUpload.isEmpty() && _filesInProgress.isEmpty()
@@ -2983,7 +3113,7 @@ PostInfoData PostingJob::_livePostInfoData() const
     data.nzbFileName = nzbFi.fileName();
 
     data.rarName = _rarName;
-    data.rarPass = _rarPass.isEmpty() ? _options.declaredPassword : _rarPass;
+    data.rarPass = _livePassword();
     data.groups  = groups();
     // the poster declared in the nzb; under article obfuscation the real From:
     // of each article is random and differs from this one
@@ -3027,6 +3157,9 @@ bool PostingJob::_buildFinalPostInfoData()
         return true;
 
     PostInfoData data = _livePostInfoData();
+    // A resume holds only the leftovers, a repaired finalization nothing at
+    // all: the history alone describes the post (lot C6.5).
+    const bool historyOnly = _resumeFromHistory || _finalizationRepair;
 
     // The history holds the consolidated counters and, for a resume, the only
     // view of the whole post. The live job stays authoritative for the final
@@ -3035,7 +3168,13 @@ bool PostingJob::_buildFinalPostInfoData()
     if (_historyPostId && _ngPost->historyService() && !_historyDataUnreliable) {
         PostHistoryStore::PostInfoRecord record;
         QString err;
-        if (_ngPost->historyService()->loadPostInfoRecord(_historyPostId, &record, &err)) {
+        // A repaired finalization's facts are durable already: never held by
+        // the confirmations another transfer has on their way (lot C6.5).
+        PostHistoryService *history = _ngPost->historyService();
+        const bool loaded = _finalizationRepair
+            ? history->loadRecordedPostInfo(_historyPostId, &record, &err)
+            : history->loadPostInfoRecord(_historyPostId, &record, &err);
+        if (loaded) {
             PostInfoData fromHistory    = record.toPostInfoData();
             fromHistory.nzbPath         = data.nzbPath;
             fromHistory.nzbDir          = data.nzbDir;
@@ -3044,7 +3183,7 @@ bool PostingJob::_buildFinalPostInfoData()
             // A resumed job only sees the remaining upload files; its live
             // originalDirectory therefore describes the retry, not the post.
             // Keep the original path reconstructed from the post_info row.
-            if (!_resumeFromHistory) {
+            if (!historyOnly) {
                 fromHistory.originalPath = data.originalPath;
                 // A fresh job still owns the raw inputs and the historical
                 // meaning of __sizeInByte__. A resumed job only owns the
@@ -3058,7 +3197,7 @@ bool PostingJob::_buildFinalPostInfoData()
             if (fromHistory.meta.isEmpty())
                 fromHistory.meta = data.meta;
             data = fromHistory;
-        } else if (_resumeFromHistory) {
+        } else if (historyOnly) {
             // A resumed job only holds the leftovers: describing them as if
             // they were the whole post would be a lie.
             _warn(tr("Post info: could not read the history of post %1 (%2); a resumed post "
@@ -3071,7 +3210,7 @@ bool PostingJob::_buildFinalPostInfoData()
                      "post knows.")
                       .arg(err));
         }
-    } else if (_historyDataUnreliable && _resumeFromHistory) {
+    } else if (_historyDataUnreliable && historyOnly) {
         // The live resume contains only the remaining files. If persistence of
         // its final counters failed, neither that view nor the pre-resume
         // snapshot can honestly describe the completed whole post.
@@ -3154,7 +3293,9 @@ bool PostingJob::_postInfoWanted() const
         return false; // feature off: nothing written, nothing said
     const bool onlySuccess = _options.postInfoFrozen ? _options.postInfoOnlySuccess
                                                      : _ngPost->_postInfoOnlySuccess;
-    if (onlySuccess && !hasPostFinishedSuccessfully()) {
+    // A repaired finalization goes by the result its history recorded.
+    const bool succeeded = _finalizationRepair ? _repairSucceeded : hasPostFinishedSuccessfully();
+    if (onlySuccess && !succeeded) {
         if (_ngPost->debugMode())
             _log(tr("Post info: skipped, the post did not fully succeed "
                     "(POST_INFO_ONLY_ON_SUCCESS)"));
@@ -3262,7 +3403,11 @@ void PostingJob::_publishPostInfo()
         return;
     }
     _ngPost->ignoreMonitorPath(path);
-    const atomicpublish::Result result = atomicpublish::publish(staged, path, _overwriteNzb);
+    // A repaired finalization never replaces a sheet that may be its own.
+    const atomicpublish::Result result = atomicpublish::publish(staged,
+                                                                path,
+                                                                _overwriteNzb
+                                                                    && !_finalizationRepair);
     if (!result.published()) // what is there, if anything, is not ours
         _ngPost->stopIgnoringMonitorPath(path);
     if (result.outcome == atomicpublish::Outcome::Exists)

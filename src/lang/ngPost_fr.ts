@@ -4733,6 +4733,10 @@ Votre fichier de configuration actif est :
         <source>The queue waits: the history cannot record what was just sent yet. ngPost tries again.</source>
         <translation>La file attend : l’historique ne peut pas encore enregistrer ce qui vient d’être envoyé. ngPost réessaie.</translation>
     </message>
+    <message>
+        <source>the password of post %1 cannot be found: its NZB is left as it is</source>
+        <translation>le mot de passe du post %1 est introuvable : son NZB est laissé tel quel</translation>
+    </message>
 </context>
 <context>
     <name>NntpCheckCon</name>
@@ -7122,6 +7126,18 @@ Définissez PAR2_SOURCE = custom et corrigez PAR2_PATH dans la configuration (Pa
         <source>The history no longer holds every file of %1: nothing is posted.</source>
         <translation>L’historique ne contient plus tous les fichiers de %1 : rien n’est posté.</translation>
     </message>
+    <message>
+        <source>The post commands and the NZB upload of %1 are not run again after a restart; run them by hand if they are still needed.</source>
+        <translation>Les post-commandes et l’envoi du NZB de %1 ne sont pas relancés après un redémarrage ; lancez-les à la main s’ils sont encore nécessaires.</translation>
+    </message>
+    <message>
+        <source>The sources of %1 are not deleted after a restart; delete them by hand if they are no longer needed.</source>
+        <translation>Les sources de %1 ne sont pas supprimées après un redémarrage ; supprimez-les à la main si elles ne sont plus nécessaires.</translation>
+    </message>
+    <message>
+        <source>The temporary files of %1 could not all be found again in the history; some may be left in its work folder (%2).</source>
+        <translation>Les fichiers temporaires de %1 n’ont pas tous pu être retrouvés dans l’historique ; certains peuvent rester dans son dossier de travail (%2).</translation>
+    </message>
 </context>
 <context>
     <name>PostingWidget</name>
@@ -7511,6 +7527,18 @@ Certains index Usenet en demandent un.</translation>
     <message>
         <source>%1 is no longer the place reserved for this post: nothing was written there (%2)</source>
         <translation>%1 n’est plus l’emplacement réservé à ce post : rien n’y a été écrit (%2)</translation>
+    </message>
+    <message>
+        <source>The NZB rebuilt from the history lacks segments of the one published at %1, which is left as it is</source>
+        <translation>Le NZB reconstruit depuis l’historique n’a pas tous les segments de celui publié dans %1, qui est laissé tel quel</translation>
+    </message>
+    <message>
+        <source>The NZB at %1 changed while it was compared with the one rebuilt from the history; it is left as it is</source>
+        <translation>Le NZB dans %1 a changé pendant sa comparaison avec celui reconstruit depuis l’historique ; il est laissé tel quel</translation>
+    </message>
+    <message>
+        <source>The NZB about to be published to %1 changed before it took its name; nothing was published</source>
+        <translation>Le NZB sur le point d’être publié dans %1 a changé avant de prendre son nom ; rien n’a été publié</translation>
     </message>
 </context>
 <context>

@@ -521,12 +521,32 @@ private:
     void _releaseQueueOwner();
     PersistedQueueOptions _queueRecipe(const PostingJobOptions &options) const;
     void _freezePostInfo(PostingJobOptions &job) const;
-    QList<nzbsecret::Candidate> _secretFiles(qint64 postId) const;
+    //! @p unread: the history could not say where all of them are.
+    QList<nzbsecret::Candidate> _secretFiles(qint64 postId, bool *unread = nullptr) const;
     PostingJob *_createQueueRuntime(const queue::QueueEntry &entry,
                                     const JobExecutionContext &context);
     void _onQueueRuntimeActivated(qint64 postId, PostingJob *job);
     void _onQueueTransferEnded(qint64 postId, PostingJob *job);
     void _onQueueRuntimeKept(qint64 postId, PostingJob *job);
+    //! The runtime that finishes the finalization of @p entry from the history,
+    //! its transfer's runtime gone (lot C6.5). A password it cannot find
+    //! refuses only the publication of an NZB, never the end of a run that
+    //! posted nothing.
+    PostingJob *_createRepairRuntime(const queue::QueueEntry &entry,
+                                     const JobExecutionContext &context,
+                                     QString *error);
+    //! After a repaired finalization: what is left of it recovered, then the
+    //! post is nobody's again (lot C6.3).
+    void _recoverRepairedPost(qint64 postId);
+    //! The secret of @p postId read from what it proves its own (lot C5.10);
+    //! empty, with @p why, when none is found.
+    QString _provenSecretOf(qint64 postId, QString *why) const;
+    QSet<qint64> _repairedPosts; //!< finalized by a repair runtime, not yet recovered
+    //! A post's local work handed over: let go, waiting for its tasks, or
+    //! recovered after a repaired finalization.
+    void _onQueueLocalWorkQueued(qint64 postId, bool postActionsQueued);
+    //! Cancel all: a finalization that failed meanwhile is abandoned too.
+    void _abandonFinalizationsForCancel();
     //! The options resuming what is left of a queued post's transfer manifest;
     //! @p storeFailed tells the history could not be read (lot C6.4).
     bool _queuedResumeOptions(qint64 postId,
@@ -788,6 +808,13 @@ public:
         _queueEngineUnavailableForTest = unavailable;
     }
     queue::QueueScheduler *queueSchedulerForTest() const { return _queueScheduler; }
+    //! The runtime that would repair @p entry's finalization (lot C6.5).
+    PostingJob *createRepairRuntimeForTest(const queue::QueueEntry &entry,
+                                           const JobExecutionContext &context,
+                                           QString *error)
+    {
+        return _createRepairRuntime(entry, context, error);
+    }
     //! The runtime the queue engine would create for @p entry (a resume too).
     PostingJob *createQueueRuntimeForTest(const queue::QueueEntry &entry,
                                           const JobExecutionContext &context)
@@ -886,6 +913,9 @@ public:
 
     //! Hands the post's commands and upload to the runner; true if it took them.
     bool doNzbPostCMD(PostingJob *job);
+    //! Post commands or an NZB upload are configured (what a repaired
+    //! finalization never runs again, lot C6.5).
+    bool hasPostActionsConfigured() const { return !_nzbPostCmd.isEmpty() || _urlNzbUpload; }
 
     //! The only place allowed to quit or to power the machine off. Waits for
     //! the posts, the post commands and the nzb uploads.

@@ -392,7 +392,13 @@ public:
     QStringList liveOwners() const;
     //! Where the run streams its NZB before the deliverable is published:
     //! recorded before its first article, so a recovery finds it.
-    bool setRunScratchNzb(const QString &runId, const QString &path, QString *error = nullptr);
+    //! Where @p runId streams its NZB and, once created, the file it is
+    //! (@p identityJson): removed by the publication only while it is that file.
+    bool setRunScratchNzb(const QString &runId,
+                          const QString &path,
+                          const QString &identityJson,
+                          QString *error = nullptr);
+
     //! What a queued run wrote before its first article (lot C5.10): the
     //! frozen witness of its NZB header, never written again, and the
     //! scratch the NZB streams into, each with its native identity.
@@ -405,8 +411,12 @@ public:
         QString scratchIdentityJson;
     };
     bool recordRunHeader(qint64 postId, const RunHeader &header, QString *error = nullptr);
-    //! The headers the runs of @p postId recorded, latest first.
+    //! The headers the runs of @p postId recorded, latest first; a read cut
+    //! short keeps what it read, and says so in @p error.
     QList<RunHeader> runHeaders(qint64 postId, QString *error = nullptr);
+    //! Every run of @p postId whose scratch NZB is known by its identity, with
+    //! or without a header witness (lot C6.5).
+    QList<RunHeader> runScratches(qint64 postId, QString *error = nullptr);
     //! Every file and article of the transfer is recorded: from now on the post
     //! is resumed from this manifest, never prepared again.
     bool markTransferManifestComplete(qint64 postId, QString *error = nullptr);
@@ -489,6 +499,21 @@ public:
     //! gap, each part within its file, and as many files as engaged or as its
     //! post ended with, when known.
     std::optional<bool> manifestIntact(qint64 postId, QString *error = nullptr);
+    //! What a finalization repaired from the history checks before its F2
+    //! (lot C6.5): whether a transfer manifest was ever engaged, whether it is
+    //! still whole (manifestIntact(), and every posted article named by its
+    //! Message-ID), whether any article of it is posted.
+    struct DeliverableFacts
+    {
+        bool engaged = false;
+        bool intact = false;
+        bool posted = false;
+        bool complete = false; //!< every article of every file posted
+        QString result;        //!< what F1 recorded for the run finalized
+    };
+    std::optional<DeliverableFacts> deliverableFacts(qint64 postId,
+                                                     const QString &runId,
+                                                     QString *error = nullptr);
     //! What the history holds of this session's queued @p postId, read at once,
     //! to restore it on (lot C6.4); nothing when it cannot be read.
     std::optional<queue::RestoreFacts> restoreFacts(qint64 postId, QString *error = nullptr);
@@ -678,7 +703,27 @@ public:
         QString path;
         QString identityJson; //!< confirmed
         QString pendingJson;  //!< staged, maybe published, not confirmed
+        //! Earlier pending ones, maybe published by attempts that could not
+        //! confirm them: kept until a publication is confirmed (lot C6.5),
+        //! latest first, the oldest let go past kMaxEarlier.
+        QStringList earlierJsons;
+        static constexpr int kMaxEarlier = 8;
+        //! Every identity a file there may have and still be its own.
+        QStringList ownIdentities() const
+        {
+            QStringList all;
+            for (const QString &json : { identityJson, pendingJson })
+                if (!json.isEmpty())
+                    all << json;
+            return all + earlierJsons;
+        }
     };
+    //! An attempt that renamed nothing: @p identityJson, staged for @p path,
+    //! is no longer pending (lot C6.5).
+    bool withdrawNzbStaging(qint64 postId,
+                            const QString &path,
+                            const QString &identityJson,
+                            QString *error = nullptr);
     //! Before a publication: @p identityJson is the one about to come at @p path
     //! (the confirmed one stays, for the same path).
     bool stageNzbPublication(qint64 postId,

@@ -17,6 +17,7 @@
 
 #include <QDir>
 #include <QFileInfo>
+#include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QSet>
@@ -892,6 +893,11 @@ QList<PostHistoryStore::PathRef> PostHistoryStore::livePathRefs(qint64 postId, Q
         ref.identityJson = q.value(4).toString();
         refs << ref;
     }
+    // Cut short: none is taken for the whole list (lot C6.5).
+    if (q.lastError().isValid()) {
+        fail(error, q.lastError().text());
+        refs.clear();
+    }
     return refs;
 }
 
@@ -908,9 +914,35 @@ bool PostHistoryStore::stageNzbPublication(qint64 postId,
     }
     NzbPublication next;
     next.path = path;
-    next.identityJson = recorded && recorded->path == path ? recorded->identityJson : QString();
+    if (recorded && recorded->path == path) {
+        next.identityJson = recorded->identityJson;
+        // Every one maybe published but never confirmed stays known as its
+        // own until a publication is confirmed (lot C6.5).
+        next.earlierJsons = recorded->earlierJsons;
+        if (!recorded->pendingJson.isEmpty() && !next.earlierJsons.contains(recorded->pendingJson))
+            next.earlierJsons.prepend(recorded->pendingJson);
+        while (next.earlierJsons.size() > NzbPublication::kMaxEarlier)
+            next.earlierJsons.removeLast();
+    }
     next.pendingJson = identityJson;
     return _writeNzbPublication(postId, next, error);
+}
+
+bool PostHistoryStore::withdrawNzbStaging(qint64 postId,
+                                          const QString &path,
+                                          const QString &identityJson,
+                                          QString *error)
+{
+    QString err;
+    auto recorded = nzbPublication(postId, &err);
+    if (!err.isEmpty()) {
+        fail(error, err);
+        return false;
+    }
+    if (!recorded || recorded->path != path || recorded->pendingJson != identityJson)
+        return true; // another attempt's since: left as it is
+    recorded->pendingJson.clear();
+    return _writeNzbPublication(postId, *recorded, error);
 }
 
 bool PostHistoryStore::confirmNzbPublication(qint64 postId,
@@ -936,7 +968,9 @@ bool PostHistoryStore::_writeNzbPublication(qint64 postId,
     const QString json = QString::fromUtf8(
         QJsonDocument(QJsonObject{ { QStringLiteral("path"), publication.path },
                                    { QStringLiteral("identity"), publication.identityJson },
-                                   { QStringLiteral("pending"), publication.pendingJson } })
+                                   { QStringLiteral("pending"), publication.pendingJson },
+                                   { QStringLiteral("earlier"),
+                                     QJsonArray::fromStringList(publication.earlierJsons) } })
             .toJson(QJsonDocument::Compact));
     QSqlQuery q(db);
     q.prepare(QStringLiteral("UPDATE post_info SET nzb_publication_json=? WHERE post_id=?"));
@@ -976,5 +1010,9 @@ std::optional<PostHistoryStore::NzbPublication> PostHistoryStore::nzbPublication
     publication.path = o.value(QStringLiteral("path")).toString();
     publication.identityJson = o.value(QStringLiteral("identity")).toString();
     publication.pendingJson = o.value(QStringLiteral("pending")).toString();
+    const QJsonArray earlier = o.value(QStringLiteral("earlier")).toArray();
+    for (qsizetype i = 0; i < earlier.size(); ++i)
+        if (const QString json = earlier.at(i).toString(); !json.isEmpty())
+            publication.earlierJsons << json;
     return publication;
 }

@@ -59,6 +59,17 @@ private:
                 settle();
             }
         }
+        //! As a restored queue leaves it: everything posted, its result
+        //! written by its restoration, Finalizing with no runtime (lot C6.5).
+        bool restoreFinalizing(qint64 id)
+        {
+            RestoreFacts facts;
+            facts.runId = queue.find(id)->runId;
+            facts.recipeRevision = queue.find(id)->recipeRevision;
+            RestoreDecision decision;
+            decision.step = RestoreStep::Finalize;
+            return queue.engineRestore(id, decision, facts);
+        }
         void finishTransfer(qint64 id)
         {
             QVERIFY(executor.ackTransferFinished(id));
@@ -508,6 +519,183 @@ private slots:
         QCOMPARE(f.executor.count(Kind::Prepare, b), 1); // b not started again on its own
     }
 
+    void aFinalizationLeftWithoutItsRuntimeIsRepairedLocally()
+    {
+        Fixture f;
+        f.queue.setPaused(true);
+        const qint64 a = f.add(QStringLiteral("a"));
+        const qint64 b = f.add(QStringLiteral("b"));
+        settle();
+        // Both left Finalizing by their restoration, no runtime, no slot.
+        QVERIFY(f.restoreFinalizing(a));
+        QVERIFY(f.restoreFinalizing(b));
+        settle();
+        QCOMPARE(f.executor.count(Kind::Finalize, a), 0); // never while paused
+        f.queue.setPaused(false);
+        settle();
+        // One at a time, with no transfer slot.
+        QCOMPARE(f.executor.count(Kind::Finalize, a), 1);
+        QCOMPARE(f.executor.count(Kind::Finalize, b), 0);
+        QVERIFY(f.scheduler->hasLocalFinalization());
+        QVERIFY(!f.queue.activeEntry());
+        QVERIFY(f.executor.ackFinalized(a));
+        settle();
+        QVERIFY(!f.queue.find(a));
+        QCOMPARE(f.executor.count(Kind::CompleteLocalWork, a), 1);
+        // Its local work handed over: the next one.
+        QCOMPARE(f.executor.count(Kind::Finalize, b), 1);
+    }
+
+    void aLocalFinalizationTheHistoryRefusesIsAskedAgain()
+    {
+        Fixture f;
+        f.queue.setPaused(true);
+        const qint64 a = f.add(QStringLiteral("a"));
+        settle();
+        QVERIFY(f.restoreFinalizing(a));
+        f.queue.setPaused(false);
+        settle();
+        QCOMPARE(f.executor.count(Kind::Finalize, a), 1);
+        // Not published: the history could not be read.
+        QVERIFY(
+            f.executor.ackFinalized(a, false, stepError(kStepStoreFailed, QStringLiteral("x"))));
+        settle();
+        QVERIFY(f.scheduler->isTechnicallyPaused());
+        QVERIFY(!f.queue.find(a)->blocked.isBlocked()); // nothing wrong with the post
+        QVERIFY(!f.scheduler->hasLocalFinalization());
+        f.scheduler->retryAfterTechnicalPause();
+        settle();
+        QCOMPARE(f.executor.count(Kind::Finalize, a), 2);
+        // Failing for itself: blocked, to retry or abandon.
+        QVERIFY(f.executor.ackFinalized(a, false, QStringLiteral("destination taken")));
+        settle();
+        QCOMPARE(f.queue.find(a)->blocked.code, QStringLiteral("finalization_failed"));
+        QCOMPARE(f.executor.count(Kind::Finalize, a), 2);
+    }
+
+    void aLocalFinalizationIsAnsweredBeforeAnythingElseStarts()
+    {
+        Fixture f;
+        f.queue.setPaused(true);
+        const qint64 a = f.add(QStringLiteral("a"));
+        const qint64 b = f.add(QStringLiteral("b"));
+        settle();
+        QVERIFY(f.restoreFinalizing(a));
+        f.queue.setPaused(false);
+        settle();
+        QCOMPARE(f.executor.count(Kind::Finalize, a), 1);
+        // Its answer not in yet: nothing starts beside it.
+        QCOMPARE(f.executor.count(Kind::Activate, b), 0);
+        // The history refused it: the queue waits, b never started meanwhile.
+        QVERIFY(
+            f.executor.ackFinalized(a, false, stepError(kStepStoreFailed, QStringLiteral("x"))));
+        settle();
+        QVERIFY(f.scheduler->isTechnicallyPaused());
+        QCOMPARE(f.executor.count(Kind::Activate, b), 0);
+        f.scheduler->retryAfterTechnicalPause();
+        settle();
+        QCOMPARE(f.executor.count(Kind::Finalize, a), 2);
+        QCOMPARE(f.executor.count(Kind::Activate, b), 0);
+        // Answered, and done: b goes.
+        QVERIFY(f.executor.ackFinalized(a));
+        settle();
+        QVERIFY(!f.queue.find(a));
+        QCOMPARE(f.executor.count(Kind::Activate, b), 1);
+    }
+
+    void cancelAllAbandonsAFinalizationWaitingToStart()
+    {
+        Fixture f;
+        f.queue.setPaused(true);
+        const qint64 a = f.add(QStringLiteral("a"));
+        const qint64 b = f.add(QStringLiteral("b"));
+        settle();
+        QVERIFY(f.restoreFinalizing(a));
+        QVERIFY(f.restoreFinalizing(b));
+        QVERIFY(f.queue.engineBlock(b,
+                                    { QStringLiteral("finalization_failed"), {} },
+                                    Lifecycle::Finalizing));
+        settle();
+        QCOMPARE(f.executor.count(Kind::Finalize, a), 0); // paused: never started
+        // Cancel all: what waits to start is abandoned, facts kept (lot C6.5).
+        QVERIFY(f.scheduler->abandonWaitingFinalizations());
+        settle();
+        QVERIFY(!f.queue.find(a));
+        QVERIFY(!f.queue.find(b));
+        QCOMPARE(f.executor.count(Kind::Abandon, a), 1);
+        QCOMPARE(f.executor.count(Kind::Abandon, b), 1);
+        QCOMPARE(f.executor.count(Kind::Finalize, a), 0);
+    }
+
+    void aTransfersF2TheHistoryRefusesIsAskedAgain()
+    {
+        Fixture f;
+        const qint64 a = f.add(QStringLiteral("a"));
+        settle();
+        QVERIFY(f.executor.ackTransferFinished(a));
+        settle();
+        QCOMPARE(f.executor.count(Kind::Finalize, a), 1);
+        QVERIFY(
+            f.executor.ackFinalized(a, false, stepError(kStepStoreFailed, QStringLiteral("x"))));
+        settle();
+        QVERIFY(f.scheduler->isTechnicallyPaused());
+        QVERIFY(!f.queue.find(a)->blocked.isBlocked());
+        QCOMPARE(f.executor.count(Kind::Finalize, a), 1); // nothing while it waits
+        // A post to prepare meanwhile: it waits for each answer of a's F2.
+        const qint64 b = f.add(QStringLiteral("b"), true);
+        settle();
+        f.scheduler->retryAfterTechnicalPause();
+        settle();
+        QCOMPARE(f.executor.count(Kind::Finalize, a), 2);
+        QCOMPARE(f.executor.count(Kind::Prepare, b), 0);
+        QVERIFY(
+            f.executor.ackFinalized(a, false, stepError(kStepStoreFailed, QStringLiteral("y"))));
+        settle();
+        QVERIFY(f.scheduler->isTechnicallyPaused());
+        QCOMPARE(f.executor.count(Kind::Prepare, b), 0);
+        f.scheduler->retryAfterTechnicalPause();
+        settle();
+        QCOMPARE(f.executor.count(Kind::Finalize, a), 3);
+        QCOMPARE(f.executor.count(Kind::Prepare, b), 0);
+        QVERIFY(f.executor.ackFinalized(a));
+        settle();
+        QVERIFY(!f.queue.find(a));
+        QVERIFY(f.executor.count(Kind::Prepare, b) >= 1);
+    }
+
+    void aRetriedOrStaleLocalFinalizationKeepsItsGuards()
+    {
+        Fixture f;
+        const qint64 a = f.add(QStringLiteral("a"));
+        const qint64 b = f.add(QStringLiteral("b"));
+        settle();
+        QVERIFY(f.executor.ackTransferFinished(a));
+        settle();
+        QVERIFY(f.executor.ackFinalized(a, false, QStringLiteral("disk full")));
+        settle();
+        QCOMPARE(f.queue.find(a)->blocked.code, QStringLiteral("finalization_failed"));
+        // Retried while the queue is paused: it waits, as any local finalization.
+        f.queue.setPaused(true);
+        QVERIFY(f.queue.retryFinalization(a, f.queue.view()).ok());
+        settle();
+        QCOMPARE(f.executor.count(Kind::Finalize, a), 1);
+        f.queue.setPaused(false);
+        settle();
+        QCOMPARE(f.executor.count(Kind::Finalize, a), 2);
+        QVERIFY(f.scheduler->hasLocalFinalization());
+        // Its entry gone meanwhile: the answer is moot, no F3 for it, its
+        // runtime just goes and nothing waits for it any more.
+        QVERIFY(f.queue.engineFinishFinalization(a,
+                                                 f.queue.find(a)->runId,
+                                                 FinalizationStep::Kind::Abandon));
+        QVERIFY(f.executor.ackFinalized(a));
+        settle();
+        QCOMPARE(f.executor.count(Kind::Abandon, a), 1);
+        QCOMPARE(f.executor.count(Kind::CompleteLocalWork, a), 0);
+        QVERIFY(!f.scheduler->hasLocalFinalization());
+        QCOMPARE(f.state(b), Lifecycle::Posting);
+    }
+
     void aCloseKeepsTheTransferAndThePreparation()
     {
         Fixture f(0);
@@ -690,7 +878,9 @@ private slots:
         QCOMPARE(f.queue.find(a)->blocked.code, QStringLiteral("finalization_failed"));
         QCOMPARE(f.state(b), Lifecycle::Posting); // the blocked finalization frees the slot
         QVERIFY(f.queue.retryFinalization(a, f.queue.view()).ok());
-        QCOMPARE(f.executor.count(Kind::RetryFinalization, a), 1);
+        settle();
+        // Unblocked, it holds no slot: F2 asked again as a local finalization.
+        QCOMPARE(f.executor.count(Kind::Finalize, a), 2);
         QVERIFY(f.executor.ackFinalized(a));
         settle();
         QVERIFY(!f.queue.find(a));
@@ -952,7 +1142,9 @@ private slots:
         QCOMPARE(f.executor.count(Kind::CompleteLocalWork, a), 0);
         QVERIFY(f.queue.retryFinalization(a, f.queue.view()).ok());
         settle();
-        QCOMPARE(f.executor.count(Kind::RetryFinalization, a), 1);
+        // Asked once again, never twice.
+        QCOMPARE(f.executor.count(Kind::Finalize, a), 2);
+        QCOMPARE(f.executor.count(Kind::RetryFinalization, a), 0);
         QVERIFY(f.executor.ackFinalized(a));
         settle();
         QVERIFY(!f.queue.find(a));

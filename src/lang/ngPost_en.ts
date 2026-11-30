@@ -4721,6 +4721,10 @@ One thing does change for such a script: the old configuration file has no POST_
         <source>The queue waits: the history cannot record what was just sent yet. ngPost tries again.</source>
         <translation>The queue waits: the history cannot record what was just sent yet. ngPost tries again.</translation>
     </message>
+    <message>
+        <source>the password of post %1 cannot be found: its NZB is left as it is</source>
+        <translation>the password of post %1 cannot be found: its NZB is left as it is</translation>
+    </message>
 </context>
 <context>
     <name>NntpCheckCon</name>
@@ -7099,6 +7103,18 @@ Set PAR2_SOURCE = custom and fix PAR2_PATH in the configuration (PAR2 Settings i
         <source>The history no longer holds every file of %1: nothing is posted.</source>
         <translation>The history no longer holds every file of %1: nothing is posted.</translation>
     </message>
+    <message>
+        <source>The post commands and the NZB upload of %1 are not run again after a restart; run them by hand if they are still needed.</source>
+        <translation>The post commands and the NZB upload of %1 are not run again after a restart; run them by hand if they are still needed.</translation>
+    </message>
+    <message>
+        <source>The sources of %1 are not deleted after a restart; delete them by hand if they are no longer needed.</source>
+        <translation>The sources of %1 are not deleted after a restart; delete them by hand if they are no longer needed.</translation>
+    </message>
+    <message>
+        <source>The temporary files of %1 could not all be found again in the history; some may be left in its work folder (%2).</source>
+        <translation>The temporary files of %1 could not all be found again in the history; some may be left in its work folder (%2).</translation>
+    </message>
 </context>
 <context>
     <name>PostingWidget</name>
@@ -7488,6 +7504,18 @@ Some Usenet indexes ask for one.</translation>
     <message>
         <source>%1 is no longer the place reserved for this post: nothing was written there (%2)</source>
         <translation>%1 is no longer the place reserved for this post: nothing was written there (%2)</translation>
+    </message>
+    <message>
+        <source>The NZB rebuilt from the history lacks segments of the one published at %1, which is left as it is</source>
+        <translation>The NZB rebuilt from the history lacks segments of the one published at %1, which is left as it is</translation>
+    </message>
+    <message>
+        <source>The NZB at %1 changed while it was compared with the one rebuilt from the history; it is left as it is</source>
+        <translation>The NZB at %1 changed while it was compared with the one rebuilt from the history; it is left as it is</translation>
+    </message>
+    <message>
+        <source>The NZB about to be published to %1 changed before it took its name; nothing was published</source>
+        <translation>The NZB about to be published to %1 changed before it took its name; nothing was published</translation>
     </message>
 </context>
 <context>

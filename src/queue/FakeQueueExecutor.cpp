@@ -96,6 +96,7 @@ void FakeQueueExecutor::completeLocalWork(qint64 postId, const QString &runId)
                        {},
                        PrepStep::Compress,
                        Disposition::Keep });
+    emit localWorkQueued(postId, runId, false); // nothing to run after it here
 }
 
 void FakeQueueExecutor::retryFinalization(qint64 postId, const QString &runId)
@@ -116,6 +117,7 @@ void FakeQueueExecutor::abandonPlanning(qint64 postId, const QString &runId)
 {
     _commands.append(
         { Command::Kind::Abandon, postId, runId, {}, PrepStep::Compress, Disposition::Abandon });
+    emit localWorkQueued(postId, runId, false); // as the real one: its runtime just goes
 }
 
 // --- simulation (J0) ---------------------------------------------------------------
@@ -265,7 +267,10 @@ bool FakeQueueExecutor::ackTransferFinished(qint64 postId, bool success)
 
 bool FakeQueueExecutor::ackFinalized(qint64 postId, bool ok, const QString &error)
 {
-    const Command *c = last(Command::Kind::Activate, postId);
+    // The run it was asked to finalize: a local finalization activated nothing.
+    const Command *c = last(Command::Kind::Finalize, postId);
+    if (!c)
+        c = last(Command::Kind::Activate, postId);
     if (!c)
         return false;
     const QString runId = c->runId;

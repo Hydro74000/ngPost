@@ -320,10 +320,18 @@ void PostingJobExecutor::retryFlush(qint64 postId, const QString &runId)
 void PostingJobExecutor::finalize(qint64 postId, const QString &runId)
 {
     const auto it = _runtimes.constFind(postId);
-    if (it == _runtimes.cend() || it->runId != runId || it->phase != Phase::Finalizing
-        || !it->job) {
-        // No runtime ever transferred for this run: nothing to publish.
-        later([this, postId, runId] { emit finalized(postId, runId, true, {}); });
+    if (it == _runtimes.cend()) {
+        // Its transfer's runtime is gone (an earlier session): F2 is repaired
+        // from the history, never acknowledged with nothing done (lot C6.5).
+        repairFinalization(postId, runId);
+        return;
+    }
+    if (it->runId != runId || it->phase != Phase::Finalizing || !it->job) {
+        // Another run's runtime, or one not finalizing: nothing published,
+        // and said, so the queue never waits for an answer that never comes.
+        later([this, postId, runId] {
+            emit finalized(postId, runId, false, QStringLiteral("runtime_busy"));
+        });
         return;
     }
     QString error;
@@ -341,13 +349,20 @@ void PostingJobExecutor::completeLocalWork(qint64 postId, const QString &runId)
         return;
     }
     PostingJob *job = it->job;
-    // Only archives whose tool is proven stopped may go (an "exited" one is not).
-    job->allowArtifactCleanup(job->hasPostFinishedSuccessfully() && job->preparedSetStopProven());
-    if (!job->preparedSetStopProven())
-        job->noticeArtifactsKept(); // nothing proves them unused (lot C5.12)
-    // F2 published something only if articles were sent: no sheet, script or
-    // upload for a post that produced no NZB.
-    job->runPostFinalizationWork(job->hasTransferStarted());
+    if (job->isFinalizationRepair()) {
+        // Its archives are the recovery's, which knows their tools' proofs
+        // (lot C6.3); its sheet only if its F2 published (lot C6.5).
+        job->runPostFinalizationWork(job->repairPublished());
+    } else {
+        // Only archives whose tool is proven stopped may go (an "exited" one is not).
+        job->allowArtifactCleanup(job->hasPostFinishedSuccessfully()
+                                  && job->preparedSetStopProven());
+        if (!job->preparedSetStopProven())
+            job->noticeArtifactsKept(); // nothing proves them unused (lot C5.12)
+        // F2 published something only if articles were sent: no sheet, script or
+        // upload for a post that produced no NZB.
+        job->runPostFinalizationWork(job->hasTransferStarted());
+    }
     const bool queued = job->postActionsQueued();
     emit runtimeEnded(postId, job);
     // Its sources not settled, the runtime stays: it holds the way back, and
@@ -489,15 +504,45 @@ void PostingJobExecutor::completeKeep(qint64 postId,
 
 void PostingJobExecutor::retryFinalization(qint64 postId, const QString &runId)
 {
-    const auto it = _runtimes.constFind(postId);
-    if (it == _runtimes.cend() || it->runId != runId || it->phase != Phase::Finalizing) {
-        // Repairing it without its runtime is the restoration's (lot C6).
+    finalize(postId, runId);
+}
+
+void PostingJobExecutor::repairFinalization(qint64 postId, const QString &runId)
+{
+    const queue::QueueEntry *entry = _queue->find(postId);
+    if (!entry || entry->runId != runId) {
+        // Moot: answered all the same, never waited for in vain.
         later([this, postId, runId] {
-            emit finalized(postId, runId, false, QStringLiteral("no_runtime"));
+            emit finalized(postId, runId, false, QStringLiteral("no_entry"));
         });
         return;
     }
-    finalize(postId, runId);
+    JobExecutionContext context;
+    context.ownerId = _ownerId;
+    context.postId = postId;
+    context.runId = runId;
+    context.origin = entry->origin;
+    context.tabNumber = entry->tabNumber;
+    QString error;
+    PostingJob *job = _repairFactory ? _repairFactory(*entry, context, &error) : nullptr;
+    if (!job) {
+        if (error.isEmpty())
+            error = QStringLiteral("no_runtime");
+        later([this, postId, runId, error] { emit finalized(postId, runId, false, error); });
+        return;
+    }
+    if (!job->parent())
+        job->setParent(this);
+    Runtime runtime;
+    runtime.job = job;
+    runtime.runId = runId;
+    runtime.phase = Phase::Finalizing;
+    runtime.ended = true; // no transfer to report
+    _runtimes.insert(postId, runtime);
+    const bool published = job->publishDeliverable(&error);
+    later([this, postId, runId, published, error] {
+        emit finalized(postId, runId, published, error);
+    });
 }
 
 void PostingJobExecutor::abandonPlanning(qint64 postId, const QString &runId)

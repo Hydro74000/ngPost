@@ -154,17 +154,25 @@ bool NzbHistoryRegenerator::writeNzb(qint64 postId,
                                      bool includePassword,
                                      QStringList *warnings,
                                      QString *error,
-                                     const QString &passwordOverride)
+                                     const QString &passwordOverride,
+                                     bool *storeFailed)
 {
+    if (storeFailed)
+        *storeFailed = false;
     if (!_store) {
+        if (storeFailed)
+            *storeFailed = true;
         if (error)
             *error = tr("history store is not available");
         return false;
     }
 
     PostHistoryStore::PostDetails details;
-    if (!_store->loadPostDetails(postId, &details, error))
+    if (!_store->loadPostDetails(postId, &details, error)) {
+        if (storeFailed)
+            *storeFailed = true; // a queued post always has its row: the read failed
         return false;
+    }
 
     if (details.post.status == QStringLiteral("partial") && warnings)
         *warnings << tr("post is partial; regenerated NZB may be incomplete");
@@ -178,7 +186,13 @@ bool NzbHistoryRegenerator::writeNzb(qint64 postId,
         && passwordOverride.isEmpty() && warnings)
         *warnings << tr("post had an archive password, but it is not stored");
 
-    if (!_writeHeader(postId, details, stream, includePassword, error, passwordOverride))
+    if (!_writeHeader(postId,
+                      details,
+                      stream,
+                      includePassword,
+                      error,
+                      passwordOverride,
+                      storeFailed))
         return false;
 
     if (!_writeFiles(details, stream, warnings, error))
@@ -193,7 +207,8 @@ bool NzbHistoryRegenerator::_writeHeader(qint64 postId,
                                          QTextStream &stream,
                                          bool includePassword,
                                          QString *error,
-                                         const QString &passwordOverride)
+                                         const QString &passwordOverride,
+                                         bool *storeFailed)
 {
     const QString &tab = NgPost::space();
     stream << "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
@@ -214,6 +229,8 @@ bool NzbHistoryRegenerator::_writeHeader(qint64 postId,
                     publishedMeta.insert(it.key(), it.value());
             }
         } else {
+            if (storeFailed)
+                *storeFailed = true;
             if (error)
                 *error = tr("could not read the metadata of the post: %1").arg(metaError);
             return false;

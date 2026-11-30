@@ -84,9 +84,19 @@ public:
                       const QMap<QString, MetaValue> &meta,
                       QString *error = nullptr);
     bool markPostStarted(qint64 postId, QString *error = nullptr);
-    bool setRunScratchNzb(const QString &runId, const QString &path, QString *error = nullptr);
+    bool setRunScratchNzb(const QString &runId,
+                          const QString &path,
+                          const QString &identityJson,
+                          QString *error = nullptr);
+    //! preparationrecovery::recover() of @p postId on the worker (lot C6.5):
+    //! @p released tells it is nobody's again. False when the history failed.
+    bool recoverPost(qint64 postId, bool *released, QString *error = nullptr);
     //! See PostHistoryStore::manifestIntact() (lot C6.4).
     std::optional<bool> manifestIntact(qint64 postId, QString *error = nullptr);
+    //! See PostHistoryStore::deliverableFacts() (lot C6.5).
+    std::optional<PostHistoryStore::DeliverableFacts> deliverableFacts(qint64 postId,
+                                                                       const QString &runId,
+                                                                       QString *error = nullptr);
     //! See PostHistoryStore::sourceInventory() and sourcesInUse() (lot C5.11).
     QList<PostHistoryStore::InventoryEntry> sourceInventory(qint64 postId,
                                                             QString *error = nullptr);
@@ -105,6 +115,13 @@ public:
                          const PostHistoryStore::RunHeader &header,
                          QString *error = nullptr);
     QList<PostHistoryStore::RunHeader> runHeaders(qint64 postId, QString *error = nullptr);
+    //! See PostHistoryStore::runScratches() (lot C6.5).
+    QList<PostHistoryStore::RunHeader> runScratches(qint64 postId, QString *error = nullptr);
+    //! What the history already holds of @p postId, without waiting for the
+    //! confirmations other transfers still have on their way (lot C6.5).
+    bool loadRecordedPostInfo(qint64 postId,
+                              PostHistoryStore::PostInfoRecord *record,
+                              QString *error = nullptr);
     std::optional<PostHistoryStore::NzbPublication> nzbPublication(qint64 postId,
                                                                    QString *error = nullptr);
     bool markTransferManifestComplete(qint64 postId, QString *error = nullptr);
@@ -204,7 +221,8 @@ public:
                                qint64 bodyBytes = 0);
     //! One try of the same, without waiting (lot C6.5): @p done is called on
     //! this service's thread once the worker tried; never if @p context is gone.
-    void flushLater(QObject *context, std::function<void(bool ok, const QString &error)> done);
+    void flushLater(QObject *context,
+                    const std::function<void(bool ok, const QString &error)> &done);
     bool flush(QString *error = nullptr);
 
     // Queue manager (plan_queue.md §5.5): run on the worker, waited for.
@@ -271,7 +289,9 @@ public:
                     QStringList *warnings,
                     QString *error = nullptr,
                     const QString &passwordOverride = QString(),
-                    bool *published = nullptr); //!< our file took its name, confirmed or not
+                    bool *published = nullptr,   //!< our file took its name, confirmed or not
+                    bool *storeFailed = nullptr, //!< the history, not the file, failed
+                    bool flushFirst = true);     //!< pending confirmations written first
 
     void requestHistorySnapshot(const PostHistoryStore::ListFilter &filter,
                                 const QSet<qint64> &ignoredResumeIds,

@@ -2435,6 +2435,33 @@ PostInfoData PostHistoryStore::PostInfoRecord::toPostInfoData() const
     return data;
 }
 
+//! Every metadata entry of @p postId; a read cut short is an error, never
+//! metadata taken for all of it (lot C6.5).
+static bool readPostMeta(QSqlDatabase &db,
+                         qint64 postId,
+                         QMap<QString, MetaValue> *meta,
+                         QString *error)
+{
+    QSqlQuery m(db);
+    m.prepare(QStringLiteral("SELECT key, value, scope FROM post_meta WHERE post_id=?"));
+    m.addBindValue(postId);
+    if (!m.exec()) {
+        setError(error, m);
+        return false;
+    }
+    while (m.next()) {
+        const MetaScope scope = m.value(2).toString() == QStringLiteral("nzb") ? MetaScope::Nzb
+                                                                               : MetaScope::Local;
+        meta->insert(m.value(0).toString(), MetaValue(m.value(1).toString(), scope));
+    }
+    if (m.lastError().isValid()) {
+        setError(error, m);
+        meta->clear();
+        return false;
+    }
+    return true;
+}
+
 bool PostHistoryStore::loadPostInfoRecord(qint64 postId, PostInfoRecord *record, QString *error)
 {
     if (!record)
@@ -2509,19 +2536,8 @@ bool PostHistoryStore::loadPostInfoRecord(qint64 postId, PostInfoRecord *record,
     }
     p.finish();
 
-    QSqlQuery m(db);
-    m.prepare(QStringLiteral("SELECT key, value, scope FROM post_meta WHERE post_id=?"));
-    m.addBindValue(postId);
-    if (!m.exec()) {
-        setError(error, m);
+    if (!readPostMeta(db, postId, &record->meta, error))
         return false;
-    }
-    while (m.next()) {
-        const MetaScope scope = m.value(2).toString() == QStringLiteral("nzb") ? MetaScope::Nzb
-                                                                              : MetaScope::Local;
-        record->meta.insert(m.value(0).toString(), MetaValue(m.value(1).toString(), scope));
-    }
-    m.finish();
 
     QSqlQuery files(db);
     files.prepare(QStringLiteral("SELECT original_path FROM post_files WHERE post_id=? "

@@ -76,6 +76,9 @@ signals:
     //! outcome waits, kept, until it can be (lot C6.5).
     void historyRefused(qint64 postId, const QString &runId, const QString &error);
     void finalized(qint64 postId, const QString &runId, bool ok, const QString &error);
+    //! What followed F3 was handed over: when @p postActionsQueued, the post
+    //! commands runner reports its end (PostCmdRunner::taskFinished).
+    void localWorkQueued(qint64 postId, const QString &runId, bool postActionsQueued);
     //! Barriers passed: tools stopped, connections closed, article events flushed.
     //! @p activeMs: transfer time of the run kept, recorded with its interruption.
     void quiesced(qint64 postId,

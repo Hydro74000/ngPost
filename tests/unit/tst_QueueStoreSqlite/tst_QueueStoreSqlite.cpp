@@ -2151,6 +2151,86 @@ private slots:
         QVERIFY(f.store->runHeaders(f.add(QStringLiteral("b"))).isEmpty());
     }
 
+    void aScratchIsKnownWithoutAWitnessAndAReadCutShortSaysSo()
+    {
+        Fixture f;
+        QString error;
+        const qint64 a = f.add(QStringLiteral("a"));
+        QVERIFY(f.queue->engineActivate(a));
+        const QString first = f.queue->find(a)->runId;
+        PostHistoryStore::RunHeader header{ first,
+                                            QStringLiteral("/w/1.head"),
+                                            QStringLiteral("{}"),
+                                            QStringLiteral("/w/1.nzb"),
+                                            QStringLiteral("{\"run\":1}") };
+        QVERIFY2(f.store->recordRunHeader(a, header, &error), qPrintable(error));
+        QVERIFY(f.queue->engineKeepForRestart(a, first, 0, true, false, true));
+        QVERIFY(f.queue->engineActivate(a));
+        const QString second = f.queue->find(a)->runId;
+        // A run with no password writes no witness: its scratch is still
+        // known by the file it is (lot C6.5).
+        QVERIFY2(f.store->setRunScratchNzb(second,
+                                           QStringLiteral("/w/2.nzb"),
+                                           QStringLiteral("{\"run\":2}"),
+                                           &error),
+                 qPrintable(error));
+        QCOMPARE(f.store->runHeaders(a, &error).size(), 1);
+        const auto scratches = f.store->runScratches(a, &error);
+        QVERIFY2(error.isEmpty(), qPrintable(error));
+        QCOMPARE(scratches.size(), 2);
+        QCOMPARE(scratches.at(0).scratchPath, QStringLiteral("/w/2.nzb"));
+        QCOMPARE(scratches.at(1).scratchIdentityJson, QStringLiteral("{\"run\":1}"));
+        // The first run's row cannot be computed: never taken for all of them.
+        f.scalar(QStringLiteral("ALTER TABLE post_runs RENAME TO real_runs"));
+        f.scalar(QStringLiteral(
+            "CREATE VIEW post_runs AS SELECT run_id, post_id, run_no, CASE WHEN run_no=1 THEN "
+            "abs(-9223372036854775808) ELSE head_path END AS head_path, head_identity_json, CASE "
+            "WHEN run_no=1 THEN abs(-9223372036854775808) ELSE scratch_nzb_path END AS "
+            "scratch_nzb_path, scratch_identity_json FROM real_runs"));
+        error.clear();
+        QVERIFY(f.store->runHeaders(a, &error).isEmpty());
+        QVERIFY(!error.isEmpty());
+        error.clear();
+        QVERIFY(f.store->runScratches(a, &error).size() <= 1);
+        QVERIFY(!error.isEmpty());
+    }
+
+    void aReadCutShortIsNeverTakenForAllOfIt()
+    {
+        Fixture f;
+        QString error;
+        const qint64 a = f.add(QStringLiteral("a"));
+        f.scalar(QStringLiteral("INSERT INTO post_meta(post_id, key, value, scope) VALUES(?, "
+                                "'first', '1', 'nzb'), (?, 'second', '2', 'nzb')"),
+                 { a, a });
+        f.scalar(QStringLiteral("INSERT INTO post_path_refs(post_id, role, path_key, scope, "
+                                "access) VALUES(?, 'metadata', 'k1', 'exact', 'write'), (?, "
+                                "'metadata', 'k2', 'exact', 'write')"),
+                 { a, a });
+        PostHistoryStore::PostInfoRecord record;
+        QVERIFY2(f.store->loadPostInfoRecord(a, &record, &error), qPrintable(error));
+        QCOMPARE(record.meta.size(), 2);
+        const qsizetype places = f.store->livePathRefs(a, &error).size();
+        QVERIFY(places >= 2);
+        // A row that cannot be computed: the read breaks off, and says so
+        // (lot C6.5): an NZB never loses metadata, a place is never missed.
+        f.scalar(QStringLiteral("ALTER TABLE post_meta RENAME TO real_meta"));
+        f.scalar(QStringLiteral("CREATE VIEW post_meta AS SELECT post_id, CASE WHEN key='second' "
+                                "THEN abs(-9223372036854775808) ELSE key END AS key, value, scope "
+                                "FROM real_meta"));
+        f.scalar(QStringLiteral("ALTER TABLE post_path_refs RENAME TO real_refs"));
+        f.scalar(QStringLiteral(
+            "CREATE VIEW post_path_refs AS SELECT id, post_id, run_id, role, CASE WHEN "
+            "path_key='k2' THEN abs(-9223372036854775808) ELSE path_key END AS path_key, scope, "
+            "access, native_identity_json, released_at FROM real_refs"));
+        error.clear();
+        QVERIFY(!f.store->loadPostInfoRecord(a, &record, &error));
+        QVERIFY(!error.isEmpty());
+        error.clear();
+        QVERIFY(f.store->livePathRefs(a, &error).isEmpty());
+        QVERIFY(!error.isEmpty());
+    }
+
     void aWatchedFileALivePostStandsForIsNotQueuedAgain()
     {
         Fixture f;
@@ -3402,6 +3482,132 @@ private slots:
         const RestoreDecision again = decideRestore(*f.queue->find(b), *later, RestoreChecks{});
         QCOMPARE(again.reason.code, QStringLiteral("manifest_incomplete"));
         QVERIFY(!again.interruptRun);
+    }
+
+    void aWholeManifestPostedIsGivenItsResultOnceByItsRestoration()
+    {
+        Fixture f;
+        QString error;
+        const qint64 a = f.add(QStringLiteral("whole"));
+        QVERIFY(f.queue->engineActivate(a));
+        const QString run = f.queue->find(a)->runId;
+        beginManifest(f, a, true, 1);
+        f.scalar(QStringLiteral("UPDATE post_articles SET status='posted' WHERE file_id IN "
+                                "(SELECT id FROM post_files WHERE post_id=?)"),
+                 { a });
+        // Everything posted, ngPost gone before its result: written by its
+        // restoration, from what the history proves, with no time added.
+        auto facts = f.store->restoreFacts(a, &error);
+        QVERIFY2(facts, qPrintable(error));
+        QVERIFY(!facts->resultRecorded);
+        const RestoreDecision decision = decideRestore(*f.queue->find(a), *facts, RestoreChecks{});
+        QCOMPARE(decision.step, RestoreStep::Finalize);
+        QVERIFY(f.queue->engineRestore(a, decision, *facts));
+        QCOMPARE(f.queue->find(a)->lifecycle, Lifecycle::Finalizing);
+        QCOMPARE(f.queue->find(a)->runId, run);
+        const QString ended = QStringLiteral(
+            "SELECT result || '/' || end_cause || '/' || result_recorded || '/' || "
+            "finalization_state || '/' || active_ms FROM post_runs WHERE run_id=?");
+        QCOMPARE(f.scalar(ended, { run }).toString(),
+                 QStringLiteral("success/normal/1/nzb_pending/0"));
+        QCOMPARE(f.scalar(QStringLiteral("SELECT status FROM posts WHERE id=?"), { a }).toString(),
+                 QStringLiteral("success"));
+        // Taken up again: the result it has is kept, never written twice.
+        HistoryQueueStore adapter(f.store.get());
+        PostQueue again(&adapter, QStringLiteral("queue-A"));
+        QVERIFY(again.load());
+        facts = f.store->restoreFacts(a, &error);
+        QVERIFY2(facts, qPrintable(error));
+        QVERIFY(facts->resultRecorded);
+        const RestoreDecision same = decideRestore(*again.find(a), *facts, RestoreChecks{});
+        QCOMPARE(same.step, RestoreStep::Finalize);
+        QVERIFY(again.engineRestore(a, same, *facts));
+        QCOMPARE(again.find(a)->runId, run);
+        QCOMPARE(f.scalar(ended, { run }).toString(),
+                 QStringLiteral("success/normal/1/nzb_pending/0"));
+        // A post stopped by hand with articles left keeps its own result.
+        const qint64 b = f.add(QStringLiteral("stopped"));
+        QVERIFY(f.queue->engineActivate(b));
+        const QString stopped = f.queue->find(b)->runId;
+        beginManifest(f, b, true);
+        AttemptResult manual;
+        manual.postId = b;
+        manual.runId = stopped;
+        manual.result = QStringLiteral("cancelled");
+        manual.endCause = QStringLiteral("user_stop");
+        manual.activeMs = 4000;
+        QVERIFY(f.queue->engineRecordResult(manual));
+        facts = f.store->restoreFacts(b, &error);
+        QVERIFY2(facts, qPrintable(error));
+        QVERIFY(facts->resultRecorded);
+        QVERIFY(facts->filesRemaining > 0);
+        const RestoreDecision kept = decideRestore(*f.queue->find(b), *facts, RestoreChecks{});
+        QCOMPARE(kept.step, RestoreStep::Finalize);
+        QVERIFY(f.queue->engineRestore(b, kept, *facts));
+        QCOMPARE(f.scalar(ended, { stopped }).toString(),
+                 QStringLiteral("cancelled/user_stop/1/nzb_pending/4000"));
+    }
+
+    void aPostedArticleWithoutItsMessageIdIsNeverTakenForSent()
+    {
+        Fixture f;
+        QString error;
+        const qint64 a = f.add(QStringLiteral("unusable"));
+        QVERIFY(f.queue->engineActivate(a));
+        const QString run = f.queue->find(a)->runId;
+        beginManifest(f, a, true, 1);
+        f.scalar(QStringLiteral("UPDATE post_articles SET status='posted', msg_id=NULL WHERE "
+                                "file_id IN (SELECT id FROM post_files WHERE post_id=?)"),
+                 { a });
+        // Posted, but no NZB can name it: never a success written for it (lot C6.5).
+        const auto facts = f.store->restoreFacts(a, &error);
+        QVERIFY2(facts, qPrintable(error));
+        QVERIFY(!facts->manifestConsistent);
+        const RestoreDecision decision = decideRestore(*f.queue->find(a), *facts, RestoreChecks{});
+        QCOMPARE(decision.reason.code, QStringLiteral("manifest_incomplete"));
+        QVERIFY(f.queue->engineRestore(a, decision, *facts));
+        // Its cut attempt ends for a technical cause, the post blocked.
+        QCOMPARE(f.scalar(QStringLiteral("SELECT end_cause || '/' || state FROM post_runs WHERE "
+                                         "run_id=?"),
+                          { run })
+                     .toString(),
+                 QStringLiteral("technical/interrupted"));
+        QVERIFY(f.scalar(QStringLiteral("SELECT status FROM posts WHERE id=?"), { a }).toString()
+                != QLatin1String("success"));
+        QCOMPARE(f.queue->find(a)->blocked.code, QStringLiteral("manifest_incomplete"));
+    }
+
+    void aDeliverableIsNeverRebuiltFromWhatNoNzbCanName()
+    {
+        Fixture f;
+        QString error;
+        const qint64 a = f.add(QStringLiteral("named"));
+        QVERIFY(f.queue->engineActivate(a));
+        auto facts = f.store->deliverableFacts(a, f.queue->find(a)->runId, &error);
+        QVERIFY2(facts, qPrintable(error));
+        QVERIFY(!facts->engaged);
+        QVERIFY(!facts->posted);
+        beginManifest(f, a, true, 1, 2);
+        f.scalar(QStringLiteral("UPDATE post_articles SET status='posted' WHERE file_id IN "
+                                "(SELECT id FROM post_files WHERE post_id=?)"),
+                 { a });
+        facts = f.store->deliverableFacts(a, f.queue->find(a)->runId, &error);
+        QVERIFY2(facts, qPrintable(error));
+        QVERIFY(facts->engaged && facts->intact && facts->posted);
+        // A posted article its NZB could not name: never whole (lot C6.5),
+        // whatever the result of its run; one still to send is no gap.
+        f.scalar(QStringLiteral("UPDATE post_articles SET msg_id=NULL WHERE file_id IN (SELECT id "
+                                "FROM post_files WHERE post_id=? AND ordinal=2)"),
+                 { a });
+        facts = f.store->deliverableFacts(a, f.queue->find(a)->runId, &error);
+        QVERIFY(!facts->intact);
+        QVERIFY(facts->posted);
+        f.scalar(QStringLiteral("UPDATE post_articles SET status='pending' WHERE file_id IN "
+                                "(SELECT id FROM post_files WHERE post_id=? AND ordinal=2)"),
+                 { a });
+        facts = f.store->deliverableFacts(a, f.queue->find(a)->runId, &error);
+        QVERIFY(facts->intact);
+        QVERIFY(facts->posted);
     }
 
     void aManifestShortOfAFileOrChangedSinceIsNeverTakenForWhole()
