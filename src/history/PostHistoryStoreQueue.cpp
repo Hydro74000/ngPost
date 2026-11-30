@@ -2424,6 +2424,34 @@ std::optional<QStringList> PostHistoryStore::historyOwners(QString *error)
                     error);
 }
 
+std::optional<QList<PostHistoryStore::HeldArtifactSet>> PostHistoryStore::heldArtifactSets(
+    QString *error)
+{
+    if (!initialize(error))
+        return std::nullopt;
+    QSqlDatabase db = _database(error);
+    QSqlQuery q(db);
+    q.prepare(QStringLiteral("SELECT s.artifact_set_id, s.post_id, COALESCE(p.owner_id, ''), "
+                             "s.root, s.state, s.bytes FROM post_artifact_sets s JOIN posts p ON "
+                             "p.id=s.post_id WHERE s.state<>'discarded' ORDER BY s.post_id, "
+                             "s.generation"));
+    if (!q.exec()) {
+        _setQueryError(error, q);
+        return std::nullopt;
+    }
+    QList<HeldArtifactSet> sets;
+    while (q.next())
+        sets << HeldArtifactSet{ q.value(0).toString(), q.value(1).toLongLong(),
+                                 q.value(2).toString(), q.value(3).toString(),
+                                 q.value(4).toString(), q.value(5).toLongLong() };
+    // Cut short: never taken for all of them (a budget would think it free).
+    if (q.lastError().isValid()) {
+        _setQueryError(error, q);
+        return std::nullopt;
+    }
+    return sets;
+}
+
 std::optional<QString> PostHistoryStore::queueFirstEnqueued(const QString &queueId, QString *error)
 {
     const auto first = _strings(QStringLiteral("SELECT COALESCE(MIN(enqueued_at), '') FROM "

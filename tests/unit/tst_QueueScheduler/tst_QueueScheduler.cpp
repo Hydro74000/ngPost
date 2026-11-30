@@ -10,6 +10,7 @@
 #include "QueueTestHelpers.h"
 #include "queue/FakeQueueExecutor.h"
 #include "queue/InMemoryQueueStore.h"
+#include "queue/QueueResourceGuard.h"
 #include "queue/QueueScheduler.h"
 
 #include <QSignalSpy>
@@ -1346,6 +1347,94 @@ private slots:
         settle();
         QVERIFY(f.queue.find(a));
         QCOMPARE(f.state(a), Lifecycle::Queued);
+    }
+
+    // --- QueueResourceGuard (lot C6.7) -----------------------------------------------------
+
+    //! What a preparation writes: archives about the size of their sources,
+    //! PAR2 a percentage of what it protects, a margin per file; a source that
+    //! grew takes the higher size; unknown, nothing is told; never an overflow.
+    void aPreparationIsEstimatedFromItsSourcesArchivesAndPar2()
+    {
+        QueueEntry entry;
+        entry.sourceBytes = 1000;
+        entry.options.sources = { PersistedSource{} };
+        entry.options.job.doCompress = true;
+        entry.options.job.doPar2 = true;
+        entry.options.job.par2Pct = 10;
+        const qint64 per = QueueResourceGuard::kPerFileOverhead;
+        QCOMPARE(QueueResourceGuard::estimate(entry), 1000 + 100 + per);
+        QCOMPARE(QueueResourceGuard::estimate(entry, 2000), 2000 + 200 + per); // it grew
+        QCOMPARE(QueueResourceGuard::estimate(entry, 500), 1000 + 100 + per);  // the higher
+        entry.options.job.doCompress = false;                                  // PAR2 alone
+        QCOMPARE(QueueResourceGuard::estimate(entry), 100 + per);
+        entry.options.job.doPar2 = false; // nothing written beside the sources
+        QCOMPARE(QueueResourceGuard::estimate(entry), 0);
+        entry.options.job.doCompress = true;
+        entry.sourceBytes = 0;
+        QCOMPARE(QueueResourceGuard::estimate(entry), -1); // cannot be told
+        // Saturated, never negative.
+        entry.sourceBytes = std::numeric_limits<qint64>::max() / 2 + 1;
+        entry.options.job.doPar2 = true;
+        entry.options.job.par2Pct = 200;
+        QCOMPARE(QueueResourceGuard::estimate(entry), std::numeric_limits<qint64>::max());
+        QCOMPARE(QueueResourceGuard::saturatedPercent(std::numeric_limits<qint64>::max(), 150),
+                 std::numeric_limits<qint64>::max());
+        QCOMPARE(QueueResourceGuard::saturatedPercent(199, 50), qint64(99));
+    }
+
+    //! Roots on one file system are one storage. What sets hold there is said,
+    //! never taken off the free space (it reflects them); what preparations of
+    //! this session have still to write is. A room or a size that cannot be
+    //! told fits nothing.
+    void theGuardTakesOffOnlyWhatIsStillToBeWritten()
+    {
+        const QHash<QString, QString> storages{
+            { QStringLiteral("/tmp/a"), QStringLiteral("disk") },
+            { QStringLiteral("/alias/a"), QStringLiteral("disk") },
+            { QStringLiteral("/ram"), QStringLiteral("ram") }
+        };
+        QHash<QString, qint64> free{ { QStringLiteral("disk"), 10'000'000 },
+                                     { QStringLiteral("ram"), 1'000'000 } };
+        QueueResourceGuard guard([&storages](const QString &root) {
+            return storages.value(root);
+        }, [&storages, &free](const QString &root) {
+            return free.value(storages.value(root), -1);
+        }, 1'000'000);
+        HeldSet verified; // prepared, held, or kept by keepRar: on disk already
+        verified.root = QStringLiteral("/alias/a");
+        verified.bytes = 5'000'000;
+        HeldSet foreign; // another session's, being written: its growth unknown here
+        foreign.root = QStringLiteral("/tmp/a");
+        foreign.bytes = 500;
+        HeldSet running; // this session's preparation under way
+        running.root = QStringLiteral("/tmp/a");
+        running.bytes = 1'000'000;
+        running.preparing = true;
+        running.expected = 3'000'000;
+        guard.setHeldSets({ verified, foreign, running });
+        QCOMPARE(guard.storageOf(QStringLiteral("/alias/a")), QStringLiteral("disk"));
+        QCOMPARE(guard.occupied(QStringLiteral("/tmp/a")), qint64(6'000'500));
+        QCOMPARE(guard.upcoming(QStringLiteral("/alias/a")), qint64(2'000'000));
+        QCOMPARE(guard.occupied(QStringLiteral("/ram")), qint64(0));
+        // 10 MB free, 2 MB to come, 1 MB margin: 7 MB fit, not one byte more.
+        QueueResourceGuard::Fit fit = guard.fits(7'000'000, QStringLiteral("/tmp/a"));
+        QVERIFY(fit.fits);
+        QCOMPARE(fit.required, qint64(8'000'000));
+        QCOMPARE(fit.free, qint64(10'000'000));
+        QCOMPARE(fit.upcoming, qint64(2'000'000));
+        QVERIFY(!guard.fits(7'000'001, QStringLiteral("/alias/a")).fits);
+        // Another storage, its own room.
+        QVERIFY(!guard.fits(1, QStringLiteral("/ram")).fits); // the margin alone fills it
+        free[QStringLiteral("ram")] = 3'000'000;
+        QVERIFY(guard.fits(2'000'000, QStringLiteral("/ram")).fits);
+        // Unknown: the size, the room, a preparation's own estimate.
+        QVERIFY(!guard.fits(-1, QStringLiteral("/ram")).fits);
+        free.remove(QStringLiteral("ram"));
+        QVERIFY(!guard.fits(1, QStringLiteral("/ram")).fits);
+        running.expected = -1;
+        guard.setHeldSets({ verified, running });
+        QVERIFY(!guard.fits(1, QStringLiteral("/tmp/a")).fits);
     }
 };
 

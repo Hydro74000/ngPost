@@ -3185,6 +3185,43 @@ private slots:
         return gone.acquire() ? gone.ownerId() : QString();
     }
 
+    //! Every set not discarded, of any post and owner, is what the temporary
+    //! space holds; a discarded one is not (lot C6.7).
+    void heldSetsAreEverySetNotDiscarded()
+    {
+        Fixture f;
+        QString error;
+        const qint64 a = f.add(QStringLiteral("a"), true);
+        const qint64 b = f.add(QStringLiteral("b"), true);
+        int generation = 0;
+        for (const auto &[post, id] : { std::pair<qint64, QString>{ a, QStringLiteral("set-a1") },
+                                        std::pair<qint64, QString>{ a, QStringLiteral("set-a2") },
+                                        std::pair<qint64, QString>{ b, QStringLiteral("set-b") } })
+            QVERIFY2(f.store->createArtifactSet({ id,
+                                                  post,
+                                                  f.queue->find(post)->runId,
+                                                  ++generation,
+                                                  0,
+                                                  QStringLiteral("/r-%1").arg(id),
+                                                  QStringLiteral("/r-%1/a").arg(id),
+                                                  {} },
+                                                &error),
+                     qPrintable(error));
+        f.scalar(QStringLiteral("UPDATE post_artifact_sets SET bytes=123 WHERE "
+                                "artifact_set_id='set-b'"));
+        f.scalar(QStringLiteral("UPDATE posts SET owner_id='owner-B' WHERE id=?"), { b });
+        QVERIFY2(f.store->discardArtifactSet(a, QStringLiteral("set-a1"), &error),
+                 qPrintable(error));
+        const auto held = f.store->heldArtifactSets(&error);
+        QVERIFY2(held, qPrintable(error));
+        QCOMPARE(held->size(), 2);
+        QCOMPARE(held->at(0).setId, QStringLiteral("set-a2"));
+        QCOMPARE(held->at(1).setId, QStringLiteral("set-b"));
+        QCOMPARE(held->at(1).bytes, qint64(123));
+        QCOMPARE(held->at(1).ownerId, QStringLiteral("owner-B"));
+        QCOMPARE(held->at(1).root, QStringLiteral("/r-set-b"));
+    }
+
     //! The lots of owners gone, found at one start, come in together, the
     //! oldest first (its first entry), each in its own order (§5.1, C6.6b).
     void lotsFoundTogetherComeInOldestFirst()

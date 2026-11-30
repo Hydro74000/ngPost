@@ -547,6 +547,19 @@ public:
     std::optional<QStringList> historyOwners(QString *error = nullptr);
     //! Queues holding posts of @p ownerId.
     std::optional<QStringList> queuesOwnedBy(const QString &ownerId, QString *error = nullptr);
+    //! A set kept on disk, as the history records it (lot C6.7).
+    struct HeldArtifactSet
+    {
+        QString setId;
+        qint64 postId = 0;
+        QString ownerId; //!< empty: nobody's
+        QString root;
+        QString state;
+        qint64 bytes = 0;
+    };
+    //! Every set not discarded, of any post and owner: what the temporary
+    //! space holds (plan_queue.md §5.5). The whole list, or nothing and an error.
+    std::optional<QList<HeldArtifactSet>> heldArtifactSets(QString *error = nullptr);
     //! When the first entry of queue @p queueId was enqueued (lot C6.6b): the
     //! order lots found together are imported in (plan_queue.md §5.1).
     std::optional<QString> queueFirstEnqueued(const QString &queueId, QString *error = nullptr);

@@ -13,6 +13,7 @@ SOURCES += \
     $$PWD/PostQueue.cpp \
     $$PWD/QueueCapabilities.cpp \
     $$PWD/QueuePreview.cpp \
+    $$PWD/QueueResourceGuard.cpp \
     $$PWD/QueueRestore.cpp \
     $$PWD/QueueScheduler.cpp \
     $$PWD/QueueTypes.cpp
@@ -27,6 +28,7 @@ HEADERS += \
     $$PWD/QueueEntry.h \
     $$PWD/QueueExecutor.h \
     $$PWD/QueuePreview.h \
+    $$PWD/QueueResourceGuard.h \
     $$PWD/QueueRestore.h \
     $$PWD/QueueScheduler.h \
     $$PWD/QueueStore.h \

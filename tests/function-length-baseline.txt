@@ -1173,6 +1173,7 @@
 24	src/history/PostHistoryStoreQueue.cpp	PostHistoryStore::commitQueueTransaction( const QueueTransaction & transaction)
 34	src/history/PostHistoryStoreQueue.cpp	PostHistoryStore::deliverableFacts( qint64 postId , const QString & runId , QString * error)
 10	src/history/PostHistoryStoreQueue.cpp	PostHistoryStore::hasFinalizedRun( qint64 postId , QString * error)
+27	src/history/PostHistoryStoreQueue.cpp	PostHistoryStore::heldArtifactSets( QString * error)
 7	src/history/PostHistoryStoreQueue.cpp	PostHistoryStore::historyOwners( QString * error)
 16	src/history/PostHistoryStoreQueue.cpp	PostHistoryStore::loadQueueSnapshot( const QString & queueId , QString * error)
 25	src/history/PostHistoryStoreQueue.cpp	PostHistoryStore::manifestIntact( qint64 postId , QString * error)
@@ -2104,6 +2105,16 @@
 6	src/queue/QueuePreview.cpp	queue::previewBudget()
 1	src/queue/QueuePreview.h	queue::QueuePreview::executor()
 1	src/queue/QueuePreview.h	queue::QueuePreview::queue()
+6	src/queue/QueueResourceGuard.cpp	queue::QueueResourceGuard::QueueResourceGuard( StorageOf storageOf , FreeBytes freeBytes , qint64 marginBytes)
+21	src/queue/QueueResourceGuard.cpp	queue::QueueResourceGuard::estimate( const QueueEntry & entry , qint64 measuredSourceBytes)
+13	src/queue/QueueResourceGuard.cpp	queue::QueueResourceGuard::fits( qint64 estimate , const QString & root) const
+9	src/queue/QueueResourceGuard.cpp	queue::QueueResourceGuard::occupied( const QString & root) const
+6	src/queue/QueueResourceGuard.cpp	queue::QueueResourceGuard::saturatedAdd( qint64 a , qint64 b)
+11	src/queue/QueueResourceGuard.cpp	queue::QueueResourceGuard::saturatedPercent( qint64 bytes , qint64 percent)
+5	src/queue/QueueResourceGuard.cpp	queue::QueueResourceGuard::storageOf( const QString & root) const
+15	src/queue/QueueResourceGuard.cpp	queue::QueueResourceGuard::upcoming( const QString & root) const
+1	src/queue/QueueResourceGuard.h	queue::QueueResourceGuard::heldSets() const
+1	src/queue/QueueResourceGuard.h	queue::QueueResourceGuard::setHeldSets( QList<HeldSet> sets)
 8	src/queue/QueueRestore.cpp	queue::blocked( const QString & code , const RestoreFacts & facts)
 7	src/queue/QueueRestore.cpp	queue::cut( const RestoreFacts & facts)
 58	src/queue/QueueRestore.cpp	queue::decideRestore( const QueueEntry & entry , const RestoreFacts & facts , const RestoreChecks & checks)
