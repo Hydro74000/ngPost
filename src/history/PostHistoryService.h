@@ -88,6 +88,10 @@ public:
                           const QString &path,
                           const QString &identityJson,
                           QString *error = nullptr);
+    //! Runs @p work on the history store, on its worker, and waits for it (lot
+    //! C6.6b): what claims, normalizes and restores a queue at start-up. False
+    //! when there is no worker.
+    bool runOnStore(const std::function<void(PostHistoryStore &)> &work);
     //! preparationrecovery::recover() of @p postId on the worker (lot C6.5):
     //! @p released tells it is nobody's again. False when the history failed.
     bool recoverPost(qint64 postId, bool *released, QString *error = nullptr);

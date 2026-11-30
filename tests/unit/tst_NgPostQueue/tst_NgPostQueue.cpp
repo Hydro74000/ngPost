@@ -82,6 +82,19 @@ struct Env
             return false;
         }
         root = sandbox.rootPath();
+        return boot(error, extraConfig);
+    }
+
+    //! A new ngPost on the same history, the previous one gone without
+    //! closing anything: its queue left as it was, its lock released.
+    bool reboot(QString *error, const QString &extraConfig = {})
+    {
+        ngPost.reset();
+        return boot(error, extraConfig);
+    }
+
+    bool boot(QString *error, const QString &extraConfig)
+    {
         qputenv("NGPOST_QUEUE_ENGINE", queueEngine ? "1" : "0"); // read once, when built
         ngPost = std::make_unique<NgPost>(argc, argv);
         QFile conf(PathHelper::configFilePath());
@@ -1050,6 +1063,235 @@ private slots:
         QCOMPARE(queue->find(id)->lifecycle, Lifecycle::Recovering);
         QCOMPARE(env.mock.receivedArticles().size(), 0);
         QVERIFY(!QFileInfo::exists(env.root + QStringLiteral("/away.nzb")));
+    }
+
+    // --- start-up restoration (lot C6.6b) --------------------------------------------------
+
+    //! Posts a session queued, nothing sent, then that session gone without
+    //! closing anything (a crash): its queue left as it was, its lock released.
+    static void queuedThenGone(Env &env, const QStringList &names, QList<qint64> *ids)
+    {
+        for (const QString &name : names) {
+            const NgPost::QueueAdmission admission = env.ngPost->admitPost(env.post(name),
+                                                                           Origin::Quick);
+            QVERIFY2(admission.accepted, qPrintable(admission.error));
+            *ids << admission.postId;
+            env.ngPost->pause(); // nothing starts
+        }
+    }
+
+    static QList<qint64> orderOf(Env &env, Domain domain)
+    {
+        queue::PostQueue *queue = env.ngPost->postQueue();
+        return queue ? queue->order(domain) : QList<qint64>();
+    }
+
+    void aRestartRestoresTheQueuePausedWhenAWindowAsks()
+    {
+        Env env;
+        QString error;
+        QVERIFY2(env.start(&error), qPrintable(error));
+        QList<qint64> ids;
+        queuedThenGone(env, { QStringLiteral("r1"), QStringLiteral("r2") }, &ids);
+        if (QTest::currentTestFailed())
+            return;
+        QVERIFY2(env.reboot(&error), qPrintable(error));
+        env.ngPost->restorePersistedQueueForTest(true);
+        // The same posts, in their order, paused by the restoration: nothing
+        // is sent before the user says so.
+        QCOMPARE(orderOf(env, Domain::Session), ids);
+        QVERIFY(env.ngPost->queueRestorePausedForTest());
+        QVERIFY(env.ngPost->isPaused());
+        QCOMPARE(env.settledArticles(), 0);
+        env.ngPost->resume();
+        QTRY_VERIFY_WITH_TIMEOUT(orderOf(env, Domain::Session).isEmpty(), 30000);
+        QVERIFY(QFileInfo::exists(env.root + QStringLiteral("/r1.nzb")));
+        QVERIFY(QFileInfo::exists(env.root + QStringLiteral("/r2.nzb")));
+    }
+
+    void aDaemonRestartRunsTheQueueUnderAuto()
+    {
+        Env env;
+        QString error;
+        QVERIFY2(env.start(&error), qPrintable(error));
+        QList<qint64> ids;
+        queuedThenGone(env, { QStringLiteral("a1"), QStringLiteral("a2") }, &ids);
+        if (QTest::currentTestFailed())
+            return;
+        QVERIFY2(env.reboot(&error, QStringLiteral("QUEUE_RESTORE = auto\n")), qPrintable(error));
+        env.ngPost->restorePersistedQueueForTest(false);
+        QVERIFY(!env.ngPost->queueRestorePausedForTest());
+        QTRY_VERIFY_WITH_TIMEOUT(orderOf(env, Domain::Session).isEmpty(), 30000);
+        QVERIFY(QFileInfo::exists(env.root + QStringLiteral("/a1.nzb")));
+        QVERIFY(QFileInfo::exists(env.root + QStringLiteral("/a2.nzb")));
+    }
+
+    //! Without a window, by default, an earlier session's lot is kept apart:
+    //! never run, new posts run; once kept apart, it stays so even under
+    //! QUEUE_RESTORE = auto at the next start.
+    void aDaemonRestartKeepsAnEarlierLotApartByDefault()
+    {
+        Env env;
+        QString error;
+        QVERIFY2(env.start(&error), qPrintable(error));
+        QList<qint64> ids;
+        queuedThenGone(env, { QStringLiteral("d1"), QStringLiteral("d2") }, &ids);
+        if (QTest::currentTestFailed())
+            return;
+        QVERIFY2(env.reboot(&error, QStringLiteral("QUEUE_RESTORE = paused\n")), qPrintable(error));
+        env.ngPost->restorePersistedQueueForTest(false); // paused needs a window: never
+        QVERIFY(orderOf(env, Domain::Session).isEmpty());
+        QCOMPARE(orderOf(env, Domain::Deferred), ids);
+        QVERIFY(!env.ngPost->queueRestorePausedForTest());
+        const NgPost::QueueAdmission fresh = env.ngPost->admitPost(env.post(QStringLiteral("d3")),
+                                                                   Origin::Cli);
+        QVERIFY2(fresh.accepted, qPrintable(fresh.error));
+        QTRY_VERIFY_WITH_TIMEOUT(QFileInfo::exists(env.root + QStringLiteral("/d3.nzb")), 30000);
+        QTRY_VERIFY_WITH_TIMEOUT(orderOf(env, Domain::Session).isEmpty(), 10000);
+        QVERIFY(!QFileInfo::exists(env.root + QStringLiteral("/d1.nzb")));
+
+        QVERIFY2(env.reboot(&error, QStringLiteral("QUEUE_RESTORE = auto\n")), qPrintable(error));
+        env.ngPost->restorePersistedQueueForTest(false);
+        QVERIFY(orderOf(env, Domain::Session).isEmpty());
+        QCOMPARE(orderOf(env, Domain::Deferred), ids);
+        QTest::qWait(1000);
+        QVERIFY(!QFileInfo::exists(env.root + QStringLiteral("/d1.nzb")));
+        QVERIFY(!QFileInfo::exists(env.root + QStringLiteral("/d2.nzb")));
+    }
+
+    //! A classic command line run claims nothing: an earlier session's lot
+    //! stays in its own queue, with its owner, for a window or a daemon.
+    void aClassicRunNeverClaimsAnEarlierLot()
+    {
+        Env env;
+        QString error;
+        QVERIFY2(env.start(&error), qPrintable(error));
+        QList<qint64> ids;
+        queuedThenGone(env, { QStringLiteral("c1") }, &ids);
+        if (QTest::currentTestFailed())
+            return;
+        const QString earlier = env.scalar(QStringLiteral(
+                                               "SELECT queue_id FROM post_queue WHERE post_id=%1")
+                                               .arg(ids.first()))
+                                    .toString();
+        const QString owner = env.scalar(QStringLiteral("SELECT owner_id FROM posts WHERE id=%1")
+                                             .arg(ids.first()))
+                                  .toString();
+        QVERIFY2(env.reboot(&error), qPrintable(error));
+        const NgPost::QueueAdmission fresh = env.ngPost->admitPost(env.post(QStringLiteral("c2")),
+                                                                   Origin::Cli);
+        QVERIFY2(fresh.accepted, qPrintable(fresh.error));
+        QCOMPARE(orderOf(env, Domain::Session), QList<qint64>{ fresh.postId });
+        QCOMPARE(env.scalar(QStringLiteral("SELECT queue_id FROM post_queue WHERE post_id=%1")
+                                .arg(ids.first()))
+                     .toString(),
+                 earlier);
+        QCOMPARE(env.scalar(
+                        QStringLiteral("SELECT owner_id FROM posts WHERE id=%1").arg(ids.first()))
+                     .toString(),
+                 owner);
+        QTRY_VERIFY_WITH_TIMEOUT(QFileInfo::exists(env.root + QStringLiteral("/c2.nzb")), 30000);
+        QVERIFY(!QFileInfo::exists(env.root + QStringLiteral("/c1.nzb")));
+    }
+
+    //! Restarted twice without ever resuming: the same posts, once each; a
+    //! post nobody holds, cut while posting, normalized only by a start that
+    //! acquires it, never by a read of the history.
+    void aRepeatedRestartNeverDuplicatesAndNormalizesOnlyWhatItAcquires()
+    {
+        Env env;
+        QString error;
+        QVERIFY2(env.start(&error), qPrintable(error));
+        QList<qint64> ids;
+        queuedThenGone(env, { QStringLiteral("t1"), QStringLiteral("t2") }, &ids);
+        if (QTest::currentTestFailed())
+            return;
+        // An earlier build's post cut while posting, nobody's, out of any queue.
+        const NgPost::QueueAdmission legacy = env.ngPost->admitPost(env.post(
+                                                                        QStringLiteral("legacy")),
+                                                                    Origin::Cli);
+        QVERIFY2(legacy.accepted, qPrintable(legacy.error));
+        queue::PostQueue *queue = env.ngPost->postQueue();
+        QVERIFY(queue->remove({ legacy.postId }, RemovePolicy::Default, queue->view()).ok());
+        QVERIFY(env.sql(QStringLiteral("UPDATE posts SET status='posting', owner_id=NULL WHERE "
+                                       "id=%1")
+                            .arg(legacy.postId)));
+        for (int start = 0; start < 2; ++start) {
+            QVERIFY2(env.reboot(&error), qPrintable(error));
+            // A read of the history normalizes nothing (lot C6.6b).
+            if (start == 0)
+                QCOMPARE(env.scalar(QStringLiteral("SELECT status FROM posts WHERE id=%1")
+                                        .arg(legacy.postId))
+                             .toString(),
+                         QStringLiteral("posting"));
+            env.ngPost->restorePersistedQueueForTest(true);
+            QCOMPARE(orderOf(env, Domain::Session), ids);
+            QCOMPARE(env.scalar(QStringLiteral("SELECT COUNT(*) FROM post_queue")).toInt(), 2);
+        }
+        QCOMPARE(env.scalar(
+                        QStringLiteral("SELECT status FROM posts WHERE id=%1").arg(legacy.postId))
+                     .toString(),
+                 QStringLiteral("cancelled"));
+        QCOMPARE(env.settledArticles(), 0);
+    }
+
+    //! A post finished and let go of before a restart: nothing of it is taken
+    //! up again, its NZB the same, nothing sent.
+    void aRestartAfterAFinishedPostTouchesNothing()
+    {
+        Env env;
+        QString error;
+        QVERIFY2(env.start(&error), qPrintable(error));
+        const NgPost::QueueAdmission done = env.ngPost->admitPost(env.post(QStringLiteral("f1")),
+                                                                  Origin::Cli);
+        QVERIFY2(done.accepted, qPrintable(done.error));
+        const QString nzbPath = env.root + QStringLiteral("/f1.nzb");
+        QTRY_VERIFY_WITH_TIMEOUT(QFileInfo::exists(nzbPath)
+                                     && orderOf(env, Domain::Session).isEmpty(),
+                                 30000);
+        QTRY_VERIFY_WITH_TIMEOUT(env.scalar(QStringLiteral(
+                                                "SELECT owner_id IS NULL FROM posts WHERE id=%1")
+                                                .arg(done.postId))
+                                     .toBool(),
+                                 10000);
+        const QByteArray nzb = contentsOf(nzbPath);
+        const int sent = env.settledArticles();
+        QVERIFY2(env.reboot(&error), qPrintable(error));
+        env.ngPost->restorePersistedQueueForTest(true);
+        QVERIFY(orderOf(env, Domain::Session).isEmpty());
+        QVERIFY(!env.ngPost->queueRestorePausedForTest());
+        QCOMPARE(contentsOf(nzbPath), nzb);
+        QCOMPARE(env.settledArticles(), sent);
+        QVERIFY(env.scalar(QStringLiteral("SELECT owner_id IS NULL FROM posts WHERE id=%1")
+                               .arg(done.postId))
+                    .toBool());
+    }
+
+    //! The history refused to hand an earlier lot over: the queue stays paused,
+    //! and resuming it asks again, with the same owner and queue.
+    void aClaimRefusedIsAskedAgainWhenTheQueueResumes()
+    {
+        Env env;
+        QString error;
+        QVERIFY2(env.start(&error), qPrintable(error));
+        QList<qint64> ids;
+        queuedThenGone(env, { QStringLiteral("g1") }, &ids);
+        if (QTest::currentTestFailed())
+            return;
+        QVERIFY2(env.reboot(&error), qPrintable(error));
+        QVERIFY(env.sql(QStringLiteral("CREATE TRIGGER refuse_claim BEFORE UPDATE ON post_queue "
+                                       "BEGIN SELECT RAISE(ABORT, 'injected'); END")));
+        env.ngPost->restorePersistedQueueForTest(true);
+        QVERIFY(orderOf(env, Domain::Session).isEmpty());
+        QVERIFY(env.ngPost->queueRestorePausedForTest());
+        // Still refused: resuming leaves it paused.
+        env.ngPost->resume();
+        QVERIFY(env.ngPost->queueRestorePausedForTest());
+        QVERIFY(orderOf(env, Domain::Session).isEmpty());
+        QVERIFY(env.sql(QStringLiteral("DROP TRIGGER refuse_claim")));
+        env.ngPost->resume();
+        QVERIFY(!env.ngPost->queueRestorePausedForTest());
+        QTRY_VERIFY_WITH_TIMEOUT(QFileInfo::exists(env.root + QStringLiteral("/g1.nzb")), 30000);
     }
 
     //! A post of the history everything was posted for, never finalized and

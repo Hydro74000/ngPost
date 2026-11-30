@@ -6,9 +6,11 @@
 // actually taking its lock: only an owner proven gone is claimed, its lock
 // held until its queues and its journals out of any queue are this session's.
 // A live owner is left alone; an owner whose lock cannot be told (permissions,
-// a malformed id) is left alone and said. Owners are taken one at a time, in
-// a fixed order: two ngPost starting together never wait on each other, and
-// the one that loses the race claims nothing.
+// a malformed id) is left alone and said. Owners are probed one at a time, in
+// a fixed order, each lock only tried, never waited for: two ngPost starting
+// together never wait on each other, and the one that loses the race claims
+// nothing. The lots of all owners gone are then imported together, the
+// oldest first (by their first entry), each in its own order (lot C6.6b).
 //
 //========================================================================
 

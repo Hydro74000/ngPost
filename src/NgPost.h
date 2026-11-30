@@ -65,10 +65,17 @@ class PostQueue;
 class QueueScheduler;
 struct QueueEntry;
 } // namespace queue
+namespace orphanclaims
+{
+struct Result;
+} // namespace orphanclaims
 
 #define NB_ARTICLES_TO_PREPARE_PER_CONNECTION 3
 
+#include "history/QueueReconstruction.h"
+
 #include <QTimer>
+#include <optional>
 #include <random>
 #include <string>
 #include <vector>
@@ -122,6 +129,7 @@ public:
         NO_RESUME_AUTO,
         SOCK_TIMEOUT,
         PREPARE_PACKING,
+        QUEUE_RESTORE,
         INPUT,
         OUTPUT,
         NZB_PATH,
@@ -517,6 +525,42 @@ private:
     void _recordFinishedJob(PostingJob *job);
 
     bool _ensureQueueEngine();
+    //! The owner lock (kept once taken) and the session queue, its lots
+    //! claimed first into @p claimInto at start-up (lot C6.6b), then loaded.
+    bool _openQueue(std::optional<queue::Domain> claimInto = std::nullopt,
+                    orphanclaims::Result *claimed = nullptr);
+    //! The executor and the scheduler of the queue opened.
+    bool _startQueue();
+
+    //! What a start does with the posts an earlier session left queued
+    //! (QUEUE_RESTORE, plan_queue.md §7, lot C6.6b).
+    enum class QueueRestore {
+        Default, //!< not configured: ask with a window, never without
+        Ask,     //!< restored, the queue paused (a banner asks, lot C7a)
+        Paused,  //!< restored, the queue paused
+        Auto,    //!< restored and run
+        Never    //!< kept apart (deferred), never run until asked
+    };
+    QueueRestore _queueRestore = QueueRestore::Default;
+    QueueRestore _effectiveQueueRestore(bool gui);
+    QString _queueRestoreLine() const;
+    //! The barrier of a start (GUI, or a daemon): claimed, normalized,
+    //! recovered and rebuilt before any History snapshot or folder scan.
+    void _restorePersistedQueue(bool gui);
+    void _claimAtStart(queue::Domain into, orphanclaims::Result *claimed);
+    bool _rebuildRestoredQueue();
+    //! A restoration not complete is done again before the queue may run.
+    bool _completeRestoration();
+    //! A command line post or resume: only what nobody holds is normalized.
+    void _normalizeLegacyPosts();
+    queuerestore::StoreAccess _storeAccess() const;
+    queuerestore::Hooks _restoreHooks() const;
+    QString _sessionQueueId;                      //!< chosen with the owner lock, kept with it
+    bool _queueRestorePaused = false;             //!< paused by a restoration, not by the user
+    bool _restoreIncomplete = false;              //!< done again before the queue may run
+    std::optional<queue::Domain> _retryClaimInto; //!< a claim to ask again, and where to
+    bool _legacyNormalized = false;
+    QStringList _monitorFoldersAfterRestore; //!< --monitor, once the restoration is done
     void _stopQueueRuntimes();
     void _releaseQueueOwner();
     PersistedQueueOptions _queueRecipe(const PostingJobOptions &options) const;
@@ -798,6 +842,8 @@ public:
     }
     int shutdownStartCountForTest() const { return _shutdownStartCount; }
     bool ensureHistoryStoreForTest() { return _ensureHistoryStore(); }
+    void restorePersistedQueueForTest(bool gui) { _restorePersistedQueue(gui); }
+    bool queueRestorePausedForTest() const { return _queueRestorePaused; }
     void postMonitoredForTest(const QFileInfo &file) { _post(file, QString()); }
     void setAdmissionRetryBaseMsForTest(int ms) { _admissionRetryBaseMs = ms; }
     int pendingAdmissionRetriesForTest() const { return int(_admissionRetries.size()); }

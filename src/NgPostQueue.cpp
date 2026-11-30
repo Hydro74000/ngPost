@@ -21,7 +21,9 @@
 #include "PostingJobExecutor.h"
 #include "PostingJobOptionsCodec.h"
 #include "history/HistoryQueueStore.h"
+#include "history/OrphanClaims.h"
 #include "history/PostHistoryService.h"
+#include "history/QueueReconstruction.h"
 #include "history/ResumePlanner.h"
 #include "queue/OwnerLock.h"
 #include "queue/PostQueue.h"
@@ -65,6 +67,11 @@ QList<PersistedSource> capturedSources(const QFileInfoList &files)
 
 bool NgPost::_ensureQueueEngine()
 {
+    return _openQueue() && _startQueue();
+}
+
+bool NgPost::_openQueue(std::optional<Domain> claimInto, orphanclaims::Result *claimed)
+{
     if (_postQueue)
         return true;
 #ifdef NGPOST_TESTING
@@ -78,25 +85,31 @@ bool NgPost::_ensureQueueEngine()
     // never opened by another, lot C6.2): the locks live by it, and, once
     // the queue runs, the history keeps it for the whole session. No file,
     // no locks: a queue needs a history that outlives its process.
-    const QString lockSpace = _historyService->databaseFile();
-    if (lockSpace.isEmpty()) {
-        _error(tr("History database error: %1")
-                   .arg(QStringLiteral("the history database is kept in no file: set POST_DB to "
-                                       "a file to queue posts")),
-               ERROR_CODE::ERR_HISTORY);
-        return false;
+    if (!_ownerLock) {
+        const QString lockSpace = _historyService->databaseFile();
+        if (lockSpace.isEmpty()) {
+            _error(tr("History database error: %1")
+                       .arg(QStringLiteral("the history database is kept in no file: set POST_DB "
+                                           "to a file to queue posts")),
+                   ERROR_CODE::ERR_HISTORY);
+            return false;
+        }
+        auto lock = std::make_unique<OwnerLock>(lockSpace);
+        if (!lock->acquire(&error)) {
+            _error(tr("History database error: %1").arg(error), ERROR_CODE::ERR_HISTORY);
+            return false;
+        }
+        _historyService->setOwnerId(lock->ownerId());
+        // Kept from now on, whatever follows: lots this session claims belong
+        // to this owner and this queue, and a retry finds them there (C6.6b).
+        _ownerLock = lock.release();
+        _queueLockSpace = lockSpace;
+        _sessionQueueId = QUuid::createUuid().toString(QUuid::WithoutBraces);
+        if (claimInto && claimed)
+            _claimAtStart(*claimInto, claimed);
     }
-    auto lock = std::make_unique<OwnerLock>(lockSpace);
-    if (!lock->acquire(&error)) {
-        _error(tr("History database error: %1").arg(error), ERROR_CODE::ERR_HISTORY);
-        return false;
-    }
-    _historyService->setOwnerId(lock->ownerId());
     _queueStore = new ServiceQueueStore(_historyService);
-    // A new session queue at every start: restoring an earlier one is lot C6.
-    _postQueue = new PostQueue(_queueStore,
-                               QUuid::createUuid().toString(QUuid::WithoutBraces),
-                               this);
+    _postQueue = new PostQueue(_queueStore, _sessionQueueId, this);
     if (!_postQueue->load(&error)) {
         _error(tr("History database error: %1").arg(error), ERROR_CODE::ERR_HISTORY);
         delete _postQueue;
@@ -114,12 +127,38 @@ bool NgPost::_ensureQueueEngine()
             ? QStringLiteral("source_moves_unprovable")
             : QString();
     });
+    // A generated password lost before any transfer is drawn again, as its
+    // admission drew it (C6.4, wired at C6.6b).
+    _postQueue->setRerollFunction([this](PersistedQueueOptions &options) {
+        if (options.passwordOrigin != PasswordOrigin::Generated)
+            return;
+        options.job.rarPass = randomPass(
+            options.passwordLength > 0 ? static_cast<uint>(options.passwordLength) : _lengthPass);
+        options.job.passwordGenerated = true;
+    });
+    // Revalidating an entry its restoration blocked replays that restoration.
+    _postQueue->setRestoreFunction([this](qint64 postId) {
+        const queuerestore::EntryReport report = queuerestore::restore(*_postQueue,
+                                                                       _storeAccess(),
+                                                                       postId,
+                                                                       _restoreHooks());
+        return report.error.isEmpty();
+    });
+    return true;
+}
+
+bool NgPost::_startQueue()
+{
+    if (_queueScheduler)
+        return true;
+    if (!_postQueue)
+        return false;
     _queueExecutor = new PostingJobExecutor(_postQueue,
                                             [this](const QueueEntry &entry,
                                                    const JobExecutionContext &context) {
         return _createQueueRuntime(entry, context);
     },
-                                            lock->ownerId(),
+                                            _ownerLock->ownerId(),
                                             this);
     _queueExecutor->setRepairFactory(
         [this](const QueueEntry &entry, const JobExecutionContext &context, QString *why) {
@@ -150,9 +189,189 @@ bool NgPost::_ensureQueueEngine()
         return QueueScheduler::Admission::Blocked;
     });
     _connectQueueEvents();
-    _ownerLock = lock.release();
-    _queueLockSpace = lockSpace; // kept only once the queue runs
     return true;
+}
+
+// --- restoration at start-up (plan_queue.md §6.3, lot C6.6b) ------------------------------------
+
+queuerestore::StoreAccess NgPost::_storeAccess() const
+{
+    PostHistoryService *history = _historyService;
+    return [history](const std::function<void(PostHistoryStore &)> &work) {
+        if (history)
+            history->runOnStore(work);
+    };
+}
+
+queuerestore::Hooks NgPost::_restoreHooks() const
+{
+    queuerestore::Hooks hooks;
+    // The entry's own secret first; then, the transfer begun, what its NZB
+    // files prove; a history that cannot say where they are tells nothing.
+    hooks.secret = [this](const QueueEntry &entry,
+                          bool resume) -> std::optional<RestoreChecks::Secret> {
+        const RestoreChecks::Secret own = queuerestore::entrySecret(entry);
+        if (own != RestoreChecks::Secret::Missing || !resume)
+            return own;
+        QString why;
+        if (!_provenSecretOf(entry.postId, &why).isEmpty())
+            return RestoreChecks::Secret::Available;
+        if (queue::stepErrorIs(why, queue::kStepStoreFailed))
+            return std::nullopt;
+        return RestoreChecks::Secret::Missing;
+    };
+    return hooks;
+}
+
+void NgPost::_claimAtStart(Domain into, orphanclaims::Result *claimed)
+{
+    // On the worker, in one go: what owners gone left, then only what this
+    // session now holds, and nobody's, normalized (C6.6b).
+    const QString lockSpace = _queueLockSpace;
+    const QString queueId = _sessionQueueId;
+    const bool ran = _historyService->runOnStore([&](PostHistoryStore &store) {
+        *claimed = orphanclaims::claim(store, lockSpace, queueId, into);
+        QString err;
+        if (!store.normalizeAcquiredPosts(true, &err) && claimed->error.isEmpty())
+            claimed->error = err;
+    });
+    if (!ran && claimed->error.isEmpty())
+        claimed->error = QStringLiteral("history store is not available");
+}
+
+NgPost::QueueRestore NgPost::_effectiveQueueRestore(bool gui)
+{
+    if (gui)
+        return _queueRestore == QueueRestore::Default ? QueueRestore::Ask : _queueRestore;
+    // Without a window, nobody could take a paused queue up again (§7).
+    if (_queueRestore == QueueRestore::Ask || _queueRestore == QueueRestore::Paused) {
+        _log(tr("QUEUE_RESTORE = %1 needs a window: without it, the posts an earlier session "
+                "left queued are kept apart, not run.")
+                 .arg(_queueRestore == QueueRestore::Ask ? QStringLiteral("ask")
+                                                         : QStringLiteral("paused")));
+        return QueueRestore::Never;
+    }
+    return _queueRestore == QueueRestore::Default ? QueueRestore::Never : _queueRestore;
+}
+
+void NgPost::_restorePersistedQueue(bool gui)
+{
+    if (!_queueEngine || _postQueue)
+        return; // once, before anything else of the queue
+    const QueueRestore policy = _effectiveQueueRestore(gui);
+    orphanclaims::Result claimed;
+    if (!_openQueue(policy == QueueRestore::Never ? Domain::Deferred : Domain::Session, &claimed)) {
+        // Nothing loaded: the queue is built again at the first admission.
+        _restoreIncomplete = true;
+        return;
+    }
+    for (const QString &owner : std::as_const(claimed.uncertain))
+        _log(tr("The queue of another ngPost session (%1) is left as it is: whether that "
+                "session still runs cannot be told.")
+                 .arg(owner));
+    bool complete = claimed.error.isEmpty();
+    if (!complete) {
+        // Asked again, with the same owner and queue, when the user resumes.
+        _retryClaimInto = policy == QueueRestore::Never ? Domain::Deferred : Domain::Session;
+        _error(tr("The posts an earlier session left could not all be taken over: %1")
+                   .arg(claimed.error),
+               ERROR_CODE::ERR_HISTORY);
+    }
+    complete = _rebuildRestoredQueue() && complete;
+    _startQueue();
+    _restoreIncomplete = !complete;
+    // Nothing runs before the user says so, and never beside a restoration
+    // not complete; a lot kept apart (never) runs nothing anyway.
+    const bool restored = !_postQueue->order(Domain::Session).isEmpty();
+    if (!complete
+        || (restored && (policy == QueueRestore::Ask || policy == QueueRestore::Paused))) {
+        _queueRestorePaused = true;
+        _queuePaused = true;
+        _postQueue->setPaused(true);
+        if (restored)
+            _log(tr("Posts left by an earlier session are back in the queue (%1), paused: resume "
+                    "the queue to send them.")
+                     .arg(_postQueue->order(Domain::Session).size()));
+    }
+    QMetaObject::invokeMethod(_queueScheduler, &QueueScheduler::reevaluate, Qt::QueuedConnection);
+}
+
+bool NgPost::_rebuildRestoredQueue()
+{
+    // What this session took over out of any queue: recovered first (C6.3).
+    QList<qint64> toRecover;
+    QString err;
+    _historyService->runOnStore([&](PostHistoryStore &store) {
+        toRecover = store.postsToRecover(&err).value_or(QList<qint64>());
+    });
+    bool complete = err.isEmpty();
+    for (qint64 postId : std::as_const(toRecover)) {
+        if (_postQueue->find(postId))
+            continue; // its restoration recovers it first
+        bool released = false;
+        QString why;
+        if (!_historyService->recoverPost(postId, &released, &why)) {
+            complete = false;
+            _error(tr("History database error: %1").arg(why), ERROR_CODE::ERR_HISTORY);
+        }
+    }
+    // Then the queue, entry by entry, as the history holds it (C6.4).
+    const QList<queuerestore::EntryReport> reports = queuerestore::reconstruct(*_postQueue,
+                                                                               _storeAccess(),
+                                                                               _restoreHooks());
+    for (const queuerestore::EntryReport &report : reports) {
+        if (!report.error.isEmpty()) {
+            complete = false;
+            _error(tr("Post %1 could not be restored: %2").arg(report.postId).arg(report.error),
+                   ERROR_CODE::ERR_HISTORY);
+        } else if (!report.recovery.isEmpty())
+            _log(tr("Post %1 waits for its recovery (%2).")
+                     .arg(report.postId)
+                     .arg(report.recovery.join(QStringLiteral(", "))));
+    }
+    return complete;
+}
+
+bool NgPost::_completeRestoration()
+{
+    if (!_restoreIncomplete)
+        return true;
+    if (!_postQueue) {
+        // Not even loaded: built again now, nothing claimed this time.
+        if (!_openQueue())
+            return false;
+        _startQueue();
+    }
+    if (_retryClaimInto) {
+        // What the first try could not take over, taken now, then read again.
+        orphanclaims::Result claimed;
+        _claimAtStart(*_retryClaimInto, &claimed);
+        QString err = claimed.error;
+        if (err.isEmpty() && !_postQueue->load(&err) && err.isEmpty())
+            err = QStringLiteral("store_failed");
+        if (!err.isEmpty()) {
+            _error(tr("The posts an earlier session left could not all be taken over: %1").arg(err),
+                   ERROR_CODE::ERR_HISTORY);
+            return false;
+        }
+        _retryClaimInto.reset();
+    }
+    _restoreIncomplete = !_rebuildRestoredQueue();
+    return !_restoreIncomplete;
+}
+
+void NgPost::_normalizeLegacyPosts()
+{
+    // A command line post or resume of the queue engine: only what nobody
+    // holds, out of any queue, as earlier builds left it (C6.6b).
+    if (!_queueEngine || _legacyNormalized || !_ensureHistoryStore())
+        return;
+    _legacyNormalized = true;
+    QString err;
+    _historyService->runOnStore(
+        [&err](PostHistoryStore &store) { store.normalizeAcquiredPosts(false, &err); });
+    if (!err.isEmpty())
+        _error(tr("History cleanup failed: %1").arg(err), ERROR_CODE::ERR_HISTORY);
 }
 
 void NgPost::_connectQueueExecutor()
@@ -235,6 +454,7 @@ void NgPost::_connectQueueEvents()
 #endif
         if (!hasPostingJobs() && !_queueClosing) {
             _queuePaused = false;
+            _queueRestorePaused = false;
             _cancelingAll = false;
             if (_postQueue->isPaused())
                 _postQueue->setPaused(false); // paused by a global cancel
@@ -1036,7 +1256,9 @@ bool NgPost::_queueHasWork() const
 
 bool NgPost::_queueCanProgress() const
 {
-    if (!_postQueue || (_queueScheduler && _queueScheduler->isTechnicallyPaused()))
+    // Paused by a restoration: only the user takes it up (lot C6.6b).
+    if (!_postQueue || _queueRestorePaused
+        || (_queueScheduler && _queueScheduler->isTechnicallyPaused()))
         return false;
     for (const QueueEntry &entry : _postQueue->snapshot(Domain::Session))
         if (entry.hasRuntime() || (!entry.blocked.isBlocked() && !entry.held))

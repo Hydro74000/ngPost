@@ -174,6 +174,7 @@ bool recoveryChecks(PostHistoryStore &store,
         return false;
     }
     report.recovery = recovered.blocked;
+    report.kept = recovered.kept;
     report.setsCleaned += recovered.setsCleaned;
     checks.recoveryDone = recovered.done();
     for (const QString &code :
@@ -199,7 +200,7 @@ namespace
 {
 
 EntryReport restoreOnce(PostQueue &queue,
-                        PostHistoryStore &store,
+                        const StoreAccess &access,
                         qint64 postId,
                         const Hooks &hooks)
 {
@@ -207,7 +208,11 @@ EntryReport restoreOnce(PostQueue &queue,
     report.postId = postId;
     RestoreChecks checks;
     // 1. Its sources and tools, before anything else (lot C6.3).
-    if (!recoveryChecks(store, postId, checks, report))
+    bool recovered = false;
+    access([&](PostHistoryStore &store) {
+        recovered = recoveryChecks(store, postId, checks, report);
+    });
+    if (!recovered)
         return report;
     const QueueEntry *found = queue.find(postId);
     if (!found) {
@@ -217,8 +222,13 @@ EntryReport restoreOnce(PostQueue &queue,
     const QueueEntry entry = *found;
     // 2. The facts, read at once, of that very entry; 3. the disk, the secret.
     QString error;
-    const auto facts = store.restoreFacts(postId, &error);
-    if (!facts || !diskChecks(store, entry, *facts, checks, &error)) {
+    std::optional<RestoreFacts> facts;
+    bool checked = false;
+    access([&](PostHistoryStore &store) {
+        facts = store.restoreFacts(postId, &error);
+        checked = facts && diskChecks(store, entry, *facts, checks, &error);
+    });
+    if (!facts || !checked) {
         report.error = error.isEmpty() ? QStringLiteral("store_failed") : error;
         return report;
     }
@@ -229,8 +239,15 @@ EntryReport restoreOnce(PostQueue &queue,
         report.error = QStringLiteral("stale_facts: post %1").arg(postId);
         return report;
     }
-    checks.secret = hooks.secret ? hooks.secret(entry, facts->manifestComplete)
-                                 : entrySecret(entry);
+    // A secret that cannot be told now is never taken for a missing one.
+    const auto secret = hooks.secret ? hooks.secret(entry, facts->manifestComplete)
+                                     : std::optional<RestoreChecks::Secret>(entrySecret(entry));
+    if (!secret) {
+        report.error = QStringLiteral("store_failed: the secret of post %1 cannot be told now")
+                           .arg(postId);
+        return report;
+    }
+    checks.secret = *secret;
     // 4. Decided, and applied only while those facts hold.
     RestoreDecision applied;
     if (!queue.engineRestore(postId, decideRestore(entry, *facts, checks), *facts, &applied)) {
@@ -241,18 +258,25 @@ EntryReport restoreOnce(PostQueue &queue,
     if (const QueueEntry *now = queue.find(postId))
         report.reason = now->blocked.code;
     // 5. Out of the queue: what is left of it recovered, then nobody's again.
-    if (applied.step == RestoreStep::Retire) {
-        const preparationrecovery::Outcome after = preparationrecovery::recover(store, postId);
-        report.recovery = after.blocked;
-        report.setsCleaned += after.setsCleaned;
-        report.error = after.error;
-    }
+    if (applied.step == RestoreStep::Retire)
+        access([&](PostHistoryStore &store) {
+            const preparationrecovery::Outcome after = preparationrecovery::recover(store, postId);
+            report.recovery = after.blocked;
+            report.kept << after.kept;
+            report.setsCleaned += after.setsCleaned;
+            report.error = after.error;
+        });
     return report;
+}
+
+StoreAccess direct(PostHistoryStore &store)
+{
+    return [&store](const std::function<void(PostHistoryStore &)> &work) { work(store); };
 }
 
 } // namespace
 
-EntryReport restore(PostQueue &queue, PostHistoryStore &store, qint64 postId, const Hooks &hooks)
+EntryReport restore(PostQueue &queue, const StoreAccess &store, qint64 postId, const Hooks &hooks)
 {
     EntryReport report = restoreOnce(queue, store, postId, hooks);
     // A set let go of is settled first, the entry Recovering meanwhile: asked
@@ -267,7 +291,12 @@ EntryReport restore(PostQueue &queue, PostHistoryStore &store, qint64 postId, co
     return report;
 }
 
-QList<EntryReport> reconstruct(PostQueue &queue, PostHistoryStore &store, const Hooks &hooks)
+EntryReport restore(PostQueue &queue, PostHistoryStore &store, qint64 postId, const Hooks &hooks)
+{
+    return restore(queue, direct(store), postId, hooks);
+}
+
+QList<EntryReport> reconstruct(PostQueue &queue, const StoreAccess &store, const Hooks &hooks)
 {
     QList<EntryReport> reports;
     QList<qint64> ids = queue.order(Domain::Session);
@@ -275,6 +304,11 @@ QList<EntryReport> reconstruct(PostQueue &queue, PostHistoryStore &store, const 
     for (qint64 postId : std::as_const(ids))
         reports << restore(queue, store, postId, hooks);
     return reports;
+}
+
+QList<EntryReport> reconstruct(PostQueue &queue, PostHistoryStore &store, const Hooks &hooks)
+{
+    return reconstruct(queue, direct(store), hooks);
 }
 
 } // namespace queuerestore

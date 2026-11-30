@@ -4767,6 +4767,46 @@ Eén ding verandert wel voor zo&apos;n script: het oude configuratiebestand heef
         <source>This post can no longer be finalized on its own: it was finalized, or something is left to send, since it was checked.</source>
         <translation>Deze post kan niet meer op zichzelf worden afgerond: hij is sinds de controle afgerond, of er moet nog iets worden verzonden.</translation>
     </message>
+    <message>
+        <source>Post %1 could not be restored: %2</source>
+        <translation>Post %1 kon niet worden hersteld: %2</translation>
+    </message>
+    <message>
+        <source>Post %1 waits for its recovery (%2).</source>
+        <translation>Post %1 wacht op zijn herstel (%2).</translation>
+    </message>
+    <message>
+        <source>Posts left by an earlier session are back in the queue (%1), paused: resume the queue to send them.</source>
+        <translation>Posts die een eerdere sessie achterliet staan weer in de wachtrij (%1), gepauzeerd: hervat de wachtrij om ze te verzenden.</translation>
+    </message>
+    <message>
+        <source>QUEUE_RESTORE = %1 needs a window: without it, the posts an earlier session left queued are kept apart, not run.</source>
+        <translation>QUEUE_RESTORE = %1 vereist een venster: zonder venster worden de posts die een eerdere sessie in de wachtrij achterliet apart gezet, niet uitgevoerd.</translation>
+    </message>
+    <message>
+        <source>QUEUE_RESTORE must be ask, paused, auto or never.</source>
+        <translation>QUEUE_RESTORE moet ask, paused, auto of never zijn.</translation>
+    </message>
+    <message>
+        <source>The posts an earlier session left could not all be taken over: %1</source>
+        <translation>De posts die een eerdere sessie achterliet konden niet allemaal worden overgenomen: %1</translation>
+    </message>
+    <message>
+        <source>The queue of another ngPost session (%1) is left as it is: whether that session still runs cannot be told.</source>
+        <translation>De wachtrij van een andere ngPost-sessie (%1) blijft zoals hij is: of die sessie nog draait, valt niet vast te stellen.</translation>
+    </message>
+    <message>
+        <source>The queue stays paused: what an earlier session left could not all be restored yet.</source>
+        <translation>De wachtrij blijft gepauzeerd: wat een eerdere sessie achterliet, kon nog niet volledig worden hersteld.</translation>
+    </message>
+    <message>
+        <source>## What a start does with the posts an earlier session left queued: ask, paused, auto or never</source>
+        <translation>## Wat een start doet met de posts die een eerdere sessie in de wachtrij achterliet: ask, paused, auto of never</translation>
+    </message>
+    <message>
+        <source>## (with a window: ask by default, restored and paused; without one: never, kept apart and not run)</source>
+        <translation>## (met een venster: standaard ask, hersteld en gepauzeerd; zonder venster: never, apart gezet en niet uitgevoerd)</translation>
+    </message>
 </context>
 <context>
     <name>NntpCheckCon</name>

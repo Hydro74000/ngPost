@@ -57,6 +57,7 @@
 #include <QNetworkProxy>
 #include <QStandardPaths>
 #include <optional>
+#include <utility>
 
 #include "nntp/NntpFile.h"
 #ifdef __USE_TMP_RAM__
@@ -122,6 +123,7 @@ const QMap<NgPost::Opt, QString> NgPost::sOptionNames =
     {Opt::RESUME_WAIT,     "resume_wait"},
     {Opt::SOCK_TIMEOUT,    "sock_timeout"},
     {Opt::PREPARE_PACKING, "prepare_packing"},
+    {Opt::QUEUE_RESTORE,   "queue_restore"},
     {Opt::CHECK,           "check"},
     {Opt::CHECK_JSON,      "check_json"},
     {Opt::CHECK_FULL,      "check_full"},
@@ -815,7 +817,9 @@ bool NgPost::_ensureHistoryStore()
         _error(tr("History database error: %1").arg(err), ERROR_CODE::ERR_HISTORY);
         return false;
     }
-    if (!_historyCrashedArticlesChecked) {
+    // The queue engine normalizes only what its start acquires, never on a
+    // read (lot C6.6b); the historical engine keeps its global clean-up.
+    if (!_historyCrashedArticlesChecked && !_queueEngine) {
         err.clear();
         if (!_historyService->markPostCrashedArticlesUnknown(&err)) {
             _error(tr("History cleanup failed: %1").arg(err), ERROR_CODE::ERR_HISTORY);
@@ -928,6 +932,9 @@ bool NgPost::_handleHistoryCommand(QCommandLineParser &parser, bool *startEventL
 
     if (parser.isSet(sOptionNames[Opt::RESUME_ALL])
         || parser.isSet(QStringLiteral("resume-all"))) {
+        // A real resume: what nobody holds normalized first, then selected.
+        if (!dryRun)
+            _normalizeLegacyPosts();
         QString err;
         const QList<PostHistoryStore::PostSummary> posts = _historyService->resumeCandidates(&err);
         if (!err.isEmpty()) {
@@ -961,6 +968,8 @@ bool NgPost::_handleHistoryCommand(QCommandLineParser &parser, bool *startEventL
 
     if (parser.isSet(sOptionNames[Opt::RESUME_POST])
         || parser.isSet(QStringLiteral("resume-post"))) {
+        if (!dryRun)
+            _normalizeLegacyPosts();
         const bool started = _resumePostFromHistory(parser.value(sOptionNames[Opt::RESUME_POST]), dryRun, yes);
         if (startEventLoop)
             *startEventLoop = started && !dryRun && hasPostingJobs();
@@ -1568,8 +1577,12 @@ int NgPost::startHMI()
     // large database never blocks the GUI thread during startup.
     if (_historyService) {
         _historyService->configure(_historyDbPath(), _historyStorePasswords);
-        _historyService->prepareForUse();
+        if (!_queueEngine)
+            _historyService->prepareForUse();
     }
+    // The queue engine: what an earlier session left is taken over, normalized
+    // and rebuilt before the first History snapshot (lot C6.6b).
+    _restorePersistedQueue(true);
     _reportConfigDirMigration();
 
     if (_from.empty())
@@ -2026,9 +2039,18 @@ void NgPost::resume()
     const auto notify = qScopeGuard([this] { emit postingStateChanged(); });
     if (_queueScheduler && _queueScheduler->isTechnicallyPaused())
         _queueScheduler->retryAfterTechnicalPause();
+    // A restoration not complete is done first: never a queue run on part of
+    // what the history holds (lot C6.6b).
+    if (!_completeRestoration()) {
+        _error(tr("The queue stays paused: what an earlier session left could not all be "
+                  "restored yet."),
+               ERROR_CODE::ERR_HISTORY);
+        return;
+    }
     if (!_resumeActiveJob())
         return;
     _queuePaused = false;
+    _queueRestorePaused = false;
     if (_postQueue)
         _postQueue->setPaused(false);
     if (_queueScheduler)
@@ -3093,6 +3115,18 @@ bool NgPost::parseCommandLine(int argc, char *argv[])
     if (!_parseCliSingleServer(parser))
         return false;
 
+    // A daemon of the queue engine: what an earlier session left is restored,
+    // as QUEUE_RESTORE says, before its first scan or watch; a classic command
+    // line run claims nothing (lot C6.6b).
+    if (_queueEngine && (isMonitoring || !_autoDirs.isEmpty()))
+        _restorePersistedQueue(false);
+    for (const QString &folder : std::exchange(_monitorFoldersAfterRestore, {})) {
+        if (_folderMonitor)
+            _folderMonitor->addFolder(folder);
+        else
+            _startMonitoring(folder);
+    }
+
     bool startEventLoopFromHistory = false;
     if (_handleHistoryCommand(parser, &startEventLoopFromHistory))
         return startEventLoopFromHistory;
@@ -3479,7 +3513,11 @@ bool NgPost::_parseCliMonitorOptions(const QCommandLineParser &parser, bool &isM
                 _cout << "[FolderMonitor] " << tr("start monitoring: ") << fi.absoluteFilePath()
                       << " (delay: " << FoldersMonitorForNewFiles::sMSleep << "ms)\n" << MB_FLUSH;
                 isMonitoring = true;
-                if (_folderMonitor)
+                // Queue engine: watched only once the start-up restoration is
+                // done, and the options all valid (lot C6.6b).
+                if (_queueEngine)
+                    _monitorFoldersAfterRestore << fi.absoluteFilePath();
+                else if (_folderMonitor)
                     _folderMonitor->addFolder(fi.absoluteFilePath());
                 else
                     _startMonitoring(fi.absoluteFilePath());
@@ -4059,6 +4097,7 @@ bool NgPost::_startCliPosting(const QCommandLineParser &parser,
         options.files             = filesToUpload;
         options.inputPaths        = rawInputPaths;
         if (_queueEngine) {
+            _normalizeLegacyPosts(); // a classic run: only what nobody holds
             // Refused: nothing would ever end the event loop of this run.
             if (!admitPost(options, queue::Origin::Cli).accepted && _autoDirs.isEmpty()
                 && !isMonitoring)
@@ -4145,6 +4184,18 @@ QStringList const &NgPost::topLevelServerKeys()
         sOptionNames[Opt::CONNECTION]
     };
     return keys;
+}
+
+QString NgPost::_queueRestoreLine() const
+{
+    switch (_queueRestore) {
+    case QueueRestore::Ask: return QStringLiteral("QUEUE_RESTORE = ask");
+    case QueueRestore::Paused: return QStringLiteral("QUEUE_RESTORE = paused");
+    case QueueRestore::Auto: return QStringLiteral("QUEUE_RESTORE = auto");
+    case QueueRestore::Never: return QStringLiteral("QUEUE_RESTORE = never");
+    case QueueRestore::Default: break;
+    }
+    return QStringLiteral("#QUEUE_RESTORE = ask");
 }
 
 bool NgPost::isKnownSetting(QString const &key)
@@ -4620,6 +4671,19 @@ bool NgPost::_parseConfigTransferKey(const QString &opt, QString val, QString &e
         val = val.toLower();
         if (val == "true" || val == "on" || val == "1")
             _preparePacking = true;
+    } else if (opt == sOptionNames[Opt::QUEUE_RESTORE]) {
+        // A value that means nothing is said, and read as absent (lot C6.6b).
+        static const QHash<QString, QueueRestore> policies{
+            { QStringLiteral("ask"), QueueRestore::Ask },
+            { QStringLiteral("paused"), QueueRestore::Paused },
+            { QStringLiteral("auto"), QueueRestore::Auto },
+            { QStringLiteral("never"), QueueRestore::Never }
+        };
+        const QString policy = val.trimmed().toLower();
+        if (policies.contains(policy))
+            _queueRestore = policies.value(policy);
+        else
+            _error(tr("QUEUE_RESTORE must be ask, paused, auto or never."));
     } else if (opt == sOptionNames[Opt::SOCK_TIMEOUT]) {
         int nb = val.toInt(&ok);
         if (ok) {
@@ -6452,6 +6516,10 @@ void NgPost::_writeConfigTransfer(QTextStream &stream)
            << "\n"
            << tr("## when several Posts are queued, prepare the packing of the next Post while uploading the current one") << "\n"
            << (_preparePacking ? "" : "#") << "PREPARE_PACKING = true" << "\n"
+           << "\n"
+           << tr("## What a start does with the posts an earlier session left queued: ask, paused, auto or never") << "\n"
+           << tr("## (with a window: ask by default, restored and paused; without one: never, kept apart and not run)") << "\n"
+           << _queueRestoreLine() << "\n"
            << "\n"
            << tr("## For GUI ONLY, save the logs in a file (to debug potential crashes)") << "\n"
            << tr("## ngPost.log is written in the ngPost configuration folder") << "\n"

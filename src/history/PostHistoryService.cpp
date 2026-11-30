@@ -1359,6 +1359,11 @@ bool PostHistoryService::recordArtifactMarker(qint64 postId,
     return ok;
 }
 
+bool PostHistoryService::runOnStore(const std::function<void(PostHistoryStore &)> &work)
+{
+    return _invokeBlocking([&work](PostHistoryWorker *worker) { work(worker->store()); });
+}
+
 bool PostHistoryService::recoverPost(qint64 postId, bool *released, QString *error)
 {
     QString err;

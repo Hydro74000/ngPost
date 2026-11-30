@@ -21,6 +21,7 @@
 #include <QStringList>
 
 #include <functional>
+#include <optional>
 
 class PostHistoryStore;
 
@@ -35,9 +36,17 @@ namespace queuerestore
 struct Hooks
 {
     //! The secret of @p entry now (§5.3); @p resume: a transfer began, its own
-    //! NZB files may give it back. Default: entrySecret().
-    std::function<queue::RestoreChecks::Secret(const queue::QueueEntry &entry, bool resume)> secret;
+    //! NZB files may give it back. None: it cannot be told now (the history
+    //! unreadable), never taken for a missing one. Default: entrySecret().
+    std::function<std::optional<queue::RestoreChecks::Secret>(const queue::QueueEntry &entry,
+                                                              bool resume)>
+        secret;
 };
+
+//! Runs its argument on the history store, wherever that store lives (the
+//! history worker's thread, in the application), and waits for it (lot
+//! C6.6b): the queue itself is only ever touched by the caller's thread.
+using StoreAccess = std::function<void(const std::function<void(PostHistoryStore &)> &)>;
 
 struct EntryReport
 {
@@ -45,6 +54,7 @@ struct EntryReport
     queue::RestoreStep step = queue::RestoreStep::Keep;
     QString reason;       //!< the block it is left with, if any
     QStringList recovery; //!< what its recovery still waits for
+    QStringList kept;     //!< what its recovery leaves for good (lot C6.6b)
     int setsCleaned = 0;  //!< old sets settled with it (C6.3)
     QString error;        //!< left as it was: the history could not be read or written
 };
@@ -54,11 +64,18 @@ queue::RestoreChecks::Secret entrySecret(const queue::QueueEntry &entry);
 
 //! Restores @p postId, an entry of @p queue; safe to run again.
 EntryReport restore(queue::PostQueue &queue,
+                    const StoreAccess &store,
+                    qint64 postId,
+                    const Hooks &hooks = {});
+EntryReport restore(queue::PostQueue &queue,
                     PostHistoryStore &store,
                     qint64 postId,
                     const Hooks &hooks = {});
 
 //! Every entry of the session queue, then of its deferred lot, in their order.
+QList<EntryReport> reconstruct(queue::PostQueue &queue,
+                               const StoreAccess &store,
+                               const Hooks &hooks = {});
 QList<EntryReport> reconstruct(queue::PostQueue &queue,
                                PostHistoryStore &store,
                                const Hooks &hooks = {});

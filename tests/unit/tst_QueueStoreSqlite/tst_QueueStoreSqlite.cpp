@@ -3185,6 +3185,101 @@ private slots:
         return gone.acquire() ? gone.ownerId() : QString();
     }
 
+    //! The lots of owners gone, found at one start, come in together, the
+    //! oldest first (its first entry), each in its own order (§5.1, C6.6b).
+    void lotsFoundTogetherComeInOldestFirst()
+    {
+        Fixture f;
+        const QString db = f.dir.filePath(QStringLiteral("history.sqlite"));
+        // Two owners gone, the one whose id sorts first holding the newer lot.
+        QString first = deadOwner(db);
+        QString second = deadOwner(db);
+        if (second < first)
+            std::swap(first, second);
+        PostQueue newer(f.adapter.get(), QStringLiteral("queue-N"));
+        PostQueue older(f.adapter.get(), QStringLiteral("queue-O"));
+        const qint64 n1 = newer.submit(makeOptions(QStringLiteral("n1")), Origin::Quick)
+                              .postIds.value(0);
+        const qint64 o1 = older.submit(makeOptions(QStringLiteral("o1")), Origin::Quick)
+                              .postIds.value(0);
+        const qint64 o2 = older.submit(makeOptions(QStringLiteral("o2")), Origin::Quick)
+                              .postIds.value(0);
+        QVERIFY(n1 > 0 && o1 > 0 && o2 > 0);
+        f.scalar(QStringLiteral("UPDATE post_queue SET enqueued_at='2026-01-02T00:00:00' WHERE "
+                                "queue_id='queue-N'"));
+        f.scalar(QStringLiteral("UPDATE post_queue SET enqueued_at='2026-01-01T00:00:00' WHERE "
+                                "queue_id='queue-O'"));
+        f.scalar(QStringLiteral("UPDATE posts SET owner_id=? WHERE id=?"), { first, n1 });
+        f.scalar(QStringLiteral("UPDATE posts SET owner_id=? WHERE id IN (?, ?)"),
+                 { second, o1, o2 });
+        PostHistoryStore claimant(db, true);
+        QString error;
+        QVERIFY2(claimant.initialize(&error), qPrintable(error));
+        OwnerLock self(claimant.databaseFile());
+        QVERIFY2(self.acquire(&error), qPrintable(error));
+        claimant.setOwnerId(self.ownerId());
+        const orphanclaims::Result claimed = orphanclaims::claim(claimant,
+                                                                 claimant.databaseFile(),
+                                                                 QStringLiteral("queue-S"),
+                                                                 Domain::Session);
+        QVERIFY2(claimed.error.isEmpty(), qPrintable(claimed.error));
+        QCOMPARE(claimed.queues, 2);
+        HistoryQueueStore adapter(&claimant);
+        PostQueue session(&adapter, QStringLiteral("queue-S"));
+        QVERIFY(session.load());
+        QCOMPARE(session.order(Domain::Session), (QList<qint64>{ o1, o2, n1 }));
+    }
+
+    //! The queue engine's start normalizes only posts out of any queue that
+    //! are nobody's, and, when asked, this session's: never another owner's,
+    //! never a queued one (C6.6b).
+    void startUpNormalizesOnlyWhatItAcquires()
+    {
+        Fixture f;
+        QString error;
+        const qint64 queued = f.add(QStringLiteral("queued"));
+        const qint64 own = f.add(QStringLiteral("own"));
+        const qint64 nobody = f.add(QStringLiteral("nobody"));
+        const qint64 other = f.add(QStringLiteral("other"));
+        QVERIFY(
+            f.queue->remove({ own, nobody, other }, RemovePolicy::Default, f.queue->view()).ok());
+        f.scalar(QStringLiteral("UPDATE posts SET status='posting'"));
+        f.scalar(QStringLiteral("UPDATE posts SET owner_id='owner-A' WHERE id IN (?, ?)"),
+                 { own, queued });
+        f.scalar(QStringLiteral("UPDATE posts SET owner_id=NULL WHERE id=?"), { nobody });
+        f.scalar(QStringLiteral("UPDATE posts SET owner_id='owner-B' WHERE id=?"), { other });
+        f.scalar(QStringLiteral("INSERT INTO post_files(post_id, ordinal, original_path, "
+                                "size_bytes, total_articles, status) VALUES(?, 1, '/m/own.bin', "
+                                "100, 1, 'posting')"),
+                 { own });
+        f.scalar(QStringLiteral("INSERT INTO post_articles(file_id, part, status) SELECT id, 1, "
+                                "'posting' FROM post_files WHERE post_id=?"),
+                 { own });
+        auto status = [&f](qint64 post) {
+            return f.scalar(QStringLiteral("SELECT status FROM posts WHERE id=?"), { post })
+                .toString();
+        };
+        // A command line run, before it has any session: only what nobody holds.
+        {
+            PostHistoryStore classic(f.dir.filePath(QStringLiteral("history.sqlite")), true);
+            QVERIFY2(classic.normalizeAcquiredPosts(false, &error), qPrintable(error));
+            QVERIFY(!classic.normalizeAcquiredPosts(true, &error)); // nothing of its own
+        }
+        QCOMPARE(status(nobody), QStringLiteral("cancelled"));
+        QCOMPARE(status(own), QStringLiteral("posting"));
+        // A start that acquired its own: those too, the queued one left to its
+        // restoration, another owner's never.
+        QVERIFY2(f.store->normalizeAcquiredPosts(true, &error), qPrintable(error));
+        QCOMPARE(status(own), QStringLiteral("resumable"));
+        QCOMPARE(f.scalar(QStringLiteral("SELECT a.status FROM post_articles a JOIN post_files f "
+                                         "ON f.id=a.file_id WHERE f.post_id=?"),
+                          { own })
+                     .toString(),
+                 QStringLiteral("unknown"));
+        QCOMPARE(status(queued), QStringLiteral("posting"));
+        QCOMPARE(status(other), QStringLiteral("posting"));
+    }
+
     void aClaimTakesOnlyWhatTheDeadOwnerStillHolds()
     {
         Fixture f;

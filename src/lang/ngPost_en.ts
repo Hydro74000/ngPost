@@ -4741,6 +4741,46 @@ One thing does change for such a script: the old configuration file has no POST_
         <source>This post can no longer be finalized on its own: it was finalized, or something is left to send, since it was checked.</source>
         <translation>This post can no longer be finalized on its own: it was finalized, or something is left to send, since it was checked.</translation>
     </message>
+    <message>
+        <source>Post %1 could not be restored: %2</source>
+        <translation>Post %1 could not be restored: %2</translation>
+    </message>
+    <message>
+        <source>Post %1 waits for its recovery (%2).</source>
+        <translation>Post %1 waits for its recovery (%2).</translation>
+    </message>
+    <message>
+        <source>Posts left by an earlier session are back in the queue (%1), paused: resume the queue to send them.</source>
+        <translation>Posts left by an earlier session are back in the queue (%1), paused: resume the queue to send them.</translation>
+    </message>
+    <message>
+        <source>QUEUE_RESTORE = %1 needs a window: without it, the posts an earlier session left queued are kept apart, not run.</source>
+        <translation>QUEUE_RESTORE = %1 needs a window: without it, the posts an earlier session left queued are kept apart, not run.</translation>
+    </message>
+    <message>
+        <source>QUEUE_RESTORE must be ask, paused, auto or never.</source>
+        <translation>QUEUE_RESTORE must be ask, paused, auto or never.</translation>
+    </message>
+    <message>
+        <source>The posts an earlier session left could not all be taken over: %1</source>
+        <translation>The posts an earlier session left could not all be taken over: %1</translation>
+    </message>
+    <message>
+        <source>The queue of another ngPost session (%1) is left as it is: whether that session still runs cannot be told.</source>
+        <translation>The queue of another ngPost session (%1) is left as it is: whether that session still runs cannot be told.</translation>
+    </message>
+    <message>
+        <source>The queue stays paused: what an earlier session left could not all be restored yet.</source>
+        <translation>The queue stays paused: what an earlier session left could not all be restored yet.</translation>
+    </message>
+    <message>
+        <source>## What a start does with the posts an earlier session left queued: ask, paused, auto or never</source>
+        <translation>## What a start does with the posts an earlier session left queued: ask, paused, auto or never</translation>
+    </message>
+    <message>
+        <source>## (with a window: ask by default, restored and paused; without one: never, kept apart and not run)</source>
+        <translation>## (with a window: ask by default, restored and paused; without one: never, kept apart and not run)</translation>
+    </message>
 </context>
 <context>
     <name>NntpCheckCon</name>

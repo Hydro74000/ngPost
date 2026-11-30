@@ -4763,6 +4763,46 @@ Su archivo de configuración activo es:
         <source>This post can no longer be finalized on its own: it was finalized, or something is left to send, since it was checked.</source>
         <translation>Esta publicación ya no puede finalizarse sola: se finalizó, o le queda algo por enviar, desde que se comprobó.</translation>
     </message>
+    <message>
+        <source>Post %1 could not be restored: %2</source>
+        <translation>No se pudo restaurar la publicación %1: %2</translation>
+    </message>
+    <message>
+        <source>Post %1 waits for its recovery (%2).</source>
+        <translation>La publicación %1 espera su recuperación (%2).</translation>
+    </message>
+    <message>
+        <source>Posts left by an earlier session are back in the queue (%1), paused: resume the queue to send them.</source>
+        <translation>Las publicaciones que dejó una sesión anterior vuelven a estar en la cola (%1), en pausa: reanude la cola para enviarlas.</translation>
+    </message>
+    <message>
+        <source>QUEUE_RESTORE = %1 needs a window: without it, the posts an earlier session left queued are kept apart, not run.</source>
+        <translation>QUEUE_RESTORE = %1 requiere una ventana: sin ella, las publicaciones que una sesión anterior dejó en cola se apartan, no se ejecutan.</translation>
+    </message>
+    <message>
+        <source>QUEUE_RESTORE must be ask, paused, auto or never.</source>
+        <translation>QUEUE_RESTORE debe ser ask, paused, auto o never.</translation>
+    </message>
+    <message>
+        <source>The posts an earlier session left could not all be taken over: %1</source>
+        <translation>No se pudieron recuperar todas las publicaciones que dejó una sesión anterior: %1</translation>
+    </message>
+    <message>
+        <source>The queue of another ngPost session (%1) is left as it is: whether that session still runs cannot be told.</source>
+        <translation>La cola de otra sesión de ngPost (%1) se deja como está: no se puede saber si esa sesión sigue en marcha.</translation>
+    </message>
+    <message>
+        <source>The queue stays paused: what an earlier session left could not all be restored yet.</source>
+        <translation>La cola sigue en pausa: aún no se ha podido restaurar todo lo que dejó una sesión anterior.</translation>
+    </message>
+    <message>
+        <source>## What a start does with the posts an earlier session left queued: ask, paused, auto or never</source>
+        <translation>## Qué hace un inicio con las publicaciones que una sesión anterior dejó en cola: ask, paused, auto o never</translation>
+    </message>
+    <message>
+        <source>## (with a window: ask by default, restored and paused; without one: never, kept apart and not run)</source>
+        <translation>## (con ventana: ask por defecto, restauradas y en pausa; sin ventana: never, apartadas y no ejecutadas)</translation>
+    </message>
 </context>
 <context>
     <name>NntpCheckCon</name>

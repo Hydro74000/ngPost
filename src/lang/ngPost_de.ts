@@ -4763,6 +4763,46 @@ Ihre aktive Konfigurationsdatei ist:
         <source>This post can no longer be finalized on its own: it was finalized, or something is left to send, since it was checked.</source>
         <translation>Dieser Post kann nicht mehr allein abgeschlossen werden: Er wurde seit der Prüfung abgeschlossen, oder es ist noch etwas zu senden.</translation>
     </message>
+    <message>
+        <source>Post %1 could not be restored: %2</source>
+        <translation>Post %1 konnte nicht wiederhergestellt werden: %2</translation>
+    </message>
+    <message>
+        <source>Post %1 waits for its recovery (%2).</source>
+        <translation>Post %1 wartet auf seine Wiederherstellung (%2).</translation>
+    </message>
+    <message>
+        <source>Posts left by an earlier session are back in the queue (%1), paused: resume the queue to send them.</source>
+        <translation>Von einer früheren Sitzung hinterlassene Posts sind wieder in der Warteschlange (%1), pausiert: setzen Sie die Warteschlange fort, um sie zu senden.</translation>
+    </message>
+    <message>
+        <source>QUEUE_RESTORE = %1 needs a window: without it, the posts an earlier session left queued are kept apart, not run.</source>
+        <translation>QUEUE_RESTORE = %1 setzt ein Fenster voraus: ohne Fenster werden die von einer früheren Sitzung in der Warteschlange hinterlassenen Posts beiseitegelegt, nicht ausgeführt.</translation>
+    </message>
+    <message>
+        <source>QUEUE_RESTORE must be ask, paused, auto or never.</source>
+        <translation>QUEUE_RESTORE muss ask, paused, auto oder never sein.</translation>
+    </message>
+    <message>
+        <source>The posts an earlier session left could not all be taken over: %1</source>
+        <translation>Die von einer früheren Sitzung hinterlassenen Posts konnten nicht alle übernommen werden: %1</translation>
+    </message>
+    <message>
+        <source>The queue of another ngPost session (%1) is left as it is: whether that session still runs cannot be told.</source>
+        <translation>Die Warteschlange einer anderen ngPost-Sitzung (%1) bleibt unverändert: Ob diese Sitzung noch läuft, lässt sich nicht feststellen.</translation>
+    </message>
+    <message>
+        <source>The queue stays paused: what an earlier session left could not all be restored yet.</source>
+        <translation>Die Warteschlange bleibt pausiert: Was eine frühere Sitzung hinterlassen hat, konnte noch nicht vollständig wiederhergestellt werden.</translation>
+    </message>
+    <message>
+        <source>## What a start does with the posts an earlier session left queued: ask, paused, auto or never</source>
+        <translation>## Was ein Start mit den Posts macht, die eine frühere Sitzung in der Warteschlange hinterlassen hat: ask, paused, auto oder never</translation>
+    </message>
+    <message>
+        <source>## (with a window: ask by default, restored and paused; without one: never, kept apart and not run)</source>
+        <translation>## (mit Fenster: standardmäßig ask, wiederhergestellt und pausiert; ohne Fenster: never, beiseitegelegt und nicht ausgeführt)</translation>
+    </message>
 </context>
 <context>
     <name>NntpCheckCon</name>

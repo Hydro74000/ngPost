@@ -4753,6 +4753,46 @@ Votre fichier de configuration actif est :
         <source>This post can no longer be finalized on its own: it was finalized, or something is left to send, since it was checked.</source>
         <translation>Ce post ne peut plus être finalisé seul : il a été finalisé, ou il lui reste quelque chose à envoyer, depuis sa vérification.</translation>
     </message>
+    <message>
+        <source>Post %1 could not be restored: %2</source>
+        <translation>Le post %1 n&apos;a pas pu être restauré : %2</translation>
+    </message>
+    <message>
+        <source>Post %1 waits for its recovery (%2).</source>
+        <translation>Le post %1 attend sa récupération (%2).</translation>
+    </message>
+    <message>
+        <source>Posts left by an earlier session are back in the queue (%1), paused: resume the queue to send them.</source>
+        <translation>Des posts laissés par une session précédente sont de retour dans la file (%1), en pause : reprenez la file pour les envoyer.</translation>
+    </message>
+    <message>
+        <source>QUEUE_RESTORE = %1 needs a window: without it, the posts an earlier session left queued are kept apart, not run.</source>
+        <translation>QUEUE_RESTORE = %1 suppose une fenêtre : sans elle, les posts qu&apos;une session précédente a laissés en file sont mis de côté, pas exécutés.</translation>
+    </message>
+    <message>
+        <source>QUEUE_RESTORE must be ask, paused, auto or never.</source>
+        <translation>QUEUE_RESTORE doit valoir ask, paused, auto ou never.</translation>
+    </message>
+    <message>
+        <source>The posts an earlier session left could not all be taken over: %1</source>
+        <translation>Les posts laissés par une session précédente n&apos;ont pas tous pu être repris : %1</translation>
+    </message>
+    <message>
+        <source>The queue of another ngPost session (%1) is left as it is: whether that session still runs cannot be told.</source>
+        <translation>La file d&apos;une autre session de ngPost (%1) est laissée telle quelle : on ne peut pas savoir si cette session tourne encore.</translation>
+    </message>
+    <message>
+        <source>The queue stays paused: what an earlier session left could not all be restored yet.</source>
+        <translation>La file reste en pause : ce qu&apos;une session précédente a laissé n&apos;a pas encore pu être entièrement restauré.</translation>
+    </message>
+    <message>
+        <source>## What a start does with the posts an earlier session left queued: ask, paused, auto or never</source>
+        <translation>## Ce que fait un démarrage des posts qu&apos;une session précédente a laissés en file : ask, paused, auto ou never</translation>
+    </message>
+    <message>
+        <source>## (with a window: ask by default, restored and paused; without one: never, kept apart and not run)</source>
+        <translation>## (avec une fenêtre : ask par défaut, restaurés et en pause ; sans fenêtre : never, mis de côté et non exécutés)</translation>
+    </message>
 </context>
 <context>
     <name>NntpCheckCon</name>

@@ -7,10 +7,97 @@
 
 #include <QLockFile>
 
+#include <algorithm>
 #include <memory>
+#include <vector>
 
 namespace orphanclaims
 {
+
+namespace
+{
+
+//! A queue a gone owner left, and when its first entry was enqueued.
+struct Lot
+{
+    QString queueId;
+    QString owner;
+    QString first;
+};
+
+//! Every owner the history names, ours aside, probed: the ones proven gone
+//! in @p gone, their locks held in @p guards until the end of the claim.
+void probeOwners(const QStringList &owners,
+                 const QString &self,
+                 const QString &lockSpace,
+                 Result &result,
+                 std::vector<std::unique_ptr<QLockFile>> &guards,
+                 QStringList &gone)
+{
+    for (const QString &owner : owners) {
+        if (owner == self)
+            continue;
+        if (!queue::OwnerLock::isValidOwnerId(owner)) {
+            result.uncertain << owner; // never a file name built from it
+            continue;
+        }
+        std::unique_ptr<QLockFile> guard;
+        switch (queue::OwnerLock::probe(lockSpace, owner, &guard)) {
+        case queue::OwnerLock::Vitality::Alive: result.alive << owner; continue;
+        case queue::OwnerLock::Vitality::Unknown: result.uncertain << owner; continue;
+        case queue::OwnerLock::Vitality::Dead: break;
+        }
+        guards.push_back(std::move(guard));
+        gone << owner;
+    }
+}
+
+//! The lots of owners @p gone, found together, imported together, the oldest
+//! first (plan_queue.md §5.1), each in its own order; false on a failure.
+bool claimLots(PostHistoryStore &store,
+               const QStringList &gone,
+               const QString &toQueueId,
+               queue::Domain sessionDomain,
+               Result &result)
+{
+    QString error;
+    QList<Lot> lots;
+    for (const QString &owner : gone) {
+        const auto queues = store.queuesOwnedBy(owner, &error);
+        if (!queues) {
+            result.error = error;
+            return false;
+        }
+        for (const QString &queueId : *queues) {
+            const auto first = store.queueFirstEnqueued(queueId, &error);
+            if (!first) {
+                result.error = error;
+                return false;
+            }
+            lots << Lot{ queueId, owner, *first };
+        }
+    }
+    std::sort(lots.begin(), lots.end(), [](const Lot &a, const Lot &b) {
+        return a.first != b.first ? a.first < b.first : a.queueId < b.queueId;
+    });
+    for (const Lot &lot : std::as_const(lots)) {
+        const int entries = store.claimQueue(lot.queueId,
+                                             lot.owner,
+                                             toQueueId,
+                                             store.ownerId(),
+                                             sessionDomain,
+                                             &error);
+        if (entries < 0) {
+            result.error = error;
+            return false;
+        }
+        ++result.queues;
+        result.entries += entries;
+    }
+    return true;
+}
+
+} // namespace
 
 Result claim(PostHistoryStore &store,
              const QString &lockSpace,
@@ -37,38 +124,13 @@ Result claim(PostHistoryStore &store,
         result.error = error;
         return result;
     }
-    for (const QString &owner : *owners) {
-        if (owner == self)
-            continue;
-        if (!queue::OwnerLock::isValidOwnerId(owner)) {
-            result.uncertain << owner; // never a file name built from it
-            continue;
-        }
-        std::unique_ptr<QLockFile> guard; // held until this owner is claimed
-        switch (queue::OwnerLock::probe(lockSpace, owner, &guard)) {
-        case queue::OwnerLock::Vitality::Alive: result.alive << owner; continue;
-        case queue::OwnerLock::Vitality::Unknown: result.uncertain << owner; continue;
-        case queue::OwnerLock::Vitality::Dead: break;
-        }
-        const auto queues = store.queuesOwnedBy(owner, &error);
-        if (!queues) {
-            result.error = error;
-            return result;
-        }
-        for (const QString &queueId : *queues) {
-            const int entries = store.claimQueue(queueId,
-                                                 owner,
-                                                 toQueueId,
-                                                 self,
-                                                 sessionDomain,
-                                                 &error);
-            if (entries < 0) {
-                result.error = error;
-                return result;
-            }
-            ++result.queues;
-            result.entries += entries;
-        }
+    // Every owner proven gone first, its lock held until the end.
+    std::vector<std::unique_ptr<QLockFile>> guards;
+    QStringList gone;
+    probeOwners(*owners, self, lockSpace, result, guards, gone);
+    if (!claimLots(store, gone, toQueueId, sessionDomain, result))
+        return result;
+    for (const QString &owner : std::as_const(gone)) {
         const int journals = store.claimOrphanPosts(owner, self, &error);
         if (journals < 0) {
             result.error = error;

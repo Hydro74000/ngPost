@@ -4763,6 +4763,46 @@ Your active configuration file is:
         <source>This post can no longer be finalized on its own: it was finalized, or something is left to send, since it was checked.</source>
         <translation>此帖子已无法单独完成：自检查以来，它已被完成，或仍有内容需要发送。</translation>
     </message>
+    <message>
+        <source>Post %1 could not be restored: %2</source>
+        <translation>无法恢复帖子 %1：%2</translation>
+    </message>
+    <message>
+        <source>Post %1 waits for its recovery (%2).</source>
+        <translation>帖子 %1 正在等待恢复（%2）。</translation>
+    </message>
+    <message>
+        <source>Posts left by an earlier session are back in the queue (%1), paused: resume the queue to send them.</source>
+        <translation>上一个会话留下的帖子已回到队列中（%1），处于暂停状态：恢复队列即可发送。</translation>
+    </message>
+    <message>
+        <source>QUEUE_RESTORE = %1 needs a window: without it, the posts an earlier session left queued are kept apart, not run.</source>
+        <translation>QUEUE_RESTORE = %1 需要窗口：没有窗口时，上一个会话留在队列中的帖子会被搁置，不会执行。</translation>
+    </message>
+    <message>
+        <source>QUEUE_RESTORE must be ask, paused, auto or never.</source>
+        <translation>QUEUE_RESTORE 必须为 ask、paused、auto 或 never。</translation>
+    </message>
+    <message>
+        <source>The posts an earlier session left could not all be taken over: %1</source>
+        <translation>无法全部接管上一个会话留下的帖子：%1</translation>
+    </message>
+    <message>
+        <source>The queue of another ngPost session (%1) is left as it is: whether that session still runs cannot be told.</source>
+        <translation>另一个 ngPost 会话（%1）的队列保持原样：无法确定该会话是否仍在运行。</translation>
+    </message>
+    <message>
+        <source>The queue stays paused: what an earlier session left could not all be restored yet.</source>
+        <translation>队列保持暂停：上一个会话留下的内容尚未能全部恢复。</translation>
+    </message>
+    <message>
+        <source>## What a start does with the posts an earlier session left queued: ask, paused, auto or never</source>
+        <translation>## 启动时如何处理上一个会话留在队列中的帖子：ask、paused、auto 或 never</translation>
+    </message>
+    <message>
+        <source>## (with a window: ask by default, restored and paused; without one: never, kept apart and not run)</source>
+        <translation>## （有窗口时：默认 ask，恢复并暂停；无窗口时：never，搁置且不执行）</translation>
+    </message>
 </context>
 <context>
     <name>NntpCheckCon</name>

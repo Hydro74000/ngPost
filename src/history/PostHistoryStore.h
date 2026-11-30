@@ -468,6 +468,14 @@ public:
     bool normalizeInterruptedPosts(const QStringList &liveOwners, QString *error = nullptr);
     //! The resume clean-up of start-up, with the same ownership limits.
     bool cleanupInvalidResumePosts(const QStringList &liveOwners, QString *error);
+    //! Start-up normalization of the queue engine (lot C6.6b): only posts out
+    //! of any queue, nobody's (legacy rows, posts let go of) and, with
+    //! @p ownToo, this session's (taken over from owners gone); their owner is
+    //! read again in the same transaction. Articles and attempts caught on
+    //! their way become unknown, a post cut while posting resumable (files) or
+    //! cancelled (none), invalid resumes cleaned. A queued post is left to its
+    //! restoration, which interrupts its run once.
+    bool normalizeAcquiredPosts(bool ownToo, QString *error = nullptr);
     //! Moves the entries of a dead owner's queue to @p toQueueId, this store's
     //! session, after its entries and in their own order: deferred ones stay
     //! deferred, the others go to @p sessionDomain; hands their posts, and only
@@ -539,6 +547,9 @@ public:
     std::optional<QStringList> historyOwners(QString *error = nullptr);
     //! Queues holding posts of @p ownerId.
     std::optional<QStringList> queuesOwnedBy(const QString &ownerId, QString *error = nullptr);
+    //! When the first entry of queue @p queueId was enqueued (lot C6.6b): the
+    //! order lots found together are imported in (plan_queue.md §5.1).
+    std::optional<QString> queueFirstEnqueued(const QString &queueId, QString *error = nullptr);
     //! Queue ids present in the database, with their entry count.
     QHash<QString, int> queueIds(QString *error = nullptr);
 

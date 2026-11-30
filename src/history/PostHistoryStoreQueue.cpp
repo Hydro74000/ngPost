@@ -2000,6 +2000,61 @@ bool PostHistoryStore::cleanupInvalidResumePosts(const QStringList &liveOwners, 
                error);
 }
 
+bool PostHistoryStore::normalizeAcquiredPosts(bool ownToo, QString *error)
+{
+    if (ownToo && _ownerId.isEmpty()) {
+        if (error)
+            *error = QStringLiteral("not_owner: no session");
+        return false;
+    }
+    // No session needed for what nobody holds: a command line run normalizes
+    // it before it ever opens its queue.
+    return _immediateTransaction([&](QSqlDatabase &db, QString *err, bool *) {
+        // Out of any queue, and nobody's or this session's: the owner is read
+        // in this very transaction, a post claimed meanwhile is never touched.
+        const QString acquired = QStringLiteral(
+            "SELECT p.id FROM posts p WHERE NOT EXISTS (SELECT 1 FROM post_queue q WHERE "
+            "q.post_id=p.id) AND (p.owner_id IS NULL OR (? <> '' AND p.owner_id=?))");
+        const QString own = ownToo ? _ownerId : QString();
+        const QVariantList owners{ own, own };
+        const QString files =
+            QStringLiteral("SELECT f.id FROM post_files f WHERE f.post_id IN (%1)").arg(acquired);
+        const QString stopped = QStringLiteral("application stopped before confirmation");
+        return run(db,
+                   QStringLiteral("UPDATE post_articles SET status='unknown', error=?, "
+                                  "updated_at=datetime('now') WHERE status='posting' AND file_id "
+                                  "IN (%1)")
+                       .arg(files),
+                   QVariantList{ stopped } + owners,
+                   err)
+            && run(db,
+                   QStringLiteral("UPDATE post_article_attempts SET status='unknown', error=?, "
+                                  "finished_at=datetime('now') WHERE status='posting' AND "
+                                  "file_id IN (%1)")
+                       .arg(files),
+                   QVariantList{ stopped } + owners,
+                   err)
+            && run(db,
+                   QStringLiteral("UPDATE posts SET status='resumable', resume_state='resumable',"
+                                  "resume_reason='application stopped while posting' WHERE "
+                                  "status='posting' AND EXISTS (SELECT 1 FROM post_files WHERE "
+                                  "post_id=posts.id) AND id IN (%1)")
+                       .arg(acquired),
+                   owners,
+                   err)
+            && run(db,
+                   QStringLiteral(
+                       "UPDATE posts SET status='cancelled', resume_state=NULL,"
+                       "resume_reason='posting never started; nothing to resume',"
+                       "finished_at=COALESCE(finished_at, datetime('now')) WHERE (status IN "
+                       "('posting','resumable') OR resume_state='resumable') AND NOT EXISTS "
+                       "(SELECT 1 FROM post_files WHERE post_id=posts.id) AND id IN (%1)")
+                       .arg(acquired),
+                   owners,
+                   err);
+    }, error);
+}
+
 //! @p ids appended, in their order, after what list (@p queueId, @p domain)
 //! holds; its revision moves on, so that a view taken before is stale.
 bool PostHistoryStore::_appendToQueue(QSqlDatabase &db,
@@ -2367,6 +2422,17 @@ std::optional<QStringList> PostHistoryStore::historyOwners(QString *error)
                                    "NULL ORDER BY owner_id"),
                     {},
                     error);
+}
+
+std::optional<QString> PostHistoryStore::queueFirstEnqueued(const QString &queueId, QString *error)
+{
+    const auto first = _strings(QStringLiteral("SELECT COALESCE(MIN(enqueued_at), '') FROM "
+                                               "post_queue WHERE queue_id=?"),
+                                { queueId },
+                                error);
+    if (!first)
+        return std::nullopt;
+    return first->value(0);
 }
 
 std::optional<QStringList> PostHistoryStore::queuesOwnedBy(const QString &ownerId, QString *error)

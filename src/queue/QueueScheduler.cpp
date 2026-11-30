@@ -140,8 +140,9 @@ void QueueScheduler::startLocalFinalization()
     if (_localFinalization != 0)
         return;
     for (const QueueEntry &entry : _queue->snapshot(Domain::Session)) {
+        // A held entry restored Finalizing waits for the user (lot C6.6b).
         if (entry.lifecycle != Lifecycle::Finalizing || entry.slot != Slot::None
-            || entry.blocked.isBlocked() || _pendingStops.contains(entry.postId))
+            || entry.blocked.isBlocked() || entry.held || _pendingStops.contains(entry.postId))
             continue;
         // No transfer slot: it sends nothing, and may go on beside a transfer.
         _localFinalization = entry.postId;
