@@ -8,6 +8,7 @@
 #include "history/PostHistoryService.h"
 #include "tools/PreparationRecovery.h"
 
+#include "queue/QueueRestore.h"
 #include "queue/QueueStore.h"
 
 #include "history/NzbHistoryRegenerator.h"
@@ -949,8 +950,10 @@ public:
         row->state = dec.state == ResumePlanner::ResumeState::Resumable
             ? QStringLiteral("resumable")
             : dec.state == ResumePlanner::ResumeState::PartiallyResumable
-                ? QStringLiteral("partial_resumable")
-                : QStringLiteral("not_resumable");
+            ? QStringLiteral("partial_resumable")
+            : dec.state == ResumePlanner::ResumeState::FinalizationOnly
+            ? QStringLiteral("finalization_only")
+            : QStringLiteral("not_resumable");
         row->postedArticles = dec.postedArticles;
         row->pendingArticles = dec.pendingArticles;
         row->failedArticles = dec.failedArticles;
@@ -1379,6 +1382,19 @@ std::optional<bool> PostHistoryService::manifestIntact(qint64 postId, QString *e
     if (error)
         *error = err;
     return intact;
+}
+
+std::optional<queue::RestoreFacts> PostHistoryService::restoreFacts(qint64 postId, QString *error)
+{
+    QString err = QStringLiteral("history store is not available");
+    std::optional<queue::RestoreFacts> facts;
+    _invokeBlocking([&](PostHistoryWorker *worker) {
+        err.clear();
+        facts = worker->store().restoreFacts(postId, &err);
+    });
+    if (error)
+        *error = err;
+    return facts;
 }
 
 std::optional<PostHistoryStore::DeliverableFacts>

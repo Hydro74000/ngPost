@@ -603,6 +603,65 @@ private slots:
         QCOMPARE(f.executor.count(Kind::Activate, b), 1);
     }
 
+    void anEngagedEntryWithNothingLeftIsFinalizedNeverActivated()
+    {
+        Fixture f;
+        f.queue.setPaused(true);
+        const qint64 a = f.add(QStringLiteral("a"));
+        const qint64 b = f.add(QStringLiteral("b"));
+        settle();
+        // a kept after a transfer that engaged its manifest and sent it all.
+        QVERIFY(f.queue.engineActivate(a));
+        QVERIFY(f.queue.engineKeepForRestart(a, f.queue.find(a)->runId, 0, true, false, true));
+        QVERIFY(f.queue.find(a)->transferManifestEngaged);
+        f.scheduler->setNothingLeftCheck([&f](const QueueEntry &entry) {
+            return f.restoreFinalizing(entry.postId) ? NothingLeft::Finalizing
+                                                     : NothingLeft::StoreFailed;
+        });
+        f.queue.setPaused(false);
+        settle();
+        // Finalized locally, never activated; nothing else starts meanwhile.
+        QCOMPARE(f.executor.count(Kind::Activate, a), 0);
+        QCOMPARE(f.executor.count(Kind::Finalize, a), 1);
+        QCOMPARE(f.state(a), Lifecycle::Finalizing);
+        QCOMPARE(f.executor.count(Kind::Activate, b), 0);
+        QVERIFY(f.executor.ackFinalized(a));
+        settle();
+        QVERIFY(!f.queue.find(a));
+        QCOMPARE(f.executor.count(Kind::Activate, b), 1);
+    }
+
+    void anEngagedEntryTheHistoryCannotTellIsNeverActivated()
+    {
+        Fixture f;
+        f.queue.setPaused(true);
+        const qint64 a = f.add(QStringLiteral("a"));
+        settle();
+        QVERIFY(f.queue.engineActivate(a));
+        QVERIFY(f.queue.engineKeepForRestart(a, f.queue.find(a)->runId, 0, true, false, true));
+        int asked = 0;
+        NothingLeft answer = NothingLeft::StoreFailed;
+        f.scheduler->setNothingLeftCheck([&asked, &answer](const QueueEntry &) {
+            ++asked;
+            return answer;
+        });
+        f.queue.setPaused(false);
+        settle();
+        // Unreadable: the queue waits, nothing is activated.
+        QVERIFY(f.scheduler->isTechnicallyPaused());
+        QCOMPARE(f.executor.count(Kind::Activate, a), 0);
+        // Something left to send: the transfer goes on as ever, never asked
+        // again while its run and recipe stay.
+        answer = NothingLeft::SomethingLeft;
+        f.scheduler->retryAfterTechnicalPause();
+        settle();
+        QCOMPARE(f.executor.count(Kind::Activate, a), 1);
+        const int afterActivation = asked;
+        f.scheduler->reevaluate();
+        settle();
+        QCOMPARE(asked, afterActivation);
+    }
+
     void cancelAllAbandonsAFinalizationWaitingToStart()
     {
         Fixture f;

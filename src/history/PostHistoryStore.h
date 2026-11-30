@@ -499,6 +499,9 @@ public:
     //! gap, each part within its file, and as many files as engaged or as its
     //! post ended with, when known.
     std::optional<bool> manifestIntact(qint64 postId, QString *error = nullptr);
+    //! A run of @p postId went through F3 (lot C6.5): its NZB was published
+    //! and its post actions handed over; never finalized again.
+    std::optional<bool> hasFinalizedRun(qint64 postId, QString *error = nullptr);
     //! What a finalization repaired from the history checks before its F2
     //! (lot C6.5): whether a transfer manifest was ever engaged, whether it is
     //! still whole (manifestIntact(), and every posted article named by its

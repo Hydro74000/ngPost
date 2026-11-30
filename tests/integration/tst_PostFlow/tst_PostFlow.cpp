@@ -246,6 +246,7 @@ private slots:
     //! Resuming only the second file of a multi-file post must preserve the
     //! original history row/ordinal instead of overwriting file #1.
     void resume_history_post_preserves_original_file_ordinals();
+    void resume_post_with_nothing_left_is_finalized_by_the_queue_engine_only();
 
     //! Config values are split on the first '=' only: server passwords,
     //! NZB paths and RAR passwords may legally contain '='.
@@ -825,6 +826,96 @@ void TestPostFlow::no_resume_transport_loss_is_unknown_and_nonzero()
     QVERIFY2(idMatch.hasMatch(), resumedBody.constData());
     QVERIFY2(idMatch.captured(1) != ambiguousMsgId,
              "resume reused the Message-ID of an ambiguous upload");
+}
+
+void TestPostFlow::resume_post_with_nothing_left_is_finalized_by_the_queue_engine_only()
+{
+    HomeSandbox sandbox;
+    MockNntpServer mock;
+    QVERIFY(mock.start());
+    // Everything posted, never finalized, no NZB: as an earlier engine cut
+    // short leaves it (lot C6.5).
+    const QString dbPath = sandbox.rootPath() + QStringLiteral("/history.sqlite");
+    const QString nzbPath = sandbox.rootPath() + QStringLiteral("/sent.nzb");
+    qint64 postId = 0;
+    {
+        PostHistoryStore store(dbPath, true);
+        QString err;
+        QVERIFY2(store.initialize(&err), qPrintable(err));
+        PostHistoryStore::PostRecord post;
+        post.nzbName = QStringLiteral("sent");
+        post.nzbPath = nzbPath;
+        post.from = QStringLiteral("poster@example.invalid");
+        post.groups = { QStringLiteral("alt.binaries.test") };
+        PostHistoryStore::PostInfo info;
+        info.articleSizeBytes = 16384;
+        postId = store.createPost(post, info, {}, &err);
+        QVERIFY2(postId > 0, qPrintable(err));
+        PostHistoryStore::FileRecord file;
+        file.postId = postId;
+        file.ordinal = 1;
+        file.postedName = QStringLiteral("sent.bin");
+        file.sizeBytes = 20000;
+        file.totalArticles = 2;
+        file.groups = post.groups;
+        const qint64 fileId = store.upsertFile(file, &err);
+        QVERIFY2(fileId > 0, qPrintable(err));
+        for (int part = 1; part <= 2; ++part) {
+            PostHistoryStore::ArticleRecord article;
+            article.fileId = fileId;
+            article.part = part;
+            article.pos = (part - 1) * 16384;
+            article.bytes = part == 1 ? 16384 : 20000 - 16384;
+            QVERIFY2(store.upsertArticle(article, &err)
+                         && store.markArticlePosted(fileId,
+                                                    part,
+                                                    QStringLiteral("s%1@x").arg(part),
+                                                    &err),
+                     qPrintable(err));
+        }
+        QVERIFY2(
+            store.updatePostStatus(postId, QStringLiteral("partial"), 1, 2, 0, 20000, {}, &err),
+            qPrintable(err));
+    }
+    const bool queueEngine = qgetenv("NGPOST_QUEUE_ENGINE") == "1";
+    const QString srv = QStringLiteral("u:p@@@127.0.0.1:%1:1:nossl").arg(mock.port());
+    QString checkOut;
+    QCOMPARE(runNgPost(_bin,
+                       { "--resume-check", QString::number(postId), "--post_db", dbPath },
+                       sandbox.rootPath(),
+                       checkOut,
+                       30000),
+             0);
+    QVERIFY2(checkOut.contains(QStringLiteral("state: finalization_only")), qPrintable(checkOut));
+    QString out;
+    const int code = runNgPost(_bin,
+                               { "-S",
+                                 srv,
+                                 "--resume-post",
+                                 QString::number(postId),
+                                 "--yes",
+                                 "--post_db",
+                                 dbPath,
+                                 "--disp_progress",
+                                 "none" },
+                               sandbox.rootPath(),
+                               out,
+                               60000);
+    QCOMPARE(mock.receivedArticles().size(), 0);
+    if (!queueEngine) {
+        // The historical engine never resumes what has nothing left.
+        QVERIFY2(code != 0, qPrintable(out));
+        QVERIFY2(out.contains(QStringLiteral("nothing remains to resume")), qPrintable(out));
+        QVERIFY(!QFileInfo::exists(nzbPath));
+        return;
+    }
+    // The queue engine publishes its NZB from the history, nothing sent.
+    QVERIFY2(code == 0, qPrintable(QStringLiteral("exit=%1:\n%2").arg(code).arg(out)));
+    QFile nzb(nzbPath);
+    QVERIFY2(nzb.open(QIODevice::ReadOnly), qPrintable(out));
+    const QByteArray body = nzb.readAll();
+    QCOMPARE(body.count("<segment "), 2);
+    QVERIFY(body.contains("s2@x"));
 }
 
 void TestPostFlow::resume_history_post_preserves_original_file_ordinals()

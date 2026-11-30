@@ -24,6 +24,17 @@ namespace queue
 {
 
 //! Where an entry came from. Explicit: "no widget" no longer means "Auto".
+//! What the history says of a queued entry whose transfer manifest is
+//! engaged (lot C6.5): something to send still, or nothing, its F1 then
+//! written and the entry Finalizing without a slot; or blocked, as its
+//! manifest no longer is whole; or unreadable.
+enum class NothingLeft {
+    SomethingLeft,
+    Finalizing,
+    Blocked,
+    StoreFailed
+};
+
 enum class Origin {
     Quick,
     Auto,

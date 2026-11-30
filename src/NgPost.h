@@ -547,6 +547,14 @@ private:
     void _onQueueLocalWorkQueued(qint64 postId, bool postActionsQueued);
     //! Cancel all: a finalization that failed meanwhile is abandoned too.
     void _abandonFinalizationsForCancel();
+    //! A queued entry whose manifest is engaged, with nothing left to send,
+    //! goes to its local finalization (lot C6.5), as its restoration would.
+    queue::NothingLeft _finalizeIfNothingLeft(const queue::QueueEntry &entry);
+    //! @p nzbPath names the NZB @p postId published itself, as it was.
+    bool _publishedThere(qint64 postId, const QString &nzbPath) const;
+    //! Where a post of the history publishes its NZB, and in which groups.
+    QString _historyNzbPath(const PostHistoryStore::PostDetails &details) const;
+    QList<QString> _historyGroups(const PostHistoryStore::PostDetails &details) const;
     //! The options resuming what is left of a queued post's transfer manifest;
     //! @p storeFailed tells the history could not be read (lot C6.4).
     bool _queuedResumeOptions(qint64 postId,
@@ -1068,10 +1076,20 @@ public:
                              int tabNumber = 0,
                              PostingWidget *view = nullptr);
     //! A post of the history enters the queue again to be resumed.
+    //! A post of the history everything was posted for, never finalized: queued
+    //! for its finalization alone, nothing sent (lot C6.5).
+    QueueAdmission admitFinalizationOnly(qint64 postId,
+                                         const PostHistoryStore::PostDetails &details,
+                                         const QString &nzbPath,
+                                         const QList<QString> &groups,
+                                         PostingWidget *view = nullptr);
+    //! @p recorded: the sources its history recorded, for a resume with
+    //! nothing left to read again (lot C6.5).
     QueueAdmission admitResume(qint64 postId,
                                const PostingJobOptions &options,
                                queue::Origin origin,
-                               PostingWidget *view = nullptr);
+                               PostingWidget *view = nullptr,
+                               const QList<PersistedSource> &recorded = {});
     queue::PostQueue *postQueue() const { return _postQueue; }
     //! Queue engine: closes the session keeping its queue (plan_queue.md §6.2):
     //! no admission, no new start, running transfers and preparations kept for

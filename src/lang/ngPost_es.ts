@@ -2280,6 +2280,10 @@ The log tells why; resuming the posts tries again.</source>
         <translation>No se pudo guardar la cola, así que ngPost sigue abierto.
 El registro indica el motivo; reanudar los envíos lo vuelve a intentar.</translation>
     </message>
+    <message>
+        <source>&lt;span style=&apos;color:darkblue&apos;&gt;Finalization only&lt;/span&gt;</source>
+        <translation>&lt;span style=&apos;color:darkblue&apos;&gt;Solo finalización&lt;/span&gt;</translation>
+    </message>
 </context>
 <context>
     <name>NgPost</name>
@@ -4747,6 +4751,14 @@ Su archivo de configuración activo es:
         <source>the password of post %1 cannot be found: its NZB is left as it is</source>
         <translation>no se encuentra la contraseña del post %1: su NZB se deja como está</translation>
     </message>
+    <message>
+        <source>%1 is already there: post %2 is not finalized over it</source>
+        <translation>%1 ya existe: el post %2 no se finaliza encima</translation>
+    </message>
+    <message>
+        <source>nothing remains to resume</source>
+        <translation>no queda nada por reanudar</translation>
+    </message>
 </context>
 <context>
     <name>NntpCheckCon</name>
@@ -7137,12 +7149,12 @@ Establezca PAR2_SOURCE = custom y corrija PAR2_PATH en la configuración (Ajuste
         <translation>El historial ya no contiene todos los archivos de %1: no se publica nada.</translation>
     </message>
     <message>
-        <source>The post commands and the NZB upload of %1 are not run again after a restart; run them by hand if they are still needed.</source>
-        <translation>Los comandos posteriores y la subida del NZB de %1 no se vuelven a ejecutar tras un reinicio; ejecútelos a mano si todavía hacen falta.</translation>
+        <source>The post commands and the NZB upload of %1 are not run for a post finished from its history; run them by hand if they are needed.</source>
+        <translation>Los comandos posteriores y la subida del NZB de %1 no se ejecutan para un post terminado desde su historial; ejecútelos a mano si hacen falta.</translation>
     </message>
     <message>
-        <source>The sources of %1 are not deleted after a restart; delete them by hand if they are no longer needed.</source>
-        <translation>Las fuentes de %1 no se eliminan tras un reinicio; elimínelas a mano si ya no hacen falta.</translation>
+        <source>The sources of %1 are not deleted for a post finished from its history; delete them by hand if they are no longer needed.</source>
+        <translation>Las fuentes de %1 no se eliminan para un post terminado desde su historial; elimínelas a mano si ya no hacen falta.</translation>
     </message>
     <message>
         <source>The temporary files of %1 could not all be found again in the history; some may be left in its work folder (%2).</source>
@@ -7598,6 +7610,14 @@ Algunos índices de Usenet lo piden.</translation>
     <message>
         <source>the history no longer holds every file of this post</source>
         <translation>el historial ya no contiene todos los archivos de esta publicación</translation>
+    </message>
+    <message>
+        <source>this post was already finalized</source>
+        <translation>este post ya se finalizó</translation>
+    </message>
+    <message>
+        <source>nothing remains to send: finalization only</source>
+        <translation>no queda nada por enviar: solo la finalización</translation>
     </message>
 </context>
 <context>

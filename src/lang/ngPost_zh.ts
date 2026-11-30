@@ -2281,6 +2281,10 @@ The log tells why; resuming the posts tries again.</source>
         <translation>无法保存队列，因此 ngPost 保持打开。
 日志中说明了原因；恢复发布会重试。</translation>
     </message>
+    <message>
+        <source>&lt;span style=&apos;color:darkblue&apos;&gt;Finalization only&lt;/span&gt;</source>
+        <translation>&lt;span style=&apos;color:darkblue&apos;&gt;仅需完成&lt;/span&gt;</translation>
+    </message>
 </context>
 <context>
     <name>NgPost</name>
@@ -4747,6 +4751,14 @@ Your active configuration file is:
         <source>the password of post %1 cannot be found: its NZB is left as it is</source>
         <translation>找不到帖子 %1 的密码：其 NZB 保持原样</translation>
     </message>
+    <message>
+        <source>%1 is already there: post %2 is not finalized over it</source>
+        <translation>%1 已存在：帖子 %2 不会覆盖它完成</translation>
+    </message>
+    <message>
+        <source>nothing remains to resume</source>
+        <translation>没有剩余内容可恢复</translation>
+    </message>
 </context>
 <context>
     <name>NntpCheckCon</name>
@@ -7137,12 +7149,12 @@ Set PAR2_SOURCE = custom and fix PAR2_PATH in the configuration (PAR2 Settings i
         <translation>历史记录中已不再包含 %1 的全部文件：不会发布任何内容。</translation>
     </message>
     <message>
-        <source>The post commands and the NZB upload of %1 are not run again after a restart; run them by hand if they are still needed.</source>
-        <translation>重启后不会再次运行 %1 的发布后命令和 NZB 上传；如仍需要，请手动运行。</translation>
+        <source>The post commands and the NZB upload of %1 are not run for a post finished from its history; run them by hand if they are needed.</source>
+        <translation>对于从历史记录完成的帖子，不会运行 %1 的发布后命令和 NZB 上传；如有需要，请手动运行。</translation>
     </message>
     <message>
-        <source>The sources of %1 are not deleted after a restart; delete them by hand if they are no longer needed.</source>
-        <translation>重启后不会删除 %1 的源文件；如不再需要，请手动删除。</translation>
+        <source>The sources of %1 are not deleted for a post finished from its history; delete them by hand if they are no longer needed.</source>
+        <translation>对于从历史记录完成的帖子，不会删除 %1 的源文件；如不再需要，请手动删除。</translation>
     </message>
     <message>
         <source>The temporary files of %1 could not all be found again in the history; some may be left in its work folder (%2).</source>
@@ -7598,6 +7610,14 @@ Some Usenet indexes ask for one.</source>
     <message>
         <source>the history no longer holds every file of this post</source>
         <translation>历史记录中已不再包含此帖子的全部文件</translation>
+    </message>
+    <message>
+        <source>this post was already finalized</source>
+        <translation>该帖子已完成</translation>
+    </message>
+    <message>
+        <source>nothing remains to send: finalization only</source>
+        <translation>没有剩余内容需要发送：仅需完成</translation>
     </message>
 </context>
 <context>

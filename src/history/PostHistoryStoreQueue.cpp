@@ -1394,6 +1394,17 @@ bool PostHistoryStore::_retireQueueEntry(QSqlDatabase &db, qint64 postId, QStrin
         && _releaseDestination(db, postId, error);
 }
 
+std::optional<bool> PostHistoryStore::hasFinalizedRun(qint64 postId, QString *error)
+{
+    const auto runs = _strings(QStringLiteral("SELECT run_id FROM post_runs WHERE post_id=? AND "
+                                              "finalization_state='complete' LIMIT 1"),
+                               { postId },
+                               error);
+    if (!runs)
+        return std::nullopt;
+    return !runs->isEmpty();
+}
+
 std::optional<bool> PostHistoryStore::manifestIntact(qint64 postId, QString *error)
 {
     // Every file a part of, every part within its file, numbered from 1 with no

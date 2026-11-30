@@ -2269,6 +2269,10 @@ The log tells why; resuming the posts tries again.</source>
         <translation>The queue could not be saved, so ngPost stays open.
 The log tells why; resuming the posts tries again.</translation>
     </message>
+    <message>
+        <source>&lt;span style=&apos;color:darkblue&apos;&gt;Finalization only&lt;/span&gt;</source>
+        <translation>&lt;span style=&apos;color:darkblue&apos;&gt;Finalization only&lt;/span&gt;</translation>
+    </message>
 </context>
 <context>
     <name>NgPost</name>
@@ -4725,6 +4729,14 @@ One thing does change for such a script: the old configuration file has no POST_
         <source>the password of post %1 cannot be found: its NZB is left as it is</source>
         <translation>the password of post %1 cannot be found: its NZB is left as it is</translation>
     </message>
+    <message>
+        <source>%1 is already there: post %2 is not finalized over it</source>
+        <translation>%1 is already there: post %2 is not finalized over it</translation>
+    </message>
+    <message>
+        <source>nothing remains to resume</source>
+        <translation>nothing remains to resume</translation>
+    </message>
 </context>
 <context>
     <name>NntpCheckCon</name>
@@ -7104,12 +7116,12 @@ Set PAR2_SOURCE = custom and fix PAR2_PATH in the configuration (PAR2 Settings i
         <translation>The history no longer holds every file of %1: nothing is posted.</translation>
     </message>
     <message>
-        <source>The post commands and the NZB upload of %1 are not run again after a restart; run them by hand if they are still needed.</source>
-        <translation>The post commands and the NZB upload of %1 are not run again after a restart; run them by hand if they are still needed.</translation>
+        <source>The post commands and the NZB upload of %1 are not run for a post finished from its history; run them by hand if they are needed.</source>
+        <translation>The post commands and the NZB upload of %1 are not run for a post finished from its history; run them by hand if they are needed.</translation>
     </message>
     <message>
-        <source>The sources of %1 are not deleted after a restart; delete them by hand if they are no longer needed.</source>
-        <translation>The sources of %1 are not deleted after a restart; delete them by hand if they are no longer needed.</translation>
+        <source>The sources of %1 are not deleted for a post finished from its history; delete them by hand if they are no longer needed.</source>
+        <translation>The sources of %1 are not deleted for a post finished from its history; delete them by hand if they are no longer needed.</translation>
     </message>
     <message>
         <source>The temporary files of %1 could not all be found again in the history; some may be left in its work folder (%2).</source>
@@ -7564,6 +7576,14 @@ Some Usenet indexes ask for one.</translation>
     <message>
         <source>the history no longer holds every file of this post</source>
         <translation>the history no longer holds every file of this post</translation>
+    </message>
+    <message>
+        <source>this post was already finalized</source>
+        <translation>this post was already finalized</translation>
+    </message>
+    <message>
+        <source>nothing remains to send: finalization only</source>
+        <translation>nothing remains to send: finalization only</translation>
     </message>
 </context>
 <context>

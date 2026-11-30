@@ -58,6 +58,8 @@ struct Env
     MockNntpServer mock;
     QString root;
     QByteArray previousSwitch = qgetenv("NGPOST_QUEUE_ENGINE");
+    //! The queue engine on, as everywhere here, or the historical one.
+    bool queueEngine = true;
     int argc = 2;
     QByteArray arg0 = QByteArrayLiteral("tst_NgPostQueue");
     QByteArray arg1 = QByteArrayLiteral("--queue-test");
@@ -80,7 +82,7 @@ struct Env
             return false;
         }
         root = sandbox.rootPath();
-        qputenv("NGPOST_QUEUE_ENGINE", "1"); // read once, when NgPost is built
+        qputenv("NGPOST_QUEUE_ENGINE", queueEngine ? "1" : "0"); // read once, when built
         ngPost = std::make_unique<NgPost>(argc, argv);
         QFile conf(PathHelper::configFilePath());
         if (!conf.open(QIODevice::WriteOnly | QIODevice::Text)) {
@@ -111,7 +113,7 @@ struct Env
         *error = ngPost->parseDefaultConfig();
         if (!error->isEmpty())
             return false;
-        if (!ngPost->queueEngineEnabled() || !ngPost->ensureHistoryStoreForTest()) {
+        if (ngPost->queueEngineEnabled() != queueEngine || !ngPost->ensureHistoryStoreForTest()) {
             *error = QStringLiteral("no queue engine or no history database");
             return false;
         }
@@ -932,9 +934,10 @@ private slots:
     //! A post queued in @p env, posted in full by an earlier session that
     //! ended before its result, its source gone since, restored Finalizing
     //! without any runtime (lot C6.5); the queue left paused.
-    static void leaveFinalizing(Env &env, const QString &name, qint64 *id)
+    //! A post queued in @p env and paused, activated, whose transfer manifest
+    //! an earlier attempt engaged and sent in full, its source gone since.
+    static void sentInFull(Env &env, const QString &name, qint64 *id)
     {
-        QString error;
         const NgPost::QueueAdmission admission = env.ngPost->admitPost(env.post(name), Origin::Cli);
         QVERIFY(admission.accepted);
         *id = admission.postId;
@@ -960,6 +963,17 @@ private slots:
                                        "article_size_bytes=16384, transfer_manifest_complete=1, "
                                        "transfer_manifest_files=1")
                             .arg(*id)));
+    }
+
+    //! The same, left by an earlier session that ended before its result,
+    //! restored Finalizing without any runtime (lot C6.5).
+    static void leaveFinalizing(Env &env, const QString &name, qint64 *id)
+    {
+        QString error;
+        sentInFull(env, name, id);
+        if (QTest::currentTestFailed())
+            return;
+        queue::PostQueue *queue = env.ngPost->postQueue();
         PostHistoryStore store(env.dbPath(), false);
         QVERIFY2(store.initialize(&error), qPrintable(error));
         store.setOwnerId(
@@ -969,6 +983,142 @@ private slots:
         QVERIFY2(report.error.isEmpty(), qPrintable(report.error));
         QCOMPARE(report.step, RestoreStep::Finalize);
         QCOMPARE(queue->find(*id)->slot, Slot::None);
+    }
+
+    void aKeptPostWithNothingLeftIsFinishedWithoutATransfer()
+    {
+        Env env;
+        QString error;
+        QVERIFY2(env.start(&error), qPrintable(error));
+        qint64 id = 0;
+        sentInFull(env, QStringLiteral("kept"), &id);
+        if (QTest::currentTestFailed())
+            return;
+        // Kept as its last confirmations were written: its successor has
+        // nothing left to send.
+        queue::PostQueue *queue = env.ngPost->postQueue();
+        const QString first = queue->find(id)->runId;
+        QVERIFY(queue->engineKeepForRestart(id, first, 0, true, false, false));
+        const QString successor = queue->find(id)->runId;
+        QVERIFY(successor != first);
+        QVERIFY(queue->find(id)->transferManifestEngaged);
+        // Taken up: never activated, finalized from its history (lot C6.5).
+        env.ngPost->resume();
+        QTRY_VERIFY_WITH_TIMEOUT(!queue->find(id), 20000);
+        const QByteArray nzb = contentsOf(env.root + QStringLiteral("/kept.nzb"));
+        QCOMPARE(nzb.count("<segment "), 2);
+        QCOMPARE(env.mock.receivedArticles().size(), 0);
+        QCOMPARE(env.scalar(QStringLiteral("SELECT result || '/' || end_cause FROM post_runs "
+                                           "WHERE run_id='%1'")
+                                .arg(successor))
+                     .toString(),
+                 QStringLiteral("success/normal"));
+        QTRY_VERIFY_WITH_TIMEOUT(
+            env.scalar(QStringLiteral("SELECT owner_id IS NULL FROM posts WHERE id=%1").arg(id))
+                .toBool(),
+            10000);
+    }
+
+    //! A post of the history everything was posted for, never finalized and
+    //! with no NZB: as an earlier engine cut short, or a lost NZB, leaves it.
+    static void postedNeverFinalized(Env &env, const QString &name, qint64 *id)
+    {
+        PostHistoryStore store(env.dbPath(), false);
+        QString err;
+        QVERIFY2(store.initialize(&err), qPrintable(err));
+        PostHistoryStore::PostRecord post;
+        post.nzbName = name;
+        post.nzbPath = env.root + QStringLiteral("/%1.nzb").arg(name);
+        post.from = QStringLiteral("poster@example.invalid");
+        post.groups = { QStringLiteral("alt.binaries.test") };
+        PostHistoryStore::PostInfo info;
+        info.articleSizeBytes = 16384;
+        *id = store.createPost(post, info, {}, &err);
+        QVERIFY2(*id > 0, qPrintable(err));
+        PostHistoryStore::FileRecord file;
+        file.postId = *id;
+        file.ordinal = 1;
+        file.postedName = name + QStringLiteral(".bin");
+        file.sizeBytes = 20000;
+        file.totalArticles = 2;
+        file.groups = post.groups;
+        const qint64 fileId = store.upsertFile(file, &err);
+        QVERIFY2(fileId > 0, qPrintable(err));
+        for (int part = 1; part <= 2; ++part) {
+            PostHistoryStore::ArticleRecord article;
+            article.fileId = fileId;
+            article.part = part;
+            article.pos = (part - 1) * 16384;
+            article.bytes = part == 1 ? 16384 : 20000 - 16384;
+            QVERIFY2(store.upsertArticle(article, &err)
+                         && store.markArticlePosted(fileId,
+                                                    part,
+                                                    QStringLiteral("f%1@x").arg(part),
+                                                    &err),
+                     qPrintable(err));
+        }
+        QVERIFY2(store.updatePostStatus(*id, QStringLiteral("partial"), 1, 2, 0, 20000, {}, &err),
+                 qPrintable(err));
+    }
+
+    void aPostEverythingWasSentForIsFinalizedOnRequest()
+    {
+        Env env;
+        QString error;
+        QVERIFY2(env.start(&error), qPrintable(error));
+        qint64 id = 0;
+        postedNeverFinalized(env, QStringLiteral("sent"), &id);
+        if (QTest::currentTestFailed())
+            return;
+        PostHistoryService::ResumeRow row;
+        env.ngPost->historyService()->checkResume(id, &row, &error);
+        QCOMPARE(row.state, QStringLiteral("finalization_only"));
+        // Asked again: queued for its finalization alone, nothing sent (lot C6.5).
+        QVERIFY2(env.ngPost->resumePostGui(id, nullptr, &error), qPrintable(error));
+        QTRY_VERIFY_WITH_TIMEOUT(!env.ngPost->postQueue()->find(id), 20000);
+        const QByteArray nzb = contentsOf(env.root + QStringLiteral("/sent.nzb"));
+        QCOMPARE(nzb.count("<segment "), 2);
+        QVERIFY(nzb.contains("f2@x"));
+        QCOMPARE(env.mock.receivedArticles().size(), 0);
+        // Finalized: never again.
+        env.ngPost->historyService()->checkResume(id, &row, &error);
+        QCOMPARE(row.state, QStringLiteral("not_resumable"));
+        QVERIFY(!env.ngPost->resumePostGui(id, nullptr, &error));
+    }
+
+    void aFinalizationOnlyNeverGoesOverWhatIsAtItsDestination()
+    {
+        Env env;
+        QString error;
+        QVERIFY2(env.start(&error), qPrintable(error));
+        qint64 id = 0;
+        postedNeverFinalized(env, QStringLiteral("there"), &id);
+        if (QTest::currentTestFailed())
+            return;
+        const QString nzb = env.root + QStringLiteral("/there.nzb");
+        QFile theirs(nzb);
+        QVERIFY(theirs.open(QIODevice::WriteOnly));
+        theirs.write("theirs");
+        theirs.close();
+        QVERIFY(!env.ngPost->resumePostGui(id, nullptr, &error));
+        QVERIFY2(error.contains(QStringLiteral("already there")), qPrintable(error));
+        QVERIFY(!env.ngPost->postQueue() || !env.ngPost->postQueue()->find(id));
+        QCOMPARE(contentsOf(nzb), QByteArray("theirs"));
+    }
+
+    void theHistoricalEngineNeverResumesWhatHasNothingLeft()
+    {
+        Env env;
+        env.queueEngine = false;
+        QString error;
+        QVERIFY2(env.start(&error), qPrintable(error));
+        qint64 id = 0;
+        postedNeverFinalized(env, QStringLiteral("legacy"), &id);
+        if (QTest::currentTestFailed())
+            return;
+        QVERIFY(!env.ngPost->resumePostGui(id, nullptr, &error));
+        QCOMPARE(error, QStringLiteral("nothing remains to resume"));
+        QVERIFY(!QFileInfo::exists(env.root + QStringLiteral("/legacy.nzb")));
     }
 
     void aFinalizationWithoutItsTransferIsFinishedByTheQueueAlone()

@@ -115,8 +115,7 @@ ResumePlanner::Decision ResumePlanner::check(qint64 postId, QString *error)
 
     const int remaining = decision.pendingArticles + decision.failedArticles + decision.unknownArticles;
     if (remaining == 0) {
-        decision.state = ResumeState::NotResumable;
-        decision.reason = tr("nothing remains to resume");
+        _decideFinalizationOnly(details, &decision, error);
     } else if (missingSource) {
         decision.state = ResumeState::NotResumable;
         decision.reason = tr("source files are missing or changed");
@@ -132,6 +131,33 @@ ResumePlanner::Decision ResumePlanner::check(qint64 postId, QString *error)
         decision.reason = tr("post can be resumed");
     }
     return decision;
+}
+
+void ResumePlanner::_decideFinalizationOnly(const PostHistoryStore::PostDetails &details,
+                                            Decision *decision,
+                                            QString *error)
+{
+    decision->state = ResumeState::NotResumable;
+    decision->reason = tr("nothing remains to resume");
+    // Its whole is attested (a manifest engaged, or the file count its post
+    // ended with), its geometry known, every article named by its Message-ID.
+    if ((!details.manifestEngaged && details.post.nbFiles <= 0) || details.articleSizeBytes <= 0)
+        return;
+    for (auto it = details.articlesByFile.cbegin(); it != details.articlesByFile.cend(); ++it)
+        for (const PostHistoryStore::ArticleSummary &article : it.value())
+            if (article.msgId.isEmpty())
+                return;
+    const auto finalized = _store->hasFinalizedRun(details.post.id, error);
+    if (!finalized) {
+        decision->reason = error && !error->isEmpty() ? *error : tr("cannot load post");
+        return;
+    }
+    if (*finalized) {
+        decision->reason = tr("this post was already finalized");
+        return;
+    }
+    decision->state = ResumeState::FinalizationOnly;
+    decision->reason = tr("nothing remains to send: finalization only");
 }
 
 namespace

@@ -109,6 +109,9 @@ void QueueScheduler::reevaluate()
     // pauses the queue before anything else starts (lot C6.5).
     if (!_awaitingF2.isEmpty())
         return;
+    // Nothing left to send: finalized locally, never activated (lot C6.5).
+    if (!finalizeWhatHasNothingLeft())
+        return;
     startLocalFinalization();
     if (!_awaitingF2.isEmpty())
         return;
@@ -162,6 +165,30 @@ bool QueueScheduler::abandonWaitingFinalizations()
             return false;
         }
         _executor->abandonPlanning(entry.postId, entry.runId);
+    }
+    return true;
+}
+
+bool QueueScheduler::finalizeWhatHasNothingLeft()
+{
+    if (!_nothingLeft)
+        return true;
+    for (const QueueEntry &entry : _queue->snapshot(Domain::Session)) {
+        if (entry.lifecycle != Lifecycle::Queued || !entry.transferManifestEngaged || entry.held
+            || entry.blocked.isBlocked() || entry.slot != Slot::None)
+            continue;
+        const QString checked = entry.runId + QLatin1Char('/')
+            + QString::number(entry.recipeRevision);
+        if (_somethingLeft.value(entry.postId) == checked)
+            continue;
+        switch (_nothingLeft(entry)) {
+        case NothingLeft::SomethingLeft: _somethingLeft.insert(entry.postId, checked); break;
+        case NothingLeft::Finalizing:
+        case NothingLeft::Blocked: _somethingLeft.remove(entry.postId); break;
+        case NothingLeft::StoreFailed:
+            enterTechnicalPause(QLatin1String(kStepStoreFailed));
+            return false;
+        }
     }
     return true;
 }

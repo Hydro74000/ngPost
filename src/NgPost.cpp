@@ -1189,8 +1189,13 @@ bool NgPost::_resumePostFromHistory(const QString &ids, bool dryRun, bool assume
               << "failed: " << decision.failedArticles << "\n"
               << "unknown: " << decision.unknownArticles << "\n";
 
-        if (decision.state == QStringLiteral("not_resumable")) {
-            _error(tr("Post %1 cannot be resumed: %2").arg(postId).arg(decision.reason),
+        // Only its finalization left: the queue engine's alone (lot C6.5).
+        const bool finalizationOnly = decision.state == QStringLiteral("finalization_only");
+        if (decision.state == QStringLiteral("not_resumable")
+            || (finalizationOnly && !_queueEngine)) {
+            _error(tr("Post %1 cannot be resumed: %2")
+                       .arg(postId)
+                       .arg(finalizationOnly ? tr("nothing remains to resume") : decision.reason),
                    ERROR_CODE::ERR_HISTORY);
             continue;
         }
@@ -1201,6 +1206,15 @@ bool NgPost::_resumePostFromHistory(const QString &ids, bool dryRun, bool assume
         if (!_historyService->loadPostDetails(postId, &details, &err)) {
             _error(tr("Could not load history post %1: %2").arg(postId).arg(err),
                    ERROR_CODE::ERR_HISTORY);
+            continue;
+        }
+        if (finalizationOnly) {
+            scheduled = admitFinalizationOnly(postId,
+                                              details,
+                                              _historyNzbPath(details),
+                                              _historyGroups(details))
+                            .accepted
+                || scheduled;
             continue;
         }
 
@@ -1253,6 +1267,23 @@ bool NgPost::_resumePostFromHistory(const QString &ids, bool dryRun, bool assume
     return scheduled;
 }
 
+QString NgPost::_historyNzbPath(const PostHistoryStore::PostDetails &details) const
+{
+    QString nzbPath = details.nzbPath;
+    if (nzbPath.isEmpty()) {
+        nzbPath = _nzbPath + QDir::separator() + details.post.nzbName;
+        if (!nzbPath.endsWith(QStringLiteral(".nzb")))
+            nzbPath += QStringLiteral(".nzb");
+    }
+    return nzbPath;
+}
+
+QList<QString> NgPost::_historyGroups(const PostHistoryStore::PostDetails &details) const
+{
+    QList<QString> groups = details.post.groups.split(',', Qt::SkipEmptyParts);
+    return groups.isEmpty() ? getPostingGroups() : groups;
+}
+
 bool NgPost::resumePostGui(qint64 postId, PostingWidget *widget, QString *error)
 {
     if (!_ensureHistoryStore()) {
@@ -1264,9 +1295,14 @@ bool NgPost::resumePostGui(qint64 postId, PostingWidget *widget, QString *error)
     PostHistoryService::ResumeRow decision;
     QString err;
     _historyService->checkResume(postId, &decision, &err);
-    if (decision.state.isEmpty() || decision.state == QStringLiteral("not_resumable")) {
+    // Only its finalization left: the queue engine's alone (lot C6.5).
+    const bool finalizationOnly = decision.state == QStringLiteral("finalization_only");
+    if (decision.state.isEmpty() || decision.state == QStringLiteral("not_resumable")
+        || (finalizationOnly && !_queueEngine)) {
         if (error)
-            *error = decision.reason.isEmpty() ? err : decision.reason;
+            *error = finalizationOnly       ? tr("nothing remains to resume")
+                : decision.reason.isEmpty() ? err
+                                            : decision.reason;
         return false;
     }
 
@@ -1275,6 +1311,20 @@ bool NgPost::resumePostGui(qint64 postId, PostingWidget *widget, QString *error)
         if (error)
             *error = err;
         return false;
+    }
+    if (finalizationOnly) {
+        const QueueAdmission admission = admitFinalizationOnly(postId,
+                                                               details,
+                                                               _historyNzbPath(details),
+                                                               _historyGroups(details),
+                                                               widget);
+        if (!admission.accepted && error)
+            *error = admission.error;
+#ifdef __USE_HMI__
+        if (admission.accepted && widget)
+            widget->attachQueuedResume(admission.postId, _historyNzbPath(details), {});
+#endif
+        return admission.accepted;
     }
 
     const ResumePlanner::JobPlan resumePlan = ResumePlanner::buildJobPlan(details);

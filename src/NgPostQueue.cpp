@@ -25,9 +25,11 @@
 #include "history/ResumePlanner.h"
 #include "queue/OwnerLock.h"
 #include "queue/PostQueue.h"
+#include "queue/QueueRestore.h"
 #include "queue/QueueScheduler.h"
 #include "tools/ExternalToolProcess.h"
 #include "tools/ExternalToolResolver.h"
+#include "utils/NativeFileIdentity.h"
 #include "vpn/VpnManager.h"
 #ifdef __USE_HMI__
 #include "hmi/AutoPostWidget.h"
@@ -132,6 +134,8 @@ bool NgPost::_ensureQueueEngine()
     // fit fails as it always did.
     budget.rootFor = [this](const QueueEntry &entry) { return preparationRoot(entry); };
     _queueScheduler = new QueueScheduler(_postQueue, _queueExecutor, budget, this);
+    _queueScheduler->setNothingLeftCheck(
+        [this](const QueueEntry &entry) { return _finalizeIfNothingLeft(entry); });
     // Until the queue view can show a blocked entry (C7a), a failed preparation
     // ends its post as failed, as it always did.
     _queueScheduler->setPreparationFailurePolicy(QueueScheduler::PreparationFailure::Retire);
@@ -256,6 +260,28 @@ void NgPost::_connectQueueEvents()
     });
 }
 
+NothingLeft NgPost::_finalizeIfNothingLeft(const QueueEntry &entry)
+{
+    QString err;
+    const auto facts = _historyService ? _historyService->restoreFacts(entry.postId, &err)
+                                       : std::nullopt;
+    if (!facts)
+        return NothingLeft::StoreFailed;
+    if (facts->runId != entry.runId)
+        return NothingLeft::SomethingLeft; // its run renewed since: asked again later
+    // The decision its restoration would take, written under the same guards
+    // (owner, run, facts unchanged): F1 then Finalizing, or blocked.
+    const RestoreDecision decision = decideRestore(entry, *facts, RestoreChecks{});
+    const bool finalize = decision.step == RestoreStep::Finalize;
+    const bool incomplete = decision.step == RestoreStep::Block
+        && decision.reason.code == QLatin1String("manifest_incomplete");
+    if (!finalize && !incomplete)
+        return NothingLeft::SomethingLeft;
+    if (!_postQueue->engineRestore(entry.postId, decision, *facts))
+        return NothingLeft::StoreFailed;
+    return finalize ? NothingLeft::Finalizing : NothingLeft::Blocked;
+}
+
 void NgPost::_abandonFinalizationsForCancel()
 {
     if (!_cancelingAll || !_queueScheduler)
@@ -293,9 +319,13 @@ PersistedQueueOptions NgPost::_queueRecipe(const PostingJobOptions &options) con
 {
     PersistedQueueOptions recipe;
     recipe.job = options;
+    // A resume whose password its history announces but cannot give back
+    // still announces one (lot C6.5): never published without it.
     if (options.rarPass.isEmpty())
-        recipe.passwordOrigin = options.declaredPassword.isEmpty() ? PasswordOrigin::Absent
-                                                                   : PasswordOrigin::Declared;
+        recipe.passwordOrigin = options.declaredPassword.isEmpty()
+                && !options.resumePasswordUnavailable
+            ? PasswordOrigin::Absent
+            : PasswordOrigin::Declared;
     else if (options.rarPass == _rarPassFixed)
         recipe.passwordOrigin = PasswordOrigin::Fixed;
     else if (options.passwordGenerated)
@@ -362,7 +392,8 @@ NgPost::QueueAdmission NgPost::admitPost(const PostingJobOptions &options,
 NgPost::QueueAdmission NgPost::admitResume(qint64 postId,
                                            const PostingJobOptions &options,
                                            Origin origin,
-                                           PostingWidget *view)
+                                           PostingWidget *view,
+                                           const QList<PersistedSource> &recorded)
 {
     const auto hold = holdShutdown();
     QueueAdmission admission;
@@ -382,10 +413,74 @@ NgPost::QueueAdmission NgPost::admitResume(qint64 postId,
                ERROR_CODE::ERR_HISTORY);
         return admission;
     }
-    const QueueCommandResult result = _postQueue->enqueueExisting(postId,
-                                                                  _queueRecipe(options),
-                                                                  origin);
+    PersistedQueueOptions recipe = _queueRecipe(options);
+    // Nothing left to read again: the sources its history recorded (lot C6.5).
+    if (recipe.sources.isEmpty())
+        recipe.sources = recorded;
+    const QueueCommandResult result = _postQueue->enqueueExisting(postId, recipe, origin);
     return _queueAdmitted(result, view);
+}
+
+NgPost::QueueAdmission NgPost::admitFinalizationOnly(qint64 postId,
+                                                     const PostHistoryStore::PostDetails &details,
+                                                     const QString &nzbPath,
+                                                     const QList<QString> &groups,
+                                                     PostingWidget *view)
+{
+    QueueAdmission admission;
+    // Its destination free, or the NZB it published itself: never anything
+    // else's replaced, nor its own unless it is its own (lot C6.5).
+    if (QFileInfo::exists(nzbPath) && !_publishedThere(postId, nzbPath)) {
+        admission.outcome = QueueAdmission::Outcome::Refused;
+        admission.error =
+            tr("%1 is already there: post %2 is not finalized over it").arg(nzbPath).arg(postId);
+        _error(tr("Post %1 cannot be resumed: %2").arg(postId).arg(admission.error),
+               ERROR_CODE::ERR_HISTORY);
+        return admission;
+    }
+    // An earlier engine's post: its manifest engaged now, from the file count
+    // its history attests (checked by the resume planner).
+    QString err;
+    if (!details.manifestEngaged && _historyService
+        && !_historyService->markTransferManifestComplete(postId, &err)) {
+        admission.outcome = QueueAdmission::Outcome::RetryableFailure;
+        admission.error = err;
+        _error(tr("History database error: %1").arg(err), ERROR_CODE::ERR_HISTORY);
+        return admission;
+    }
+    PostingJobOptions options = ResumePlanner::queuedJobOptions(_baseJobOptions(),
+                                                                details,
+                                                                nzbPath,
+                                                                groups,
+                                                                {},
+                                                                from(),
+                                                                _secretFiles(postId));
+    options.overwriteNzb = false; // its own only: no leave to replace was given
+    QList<PersistedSource> recorded;
+    for (const PostHistoryStore::FileSummary &file : details.files) {
+        PersistedSource source;
+        source.path = file.originalPath.isEmpty() ? file.postedName : file.originalPath;
+        source.sizeBytes = file.sizeBytes;
+        source.mtimeEpoch = file.mtimeEpoch;
+        recorded << source;
+    }
+    return admitResume(postId, options, Origin::Resume, view, recorded);
+}
+
+bool NgPost::_publishedThere(qint64 postId, const QString &nzbPath) const
+{
+    const auto published = _historyService ? _historyService->nzbPublication(postId) : std::nullopt;
+    NativeFileIdentity there;
+    if (!published || published->path != nzbPath
+        || NativeFileIdentity::probe(nzbPath, &there) != NativeFileIdentity::Presence::Present
+        || there.link || there.directory)
+        return false;
+    for (const QString &json : published->ownIdentities()) {
+        const auto mine = NativeFileIdentity::fromJson(json);
+        if (mine && mine->unchanged(there))
+            return true;
+    }
+    return false;
 }
 
 void NgPost::startQueuedWork()

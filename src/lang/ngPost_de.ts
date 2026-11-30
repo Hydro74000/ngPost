@@ -2281,6 +2281,10 @@ The log tells why; resuming the posts tries again.</source>
         <translation>Die Warteschlange konnte nicht gespeichert werden, ngPost bleibt geöffnet.
 Das Protokoll nennt den Grund; das Fortsetzen der Posts versucht es erneut.</translation>
     </message>
+    <message>
+        <source>&lt;span style=&apos;color:darkblue&apos;&gt;Finalization only&lt;/span&gt;</source>
+        <translation>&lt;span style=&apos;color:darkblue&apos;&gt;Nur Abschluss&lt;/span&gt;</translation>
+    </message>
 </context>
 <context>
     <name>NgPost</name>
@@ -4747,6 +4751,14 @@ Ihre aktive Konfigurationsdatei ist:
         <source>the password of post %1 cannot be found: its NZB is left as it is</source>
         <translation>das Passwort von Post %1 ist nicht auffindbar: seine NZB bleibt unverändert</translation>
     </message>
+    <message>
+        <source>%1 is already there: post %2 is not finalized over it</source>
+        <translation>%1 ist bereits vorhanden: Post %2 wird nicht darüber abgeschlossen</translation>
+    </message>
+    <message>
+        <source>nothing remains to resume</source>
+        <translation>es bleibt nichts fortzusetzen</translation>
+    </message>
 </context>
 <context>
     <name>NntpCheckCon</name>
@@ -7137,12 +7149,12 @@ Setzen Sie PAR2_SOURCE = custom und korrigieren Sie PAR2_PATH in der Konfigurati
         <translation>Der Verlauf enthält nicht mehr alle Dateien von %1: Es wird nichts gepostet.</translation>
     </message>
     <message>
-        <source>The post commands and the NZB upload of %1 are not run again after a restart; run them by hand if they are still needed.</source>
-        <translation>Die Post-Befehle und der NZB-Upload von %1 werden nach einem Neustart nicht erneut ausgeführt; führen Sie sie bei Bedarf von Hand aus.</translation>
+        <source>The post commands and the NZB upload of %1 are not run for a post finished from its history; run them by hand if they are needed.</source>
+        <translation>Die Post-Befehle und der NZB-Upload von %1 werden für einen aus seinem Verlauf abgeschlossenen Post nicht ausgeführt; führen Sie sie bei Bedarf von Hand aus.</translation>
     </message>
     <message>
-        <source>The sources of %1 are not deleted after a restart; delete them by hand if they are no longer needed.</source>
-        <translation>Die Quellen von %1 werden nach einem Neustart nicht gelöscht; löschen Sie sie von Hand, wenn sie nicht mehr benötigt werden.</translation>
+        <source>The sources of %1 are not deleted for a post finished from its history; delete them by hand if they are no longer needed.</source>
+        <translation>Die Quellen von %1 werden für einen aus seinem Verlauf abgeschlossenen Post nicht gelöscht; löschen Sie sie von Hand, wenn sie nicht mehr benötigt werden.</translation>
     </message>
     <message>
         <source>The temporary files of %1 could not all be found again in the history; some may be left in its work folder (%2).</source>
@@ -7597,6 +7609,14 @@ Manche Usenet-Indexe verlangen eine.</translation>
     <message>
         <source>the history no longer holds every file of this post</source>
         <translation>der Verlauf enthält nicht mehr alle Dateien dieses Posts</translation>
+    </message>
+    <message>
+        <source>this post was already finalized</source>
+        <translation>dieser Post wurde bereits abgeschlossen</translation>
+    </message>
+    <message>
+        <source>nothing remains to send: finalization only</source>
+        <translation>nichts mehr zu senden: nur Abschluss</translation>
     </message>
 </context>
 <context>

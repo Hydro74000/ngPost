@@ -93,6 +93,8 @@ public:
     bool recoverPost(qint64 postId, bool *released, QString *error = nullptr);
     //! See PostHistoryStore::manifestIntact() (lot C6.4).
     std::optional<bool> manifestIntact(qint64 postId, QString *error = nullptr);
+    //! See PostHistoryStore::restoreFacts() (lot C6.4), read on the worker.
+    std::optional<queue::RestoreFacts> restoreFacts(qint64 postId, QString *error = nullptr);
     //! See PostHistoryStore::deliverableFacts() (lot C6.5).
     std::optional<PostHistoryStore::DeliverableFacts> deliverableFacts(qint64 postId,
                                                                        const QString &runId,

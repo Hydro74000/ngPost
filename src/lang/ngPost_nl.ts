@@ -2282,6 +2282,10 @@ The log tells why; resuming the posts tries again.</source>
         <translation>De wachtrij kon niet worden opgeslagen, dus ngPost blijft open.
 Het logboek vermeldt de reden; de posts hervatten probeert het opnieuw.</translation>
     </message>
+    <message>
+        <source>&lt;span style=&apos;color:darkblue&apos;&gt;Finalization only&lt;/span&gt;</source>
+        <translation>&lt;span style=&apos;color:darkblue&apos;&gt;Alleen afronding&lt;/span&gt;</translation>
+    </message>
 </context>
 <context>
     <name>NgPost</name>
@@ -4751,6 +4755,14 @@ Eén ding verandert wel voor zo&apos;n script: het oude configuratiebestand heef
         <source>the password of post %1 cannot be found: its NZB is left as it is</source>
         <translation>het wachtwoord van post %1 is niet te vinden: de NZB blijft zoals hij is</translation>
     </message>
+    <message>
+        <source>%1 is already there: post %2 is not finalized over it</source>
+        <translation>%1 bestaat al: post %2 wordt er niet overheen afgerond</translation>
+    </message>
+    <message>
+        <source>nothing remains to resume</source>
+        <translation>er blijft niets te hervatten over</translation>
+    </message>
 </context>
 <context>
     <name>NntpCheckCon</name>
@@ -7141,12 +7153,12 @@ Stel PAR2_SOURCE = custom in en corrigeer PAR2_PATH in de configuratie (PAR2-ins
         <translation>De geschiedenis bevat niet meer alle bestanden van %1: er wordt niets gepost.</translation>
     </message>
     <message>
-        <source>The post commands and the NZB upload of %1 are not run again after a restart; run them by hand if they are still needed.</source>
-        <translation>De post-opdrachten en de NZB-upload van %1 worden na een herstart niet opnieuw uitgevoerd; voer ze handmatig uit als ze nog nodig zijn.</translation>
+        <source>The post commands and the NZB upload of %1 are not run for a post finished from its history; run them by hand if they are needed.</source>
+        <translation>De post-opdrachten en de NZB-upload van %1 worden niet uitgevoerd voor een post die vanuit de geschiedenis is afgerond; voer ze handmatig uit als ze nodig zijn.</translation>
     </message>
     <message>
-        <source>The sources of %1 are not deleted after a restart; delete them by hand if they are no longer needed.</source>
-        <translation>De bronnen van %1 worden na een herstart niet verwijderd; verwijder ze handmatig als ze niet meer nodig zijn.</translation>
+        <source>The sources of %1 are not deleted for a post finished from its history; delete them by hand if they are no longer needed.</source>
+        <translation>De bronnen van %1 worden niet verwijderd voor een post die vanuit de geschiedenis is afgerond; verwijder ze handmatig als ze niet meer nodig zijn.</translation>
     </message>
     <message>
         <source>The temporary files of %1 could not all be found again in the history; some may be left in its work folder (%2).</source>
@@ -7602,6 +7614,14 @@ Sommige Usenet-indexen vragen erom.</translation>
     <message>
         <source>the history no longer holds every file of this post</source>
         <translation>de geschiedenis bevat niet meer alle bestanden van deze post</translation>
+    </message>
+    <message>
+        <source>this post was already finalized</source>
+        <translation>deze post is al afgerond</translation>
+    </message>
+    <message>
+        <source>nothing remains to send: finalization only</source>
+        <translation>niets meer te verzenden: alleen afronding</translation>
     </message>
 </context>
 <context>

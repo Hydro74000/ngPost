@@ -3071,12 +3071,12 @@ void PostingJob::runPostFinalizationWork(bool nzbReady)
         if (nzbReady && _buildFinalPostInfoData())
             _writePostInfoFile();
         if (_ngPost->hasPostActionsConfigured())
-            _warn(tr("The post commands and the NZB upload of %1 are not run again after a "
-                     "restart; run them by hand if they are still needed.")
+            _warn(tr("The post commands and the NZB upload of %1 are not run for a post "
+                     "finished from its history; run them by hand if they are needed.")
                       .arg(_nzbName));
         if (MB_LoadAtomic(_delFilesAfterPost))
-            _warn(tr("The sources of %1 are not deleted after a restart; delete them by hand if "
-                     "they are no longer needed.")
+            _warn(tr("The sources of %1 are not deleted for a post finished from its history; "
+                     "delete them by hand if they are no longer needed.")
                       .arg(_nzbName));
         return;
     }

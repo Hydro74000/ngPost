@@ -2154,10 +2154,14 @@ QList<PostHistoryStore::PostSummary> PostHistoryStore::resumeCandidates(QString 
             "FROM posts p LEFT JOIN post_groups g ON g.post_id=p.id "
             "WHERE (p.resume_state='resumable' OR p.status IN ('partial','resumable','unknown')) "
             "AND EXISTS (SELECT 1 FROM post_files f WHERE f.post_id=p.id) "
-            "AND EXISTS (SELECT 1 FROM post_files f WHERE f.post_id=p.id "
+            "AND (EXISTS (SELECT 1 FROM post_files f WHERE f.post_id=p.id "
             "  AND (f.total_articles > (SELECT COUNT(*) FROM post_articles a WHERE a.file_id=f.id) "
             "       OR EXISTS (SELECT 1 FROM post_articles a WHERE a.file_id=f.id "
             "                  AND a.status!='posted'))) "
+            // Everything posted but never finalized: its NZB still to publish
+            // (lot C6.5).
+            "  OR NOT EXISTS (SELECT 1 FROM post_runs r WHERE r.post_id=p.id "
+            "                 AND r.finalization_state='complete')) "
             "GROUP BY p.id ORDER BY p.created_at DESC"))) {
         setError(error, q);
         return out;

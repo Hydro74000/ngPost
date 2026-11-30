@@ -90,6 +90,11 @@ public:
     //! A finalization repaired without any transfer is under way (lot C6.5): a
     //! close waits for it as for a runtime.
     bool hasLocalFinalization() const { return _localFinalization != 0; }
+    //! Asked of each engaged queued entry before any activation (lot C6.5).
+    void setNothingLeftCheck(std::function<NothingLeft(const QueueEntry &)> check)
+    {
+        _nothingLeft = std::move(check);
+    }
     //! Cancel all: every finalization still waiting to start (no slot, not
     //! under way, blocked or not) is abandoned, its facts kept (lot C6.5);
     //! false when that could not be written (the queue then waits).
@@ -143,6 +148,9 @@ private:
     //! An entry left Finalizing without its runtime (a restored queue): its
     //! NZB published again from the history, no transfer, one at a time.
     void startLocalFinalization();
+    //! Engaged queued entries with nothing left to send go to their local
+    //! finalization, never to a transfer; false on a store failure.
+    bool finalizeWhatHasNothingLeft();
     void endLocalFinalization();
     void finalizeAgain();
     void dropStaleLocalFinalization(qint64 postId, const QString &runId);
@@ -201,6 +209,10 @@ private:
     QSet<qint64> _awaitingF2;
     //! Transfers whose F2 the history refused: asked again once the queue goes on.
     QHash<qint64, QString> _finalizeAgain;
+    std::function<NothingLeft(const QueueEntry &)> _nothingLeft;
+    //! Engaged entries found with something left, by the run and revision
+    //! they were checked at: not asked again while those stay.
+    QHash<qint64, QString> _somethingLeft;
     QSet<qint64> _stuck; //!< runtimes whose stop is not proven: they keep their slot
     QSet<QString> _startedRuns; //!< runs whose transfer really started
 };

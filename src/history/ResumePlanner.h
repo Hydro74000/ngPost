@@ -25,7 +25,10 @@ public:
     enum class ResumeState {
         NotResumable,
         PartiallyResumable,
-        Resumable
+        Resumable,
+        //! Everything posted, never finalized: only its NZB is left to publish
+        //! (lot C6.5), by the queue engine alone.
+        FinalizationOnly
     };
 
     struct Decision {
@@ -89,6 +92,10 @@ private:
                                          const JobPlan &plan,
                                          const std::string &fallbackFrom,
                                          const QList<nzbsecret::Candidate> *secretFiles);
+    //! Everything posted: finalization only, or why not (lot C6.5).
+    void _decideFinalizationOnly(const PostHistoryStore::PostDetails &details,
+                                 Decision *decision,
+                                 QString *error);
 
     PostHistoryStore *_store;
 };

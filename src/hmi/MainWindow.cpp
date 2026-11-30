@@ -3606,12 +3606,15 @@ void MainWindow::_onResumeSelectionChanged()
     PostHistoryService::ResumeRow dec;
     QString err;
     history->checkResume(postId, &dec, &err);
-    const QString stateStr =
-        dec.state == QStringLiteral("resumable")
-            ? tr("<span style='color:darkgreen'>Resumable</span>")
-            : dec.state == QStringLiteral("partial_resumable")
-                ? tr("<span style='color:#FFA200'>Partially resumable</span>")
-                : tr("<span style='color:darkred'>Not resumable</span>");
+    // Only its NZB left to publish: the queue engine's alone (lot C6.5).
+    const bool finalizationOnly = dec.state == QStringLiteral("finalization_only")
+        && _ngPost->queueEngineEnabled();
+    const QString stateStr = dec.state == QStringLiteral("resumable")
+        ? tr("<span style='color:darkgreen'>Resumable</span>")
+        : dec.state == QStringLiteral("partial_resumable")
+        ? tr("<span style='color:#FFA200'>Partially resumable</span>")
+        : finalizationOnly ? tr("<span style='color:darkblue'>Finalization only</span>")
+                           : tr("<span style='color:darkred'>Not resumable</span>");
     _resumeDetailInfo->setText(
         QStringLiteral("<b>%1</b> ") + QChar(0x2014) + QStringLiteral(" %2 | "
                        "Posted: %3 | Pending: %4 | Failed: %5 | Unknown: %6%7")
