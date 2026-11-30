@@ -631,6 +631,36 @@ private slots:
         QCOMPARE(f.executor.count(Kind::Activate, b), 1);
     }
 
+    //! "Post now" towards a kept entry with nothing left to send, asked while
+    //! paused: at resume, it is finalized beside the transfer, never by
+    //! interrupting it; the intent goes (lot C6.5d).
+    void aPostNowTargetWithNothingLeftNeverInterruptsTheActive()
+    {
+        Fixture f;
+        f.queue.setPaused(true);
+        const qint64 a = f.add(QStringLiteral("a"));
+        const qint64 b = f.add(QStringLiteral("b"));
+        settle();
+        QVERIFY(f.queue.engineActivate(b));
+        QVERIFY(f.queue.engineKeepForRestart(b, f.queue.find(b)->runId, 0, true, false, true));
+        QVERIFY(f.queue.engineActivate(a));
+        QCOMPARE(f.state(a), Lifecycle::Posting);
+        QVERIFY(f.queue.postNow(b, f.queue.view()).ok());
+        f.scheduler->setNothingLeftCheck([&f](const QueueEntry &entry) {
+            return f.restoreFinalizing(entry.postId) ? NothingLeft::Finalizing
+                                                     : NothingLeft::StoreFailed;
+        });
+        QSignalSpy dropped(&f.queue, &PostQueue::intentDropped);
+        f.queue.setPaused(false);
+        settle();
+        QCOMPARE(dropped.count(), 1);
+        QCOMPARE(dropped.at(0).at(1).toString(), QStringLiteral("nothing_left"));
+        QCOMPARE(f.executor.count(Kind::Interrupt, a), 0);
+        QCOMPARE(f.state(a), Lifecycle::Posting);
+        QCOMPARE(f.executor.count(Kind::Finalize, b), 1);
+        QCOMPARE(f.executor.count(Kind::Activate, b), 0);
+    }
+
     void anEngagedEntryTheHistoryCannotTellIsNeverActivated()
     {
         Fixture f;

@@ -151,6 +151,9 @@ private:
     //! Engaged queued entries with nothing left to send go to their local
     //! finalization, never to a transfer; false on a store failure.
     bool finalizeWhatHasNothingLeft();
+    //! The nothing-left check of engaged queued @p entry, "something left"
+    //! remembered for its run and revision (lot C6.5d).
+    NothingLeft askNothingLeft(const QueueEntry &entry);
     void endLocalFinalization();
     void finalizeAgain();
     void dropStaleLocalFinalization(qint64 postId, const QString &runId);

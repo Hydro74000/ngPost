@@ -169,6 +169,20 @@ bool QueueScheduler::abandonWaitingFinalizations()
     return true;
 }
 
+NothingLeft QueueScheduler::askNothingLeft(const QueueEntry &entry)
+{
+    // Only "something left" is remembered, for that run and revision (C6.5d).
+    const QString checked = entry.runId + QLatin1Char('/') + QString::number(entry.recipeRevision);
+    if (_somethingLeft.value(entry.postId) == checked)
+        return NothingLeft::SomethingLeft;
+    const NothingLeft answer = _nothingLeft(entry);
+    if (answer == NothingLeft::SomethingLeft)
+        _somethingLeft.insert(entry.postId, checked);
+    else
+        _somethingLeft.remove(entry.postId);
+    return answer;
+}
+
 bool QueueScheduler::finalizeWhatHasNothingLeft()
 {
     if (!_nothingLeft)
@@ -177,15 +191,7 @@ bool QueueScheduler::finalizeWhatHasNothingLeft()
         if (entry.lifecycle != Lifecycle::Queued || !entry.transferManifestEngaged || entry.held
             || entry.blocked.isBlocked() || entry.slot != Slot::None)
             continue;
-        const QString checked = entry.runId + QLatin1Char('/')
-            + QString::number(entry.recipeRevision);
-        if (_somethingLeft.value(entry.postId) == checked)
-            continue;
-        switch (_nothingLeft(entry)) {
-        case NothingLeft::SomethingLeft: _somethingLeft.insert(entry.postId, checked); break;
-        case NothingLeft::Finalizing:
-        case NothingLeft::Blocked: _somethingLeft.remove(entry.postId); break;
-        case NothingLeft::StoreFailed:
+        if (askNothingLeft(entry) == NothingLeft::StoreFailed) {
             enterTechnicalPause(QLatin1String(kStepStoreFailed));
             return false;
         }
@@ -255,6 +261,31 @@ bool QueueScheduler::handleIntent()
     }
     if (_queue->isPaused() || _closing)
         return false;
+    // A target with nothing left to send is finalized beside the transfer,
+    // never by interrupting it (C6.5d): the intent goes, the active stays.
+    if (_nothingLeft && target->lifecycle == Lifecycle::Queued && target->transferManifestEngaged
+        && !target->held && !target->blocked.isBlocked() && target->slot == Slot::None) {
+        const qint64 targetId = target->postId;
+        switch (askNothingLeft(QueueEntry(*target))) {
+        case NothingLeft::SomethingLeft: break;
+        case NothingLeft::StoreFailed:
+            enterTechnicalPause(QLatin1String(kStepStoreFailed));
+            return false;
+        case NothingLeft::Finalizing:
+        case NothingLeft::Blocked:
+            if (_queue->intent().targetPostId == targetId
+                && !_queue->engineDropIntent(QStringLiteral("nothing_left")))
+                enterTechnicalPause(QStringLiteral("store_failed"));
+            scheduleReevaluate();
+            return false;
+        }
+        // Asked again: what it read may have moved the queue meanwhile.
+        active = _queue->activeEntry();
+        target = _queue->find(targetId);
+        if (!active || !target || active->runId != intent.activeRunId
+            || active->lifecycle != Lifecycle::Posting)
+            return false;
+    }
     if (_preflight) {
         const qint64 activeId = active->postId;
         const Admission admission = _preflight(*target, *active);

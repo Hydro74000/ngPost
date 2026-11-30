@@ -2227,7 +2227,12 @@ void MainWindow::_refreshHistoryViews(bool rewindEmptyPage)
                                             .arg(snapshot.pageOffset + posts.size()));
         }
 
-        const int resumableCount = snapshot.resumeRows.size();
+        // Nothing left to send but its NZB: the queue engine's alone (C6.5d).
+        QList<PostHistoryService::ResumeRow> resumeRows;
+        for (const PostHistoryService::ResumeRow &resume : snapshot.resumeRows)
+            if (_ngPost->queueEngineEnabled() || resume.state != QLatin1String("finalization_only"))
+                resumeRows << resume;
+        const int resumableCount = static_cast<int>(resumeRows.size());
         if (_bannerLabel) {
             _bannerLabel->setText(tr("%1 post(s) can be resumed.").arg(resumableCount));
             _bannerLabel->setVisible(resumableCount > 0);
@@ -2236,7 +2241,7 @@ void MainWindow::_refreshHistoryViews(bool rewindEmptyPage)
             _bannerResumeBtn->setVisible(resumableCount > 0);
 
         _resumeTable->setRowCount(0);
-        for (const PostHistoryService::ResumeRow &resume : snapshot.resumeRows) {
+        for (const PostHistoryService::ResumeRow &resume : std::as_const(resumeRows)) {
             const int row = _resumeTable->rowCount();
             _resumeTable->setRowCount(row + 1);
             const QStringList values = {

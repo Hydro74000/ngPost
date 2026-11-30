@@ -4759,6 +4759,10 @@ Su archivo de configuración activo es:
         <source>nothing remains to resume</source>
         <translation>no queda nada por reanudar</translation>
     </message>
+    <message>
+        <source>This post can no longer be finalized on its own: it was finalized, or something is left to send, since it was checked.</source>
+        <translation>Esta publicación ya no puede finalizarse sola: se finalizó, o le queda algo por enviar, desde que se comprobó.</translation>
+    </message>
 </context>
 <context>
     <name>NntpCheckCon</name>

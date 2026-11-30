@@ -4763,6 +4763,10 @@ Eén ding verandert wel voor zo&apos;n script: het oude configuratiebestand heef
         <source>nothing remains to resume</source>
         <translation>er blijft niets te hervatten over</translation>
     </message>
+    <message>
+        <source>This post can no longer be finalized on its own: it was finalized, or something is left to send, since it was checked.</source>
+        <translation>Deze post kan niet meer op zichzelf worden afgerond: hij is sinds de controle afgerond, of er moet nog iets worden verzonden.</translation>
+    </message>
 </context>
 <context>
     <name>NntpCheckCon</name>

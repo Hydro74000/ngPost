@@ -139,9 +139,12 @@ void ResumePlanner::_decideFinalizationOnly(const PostHistoryStore::PostDetails 
 {
     decision->state = ResumeState::NotResumable;
     decision->reason = tr("nothing remains to resume");
-    // Its whole is attested (a manifest engaged, or the file count its post
-    // ended with), its geometry known, every article named by its Message-ID.
-    if ((!details.manifestEngaged && details.post.nbFiles <= 0) || details.articleSizeBytes <= 0)
+    // Its whole is attested by a count (the files its manifest was engaged
+    // with, or the file count its post ended with): an engaged manifest whose
+    // count an earlier build never wrote attests nothing (C6.5d), as the
+    // queue's own guard says. Its geometry known, every article named by its
+    // Message-ID.
+    if ((details.engagedFiles <= 0 && details.post.nbFiles <= 0) || details.articleSizeBytes <= 0)
         return;
     for (auto it = details.articlesByFile.cbegin(); it != details.articlesByFile.cend(); ++it)
         for (const PostHistoryStore::ArticleSummary &article : it.value())

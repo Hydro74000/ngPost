@@ -1019,6 +1019,39 @@ private slots:
             10000);
     }
 
+    //! Kept with nothing left to send, but a source of it still away: its
+    //! restoration says recover first; never activated, never remembered as
+    //! having something left (lot C6.5d).
+    void aKeptPostWithASourceAwayIsRecoveredNeverActivated()
+    {
+        Env env;
+        QString error;
+        QVERIFY2(env.start(&error), qPrintable(error));
+        qint64 id = 0;
+        sentInFull(env, QStringLiteral("away"), &id);
+        if (QTest::currentTestFailed())
+            return;
+        queue::PostQueue *queue = env.ngPost->postQueue();
+        const QString first = queue->find(id)->runId;
+        QVERIFY(queue->engineKeepForRestart(id, first, 0, true, false, false));
+        const QString successor = queue->find(id)->runId;
+        env.scalar(QStringLiteral("INSERT INTO post_source_moves(post_id, run_id, sequence, "
+                                  "source_path, staged_path, native_identity_json, state) "
+                                  "VALUES(%1, '%2', 0, '/away/s', '/away/s2', '{}', 'moved')")
+                       .arg(id)
+                       .arg(successor));
+        env.ngPost->resume();
+        QTRY_COMPARE_WITH_TIMEOUT(queue->find(id) ? queue->find(id)->lifecycle
+                                                  : Lifecycle::Finalizing,
+                                  Lifecycle::Recovering,
+                                  10000);
+        QTest::qWait(500);
+        QVERIFY(queue->find(id));
+        QCOMPARE(queue->find(id)->lifecycle, Lifecycle::Recovering);
+        QCOMPARE(env.mock.receivedArticles().size(), 0);
+        QVERIFY(!QFileInfo::exists(env.root + QStringLiteral("/away.nzb")));
+    }
+
     //! A post of the history everything was posted for, never finalized and
     //! with no NZB: as an earlier engine cut short, or a lost NZB, leaves it.
     static void postedNeverFinalized(Env &env, const QString &name, qint64 *id)

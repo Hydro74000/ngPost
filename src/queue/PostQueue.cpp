@@ -384,6 +384,7 @@ static QString refusalCode(CommitRefusal refusal)
     case CommitRefusal::Represented: return QStringLiteral("already_represented");
     case CommitRefusal::Busy: return QStringLiteral("store_busy");
     case CommitRefusal::Conflict: return QStringLiteral("path_reserved");
+    case CommitRefusal::Ineligible: return QStringLiteral("not_finalizable");
     case CommitRefusal::Other: break;
     }
     return QStringLiteral("store_failed");
@@ -418,7 +419,8 @@ QueueCommandResult PostQueue::submit(const PersistedQueueOptions &options,
 QueueCommandResult PostQueue::enqueueExisting(qint64 postId,
                                               const PersistedQueueOptions &options,
                                               Origin origin,
-                                              int tabNumber)
+                                              int tabNumber,
+                                              bool finalizationOnly)
 {
     if (postId <= 0)
         return QueueCommandResult::rejected(QStringLiteral("unknown_post"));
@@ -432,10 +434,12 @@ QueueCommandResult PostQueue::enqueueExisting(qint64 postId,
     newOrder << postId;
     QueueTransaction tx;
     tx.existingAdmissions << entry;
+    if (finalizationOnly)
+        tx.finalizationOnly << postId;
     tx.orders << orderUpdate(resolve(Domain::Session, {}), newOrder);
     QueueCommit commit;
     if (!apply(tx, &commit))
-        return QueueCommandResult::rejected(QStringLiteral("store_failed"), commit.error);
+        return QueueCommandResult::rejected(refusalCode(commit.refusal), commit.error);
     return QueueCommandResult::done({ postId });
 }
 

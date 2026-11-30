@@ -4737,6 +4737,10 @@ One thing does change for such a script: the old configuration file has no POST_
         <source>nothing remains to resume</source>
         <translation>nothing remains to resume</translation>
     </message>
+    <message>
+        <source>This post can no longer be finalized on its own: it was finalized, or something is left to send, since it was checked.</source>
+        <translation>This post can no longer be finalized on its own: it was finalized, or something is left to send, since it was checked.</translation>
+    </message>
 </context>
 <context>
     <name>NntpCheckCon</name>

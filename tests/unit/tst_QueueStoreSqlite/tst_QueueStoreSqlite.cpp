@@ -2126,6 +2126,76 @@ private slots:
         QVERIFY(placesOf(*f.store, a, QStringLiteral("source")).isEmpty());
     }
 
+    //! A finalization only is read again where it is admitted, and its
+    //! manifest engaged in that very commit; it takes no source place, only its
+    //! NZB's (lot C6.5d).
+    void aFinalizationOnlyIsCheckedAgainWhereItIsAdmitted()
+    {
+        Fixture f;
+        const qint64 a = f.add(QStringLiteral("a"));
+        QVERIFY(f.queue->remove({ a }, RemovePolicy::Default, f.queue->view()).ok());
+        f.scalar(QStringLiteral("UPDATE posts SET status='partial', nb_files=1 WHERE id=?"), { a });
+        f.scalar(QStringLiteral("INSERT INTO post_files(post_id, ordinal, original_path, "
+                                "size_bytes, total_articles, status) VALUES(?, 1, "
+                                "'/m/a.bin', 20000, 2, 'posted')"),
+                 { a });
+        for (int part = 1; part <= 2; ++part)
+            f.scalar(QStringLiteral("INSERT INTO post_articles(file_id, part, status, msg_id) "
+                                    "SELECT id, ?, 'posted', ? FROM post_files WHERE post_id=?"),
+                     { part, QStringLiteral("m%1@x").arg(part), a });
+        auto runs = [&f, a] {
+            return f.scalar(QStringLiteral("SELECT COUNT(*) FROM post_runs WHERE post_id=?"), { a })
+                .toInt();
+        };
+        auto engaged = [&f, a] {
+            return f
+                .scalar(QStringLiteral("SELECT COALESCE(transfer_manifest_complete, 0) FROM "
+                                       "post_info WHERE post_id=?"),
+                        { a })
+                .toInt();
+        };
+        const int before = runs();
+        PersistedQueueOptions o = makeOptions(QStringLiteral("a"));
+        o.job.resumeHistoryPostId = a;
+        // Something left to send since it was checked: refused, nothing written.
+        f.scalar(QStringLiteral("UPDATE post_articles SET status='failed' WHERE part=2"));
+        QCOMPARE(f.queue->enqueueExisting(a, o, Origin::Resume, 0, true).errorCode,
+                 QStringLiteral("not_finalizable"));
+        QCOMPARE(runs(), before);
+        QCOMPARE(engaged(), 0);
+        QVERIFY(!f.queue->find(a));
+        f.scalar(QStringLiteral("UPDATE post_articles SET status='posted' WHERE part=2"));
+        // Finalized meanwhile by another session: refused.
+        const QString was = f.scalar(QStringLiteral("SELECT finalization_state FROM post_runs "
+                                                    "WHERE post_id=?"),
+                                     { a })
+                                .toString();
+        f.scalar(QStringLiteral("UPDATE post_runs SET finalization_state='complete' WHERE "
+                                "post_id=?"),
+                 { a });
+        QCOMPARE(f.queue->enqueueExisting(a, o, Origin::Resume, 0, true).errorCode,
+                 QStringLiteral("not_finalizable"));
+        QCOMPARE(runs(), before);
+        f.scalar(QStringLiteral("UPDATE post_runs SET finalization_state=? WHERE post_id=?"),
+                 { was, a });
+        // No count attests its whole (an earlier build's engaged manifest): refused.
+        f.scalar(QStringLiteral("UPDATE posts SET nb_files=0 WHERE id=?"), { a });
+        QCOMPARE(f.queue->enqueueExisting(a, o, Origin::Resume, 0, true).errorCode,
+                 QStringLiteral("not_finalizable"));
+        f.scalar(QStringLiteral("UPDATE posts SET nb_files=1 WHERE id=?"), { a });
+        // Eligible: admitted, engaged in the same commit, its NZB's place only.
+        QVERIFY(f.queue->enqueueExisting(a, o, Origin::Resume, 0, true).ok());
+        QCOMPARE(runs(), before + 1);
+        QCOMPARE(engaged(), 1);
+        QCOMPARE(f.scalar(QStringLiteral("SELECT transfer_manifest_files FROM post_info WHERE "
+                                         "post_id=?"),
+                          { a })
+                     .toInt(),
+                 1);
+        QVERIFY(placesOf(*f.store, a, QStringLiteral("source")).isEmpty());
+        QVERIFY(!placesOf(*f.store, a, QStringLiteral("nzb")).isEmpty());
+    }
+
     void aRunHeaderIsRecordedForItsOwnRunOnly()
     {
         Fixture f;

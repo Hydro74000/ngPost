@@ -85,6 +85,10 @@ struct QueueTransaction
     //! Posts already in the history entering the queue again (a resume): the
     //! store attaches their next run.
     QList<QueueEntry> existingAdmissions;
+    //! Of existingAdmissions, the finalizations only (lot C6.5d): their
+    //! eligibility read again and their manifest engaged in this transaction,
+    //! no source place taken.
+    QSet<qint64> finalizationOnly;
     //! Entries leaving the queue (the post itself stays in the history).
     QList<qint64> removals;
     //! For some of the removals: the outcome their current run ends with. A

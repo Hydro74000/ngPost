@@ -23,11 +23,12 @@
 namespace queue
 {
 
-//! Where an entry came from. Explicit: "no widget" no longer means "Auto".
 //! What the history says of a queued entry whose transfer manifest is
-//! engaged (lot C6.5): something to send still, or nothing, its F1 then
-//! written and the entry Finalizing without a slot; or blocked, as its
-//! manifest no longer is whole; or unreadable.
+//! engaged (lots C6.5, C6.5d): something to send still, the only answer
+//! remembered for its run; or nothing, its F1 then written and the entry
+//! Finalizing without a slot; or taken out of a transfer's way by what its
+//! restoration decides (blocked, recovering, retired); or unreadable, or not
+//! the run the queue holds (the queue then waits).
 enum class NothingLeft {
     SomethingLeft,
     Finalizing,
@@ -35,6 +36,7 @@ enum class NothingLeft {
     StoreFailed
 };
 
+//! Where an entry came from. Explicit: "no widget" no longer means "Auto".
 enum class Origin {
     Quick,
     Auto,
@@ -213,10 +215,11 @@ bool parseLifecycle(const QString &text, Lifecycle &lifecycle);
 //! Why a queue transaction failed, when that is known (lot C5.11): what a
 //! caller may do next depends on it, never on the text of the error.
 enum class CommitRefusal {
-    Other,      //!< anything else: a technical failure
-    Busy,       //!< another process held the history past every attempt
-    Conflict,   //!< a place another live post holds, for now
-    Represented //!< an Auto admission whose source a live post already stands for
+    Other,       //!< anything else: a technical failure
+    Busy,        //!< another process held the history past every attempt
+    Conflict,    //!< a place another live post holds, for now
+    Represented, //!< an Auto admission whose source a live post already stands for
+    Ineligible   //!< a finalization only its history no longer allows (lot C6.5d)
 };
 
 } // namespace queue

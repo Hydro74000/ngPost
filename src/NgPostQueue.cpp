@@ -265,21 +265,31 @@ NothingLeft NgPost::_finalizeIfNothingLeft(const QueueEntry &entry)
     QString err;
     const auto facts = _historyService ? _historyService->restoreFacts(entry.postId, &err)
                                        : std::nullopt;
-    if (!facts)
+    // Unreadable, or another run than the one the queue holds: nothing is
+    // decided on it, and nothing starts (C6.5d).
+    if (!facts || facts->runId != entry.runId)
         return NothingLeft::StoreFailed;
-    if (facts->runId != entry.runId)
-        return NothingLeft::SomethingLeft; // its run renewed since: asked again later
     // The decision its restoration would take, written under the same guards
-    // (owner, run, facts unchanged): F1 then Finalizing, or blocked.
+    // (owner, run, facts unchanged). Only something left to send goes on to a
+    // transfer; anything else is applied and never activated: F1 then
+    // Finalizing, its recovery first, its retirement, a block.
     const RestoreDecision decision = decideRestore(entry, *facts, RestoreChecks{});
-    const bool finalize = decision.step == RestoreStep::Finalize;
-    const bool incomplete = decision.step == RestoreStep::Block
-        && decision.reason.code == QLatin1String("manifest_incomplete");
-    if (!finalize && !incomplete)
-        return NothingLeft::SomethingLeft;
+    switch (decision.step) {
+    case RestoreStep::Resume: return NothingLeft::SomethingLeft;
+    case RestoreStep::Finalize:
+    case RestoreStep::Recover:
+    case RestoreStep::Retire:
+    case RestoreStep::Block: break;
+    case RestoreStep::Keep:
+    case RestoreStep::Prepared:
+    case RestoreStep::Requeue:
+        // Not for an engaged manifest (decideRestore): left to its activation's
+        // own guards, never remembered.
+        return NothingLeft::Blocked;
+    }
     if (!_postQueue->engineRestore(entry.postId, decision, *facts))
         return NothingLeft::StoreFailed;
-    return finalize ? NothingLeft::Finalizing : NothingLeft::Blocked;
+    return decision.step == RestoreStep::Finalize ? NothingLeft::Finalizing : NothingLeft::Blocked;
 }
 
 void NgPost::_abandonFinalizationsForCancel()
@@ -393,7 +403,8 @@ NgPost::QueueAdmission NgPost::admitResume(qint64 postId,
                                            const PostingJobOptions &options,
                                            Origin origin,
                                            PostingWidget *view,
-                                           const QList<PersistedSource> &recorded)
+                                           const QList<PersistedSource> &recorded,
+                                           bool finalizationOnly)
 {
     const auto hold = holdShutdown();
     QueueAdmission admission;
@@ -417,7 +428,11 @@ NgPost::QueueAdmission NgPost::admitResume(qint64 postId,
     // Nothing left to read again: the sources its history recorded (lot C6.5).
     if (recipe.sources.isEmpty())
         recipe.sources = recorded;
-    const QueueCommandResult result = _postQueue->enqueueExisting(postId, recipe, origin);
+    const QueueCommandResult result = _postQueue->enqueueExisting(postId,
+                                                                  recipe,
+                                                                  origin,
+                                                                  0,
+                                                                  finalizationOnly);
     return _queueAdmitted(result, view);
 }
 
@@ -438,16 +453,9 @@ NgPost::QueueAdmission NgPost::admitFinalizationOnly(qint64 postId,
                ERROR_CODE::ERR_HISTORY);
         return admission;
     }
-    // An earlier engine's post: its manifest engaged now, from the file count
-    // its history attests (checked by the resume planner).
-    QString err;
-    if (!details.manifestEngaged && _historyService
-        && !_historyService->markTransferManifestComplete(postId, &err)) {
-        admission.outcome = QueueAdmission::Outcome::RetryableFailure;
-        admission.error = err;
-        _error(tr("History database error: %1").arg(err), ERROR_CODE::ERR_HISTORY);
-        return admission;
-    }
+    // Its eligibility is read again, and an earlier engine's manifest engaged
+    // from the file count its history attests, in the admission's own commit,
+    // once it is confirmed (C6.5d).
     PostingJobOptions options = ResumePlanner::queuedJobOptions(_baseJobOptions(),
                                                                 details,
                                                                 nzbPath,
@@ -464,7 +472,7 @@ NgPost::QueueAdmission NgPost::admitFinalizationOnly(qint64 postId,
         source.mtimeEpoch = file.mtimeEpoch;
         recorded << source;
     }
-    return admitResume(postId, options, Origin::Resume, view, recorded);
+    return admitResume(postId, options, Origin::Resume, view, recorded, true);
 }
 
 bool NgPost::_publishedThere(qint64 postId, const QString &nzbPath) const
@@ -522,6 +530,13 @@ NgPost::QueueAdmission NgPost::_queueAdmitted(const QueueCommandResult &result, 
         if (code == QLatin1String("already_represented")) {
             admission.outcome = QueueAdmission::Outcome::AlreadyRepresented;
             return admission; // nothing new, nothing to say
+        }
+        if (code == QLatin1String("not_finalizable")) {
+            admission.outcome = QueueAdmission::Outcome::Refused;
+            _error(tr("This post can no longer be finalized on its own: it was finalized, or "
+                      "something is left to send, since it was checked."),
+                   ERROR_CODE::ERR_HISTORY);
+            return admission;
         }
         if (code == QLatin1String("source_moves_unprovable")) {
             admission.outcome = QueueAdmission::Outcome::Refused;

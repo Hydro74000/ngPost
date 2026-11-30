@@ -4749,6 +4749,10 @@ Votre fichier de configuration actif est :
         <source>nothing remains to resume</source>
         <translation>il ne reste rien à reprendre</translation>
     </message>
+    <message>
+        <source>This post can no longer be finalized on its own: it was finalized, or something is left to send, since it was checked.</source>
+        <translation>Ce post ne peut plus être finalisé seul : il a été finalisé, ou il lui reste quelque chose à envoyer, depuis sa vérification.</translation>
+    </message>
 </context>
 <context>
     <name>NntpCheckCon</name>

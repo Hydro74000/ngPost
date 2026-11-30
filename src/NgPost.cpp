@@ -934,9 +934,19 @@ bool NgPost::_handleHistoryCommand(QCommandLineParser &parser, bool *startEventL
             _error(tr("Resume query failed: %1").arg(err), ERROR_CODE::ERR_HISTORY);
             return true;
         }
+        // What each can be resumed for, now: never a post asked for that this
+        // engine cannot resume (C6.5d), nor one that has become impossible.
         QStringList ids;
-        for (const PostHistoryStore::PostSummary &post : posts)
-            ids << QString::number(post.id);
+        for (const PostHistoryStore::PostSummary &post : posts) {
+            PostHistoryService::ResumeRow decision;
+            QString checkErr;
+            _historyService->checkResume(post.id, &decision, &checkErr);
+            const bool finalizationOnly = decision.state == QLatin1String("finalization_only");
+            if (decision.state == QLatin1String("resumable")
+                || decision.state == QLatin1String("partial_resumable")
+                || (finalizationOnly && _queueEngine))
+                ids << QString::number(post.id);
+        }
         const bool started = _resumePostFromHistory(ids.join(','), dryRun, yes);
         if (startEventLoop)
             *startEventLoop = started && !dryRun && hasPostingJobs();

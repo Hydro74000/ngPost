@@ -57,7 +57,7 @@
 60	src/NgPost.cpp	NgPost::_exportPostInfo( qint64 postId , const QString & templatePath , const QString & outPath , bool includePassword)
 14	src/NgPost.cpp	NgPost::_exportProtectedPaths( const PostHistoryStore :: PostInfoRecord & record , const QString & templatePath) const
 25	src/NgPost.cpp	NgPost::_finishPosting()
-139	src/NgPost.cpp	NgPost::_handleHistoryCommand( QCommandLineParser & parser , bool * startEventLoop)
+149	src/NgPost.cpp	NgPost::_handleHistoryCommand( QCommandLineParser & parser , bool * startEventLoop)
 6	src/NgPost.cpp	NgPost::_historyDbPath() const
 5	src/NgPost.cpp	NgPost::_historyGroups( const PostHistoryStore :: PostDetails & details) const
 10	src/NgPost.cpp	NgPost::_historyNzbPath( const PostHistoryStore :: PostDetails & details) const
@@ -323,7 +323,7 @@
 32	src/NgPostQueue.cpp	NgPost::_createQueueRuntime( const QueueEntry & entry , const JobExecutionContext & context)
 15	src/NgPostQueue.cpp	NgPost::_createRepairRuntime( const QueueEntry & entry , const JobExecutionContext & context , QString * error)
 91	src/NgPostQueue.cpp	NgPost::_ensureQueueEngine()
-21	src/NgPostQueue.cpp	NgPost::_finalizeIfNothingLeft( const QueueEntry & entry)
+31	src/NgPostQueue.cpp	NgPost::_finalizeIfNothingLeft( const QueueEntry & entry)
 12	src/NgPostQueue.cpp	NgPost::_freezePostInfo( PostingJobOptions & job) const
 17	src/NgPostQueue.cpp	NgPost::_onQueueLocalWorkQueued( qint64 postId , bool postActionsQueued)
 33	src/NgPostQueue.cpp	NgPost::_onQueueRuntimeActivated( qint64 postId , PostingJob * job)
@@ -333,7 +333,7 @@
 14	src/NgPostQueue.cpp	NgPost::_provenSecretOf( qint64 postId , QString * why) const
 15	src/NgPostQueue.cpp	NgPost::_publishedThere( qint64 postId , const QString & nzbPath) const
 20	src/NgPostQueue.cpp	NgPost::_queueAdmissionConfirmed( QueueAdmission * admission)
-36	src/NgPostQueue.cpp	NgPost::_queueAdmitted( const QueueCommandResult & result , PostingWidget * view)
+43	src/NgPostQueue.cpp	NgPost::_queueAdmitted( const QueueCommandResult & result , PostingWidget * view)
 9	src/NgPostQueue.cpp	NgPost::_queueCanProgress() const
 12	src/NgPostQueue.cpp	NgPost::_queueHasRuntimes() const
 4	src/NgPostQueue.cpp	NgPost::_queueHasWork() const
@@ -346,9 +346,9 @@
 24	src/NgPostQueue.cpp	NgPost::_retryMonitoredAdmission( const QFileInfo & fileInfo , const QString & monitorFolder)
 23	src/NgPostQueue.cpp	NgPost::_secretFiles( qint64 postId , bool * unread) const
 13	src/NgPostQueue.cpp	NgPost::_stopQueueRuntimes()
-45	src/NgPostQueue.cpp	NgPost::admitFinalizationOnly( qint64 postId , const PostHistoryStore :: PostDetails & details , const QString & nzbPath , const QList<QString> & groups , PostingWidget * view)
+38	src/NgPostQueue.cpp	NgPost::admitFinalizationOnly( qint64 postId , const PostHistoryStore :: PostDetails & details , const QString & nzbPath , const QList<QString> & groups , PostingWidget * view)
 20	src/NgPostQueue.cpp	NgPost::admitPost( const PostingJobOptions & options , Origin origin , int tabNumber , PostingWidget * view)
-31	src/NgPostQueue.cpp	NgPost::admitResume( qint64 postId , const PostingJobOptions & options , Origin origin , PostingWidget * view , const QList<PersistedSource> & recorded)
+36	src/NgPostQueue.cpp	NgPost::admitResume( qint64 postId , const PostingJobOptions & options , Origin origin , PostingWidget * view , const QList<PersistedSource> & recorded , bool finalizationOnly)
 22	src/NgPostQueue.cpp	NgPost::closeQueueKeeping( bool letTransferFinish)
 23	src/NgPostQueue.cpp	NgPost::preparationRoot( const QueueEntry & entry) const
 4	src/NgPostQueue.cpp	NgPost::queueHasEntries() const
@@ -912,7 +912,7 @@
 18	src/history/PostHistoryService.cpp	PostHistoryWorker::flushArticleEventsBlocking( QString * error)
 37	src/history/PostHistoryService.cpp	PostHistoryWorker::flushArticleEventsOnce( QString * error = nullptr)
 6	src/history/PostHistoryService.cpp	PostHistoryWorker::flushArticleEventsTry( QString * error)
-59	src/history/PostHistoryService.cpp	PostHistoryWorker::historySnapshot( const PostHistoryStore :: ListFilter & filter , const QSet<qint64> & ignoredResumeIds)
+62	src/history/PostHistoryService.cpp	PostHistoryWorker::historySnapshot( const PostHistoryStore :: ListFilter & filter , const QSet<qint64> & ignoredResumeIds)
 22	src/history/PostHistoryService.cpp	PostHistoryWorker::holdsPlace( qint64 postId , const QString & role , const QString & path , QString * error , bool * storeFailed = nullptr)
 8	src/history/PostHistoryService.cpp	PostHistoryWorker::importLegacyCsv( const QString & path , QString * error)
 4	src/history/PostHistoryService.cpp	PostHistoryWorker::initialize( QString * error)
@@ -1115,13 +1115,14 @@
 41	src/history/PostHistoryStorePreparation.cpp	readArtifacts( QSqlDatabase & db , const QString & setId , QString * error = nullptr)
 9	src/history/PostHistoryStorePreparation.cpp	supervisionOf( QSqlDatabase & db , const QString & setId , const QString & given)
 24	src/history/PostHistoryStorePreparation.cpp	toolStepAllowed( const QString & from , const QString & to)
-36	src/history/PostHistoryStoreQueue.cpp	PostHistoryStore::_admitExistingQueueEntry( QSqlDatabase & db , QueueEntry & entry , QString * error)
+42	src/history/PostHistoryStoreQueue.cpp	PostHistoryStore::_admitExistingQueueEntry( QSqlDatabase & db , QueueEntry & entry , QString * error , bool finalizationOnly)
 87	src/history/PostHistoryStoreQueue.cpp	PostHistoryStore::_admitQueueEntry( QSqlDatabase & db , QueueEntry & entry , QString * error)
 34	src/history/PostHistoryStoreQueue.cpp	PostHistoryStore::_appendToQueue( QSqlDatabase & db , const QString & queueId , Domain domain , const QList<qint64> & ids , QString * error)
-91	src/history/PostHistoryStoreQueue.cpp	PostHistoryStore::_applyQueueTransaction( QSqlDatabase & db , const QueueTransaction & transaction , QueueCommit & result)
+94	src/history/PostHistoryStoreQueue.cpp	PostHistoryStore::_applyQueueTransaction( QSqlDatabase & db , const QueueTransaction & transaction , QueueCommit & result)
 33	src/history/PostHistoryStoreQueue.cpp	PostHistoryStore::_checkPreconditions( QSqlDatabase & db , const QueueTransaction & transaction , QString * error)
 26	src/history/PostHistoryStoreQueue.cpp	PostHistoryStore::_checkQueuedRun( QSqlDatabase & db , qint64 postId , const QString & runId , QString * error)
 17	src/history/PostHistoryStoreQueue.cpp	PostHistoryStore::_checkRestoreGuards( QSqlDatabase & db , const QueueTransaction & transaction , QString * error)
+37	src/history/PostHistoryStoreQueue.cpp	PostHistoryStore::_engageFinalizationOnly( QSqlDatabase & db , qint64 postId , QString * error)
 39	src/history/PostHistoryStoreQueue.cpp	PostHistoryStore::_finishQueuedRun( QSqlDatabase & db , const FinalizationStep & step , QString * error)
 91	src/history/PostHistoryStoreQueue.cpp	PostHistoryStore::_migrateToV6( QSqlDatabase & db , QString * error)
 31	src/history/PostHistoryStoreQueue.cpp	PostHistoryStore::_mirrorPassword( QSqlDatabase & db , const QueueEntry & entry , QString * error)
@@ -1135,7 +1136,7 @@
 15	src/history/PostHistoryStoreQueue.cpp	PostHistoryStore::_refuseFutureSchema( QSqlDatabase & db , QString * error)
 13	src/history/PostHistoryStoreQueue.cpp	PostHistoryStore::_releaseQueuedPost( QSqlDatabase & db , qint64 postId , QString * error)
 55	src/history/PostHistoryStoreQueue.cpp	PostHistoryStore::_renewQueueRun( QSqlDatabase & db , qint64 postId , qint64 activeMs , QString * runId , int * runNo , QString * error , bool technical)
-39	src/history/PostHistoryStoreQueue.cpp	PostHistoryStore::_reserveOwnDestination( QSqlDatabase & db , const QueueEntry & entry , QString * error)
+43	src/history/PostHistoryStoreQueue.cpp	PostHistoryStore::_reserveOwnDestination( QSqlDatabase & db , const QueueEntry & entry , QString * error , bool destinationOnly)
 43	src/history/PostHistoryStoreQueue.cpp	PostHistoryStore::_retireQueueEntry( QSqlDatabase & db , qint64 postId , QString * error)
 8	src/history/PostHistoryStoreQueue.cpp	PostHistoryStore::_retireRestoredEntry( QSqlDatabase & db , qint64 postId , QString * error)
 9	src/history/PostHistoryStoreQueue.cpp	PostHistoryStore::_strings( const QString & sql , const QVariantList & values , QString * error)
@@ -1198,7 +1199,7 @@
 51	src/history/QueueReconstruction.cpp	queuerestore::restoreOnce( PostQueue & queue , PostHistoryStore & store , qint64 postId , const Hooks & hooks)
 12	src/history/QueueReconstruction.cpp	queuerestore::sizeOf( const QFileInfo & fi)
 4	src/history/ResumePlanner.cpp	ResumePlanner::ResumePlanner( PostHistoryStore * store)
-26	src/history/ResumePlanner.cpp	ResumePlanner::_decideFinalizationOnly( const PostHistoryStore :: PostDetails & details , Decision * decision , QString * error)
+29	src/history/ResumePlanner.cpp	ResumePlanner::_decideFinalizationOnly( const PostHistoryStore :: PostDetails & details , Decision * decision , QString * error)
 59	src/history/ResumePlanner.cpp	ResumePlanner::_jobOptions( PostingJobOptions base , const PostHistoryStore :: PostDetails & details , const QString & nzbPath , const QList<QString> & groups , const JobPlan & plan , const std :: string & fallbackFrom , const QList<nzbsecret::Candidate> * secretFiles)
 49	src/history/ResumePlanner.cpp	ResumePlanner::buildJobPlan( const PostHistoryStore :: PostDetails & details)
 92	src/history/ResumePlanner.cpp	ResumePlanner::check( qint64 postId , QString * error)
@@ -1322,13 +1323,13 @@
 10	src/hmi/MainWindow.cpp	MainWindow::_onResumeIgnore()
 24	src/hmi/MainWindow.cpp	MainWindow::_onResumePost()
 23	src/hmi/MainWindow.cpp	MainWindow::_onResumePurge()
-42	src/hmi/MainWindow.cpp	MainWindow::_onResumeSelectionChanged()
+45	src/hmi/MainWindow.cpp	MainWindow::_onResumeSelectionChanged()
 13	src/hmi/MainWindow.cpp	MainWindow::_onServerFieldEdited()
 122	src/hmi/MainWindow.cpp	MainWindow::_onStatsRefresh()
 4	src/hmi/MainWindow.cpp	MainWindow::_onToggleLogBox()
 8	src/hmi/MainWindow.cpp	MainWindow::_postingWidgets() const
 17	src/hmi/MainWindow.cpp	MainWindow::_promptUpdate()
-129	src/hmi/MainWindow.cpp	MainWindow::_refreshHistoryViews( bool rewindEmptyPage)
+134	src/hmi/MainWindow.cpp	MainWindow::_refreshHistoryViews( bool rewindEmptyPage)
 12	src/hmi/MainWindow.cpp	MainWindow::_refreshNewQuickTab()
 15	src/hmi/MainWindow.cpp	MainWindow::_refreshPostingControls()
 17	src/hmi/MainWindow.cpp	MainWindow::_refreshStopOrCloseAll()
@@ -2015,7 +2016,7 @@
 10	src/queue/PostQueue.cpp	queue::PostQueue::engineSetIntentSwitching()
 11	src/queue/PostQueue.cpp	queue::PostQueue::engineSetLifecycle( qint64 postId , Lifecycle lifecycle , Slot slot)
 10	src/queue/PostQueue.cpp	queue::PostQueue::engineSetSourceJournal( qint64 postId , bool unsettled)
-23	src/queue/PostQueue.cpp	queue::PostQueue::enqueueExisting( qint64 postId , const PersistedQueueOptions & options , Origin origin , int tabNumber)
+26	src/queue/PostQueue.cpp	queue::PostQueue::enqueueExisting( qint64 postId , const PersistedQueueOptions & options , Origin origin , int tabNumber , bool finalizationOnly)
 7	src/queue/PostQueue.cpp	queue::PostQueue::entryInSlot( Slot slot) const
 8	src/queue/PostQueue.cpp	queue::PostQueue::factsFor( const QueueEntry & entry) const
 5	src/queue/PostQueue.cpp	queue::PostQueue::find( qint64 postId) const
@@ -2053,7 +2054,7 @@
 7	src/queue/PostQueue.cpp	queue::clearUnprovenStop( QueueEntry & entry)
 4	src/queue/PostQueue.cpp	queue::codeStale()
 8	src/queue/PostQueue.cpp	queue::inOrder( const QList<qint64> & order , const QList<qint64> & ids)
-10	src/queue/PostQueue.cpp	queue::refusalCode( CommitRefusal refusal)
+11	src/queue/PostQueue.cpp	queue::refusalCode( CommitRefusal refusal)
 25	src/queue/PostQueue.cpp	queue::restoredEntry( QueueEntry & entry , const RestoreDecision & decision , QueueTransaction & tx)
 1	src/queue/PostQueue.h	queue::PostQueue::intent() const
 1	src/queue/PostQueue.h	queue::PostQueue::isPaused() const
@@ -2095,6 +2096,7 @@
 16	src/queue/QueueScheduler.cpp	queue::QueueScheduler::abandonWaitingFinalizations()
 32	src/queue/QueueScheduler.cpp	queue::QueueScheduler::activateHead()
 7	src/queue/QueueScheduler.cpp	queue::QueueScheduler::applyInOrder( std :: function<bool()> write)
+13	src/queue/QueueScheduler.cpp	queue::QueueScheduler::askNothingLeft( const QueueEntry & entry)
 5	src/queue/QueueScheduler.cpp	queue::QueueScheduler::cancelClose()
 10	src/queue/QueueScheduler.cpp	queue::QueueScheduler::continuePreparation( const QueueEntry & entry)
 7	src/queue/QueueScheduler.cpp	queue::QueueScheduler::dropStaleLocalFinalization( qint64 postId , const QString & runId)
@@ -2102,8 +2104,8 @@
 16	src/queue/QueueScheduler.cpp	queue::QueueScheduler::enterTechnicalPause( const QString & reason)
 10	src/queue/QueueScheduler.cpp	queue::QueueScheduler::estimatedPreparationBytes( const QueueEntry & entry)
 9	src/queue/QueueScheduler.cpp	queue::QueueScheduler::finalizeAgain()
-23	src/queue/QueueScheduler.cpp	queue::QueueScheduler::finalizeWhatHasNothingLeft()
-59	src/queue/QueueScheduler.cpp	queue::QueueScheduler::handleIntent()
+15	src/queue/QueueScheduler.cpp	queue::QueueScheduler::finalizeWhatHasNothingLeft()
+84	src/queue/QueueScheduler.cpp	queue::QueueScheduler::handleIntent()
 8	src/queue/QueueScheduler.cpp	queue::QueueScheduler::historyHeld( qint64 postId)
 12	src/queue/QueueScheduler.cpp	queue::QueueScheduler::holdUnprovenStop( qint64 postId , const QString & runId , PendingStop why , const QString & reason)
 17	src/queue/QueueScheduler.cpp	queue::QueueScheduler::holdsWhatOnlyItsRuntimeSettles( qint64 postId , const QString & runId , const QString & error)

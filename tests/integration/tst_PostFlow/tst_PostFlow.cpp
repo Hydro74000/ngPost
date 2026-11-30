@@ -907,6 +907,24 @@ void TestPostFlow::resume_post_with_nothing_left_is_finalized_by_the_queue_engin
         QVERIFY2(code != 0, qPrintable(out));
         QVERIFY2(out.contains(QStringLiteral("nothing remains to resume")), qPrintable(out));
         QVERIFY(!QFileInfo::exists(nzbPath));
+        // Nor does --resume-all take it up, nor fail on it (C6.5d).
+        QString all;
+        QCOMPARE(runNgPost(_bin,
+                           { "-S",
+                             srv,
+                             "--resume-all",
+                             "--yes",
+                             "--post_db",
+                             dbPath,
+                             "--disp_progress",
+                             "none" },
+                           sandbox.rootPath(),
+                           all,
+                           60000),
+                 0);
+        QVERIFY2(!all.contains(QStringLiteral("cannot be resumed")), qPrintable(all));
+        QVERIFY(!QFileInfo::exists(nzbPath));
+        QCOMPARE(mock.receivedArticles().size(), 0);
         return;
     }
     // The queue engine publishes its NZB from the history, nothing sent.

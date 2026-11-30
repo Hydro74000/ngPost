@@ -496,7 +496,10 @@ bool PostHistoryStore::_applyQueueTransaction(QSqlDatabase &db,
         if (!_recordDrawnSecret(db, it.key(), it.value(), &result.error))
             return false;
     for (QueueEntry entry : transaction.existingAdmissions) {
-        if (!_admitExistingQueueEntry(db, entry, &result.error))
+        if (!_admitExistingQueueEntry(db,
+                                      entry,
+                                      &result.error,
+                                      transaction.finalizationOnly.contains(entry.postId)))
             return false;
         result.runs.insert(entry.postId, { entry.runId, entry.runNo });
     }
@@ -950,8 +953,54 @@ bool PostHistoryStore::_admitQueueEntry(QSqlDatabase &db, QueueEntry &entry, QSt
 
 //! A post of the history queued again: its next run, its owner, its queue row.
 //! Its status and its earlier results stay as they are until it transfers.
-bool PostHistoryStore::_admitExistingQueueEntry(QSqlDatabase &db, QueueEntry &entry, QString *error)
+//! A finalization only, read again where it is admitted (lot C6.5d): no run of
+//! the post finalized, every file whole and named by its Message-IDs, as many
+//! files as a count attests; then its manifest engaged.
+bool PostHistoryStore::_engageFinalizationOnly(QSqlDatabase &db, qint64 postId, QString *error)
 {
+    const auto allowed = _stringsIn(
+        db,
+        QStringLiteral(
+            "SELECT (NOT EXISTS (SELECT 1 FROM post_runs r WHERE r.post_id=p.id AND "
+            "r.finalization_state='complete')) AND EXISTS (SELECT 1 FROM post_files f WHERE "
+            "f.post_id=p.id) AND NOT EXISTS (SELECT 1 FROM post_files f WHERE f.post_id=p.id AND "
+            "((SELECT COUNT(*) FROM post_articles a WHERE a.file_id=f.id AND a.status='posted' "
+            "AND COALESCE(a.msg_id, '')<>'')<f.total_articles OR EXISTS (SELECT 1 FROM "
+            "post_articles a WHERE a.file_id=f.id AND (a.status<>'posted' OR "
+            "COALESCE(a.msg_id, '')='')))) AND (SELECT COUNT(*) FROM post_files f WHERE "
+            "f.post_id=p.id)=COALESCE(i.transfer_manifest_files, NULLIF(p.nb_files, 0), -1) "
+            "FROM posts p LEFT JOIN post_info i ON i.post_id=p.id WHERE p.id=?"),
+        { postId },
+        error);
+    if (!allowed)
+        return false;
+    if (allowed->value(0) != QLatin1String("1")) {
+        _refused = CommitRefusal::Ineligible;
+        if (error)
+            *error = QStringLiteral("not_finalizable: post %1 was finalized, or has something "
+                                    "left to send, since it was checked")
+                         .arg(postId);
+        return false;
+    }
+    return run(db,
+               QStringLiteral("INSERT OR IGNORE INTO post_info(post_id) VALUES(?)"),
+               { postId },
+               error)
+        && run(db,
+               QStringLiteral("UPDATE post_info SET transfer_manifest_complete=1, "
+                              "transfer_manifest_files=COALESCE(transfer_manifest_files, (SELECT "
+                              "NULLIF(nb_files, 0) FROM posts WHERE id=?)) WHERE post_id=?"),
+               { postId, postId },
+               error);
+}
+
+bool PostHistoryStore::_admitExistingQueueEntry(QSqlDatabase &db,
+                                                QueueEntry &entry,
+                                                QString *error,
+                                                bool finalizationOnly)
+{
+    if (finalizationOnly && !_engageFinalizationOnly(db, entry.postId, error))
+        return false;
     QSqlQuery q(db);
     q.prepare(QStringLiteral("SELECT (SELECT COALESCE(MAX(run_no), 0) + 1 FROM post_runs WHERE "
                              "post_id=p.id) FROM posts p WHERE p.id=? AND (p.owner_id IS NULL "
@@ -984,14 +1033,16 @@ bool PostHistoryStore::_admitExistingQueueEntry(QSqlDatabase &db, QueueEntry &en
                QStringLiteral("UPDATE posts SET owner_id=? WHERE id=?"),
                { _ownerId.isEmpty() ? nullString() : QVariant(_ownerId), entry.postId },
                error)
-        && _writeQueueEntry(db, entry, true, error) && _reserveOwnDestination(db, entry, error);
+        && _writeQueueEntry(db, entry, true, error)
+        && _reserveOwnDestination(db, entry, error, finalizationOnly);
 }
 
 //! A resume writes where its post always did: that place again, never another
 //! name; held by another live post, the resume is refused.
 bool PostHistoryStore::_reserveOwnDestination(QSqlDatabase &db,
                                               const QueueEntry &entry,
-                                              QString *error)
+                                              QString *error,
+                                              bool destinationOnly)
 {
     // What it reads again: its sources, but not the files of its own kept set
     // that the set's reserved folder holds already (lot C5.9e). A set of an
@@ -1021,6 +1072,9 @@ bool PostHistoryStore::_reserveOwnDestination(QSqlDatabase &db,
         });
     }),
                           reading.sources.end());
+    // A finalization only reads nothing: its destination alone (lot C6.5d).
+    if (destinationOnly)
+        reading.sources.clear();
     QList<PathRef> destination;
     QList<PathRef> sources;
     if (!_destinationRefs(entry.options.job, &destination, error)

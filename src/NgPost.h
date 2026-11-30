@@ -1089,7 +1089,8 @@ public:
                                const PostingJobOptions &options,
                                queue::Origin origin,
                                PostingWidget *view = nullptr,
-                               const QList<PersistedSource> &recorded = {});
+                               const QList<PersistedSource> &recorded = {},
+                               bool finalizationOnly = false);
     queue::PostQueue *postQueue() const { return _postQueue; }
     //! Queue engine: closes the session keeping its queue (plan_queue.md §6.2):
     //! no admission, no new start, running transfers and preparations kept for

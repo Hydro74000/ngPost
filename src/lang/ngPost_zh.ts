@@ -4759,6 +4759,10 @@ Your active configuration file is:
         <source>nothing remains to resume</source>
         <translation>没有剩余内容可恢复</translation>
     </message>
+    <message>
+        <source>This post can no longer be finalized on its own: it was finalized, or something is left to send, since it was checked.</source>
+        <translation>此帖子已无法单独完成：自检查以来，它已被完成，或仍有内容需要发送。</translation>
+    </message>
 </context>
 <context>
     <name>NntpCheckCon</name>

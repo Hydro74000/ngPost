@@ -4758,6 +4758,10 @@ O seu ficheiro de configuração activo é:
         <source>nothing remains to resume</source>
         <translation>não resta nada para retomar</translation>
     </message>
+    <message>
+        <source>This post can no longer be finalized on its own: it was finalized, or something is left to send, since it was checked.</source>
+        <translation>Esta publicação já não pode ser finalizada sozinha: foi finalizada, ou ainda tem algo por enviar, desde que foi verificada.</translation>
+    </message>
 </context>
 <context>
     <name>NntpCheckCon</name>

@@ -1009,8 +1009,11 @@ public:
             row.postId = post.id;
             row.name = post.nzbName;
             row.status = post.status;
+            // Said as what it is: the queue engine alone finalizes it (C6.5d).
             row.state = dec.state == ResumePlanner::ResumeState::Resumable
                 ? QStringLiteral("resumable")
+                : dec.state == ResumePlanner::ResumeState::FinalizationOnly
+                ? QStringLiteral("finalization_only")
                 : QStringLiteral("partial_resumable");
             row.postedArticles = dec.postedArticles;
             row.pendingArticles = dec.pendingArticles;

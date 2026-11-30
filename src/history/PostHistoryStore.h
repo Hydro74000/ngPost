@@ -868,7 +868,10 @@ private:
                             const QString &setId,
                             const QString &target,
                             QString *error);
-    bool _reserveOwnDestination(QSqlDatabase &db, const queue::QueueEntry &entry, QString *error);
+    bool _reserveOwnDestination(QSqlDatabase &db,
+                                const queue::QueueEntry &entry,
+                                QString *error,
+                                bool destinationOnly = false);
     bool _writeNzbPublication(qint64 postId, const NzbPublication &publication, QString *error);
     //! reservePaths() inside a write transaction the caller holds, such as
     //! an admission's.
@@ -915,7 +918,11 @@ private:
                                                            const QString &queueId,
                                                            QString *error);
     bool _admitQueueEntry(QSqlDatabase &db, queue::QueueEntry &entry, QString *error);
-    bool _admitExistingQueueEntry(QSqlDatabase &db, queue::QueueEntry &entry, QString *error);
+    bool _admitExistingQueueEntry(QSqlDatabase &db,
+                                  queue::QueueEntry &entry,
+                                  QString *error,
+                                  bool finalizationOnly = false);
+    bool _engageFinalizationOnly(QSqlDatabase &db, qint64 postId, QString *error);
     bool _checkPreconditions(QSqlDatabase &db,
                              const queue::QueueTransaction &transaction,
                              QString *error);
