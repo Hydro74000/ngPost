@@ -388,6 +388,31 @@ private slots:
         QCOMPARE(env.scalar(QStringLiteral("SELECT COUNT(*) FROM posts")).toInt(), 0);
     }
 
+    void aFileGoneBeforeItWasReadIsNotQueued_data()
+    {
+        QTest::addColumn<bool>("reported");
+        QTest::newRow("reported unread by the watcher") << true;
+        QTest::newRow("gone before the scan at startup reads it") << false;
+    }
+
+    //! A file gone before anything could read it is not queued: nothing to
+    //! compare it to, nothing to post (review 76.2).
+    void aFileGoneBeforeItWasReadIsNotQueued()
+    {
+        QFETCH(bool, reported);
+        Env env;
+        QString error;
+        QVERIFY2(env.start(&error), qPrintable(error));
+        const QFileInfo file = env.source(QStringLiteral("unread"));
+        QVERIFY(QFile::remove(file.absoluteFilePath()));
+        if (reported)
+            env.ngPost->reportArrivalForTest(file, PathIdentity{});
+        else
+            env.ngPost->postMonitoredForTest(file);
+        QCOMPARE(env.ngPost->pendingAdmissionRetriesForTest(), 0);
+        QCOMPARE(env.scalar(QStringLiteral("SELECT COUNT(*) FROM posts")).toInt(), 0);
+    }
+
     //! A file gone between the watcher's report and its handling is not
     //! queued, nor waited for (review 75.2).
     void aFileGoneBeforeItsReportIsHandledIsNotQueued()
@@ -1690,7 +1715,8 @@ private slots:
     }
 
     //! A file replaced while its admission waited for the history, another
-    //! process holding it: never recorded for this post (review 75.1).
+    //! process holding it, after every check ngPost makes itself: never
+    //! recorded for this post (reviews 75.1, 76.5).
     void aFileReplacedWhileTheHistoryIsBusyIsNotRecordedForIt()
     {
         Env env;
@@ -1699,7 +1725,8 @@ private slots:
         const PostingJobOptions options = env.post(QStringLiteral("busy"));
         const QString path = options.files.first().absoluteFilePath();
         const QString database = env.dbPath();
-        std::atomic<int> held{ 0 }; // 1 held, -1 could not
+        std::atomic<int> held{ 0 };         // 1 held, -1 could not
+        std::atomic<bool> checked{ false }; // the admission made its own checks
         bool replaced = false;
         std::thread other([&] {
             const QString name = QUuid::createUuid().toString();
@@ -1711,8 +1738,9 @@ private slots:
                     held = -1;
                 } else {
                     held = 1;
-                    QThread::msleep(400); // the admission waits meanwhile
-                    replaced = replaceKeepingSizeAndTime(path);
+                    for (int waited = 0; !checked && waited < 3000; waited += 5)
+                        QThread::msleep(5);
+                    replaced = checked && replaceKeepingSizeAndTime(path);
                     q.exec(QStringLiteral("COMMIT"));
                 }
             }
@@ -1720,12 +1748,38 @@ private slots:
         });
         while (held == 0)
             QThread::msleep(5);
+        env.ngPost->setBeforeQueueCommitForTest([&checked] { checked = true; });
         const NgPost::QueueAdmission admission = held == 1
             ? env.ngPost->admitPost(options, Origin::Cli)
             : NgPost::QueueAdmission{};
+        env.ngPost->setBeforeQueueCommitForTest({});
         other.join();
         QCOMPARE(held.load(), 1);
         QVERIFY(replaced);
+        QVERIFY(!admission.accepted);
+        // Refused by the check made under the history's lock, nothing before.
+        QVERIFY2(admission.error.contains(QStringLiteral("changed while ngPost was queuing it")),
+                 qPrintable(admission.error));
+        QCOMPARE(env.scalar(QStringLiteral("SELECT COUNT(*) FROM posts")).toInt(), 0);
+    }
+
+    //! A monitored file is checked against what arrived, not against what its
+    //! path names when its admission starts (review 76.1).
+    void anAdmissionComparesToWhatArrived()
+    {
+        Env env;
+        QString error;
+        QVERIFY2(env.start(&error), qPrintable(error));
+        const PostingJobOptions options = env.post(QStringLiteral("arrived"));
+        const QString path = options.files.first().absoluteFilePath();
+        const PathIdentity arrived = PathIdentity::of(path);
+        QVERIFY(replaceKeepingSizeAndTime(path)); // before the admission reads anything
+        const NgPost::QueueAdmission admission = env.ngPost->admitPost(options,
+                                                                       Origin::Auto,
+                                                                       0,
+                                                                       nullptr,
+                                                                       0,
+                                                                       &arrived);
         QVERIFY(!admission.accepted);
         QVERIFY2(admission.error.contains(QStringLiteral("changed while")),
                  qPrintable(admission.error));

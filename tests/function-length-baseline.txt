@@ -105,7 +105,7 @@
 34	src/NgPost.cpp	NgPost::_parseConfigVpnKey( const QString & opt , QString val , ConfigParseState & state)
 54	src/NgPost.cpp	NgPost::_parseServerKey( const QString & opt , QString val , ConfigParseState & state)
 20	src/NgPost.cpp	NgPost::_parseVpnProfileKey( const QString & opt , QString val , ConfigParseState & state)
-86	src/NgPost.cpp	NgPost::_post( const QFileInfo & fileInfo , const QString & monitorFolder , quint64 arrival , const std :: optional<PathIdentity> & arrived)
+87	src/NgPost.cpp	NgPost::_post( const QFileInfo & fileInfo , const QString & monitorFolder , quint64 arrival , const std :: optional<PathIdentity> & arrived)
 35	src/NgPost.cpp	NgPost::_prepareCliOutput( const QCommandLineParser & parser)
 10	src/NgPost.cpp	NgPost::_prepareNextPacking()
 34	src/NgPost.cpp	NgPost::_printHistory( bool jsonOutput)
@@ -313,6 +313,7 @@
 4	src/NgPost.h	NgPost::runtimeToolsForTest( const PersistedQueueOptions & recipe , PostingJobOptions & job) const
 1	src/NgPost.h	NgPost::sessionPostInfoTemplates() const
 1	src/NgPost.h	NgPost::setAdmissionRetryBaseMsForTest( int ms)
+4	src/NgPost.h	NgPost::setBeforeQueueCommitForTest( std :: function<void()> work)
 4	src/NgPost.h	NgPost::setDebug( ushort level)
 4	src/NgPost.h	NgPost::setDuringAdmissionQuestionForTest( std :: function<void()> work)
 5	src/NgPost.h	NgPost::setPostInfoOutput( const QString & pattern)
@@ -381,7 +382,7 @@
 8	src/NgPostQueue.cpp	NgPost::_storeAccess() const
 10	src/NgPostQueue.cpp	NgPost::_toolsMissing( const QueueEntry & entry) const
 38	src/NgPostQueue.cpp	NgPost::admitFinalizationOnly( qint64 postId , const PostHistoryStore :: PostDetails & details , const QString & nzbPath , const QList<QString> & groups , PostingWidget * view)
-53	src/NgPostQueue.cpp	NgPost::admitPost( const PostingJobOptions & options , Origin origin , int tabNumber , PostingWidget * view , quint64 autoArrival)
+61	src/NgPostQueue.cpp	NgPost::admitPost( const PostingJobOptions & options , Origin origin , int tabNumber , PostingWidget * view , quint64 autoArrival , const PathIdentity * arrived)
 36	src/NgPostQueue.cpp	NgPost::admitResume( qint64 postId , const PostingJobOptions & options , Origin origin , PostingWidget * view , const QList<PersistedSource> & recorded , bool finalizationOnly)
 20	src/NgPostQueue.cpp	NgPost::clearRestoredLot( bool discardArchives , QString * why)
 22	src/NgPostQueue.cpp	NgPost::closeQueueKeeping( bool letTransferFinish)
@@ -2101,7 +2102,7 @@
 4	src/queue/PostQueue.cpp	queue::PostQueue::activeEntry() const
 18	src/queue/PostQueue.cpp	queue::PostQueue::addLeaving( QueueTransaction & tx , const QList<qint64> & ids) const
 14	src/queue/PostQueue.cpp	queue::PostQueue::admitEntry( QueueEntry entry)
-71	src/queue/PostQueue.cpp	queue::PostQueue::apply( const QueueTransaction & transaction , QueueCommit * result)
+74	src/queue/PostQueue.cpp	queue::PostQueue::apply( const QueueTransaction & transaction , QueueCommit * result)
 15	src/queue/PostQueue.cpp	queue::PostQueue::cancelPostNow( const QString & intentId)
 7	src/queue/PostQueue.cpp	queue::PostQueue::capabilityOf( Action action , qint64 postId) const
 9	src/queue/PostQueue.cpp	queue::PostQueue::checkAction( Action action , const QList<qint64> & ids) const

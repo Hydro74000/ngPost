@@ -672,6 +672,7 @@ private:
     bool _queueEngineUnavailableForTest = false;
     bool _failQueueLoadForTest = false;
     std::function<void()> _duringAdmissionQuestionForTest;
+    std::function<void()> _beforeQueueCommitForTest; //!< every check of admitPost() made
     int _shutdownStartCount = 0;
     int _exitRequestCount = 0; //!< QCoreApplication::exit() asked by a fatal error
     int _shutdownRecheckCount = 0;
@@ -937,6 +938,10 @@ public:
     void setDuringAdmissionQuestionForTest(std::function<void()> work)
     {
         _duringAdmissionQuestionForTest = std::move(work);
+    }
+    void setBeforeQueueCommitForTest(std::function<void()> work)
+    {
+        _beforeQueueCommitForTest = std::move(work);
     }
     void runtimeToolsForTest(const PersistedQueueOptions &recipe, PostingJobOptions &job) const
     {
@@ -1204,11 +1209,14 @@ public:
     };
     //! A new post enters the queue (queue engine only); @p view follows it.
     //! @p autoArrival: the Auto Posting line of a monitored file (72.1).
+    //! @p arrived: what its first file named when the watcher reported it, the
+    //! one every check compares to (review 76.1); read now when not given.
     QueueAdmission admitPost(const PostingJobOptions &options,
                              queue::Origin origin,
                              int tabNumber = 0,
                              PostingWidget *view = nullptr,
-                             quint64 autoArrival = 0);
+                             quint64 autoArrival = 0,
+                             const PathIdentity *arrived = nullptr);
     //! A post of the history enters the queue again to be resumed.
     //! A post of the history everything was posted for, never finalized: queued
     //! for its finalization alone, nothing sent (lot C6.5).

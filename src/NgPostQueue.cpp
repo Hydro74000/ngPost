@@ -944,7 +944,8 @@ NgPost::QueueAdmission NgPost::admitPost(const PostingJobOptions &options,
                                          Origin origin,
                                          int tabNumber,
                                          PostingWidget *view,
-                                         quint64 autoArrival)
+                                         quint64 autoArrival,
+                                         const PathIdentity *arrived)
 {
     // A confirmation may run a nested event loop: no shutdown in that gap.
     const auto hold = holdShutdown();
@@ -953,8 +954,11 @@ NgPost::QueueAdmission NgPost::admitPost(const PostingJobOptions &options,
     // was asked, even by one of the same size and time or behind the same
     // link, is another post, never this one (reviews 73.1, 74.1).
     QList<QPair<QString, PathIdentity>> seen;
-    for (const QFileInfo &file : options.files)
-        seen.append({ file.absoluteFilePath(), PathIdentity::of(file.absoluteFilePath()) });
+    for (const QFileInfo &file : options.files) {
+        const QString path = file.absoluteFilePath();
+        // A monitored file: what it was when reported, not what is there now.
+        seen.append({ path, arrived && seen.isEmpty() ? *arrived : PathIdentity::of(path) });
+    }
     if (!_queueAdmissionConfirmed(&admission))
         return admission;
     for (const auto &[path, before] : std::as_const(seen)) {
@@ -974,6 +978,10 @@ NgPost::QueueAdmission NgPost::admitPost(const PostingJobOptions &options,
     for (const auto &[path, before] : std::as_const(seen))
         if (before.target)
             recipe.admittedTargets.insert(path, *before.target);
+#ifdef NGPOST_TESTING
+    if (_beforeQueueCommitForTest)
+        _beforeQueueCommitForTest(); // what another process may do meanwhile
+#endif
     const QueueCommandResult result = _postQueue->submit(recipe, origin, tabNumber);
     admission = _queueAdmitted(result, view);
 #ifdef __USE_HMI__

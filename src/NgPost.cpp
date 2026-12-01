@@ -2230,17 +2230,18 @@ void NgPost::_post(const QFileInfo &fileInfo,
     const QString path = fileInfo.absoluteFilePath();
     // Replaced or written since it was reported, even by a file of the same
     // size and time: not what this line stands for, and the watcher knows its
-    // name already (reviews 73.1, 74.2). Gone: nothing to post (75.2).
+    // name already (reviews 73.1, 74.2). Gone, then or now: nothing to post
+    // (75.2, 76.2). Every later check compares to what arrived too (76.1).
     const PathIdentity now = PathIdentity::of(path);
-    if (!now.unchanged(seen)) {
-        if (now.entry)
-            _error(
-                tr("%1 changed while it waited to be queued: drop it again to post it").arg(path));
-        else
-            _log(tr("%1 left before it was queued: nothing to post").arg(path));
+    if (!seen.target || !now.target) {
+        _log(tr("%1 left before it was queued: nothing to post").arg(path));
         return;
     }
-    switch (admitPost(options, queue::Origin::Auto, 0, nullptr, arrival).outcome) {
+    if (!now.unchanged(seen)) {
+        _error(tr("%1 changed while it waited to be queued: drop it again to post it").arg(path));
+        return;
+    }
+    switch (admitPost(options, queue::Origin::Auto, 0, nullptr, arrival, &seen).outcome) {
     case QueueAdmission::Outcome::RetryableFailure:
         if (!_lastPostingStartCanceled) {
             // The watcher will not report it again; its line goes on with it.
