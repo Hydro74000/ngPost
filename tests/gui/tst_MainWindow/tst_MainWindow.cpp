@@ -270,6 +270,8 @@ private slots:
     void global_post_controls_pause_resume_and_cancel();
     //! Queue engine: closing keeps the queue; the window goes only once it is kept.
     void closing_keeps_the_queue_before_the_window_goes();
+    void closing_follows_queue_keep_on_close_data();
+    void closing_follows_queue_keep_on_close();
     void the_queue_drawer_shows_the_queue_that_posts();
     void a_blocked_post_says_why_and_is_tried_again();
     void a_restored_queue_asks_in_the_drawer_data();
@@ -5540,10 +5542,12 @@ void TestMainWindow::closing_keeps_the_queue_before_the_window_goes()
     connect(&confirm, &QTimer::timeout, window, [&] {
         for (auto *widget : QApplication::topLevelWidgets()) {
             auto *box = qobject_cast<QMessageBox *>(widget);
-            if (box && box->text().startsWith("ngPost is currently posting.")) {
-                confirmed = true;
-                box->done(QMessageBox::Yes);
-            }
+            if (box && box->objectName() == QLatin1String("queueCloseBox"))
+                for (QAbstractButton *button : box->buttons())
+                    if (button->text() == QLatin1String("Keep the queue and quit")) {
+                        confirmed = true;
+                        button->click();
+                    }
         }
     });
     confirm.start(5);
@@ -5817,6 +5821,94 @@ void TestMainWindow::a_restored_queue_asks_in_the_drawer()
         }
     }
     queue->setPaused(true); // nothing more is sent before the end
+}
+
+void TestMainWindow::closing_follows_queue_keep_on_close_data()
+{
+    QTest::addColumn<QString>("policy");
+    QTest::addColumn<QString>("answer");
+    QTest::newRow("ask, cleared") << QString() << QString("Clear the queue and quit");
+    QTest::newRow("ask, cancelled") << QString() << QString("Cancel");
+    QTest::newRow("keep") << QString("keep") << QString();
+    QTest::newRow("clear") << QString("clear") << QString();
+}
+
+// Closing with posts queued: QUEUE_KEEP_ON_CLOSE keeps or clears them without
+// a question; "ask" offers both, or staying open (lot C7a.4).
+void TestMainWindow::closing_follows_queue_keep_on_close()
+{
+    if (qEnvironmentVariable("NGPOST_QUEUE_ENGINE") != QLatin1String("1"))
+        QSKIP("only the queue engine keeps or clears posts when the window closes");
+    QFETCH(QString, policy);
+    QFETCH(QString, answer);
+    HomeSandbox sandbox;
+    ngpost::tests::MockNntpServer mock;
+    QVERIFY(mock.start({ "--slow-mode-ms", "150" }));
+    int argc = 1;
+    QByteArray arg0("tst_MainWindow");
+    char *argv[] = { arg0.data(), nullptr };
+    NgPost ngPost(argc, argv);
+    const auto root = sandbox.rootPath();
+    QString error;
+    auto *window = bootWindow(ngPost,
+                              QString("GROUPS = alt.binaries.test\nthread = 1\nnzbPath = %1\n"
+                                      "%3"
+                                      "[server]\nhost = 127.0.0.1\nport = %2\nssl = false\n"
+                                      "connection = 1\n")
+                                  .arg(root)
+                                  .arg(mock.port())
+                                  .arg(policy.isEmpty()
+                                           ? QString()
+                                           : QString("QUEUE_KEEP_ON_CLOSE = %1\n").arg(policy)),
+                              &error);
+    QVERIFY2(window, qPrintable(error));
+    window->show();
+    auto *tabs = window->findChild<QTabWidget *>("postTabWidget");
+    QList<QPointer<PostingWidget>> posts{ qobject_cast<PostingWidget *>(tabs->widget(2)),
+                                          window->addNewQuickTab() };
+    for (int i = 0; i < posts.size(); ++i) {
+        QFile file(root + QString("/closing-%1.bin").arg(i));
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        file.write(QByteArray(i == 0 ? 20 * 1024 * 1024 : 64000, char('c' + i)));
+        file.close();
+        posts[i]->addPath(file.fileName(), 0);
+        posts[i]->postFiles(true);
+    }
+    QTRY_VERIFY_WITH_TIMEOUT(mock.receivedArticles().size() > 1, 20000);
+    const QList<qint64> order = ngPost.postQueue()->order();
+    QCOMPARE(order.size(), 2);
+
+    bool asked = false;
+    QTimer reply;
+    connect(&reply, &QTimer::timeout, window, [&] {
+        for (auto *widget : QApplication::topLevelWidgets()) {
+            auto *box = qobject_cast<QMessageBox *>(widget);
+            if (!box || box->objectName() != QLatin1String("queueCloseBox"))
+                continue;
+            asked = true;
+            for (QAbstractButton *button : box->buttons())
+                if (button->text() == answer)
+                    button->click();
+        }
+    });
+    reply.start(5);
+    QVERIFY(!window->close()); // never at once: a question, or the queue settled first
+    reply.stop();
+    QCOMPARE(asked, policy.isEmpty());
+    if (answer == QLatin1String("Cancel")) {
+        QTest::qWait(300);
+        QVERIFY(window->isVisible());
+        QCOMPARE(ngPost.postQueue()->order(), order);
+        ngPost.postQueue()->setPaused(true);
+        return;
+    }
+    QTRY_VERIFY_WITH_TIMEOUT(!window->isVisible(), 20000);
+    if (policy == QLatin1String("keep")) {
+        QCOMPARE(ngPost.postQueue()->order(), order);
+        QVERIFY(ngPost.postQueue()->find(order.first())->transferManifestEngaged);
+    } else {
+        QVERIFY(ngPost.postQueue()->order().isEmpty());
+    }
 }
 
 void TestMainWindow::stop_request_closes_a_posting_window_without_asking()

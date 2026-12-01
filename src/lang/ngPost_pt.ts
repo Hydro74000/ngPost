@@ -2332,6 +2332,40 @@ O registo indica o motivo; retomar os envios tenta de novo.</translation>
         <source>The restored posts could not be taken out (%1).</source>
         <translation>Não foi possível retirar as publicações restauradas (%1).</translation>
     </message>
+    <message>
+        <source>Quit ngPost?</source>
+        <translation>Sair do ngPost?</translation>
+    </message>
+    <message>
+        <source>1 post is being sent and %1 others are queued.</source>
+        <translation>1 publicação está a ser enviada e outras %1 estão na fila.</translation>
+    </message>
+    <message>
+        <source>%1 posts are queued.</source>
+        <translation>%1 publicações estão na fila.</translation>
+    </message>
+    <message>
+        <source>Keep the queue and quit</source>
+        <translation>Manter a fila e sair</translation>
+    </message>
+    <message>
+        <source>Clear the queue and quit</source>
+        <translation>Esvaziar a fila e sair</translation>
+    </message>
+    <message>
+        <source>Clearing the queue before closing...</source>
+        <translation>A esvaziar a fila antes de fechar...</translation>
+    </message>
+    <message>
+        <source>Queue not cleared</source>
+        <translation>Fila não esvaziada</translation>
+    </message>
+    <message>
+        <source>The queue could not be cleared, so ngPost stays open.
+The log tells why; resuming the posts tries again.</source>
+        <translation>Não foi possível esvaziar a fila, por isso o ngPost fica aberto.
+O registo indica o motivo; retomar as publicações tenta novamente.</translation>
+    </message>
 </context>
 <context>
     <name>NgPost</name>
@@ -4885,6 +4919,14 @@ O seu ficheiro de configuração activo é:
     <message>
         <source>The %1 restored posts are set aside: kept, they run only once taken up again.</source>
         <translation>As %1 publicações restauradas ficam de parte: conservadas, só correm quando forem retomadas.</translation>
+    </message>
+    <message>
+        <source>QUEUE_KEEP_ON_CLOSE must be ask, keep or clear.</source>
+        <translation>QUEUE_KEEP_ON_CLOSE deve ser ask, keep ou clear.</translation>
+    </message>
+    <message>
+        <source>## Queue: closing the window with posts queued: ask, keep them for the next start, or clear them</source>
+        <translation>## Fila: fechar a janela com publicações na fila: perguntar (ask), mantê-las para o próximo arranque (keep) ou retirá-las (clear)</translation>
     </message>
 </context>
 <context>

@@ -2332,6 +2332,40 @@ El registro indica el motivo; reanudar los envíos lo vuelve a intentar.</transl
         <source>The restored posts could not be taken out (%1).</source>
         <translation>No se pudieron quitar las publicaciones restauradas (%1).</translation>
     </message>
+    <message>
+        <source>Quit ngPost?</source>
+        <translation>¿Salir de ngPost?</translation>
+    </message>
+    <message>
+        <source>1 post is being sent and %1 others are queued.</source>
+        <translation>Se está enviando 1 publicación y hay otras %1 en cola.</translation>
+    </message>
+    <message>
+        <source>%1 posts are queued.</source>
+        <translation>Hay %1 publicaciones en cola.</translation>
+    </message>
+    <message>
+        <source>Keep the queue and quit</source>
+        <translation>Conservar la cola y salir</translation>
+    </message>
+    <message>
+        <source>Clear the queue and quit</source>
+        <translation>Vaciar la cola y salir</translation>
+    </message>
+    <message>
+        <source>Clearing the queue before closing...</source>
+        <translation>Vaciando la cola antes de cerrar...</translation>
+    </message>
+    <message>
+        <source>Queue not cleared</source>
+        <translation>Cola no vaciada</translation>
+    </message>
+    <message>
+        <source>The queue could not be cleared, so ngPost stays open.
+The log tells why; resuming the posts tries again.</source>
+        <translation>No se pudo vaciar la cola, así que ngPost sigue abierto.
+El registro indica el motivo; reanudar las publicaciones lo reintenta.</translation>
+    </message>
 </context>
 <context>
     <name>NgPost</name>
@@ -4886,6 +4920,14 @@ Su archivo de configuración activo es:
     <message>
         <source>The %1 restored posts are set aside: kept, they run only once taken up again.</source>
         <translation>Las %1 publicaciones restauradas quedan apartadas: se conservan y solo se ejecutan cuando se retoman.</translation>
+    </message>
+    <message>
+        <source>QUEUE_KEEP_ON_CLOSE must be ask, keep or clear.</source>
+        <translation>QUEUE_KEEP_ON_CLOSE debe ser ask, keep o clear.</translation>
+    </message>
+    <message>
+        <source>## Queue: closing the window with posts queued: ask, keep them for the next start, or clear them</source>
+        <translation>## Cola: cerrar la ventana con publicaciones en cola: preguntar (ask), conservarlas para el próximo inicio (keep) o quitarlas (clear)</translation>
     </message>
 </context>
 <context>

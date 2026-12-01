@@ -133,6 +133,7 @@ public:
         QUEUE_RESTORE,
         QUEUE_PREPARED_MAX,
         QUEUE_TMP_MARGIN,
+        QUEUE_KEEP_ON_CLOSE,
         INPUT,
         OUTPUT,
         NZB_PATH,
@@ -459,6 +460,7 @@ private:
     bool _restoreBanner = false;    //!< its banner not answered yet
     int _queuePreparedMax = -1;     //!< QUEUE_PREPARED_MAX, -1 not set: 2 (lot C6.8)
     qint64 _queueTmpMarginMb = 1024; //!< QUEUE_TMP_MARGIN, in MB
+    QString _queueKeepOnClose = QStringLiteral("ask"); //!< QUEUE_KEEP_ON_CLOSE (lot C7a.4)
     QSet<qint64> _resourcesSaid;     //!< posts whose wait for room was said
     bool _queueClosing = false;     //!< closeQueueKeeping() under way
     QString _queueLockSpace;        //!< the database's real path, kept once the queue runs
@@ -830,6 +832,12 @@ private:
 public:
     explicit NgPost(int &argc, char *argv[]);
     ~NgPost() override;
+
+    //! What closing the window does with a queue (QUEUE_KEEP_ON_CLOSE, lot
+    //! C7a.4): "ask", "keep" it for the next start, or "clear" it.
+    QString queueKeepOnClose() const { return _queueKeepOnClose; }
+    //! The queue waits for the history: nothing it was asked can be written.
+    bool queueTechnicallyPaused() const;
 
     // pure virtual from CmdOrGuiApp
     bool parseCommandLine(int argc, char *argv[]) override;

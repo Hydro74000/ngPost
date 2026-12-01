@@ -99,7 +99,7 @@
 42	src/NgPost.cpp	NgPost::_parseConfigPar2Key( const QString & opt , const QString & val , ConfigParseState & state , QString & err)
 39	src/NgPost.cpp	NgPost::_parseConfigPostInfoKey( const QString & opt , const QString & val , QString & err)
 42	src/NgPost.cpp	NgPost::_parseConfigRamKey( const QString & opt , const QString & val , QString & err)
-74	src/NgPost.cpp	NgPost::_parseConfigTransferKey( const QString & opt , QString val , QString & err)
+81	src/NgPost.cpp	NgPost::_parseConfigTransferKey( const QString & opt , QString val , QString & err)
 34	src/NgPost.cpp	NgPost::_parseConfigVpnKey( const QString & opt , QString val , ConfigParseState & state)
 54	src/NgPost.cpp	NgPost::_parseServerKey( const QString & opt , QString val , ConfigParseState & state)
 20	src/NgPost.cpp	NgPost::_parseVpnProfileKey( const QString & opt , QString val , ConfigParseState & state)
@@ -149,7 +149,7 @@
 41	src/NgPost.cpp	NgPost::_writeConfigPostInfo( QTextStream & stream)
 62	src/NgPost.cpp	NgPost::_writeConfigPosting( QTextStream & stream)
 30	src/NgPost.cpp	NgPost::_writeConfigServers( QTextStream & stream)
-51	src/NgPost.cpp	NgPost::_writeConfigTransfer( QTextStream & stream)
+53	src/NgPost.cpp	NgPost::_writeConfigTransfer( QTextStream & stream)
 14	src/NgPost.cpp	NgPost::_writeConfigVpn( QTextStream & stream)
 18	src/NgPost.cpp	NgPost::_writeConfigVpnProfiles( QTextStream & stream)
 5	src/NgPost.cpp	NgPost::addMonitoringFolder( const QString & dirPath)
@@ -288,6 +288,7 @@
 1	src/NgPost.h	NgPost::postMonitoredForTest( const QFileInfo & file)
 1	src/NgPost.h	NgPost::postQueue() const
 1	src/NgPost.h	NgPost::queueEngineEnabled() const
+1	src/NgPost.h	NgPost::queueKeepOnClose() const
 1	src/NgPost.h	NgPost::queueRestorePausedForTest() const
 1	src/NgPost.h	NgPost::queueSchedulerForTest() const
 4	src/NgPost.h	NgPost::quickJobName()
@@ -376,6 +377,7 @@
 4	src/NgPostQueue.cpp	NgPost::preparationRoot( const QueueEntry & entry) const
 4	src/NgPostQueue.cpp	NgPost::queueExecutor() const
 4	src/NgPostQueue.cpp	NgPost::queueHasEntries() const
+4	src/NgPostQueue.cpp	NgPost::queueTechnicallyPaused() const
 12	src/NgPostQueue.cpp	NgPost::requestGracefulExit()
 4	src/NgPostQueue.cpp	NgPost::restoreBannerWanted() const
 11	src/NgPostQueue.cpp	NgPost::restoredLot() const
@@ -1315,6 +1317,7 @@
 5	src/hmi/MainWindow.cpp	MainWindow::_applyStartupTab()
 9	src/hmi/MainWindow.cpp	MainWindow::_applyVpnPlatformVisibility()
 20	src/hmi/MainWindow.cpp	MainWindow::_applyZoomFont( const QFont & f , qreal scale)
+29	src/hmi/MainWindow.cpp	MainWindow::_askHowToCloseWithQueue()
 50	src/hmi/MainWindow.cpp	MainWindow::_buildHistoryDetail( QSplitter * histSplitter)
 68	src/hmi/MainWindow.cpp	MainWindow::_buildHistoryFilters( QWidget * histTab , QVBoxLayout * histLayout)
 50	src/hmi/MainWindow.cpp	MainWindow::_buildHistoryResume()
@@ -1322,6 +1325,7 @@
 66	src/hmi/MainWindow.cpp	MainWindow::_buildHistoryTab()
 51	src/hmi/MainWindow.cpp	MainWindow::_buildHistoryTable( QSplitter * histSplitter)
 46	src/hmi/MainWindow.cpp	MainWindow::_buildPostingControls()
+30	src/hmi/MainWindow.cpp	MainWindow::_clearQueueThenClose()
 21	src/hmi/MainWindow.cpp	MainWindow::_configureWaylandSplitters()
 66	src/hmi/MainWindow.cpp	MainWindow::_connectHistoryControls()
 12	src/hmi/MainWindow.cpp	MainWindow::_connectPostingWidget( PostingWidget * post)
@@ -1402,7 +1406,7 @@
 4	src/hmi/MainWindow.cpp	MainWindow::buildHistoryTabForTest()
 16	src/hmi/MainWindow.cpp	MainWindow::changeEvent( QEvent * event)
 13	src/hmi/MainWindow.cpp	MainWindow::clearJobTab( QWidget * postWidget)
-75	src/hmi/MainWindow.cpp	MainWindow::closeEvent( QCloseEvent * event)
+86	src/hmi/MainWindow.cpp	MainWindow::closeEvent( QCloseEvent * event)
 21	src/hmi/MainWindow.cpp	MainWindow::closeTab( PostingWidget * postWidget)
 7	src/hmi/MainWindow.cpp	MainWindow::dragEnterEvent( QDragEnterEvent * e)
 8	src/hmi/MainWindow.cpp	MainWindow::dropEvent( QDropEvent * e)

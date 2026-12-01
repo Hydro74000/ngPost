@@ -2321,6 +2321,40 @@ The log tells why; resuming the posts tries again.</translation>
         <source>The restored posts could not be taken out (%1).</source>
         <translation>The restored posts could not be taken out (%1).</translation>
     </message>
+    <message>
+        <source>Quit ngPost?</source>
+        <translation>Quit ngPost?</translation>
+    </message>
+    <message>
+        <source>1 post is being sent and %1 others are queued.</source>
+        <translation>1 post is being sent and %1 others are queued.</translation>
+    </message>
+    <message>
+        <source>%1 posts are queued.</source>
+        <translation>%1 posts are queued.</translation>
+    </message>
+    <message>
+        <source>Keep the queue and quit</source>
+        <translation>Keep the queue and quit</translation>
+    </message>
+    <message>
+        <source>Clear the queue and quit</source>
+        <translation>Clear the queue and quit</translation>
+    </message>
+    <message>
+        <source>Clearing the queue before closing...</source>
+        <translation>Clearing the queue before closing...</translation>
+    </message>
+    <message>
+        <source>Queue not cleared</source>
+        <translation>Queue not cleared</translation>
+    </message>
+    <message>
+        <source>The queue could not be cleared, so ngPost stays open.
+The log tells why; resuming the posts tries again.</source>
+        <translation>The queue could not be cleared, so ngPost stays open.
+The log tells why; resuming the posts tries again.</translation>
+    </message>
 </context>
 <context>
     <name>NgPost</name>
@@ -4864,6 +4898,14 @@ One thing does change for such a script: the old configuration file has no POST_
     <message>
         <source>The %1 restored posts are set aside: kept, they run only once taken up again.</source>
         <translation>The %1 restored posts are set aside: kept, they run only once taken up again.</translation>
+    </message>
+    <message>
+        <source>QUEUE_KEEP_ON_CLOSE must be ask, keep or clear.</source>
+        <translation>QUEUE_KEEP_ON_CLOSE must be ask, keep or clear.</translation>
+    </message>
+    <message>
+        <source>## Queue: closing the window with posts queued: ask, keep them for the next start, or clear them</source>
+        <translation>## Queue: closing the window with posts queued: ask, keep them for the next start, or clear them</translation>
     </message>
 </context>
 <context>

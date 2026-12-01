@@ -2333,6 +2333,40 @@ Das Protokoll nennt den Grund; das Fortsetzen der Posts versucht es erneut.</tra
         <source>The restored posts could not be taken out (%1).</source>
         <translation>Die wiederhergestellten Posts konnten nicht entfernt werden (%1).</translation>
     </message>
+    <message>
+        <source>Quit ngPost?</source>
+        <translation>ngPost beenden?</translation>
+    </message>
+    <message>
+        <source>1 post is being sent and %1 others are queued.</source>
+        <translation>1 Post wird gesendet und %1 weitere stehen in der Warteschlange.</translation>
+    </message>
+    <message>
+        <source>%1 posts are queued.</source>
+        <translation>%1 Posts stehen in der Warteschlange.</translation>
+    </message>
+    <message>
+        <source>Keep the queue and quit</source>
+        <translation>Warteschlange behalten und beenden</translation>
+    </message>
+    <message>
+        <source>Clear the queue and quit</source>
+        <translation>Warteschlange leeren und beenden</translation>
+    </message>
+    <message>
+        <source>Clearing the queue before closing...</source>
+        <translation>Warteschlange wird vor dem Schließen geleert...</translation>
+    </message>
+    <message>
+        <source>Queue not cleared</source>
+        <translation>Warteschlange nicht geleert</translation>
+    </message>
+    <message>
+        <source>The queue could not be cleared, so ngPost stays open.
+The log tells why; resuming the posts tries again.</source>
+        <translation>Die Warteschlange konnte nicht geleert werden, daher bleibt ngPost geöffnet.
+Das Protokoll nennt den Grund; das Fortsetzen der Posts versucht es erneut.</translation>
+    </message>
 </context>
 <context>
     <name>NgPost</name>
@@ -4886,6 +4920,14 @@ Ihre aktive Konfigurationsdatei ist:
     <message>
         <source>The %1 restored posts are set aside: kept, they run only once taken up again.</source>
         <translation>Die %1 wiederhergestellten Posts sind zurückgestellt: Sie bleiben erhalten und laufen erst, wenn sie wieder aufgenommen werden.</translation>
+    </message>
+    <message>
+        <source>QUEUE_KEEP_ON_CLOSE must be ask, keep or clear.</source>
+        <translation>QUEUE_KEEP_ON_CLOSE muss ask, keep oder clear sein.</translation>
+    </message>
+    <message>
+        <source>## Queue: closing the window with posts queued: ask, keep them for the next start, or clear them</source>
+        <translation>## Warteschlange: Schließen des Fensters mit Posts in der Warteschlange: fragen (ask), für den nächsten Start behalten (keep) oder entfernen (clear)</translation>
     </message>
 </context>
 <context>

@@ -127,6 +127,7 @@ const QMap<NgPost::Opt, QString> NgPost::sOptionNames =
     {Opt::QUEUE_RESTORE,   "queue_restore"},
     {Opt::QUEUE_PREPARED_MAX, "queue_prepared_max"},
     {Opt::QUEUE_TMP_MARGIN, "queue_tmp_margin"},
+    {Opt::QUEUE_KEEP_ON_CLOSE, "queue_keep_on_close"},
     {Opt::CHECK,           "check"},
     {Opt::CHECK_JSON,      "check_json"},
     {Opt::CHECK_FULL,      "check_full"},
@@ -4699,6 +4700,13 @@ bool NgPost::_parseConfigTransferKey(const QString &opt, QString val, QString &e
             _queueTmpMarginMb = mb;
         else
             _error(tr("QUEUE_TMP_MARGIN must be a number of MB, 0 or more."));
+    } else if (opt == sOptionNames[Opt::QUEUE_KEEP_ON_CLOSE]) {
+        const QString policy = val.trimmed().toLower();
+        if (policy == QLatin1String("ask") || policy == QLatin1String("keep")
+            || policy == QLatin1String("clear"))
+            _queueKeepOnClose = policy;
+        else
+            _error(tr("QUEUE_KEEP_ON_CLOSE must be ask, keep or clear."));
     } else if (opt == sOptionNames[Opt::SOCK_TIMEOUT]) {
         int nb = val.toInt(&ok);
         if (ok) {
@@ -6541,6 +6549,8 @@ void NgPost::_writeConfigTransfer(QTextStream &stream)
            << (_queuePreparedMax >= 0 ? _queuePreparedMax : 2) << "\n"
            << tr("## Queue: free space (MB) kept on the temporary folder; a post that would take it waits") << "\n"
            << (_queueTmpMarginMb == 1024 ? "#" : "") << "QUEUE_TMP_MARGIN = " << _queueTmpMarginMb << "\n"
+           << tr("## Queue: closing the window with posts queued: ask, keep them for the next start, or clear them") << "\n"
+           << (_queueKeepOnClose == QLatin1String("ask") ? "#" : "") << "QUEUE_KEEP_ON_CLOSE = " << _queueKeepOnClose << "\n"
            << "\n"
            << tr("## For GUI ONLY, save the logs in a file (to debug potential crashes)") << "\n"
            << tr("## ngPost.log is written in the ngPost configuration folder") << "\n"

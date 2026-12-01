@@ -34,6 +34,7 @@
 #include "VpnSettingsDialog.h"
 #include "history/PostHistoryService.h"
 #include "history/PostHistoryStore.h"
+#include "queue/PostQueue.h"
 #include "nntp/NntpServerParams.h"
 #include "nntp/NntpArticle.h"
 #include "vpn/VpnManager.h"
@@ -805,6 +806,17 @@ void MainWindow::closeEvent(QCloseEvent *event)
     const bool exiting = _ngPost->isExiting();
     if (exiting && !_ngPost->queueHasEntries())
         _ngPost->closeAllPostingJobs(); // what answering Yes did; a queue is kept
+    // The queue engine's posts: kept for the next start, or cleared, as
+    // QUEUE_KEEP_ON_CLOSE says or as asked (lot C7a.4).
+    if (!_closeApproved && !exiting && _ngPost->queueHasEntries()) {
+        event->ignore();
+        const QString choice = _askHowToCloseWithQueue();
+        if (choice == QLatin1String("keep"))
+            _keepQueueThenClose();
+        else if (choice == QLatin1String("clear"))
+            _clearQueueThenClose();
+        return;
+    }
     if (!_closeApproved && !exiting && _ngPost->hasPostingJobs()) {
         int res = QMessageBox::question(this,
                                         tr("close while still posting?"),
@@ -855,6 +867,67 @@ void MainWindow::closeEvent(QCloseEvent *event)
             }
         }
     }
+}
+
+QString MainWindow::_askHowToCloseWithQueue()
+{
+    const QString policy = _ngPost->queueKeepOnClose();
+    if (policy != QLatin1String("ask"))
+        return policy;
+    const queue::PostQueue *queue = _ngPost->postQueue();
+    const int total = static_cast<int>(queue->snapshot().size());
+    const bool sending = queue->activeEntry() != nullptr;
+    QMessageBox box(QMessageBox::Question,
+                    tr("Quit ngPost?"),
+                    tr("Quit ngPost?"),
+                    QMessageBox::NoButton,
+                    this);
+    box.setObjectName(QStringLiteral("queueCloseBox"));
+    box.setInformativeText(sending
+                               ? tr("1 post is being sent and %1 others are queued.").arg(total - 1)
+                               : tr("%1 posts are queued.").arg(total));
+    QPushButton *keep = box.addButton(tr("Keep the queue and quit"), QMessageBox::AcceptRole);
+    QPushButton *clear = box.addButton(tr("Clear the queue and quit"),
+                                       QMessageBox::DestructiveRole);
+    box.addButton(QMessageBox::Cancel);
+    box.setDefaultButton(keep);
+    box.exec();
+    if (box.clickedButton() == keep)
+        return QStringLiteral("keep");
+    if (box.clickedButton() == clear)
+        return QStringLiteral("clear");
+    return {};
+}
+
+void MainWindow::_clearQueueThenClose()
+{
+    // Every post stopped or taken out (those that sent something stay
+    // resumable from the history), then the window goes.
+    _keepingQueueForClose = true;
+    centralWidget()->setEnabled(false);
+    statusBar()->showMessage(tr("Clearing the queue before closing..."));
+    auto hold = std::make_shared<decltype(_ngPost->holdShutdown())>(_ngPost->holdShutdown());
+    auto watch = std::make_shared<QMetaObject::Connection>();
+    const auto check = [this, hold, watch] {
+        if (_ngPost->queueHasEntries() && !_ngPost->queueTechnicallyPaused())
+            return; // still clearing
+        disconnect(*watch);
+        _keepingQueueForClose = false;
+        centralWidget()->setEnabled(true);
+        statusBar()->clearMessage();
+        if (!_ngPost->queueHasEntries()) {
+            _closeApproved = true;
+            close();
+            return;
+        }
+        QMessageBox::warning(this,
+                             tr("Queue not cleared"),
+                             tr("The queue could not be cleared, so ngPost stays open.\n"
+                                "The log tells why; resuming the posts tries again."));
+    };
+    *watch = connect(_ngPost, &NgPost::postingStateChanged, this, check);
+    _ngPost->cancelAllPostingJobs();
+    check();
 }
 
 void MainWindow::_keepQueueThenClose()

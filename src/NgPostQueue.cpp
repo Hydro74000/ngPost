@@ -1352,6 +1352,11 @@ void NgPost::_checkQueueClosed()
     }
 }
 
+bool NgPost::queueTechnicallyPaused() const
+{
+    return _queueScheduler && _queueScheduler->isTechnicallyPaused();
+}
+
 bool NgPost::queueHasEntries() const
 {
     return _postQueue && !_postQueue->snapshot(Domain::Session).isEmpty();

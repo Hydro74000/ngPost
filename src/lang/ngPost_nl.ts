@@ -2334,6 +2334,40 @@ Het logboek vermeldt de reden; de posts hervatten probeert het opnieuw.</transla
         <source>The restored posts could not be taken out (%1).</source>
         <translation>De herstelde posts konden niet worden verwijderd (%1).</translation>
     </message>
+    <message>
+        <source>Quit ngPost?</source>
+        <translation>ngPost afsluiten?</translation>
+    </message>
+    <message>
+        <source>1 post is being sent and %1 others are queued.</source>
+        <translation>1 post wordt verzonden en %1 andere staan in de wachtrij.</translation>
+    </message>
+    <message>
+        <source>%1 posts are queued.</source>
+        <translation>%1 posts staan in de wachtrij.</translation>
+    </message>
+    <message>
+        <source>Keep the queue and quit</source>
+        <translation>Wachtrij bewaren en afsluiten</translation>
+    </message>
+    <message>
+        <source>Clear the queue and quit</source>
+        <translation>Wachtrij leegmaken en afsluiten</translation>
+    </message>
+    <message>
+        <source>Clearing the queue before closing...</source>
+        <translation>Wachtrij wordt leeggemaakt voor het sluiten...</translation>
+    </message>
+    <message>
+        <source>Queue not cleared</source>
+        <translation>Wachtrij niet leeggemaakt</translation>
+    </message>
+    <message>
+        <source>The queue could not be cleared, so ngPost stays open.
+The log tells why; resuming the posts tries again.</source>
+        <translation>De wachtrij kon niet worden leeggemaakt, dus ngPost blijft open.
+Het logboek vertelt waarom; het hervatten van de posts probeert het opnieuw.</translation>
+    </message>
 </context>
 <context>
     <name>NgPost</name>
@@ -4890,6 +4924,14 @@ Eén ding verandert wel voor zo&apos;n script: het oude configuratiebestand heef
     <message>
         <source>The %1 restored posts are set aside: kept, they run only once taken up again.</source>
         <translation>De %1 herstelde posts zijn apart gezet: bewaard, ze lopen pas zodra ze weer worden opgepakt.</translation>
+    </message>
+    <message>
+        <source>QUEUE_KEEP_ON_CLOSE must be ask, keep or clear.</source>
+        <translation>QUEUE_KEEP_ON_CLOSE moet ask, keep of clear zijn.</translation>
+    </message>
+    <message>
+        <source>## Queue: closing the window with posts queued: ask, keep them for the next start, or clear them</source>
+        <translation>## Wachtrij: het venster sluiten met posts in de wachtrij: vragen (ask), bewaren voor de volgende start (keep) of verwijderen (clear)</translation>
     </message>
 </context>
 <context>

@@ -2333,6 +2333,40 @@ The log tells why; resuming the posts tries again.</source>
         <source>The restored posts could not be taken out (%1).</source>
         <translation>无法移除已恢复的帖子（%1）。</translation>
     </message>
+    <message>
+        <source>Quit ngPost?</source>
+        <translation>退出 ngPost？</translation>
+    </message>
+    <message>
+        <source>1 post is being sent and %1 others are queued.</source>
+        <translation>1 个帖子正在发送，另有 %1 个在队列中。</translation>
+    </message>
+    <message>
+        <source>%1 posts are queued.</source>
+        <translation>队列中有 %1 个帖子。</translation>
+    </message>
+    <message>
+        <source>Keep the queue and quit</source>
+        <translation>保留队列并退出</translation>
+    </message>
+    <message>
+        <source>Clear the queue and quit</source>
+        <translation>清空队列并退出</translation>
+    </message>
+    <message>
+        <source>Clearing the queue before closing...</source>
+        <translation>正在关闭前清空队列...</translation>
+    </message>
+    <message>
+        <source>Queue not cleared</source>
+        <translation>队列未清空</translation>
+    </message>
+    <message>
+        <source>The queue could not be cleared, so ngPost stays open.
+The log tells why; resuming the posts tries again.</source>
+        <translation>无法清空队列，因此 ngPost 保持打开。
+日志说明了原因；恢复帖子会再次尝试。</translation>
+    </message>
 </context>
 <context>
     <name>NgPost</name>
@@ -4886,6 +4920,14 @@ Your active configuration file is:
     <message>
         <source>The %1 restored posts are set aside: kept, they run only once taken up again.</source>
         <translation>%1 个已恢复的帖子已被搁置：它们会被保留，只有重新启用后才会运行。</translation>
+    </message>
+    <message>
+        <source>QUEUE_KEEP_ON_CLOSE must be ask, keep or clear.</source>
+        <translation>QUEUE_KEEP_ON_CLOSE 必须是 ask、keep 或 clear。</translation>
+    </message>
+    <message>
+        <source>## Queue: closing the window with posts queued: ask, keep them for the next start, or clear them</source>
+        <translation>## 队列：在有帖子排队时关闭窗口：询问（ask）、保留到下次启动（keep）或清除（clear）</translation>
     </message>
 </context>
 <context>

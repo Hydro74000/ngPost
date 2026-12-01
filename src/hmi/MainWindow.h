@@ -126,6 +126,10 @@ private:
     bool _keepingQueueForClose = false;
     bool _closeApproved = false; //!< the queue was kept: the next close goes through
     void _keepQueueThenClose();
+    //! QUEUE_KEEP_ON_CLOSE, or the user's answer: "keep", "clear", or empty
+    //! to stay open (lot C7a.4).
+    QString _askHowToCloseWithQueue();
+    void _clearQueueThenClose();
     //! NZB destination path the prepared tabs were last offered to follow.
     QString _offeredNzbPath;
     void _offerNzbPathToTabs();

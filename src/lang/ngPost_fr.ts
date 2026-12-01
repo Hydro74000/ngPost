@@ -2323,6 +2323,40 @@ Le journal en donne la raison ; reprendre les envois réessaie.</translation>
         <source>The restored posts could not be taken out (%1).</source>
         <translation>Les posts restaurés n&apos;ont pas pu être retirés (%1).</translation>
     </message>
+    <message>
+        <source>Quit ngPost?</source>
+        <translation>Quitter ngPost ?</translation>
+    </message>
+    <message>
+        <source>1 post is being sent and %1 others are queued.</source>
+        <translation>1 post est en cours d&apos;envoi et %1 autres sont en file.</translation>
+    </message>
+    <message>
+        <source>%1 posts are queued.</source>
+        <translation>%1 posts sont en file.</translation>
+    </message>
+    <message>
+        <source>Keep the queue and quit</source>
+        <translation>Garder la file et quitter</translation>
+    </message>
+    <message>
+        <source>Clear the queue and quit</source>
+        <translation>Vider la file et quitter</translation>
+    </message>
+    <message>
+        <source>Clearing the queue before closing...</source>
+        <translation>Vidage de la file avant la fermeture...</translation>
+    </message>
+    <message>
+        <source>Queue not cleared</source>
+        <translation>File non vidée</translation>
+    </message>
+    <message>
+        <source>The queue could not be cleared, so ngPost stays open.
+The log tells why; resuming the posts tries again.</source>
+        <translation>La file n&apos;a pas pu être vidée, ngPost reste donc ouvert.
+Le journal en donne la raison ; reprendre les posts réessaie.</translation>
+    </message>
 </context>
 <context>
     <name>NgPost</name>
@@ -4876,6 +4910,14 @@ Votre fichier de configuration actif est :
     <message>
         <source>The %1 restored posts are set aside: kept, they run only once taken up again.</source>
         <translation>Les %1 posts restaurés sont mis de côté : conservés, ils ne partiront qu&apos;une fois repris.</translation>
+    </message>
+    <message>
+        <source>QUEUE_KEEP_ON_CLOSE must be ask, keep or clear.</source>
+        <translation>QUEUE_KEEP_ON_CLOSE doit valoir ask, keep ou clear.</translation>
+    </message>
+    <message>
+        <source>## Queue: closing the window with posts queued: ask, keep them for the next start, or clear them</source>
+        <translation>## File : fermer la fenêtre avec des posts en file : demander (ask), les garder pour le prochain démarrage (keep) ou les retirer (clear)</translation>
     </message>
 </context>
 <context>
