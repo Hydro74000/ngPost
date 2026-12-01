@@ -1759,6 +1759,56 @@ private slots:
         QCOMPARE(queue->find(id)->lifecycle, Lifecycle::Queued);
     }
 
+    //! A post an earlier session left queued records no path of its machine:
+    //! restored, its archiver and its PAR2 engine are found here as the
+    //! families it froze, and it is prepared and sent (lot C6.6c). Its wait
+    //! for room is lifted once there is room (lot C6.8).
+    void aRestoredPostPreparesWithItsOwnToolsHere()
+    {
+        Env env;
+        QString error;
+        QVERIFY2(env.start(&error, {}, QStringLiteral("QUEUE_TMP_MARGIN = 1000000000\n")),
+                 qPrintable(error));
+        FakeRar rar(QStringLiteral("write=40000"));
+        PostingJobOptions options = packedPost(env, QStringLiteral("restored"));
+        options.obfuscateFileName = false;
+        options.doPar2 = true;
+        options.par2Pct = 10;
+        options.par2Tool = par2::Tool::Par2cmdline;
+        options.par2Path = QCoreApplication::applicationFilePath();
+        const NgPost::QueueAdmission admission = env.ngPost->admitPost(options, Origin::Cli);
+        QVERIFY(admission.accepted);
+        const qint64 id = admission.postId;
+        QTRY_COMPARE_WITH_TIMEOUT(env.ngPost->postQueue()->find(id)
+                                      ? env.ngPost->postQueue()->find(id)->blocked.code
+                                      : QString(),
+                                  QStringLiteral("resources"),
+                                  10000);
+        // This binary under the names of the tools the configuration gives.
+        const QString exe = QCoreApplication::applicationFilePath();
+#ifdef Q_OS_WIN
+        const QString rarNamed = env.root + QStringLiteral("/rar.exe");
+        const QString par2Named = env.root + QStringLiteral("/par2.exe");
+        QVERIFY(QFile::copy(exe, rarNamed) && QFile::copy(exe, par2Named));
+#else
+        const QString rarNamed = env.root + QStringLiteral("/rar");
+        const QString par2Named = env.root + QStringLiteral("/par2");
+        QVERIFY(QFile::link(exe, rarNamed) && QFile::link(exe, par2Named));
+#endif
+        QVERIFY2(env.reboot(&error,
+                            QStringLiteral("QUEUE_RESTORE = auto\nRAR_PATH = %1\nPAR2_PATH = %2\n")
+                                .arg(rarNamed, par2Named)),
+                 qPrintable(error));
+        env.ngPost->restorePersistedQueueForTest(false);
+        QTRY_VERIFY_WITH_TIMEOUT(!env.ngPost->postQueue()->find(id), 30000);
+        QCOMPARE(
+            env.scalar(QStringLiteral("SELECT status FROM posts WHERE id=%1").arg(id)).toString(),
+            QStringLiteral("success"));
+        const QByteArray nzb = contentsOf(env.root + QStringLiteral("/restored.nzb"));
+        QVERIFY(nzb.contains(".rar"));
+        QVERIFY(nzb.contains(".par2"));
+    }
+
     void aPreparationRootIsChosenBeforeItsSet()
     {
         Env env;

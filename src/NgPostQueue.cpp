@@ -887,6 +887,7 @@ PostingJob *NgPost::_createQueueRuntime(const QueueEntry &entry, const JobExecut
 #endif
     // The frozen options of the admission: no new name, password or poster.
     PostingJobOptions options = entry.options.job;
+    _localizeTools(entry.options, options);
     if (entry.transferManifestEngaged) {
         // Its transfer manifest is engaged: what is left of it is resumed from
         // the history, never prepared nor sent again.
@@ -1249,7 +1250,10 @@ bool NgPost::queueHasEntries() const
 QString NgPost::preparationRoot(const QueueEntry &entry, qint64 estimate) const
 {
     const PostingJobOptions &job = entry.options.job;
-    QString root = job.tmpPath.isEmpty() ? QDir::tempPath() : job.tmpPath;
+    // A post restored from an earlier session records no TMP_DIR (C6.6c).
+    QString root = !job.tmpPath.isEmpty() ? job.tmpPath
+        : !_tmpPath.isEmpty()             ? _tmpPath
+                                          : QDir::tempPath();
 #ifdef __USE_TMP_RAM__
     // TMP_RAM when the post fits in it, its ratio applied and the margin kept
     // free there too, by the same rule as a start (lot C6.8).
@@ -1272,6 +1276,32 @@ QString NgPost::preparationRoot(const QueueEntry &entry, qint64 estimate) const
 QString NgPost::preparationRoot(const QueueEntry &entry) const
 {
     return preparationRoot(entry, QueueResourceGuard::estimate(entry, _measureSources(entry)));
+}
+
+void NgPost::_localizeTools(const PersistedQueueOptions &recipe, PostingJobOptions &job) const
+{
+    if (job.tmpPath.isEmpty())
+        job.tmpPath = _tmpPath;
+    // Its own archiver: the configured path when it is the configured family,
+    // found as that family otherwise; missing, its preparation says so.
+    if (job.doCompress && job.rarPath.isEmpty()) {
+        const QString family = recipe.archiverFamily.isEmpty() ? _rarTool : recipe.archiverFamily;
+        job.rarTool = family;
+        job.rarPath = family == _rarTool ? _rarPath : externaltool::resolve(family).path;
+    }
+    // Its own PAR2 engine (decoded, or its family) and its frozen arguments,
+    // never today's defaults.
+    if (job.doPar2 && job.par2Path.isEmpty()) {
+        par2::Tool tool = job.par2Tool;
+        if (tool == par2::Tool::Auto && !par2::parseTool(recipe.par2Family, tool))
+            tool = par2::Tool::Auto;
+        if (tool != par2::Tool::Auto) {
+            job.par2Tool = tool;
+            job.par2Path = tool == par2ToolInUse()
+                ? _par2Path
+                : externaltool::resolve(par2::toolName(tool)).path;
+        }
+    }
 }
 
 qint64 NgPost::_measureSources(const QueueEntry &entry)

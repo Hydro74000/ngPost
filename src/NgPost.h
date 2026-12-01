@@ -538,6 +538,10 @@ private:
     bool _startQueue();
     //! What the sources of @p entry weigh now, 0 when none is there.
     static qint64 _measureSources(const queue::QueueEntry &entry);
+    //! The paths of this machine a queued post never records (lot C6.6c):
+    //! its frozen archiver and PAR2 families resolved in the configuration of
+    //! now, never another family; TMP_DIR as configured now.
+    void _localizeTools(const PersistedQueueOptions &recipe, PostingJobOptions &job) const;
     //! A post waiting for room, said once until it goes on.
     void _sayResourcesBlock(const queue::QueueEntry &entry);
 
