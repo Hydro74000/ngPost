@@ -24,6 +24,28 @@ PostingJobExecutor::PostingJobExecutor(const PostQueue *queue,
     , _ownerId(std::move(ownerId))
 {
     // What a preparation made is durable (lot C5.8): nothing is kept here.
+    _progressTimer = new QTimer(this);
+    _progressTimer->setInterval(500);
+    connect(_progressTimer, &QTimer::timeout, this, &PostingJobExecutor::reportProgress);
+}
+
+void PostingJobExecutor::reportProgress()
+{
+    bool transferring = false;
+    for (auto it = _runtimes.cbegin(); it != _runtimes.cend(); ++it) {
+        const PostingJob *job = it->job;
+        if (!job || it->phase != Phase::Transferring)
+            continue;
+        transferring = true;
+        const uint total = job->nbArticlesTotal();
+        const int percent = total == 0
+            ? 0
+            : static_cast<int>(
+                  qMin<quint64>(100, quint64(job->nbArticlesUploaded()) * 100 / total));
+        emit progress(it.key(), percent, job->bytesPerSecond());
+    }
+    if (!transferring)
+        _progressTimer->stop();
 }
 
 PostingJobExecutor::~PostingJobExecutor()
@@ -200,6 +222,7 @@ void PostingJobExecutor::activate(qint64 postId, const QString &runId, const QSt
         _runtimes.insert(postId, runtime);
     }
     _runtimes[postId].phase = Phase::Transferring;
+    _progressTimer->start();
     connect(job, &PostingJob::postingStarted, this, [this, postId, job, runId] {
         if (isCurrent(postId, job, runId, Phase::Transferring))
             emit transferStarted(postId, runId);

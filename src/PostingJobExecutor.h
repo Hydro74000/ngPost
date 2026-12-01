@@ -28,6 +28,8 @@
 #include <QHash>
 #include <QPointer>
 
+class QTimer;
+
 #include <functional>
 
 class PostingJob;
@@ -151,6 +153,9 @@ private:
     RepairFactory _repairFactory;
     QString _ownerId;
     QHash<qint64, Runtime> _runtimes;
+    //! While a transfer runs, its progress is told to views (lot C7a).
+    QTimer *_progressTimer = nullptr;
+    void reportProgress();
 };
 
 #endif // POSTINGJOBEXECUTOR_H

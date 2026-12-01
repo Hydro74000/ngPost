@@ -81,6 +81,8 @@
 #include "hmi/CompressionSettingsDialog.h"
 #include "hmi/ExternalToolPathWidget.h"
 #include "hmi/Par2SettingsDialog.h"
+#include "hmi/QueuePanel.h"
+#include "hmi/QueueTableModel.h"
 #include "MockNntpServer.h"
 #include <QDoubleSpinBox>
 #include <QDialogButtonBox>
@@ -268,6 +270,7 @@ private slots:
     void global_post_controls_pause_resume_and_cancel();
     //! Queue engine: closing keeps the queue; the window goes only once it is kept.
     void closing_keeps_the_queue_before_the_window_goes();
+    void the_queue_drawer_shows_the_queue_that_posts();
     //! A stop signal or the end of the session: Qt then closes the windows,
     //! which must not ask whether to quit while a post is being sent.
     void stop_request_closes_a_posting_window_without_asking();
@@ -5555,6 +5558,66 @@ void TestMainWindow::closing_keeps_the_queue_before_the_window_goes()
     const int received = mock.receivedArticles().size();
     QTest::qWait(300);
     QCOMPARE(mock.receivedArticles().size(), received);
+}
+
+// The drawer is the queue engine's own (lot C7a.1): it appears with the queue,
+// folded while empty, counts its posts in the bottom bar and follows the
+// transfer; its commands act on that queue.
+void TestMainWindow::the_queue_drawer_shows_the_queue_that_posts()
+{
+    if (qEnvironmentVariable("NGPOST_QUEUE_ENGINE") != QLatin1String("1"))
+        QSKIP("the drawer shows the queue engine's queue");
+    HomeSandbox sandbox;
+    ngpost::tests::MockNntpServer mock;
+    QVERIFY(mock.start({ "--slow-mode-ms", "150" }));
+    int argc = 1;
+    QByteArray arg0("tst_MainWindow");
+    char *argv[] = { arg0.data(), nullptr };
+    NgPost ngPost(argc, argv);
+    const auto root = sandbox.rootPath();
+    QString error;
+    auto *window = bootWindow(ngPost,
+                              QString("GROUPS = alt.binaries.test\nthread = 1\nnzbPath = %1\n"
+                                      "[server]\nhost = 127.0.0.1\nport = %2\nssl = false\n"
+                                      "connection = 1\n")
+                                  .arg(root)
+                                  .arg(mock.port()),
+                              &error);
+    QVERIFY2(window, qPrintable(error));
+    window->show();
+    auto *tabs = window->findChild<QTabWidget *>("postTabWidget");
+    QList<QPointer<PostingWidget>> posts{ qobject_cast<PostingWidget *>(tabs->widget(2)),
+                                          window->addNewQuickTab() };
+    for (int i = 0; i < posts.size(); ++i) {
+        QFile file(root + QString("/drawn-%1.bin").arg(i));
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        file.write(QByteArray(i == 0 ? 20 * 1024 * 1024 : 64000, char('a' + i)));
+        file.close();
+        posts[i]->addPath(file.fileName(), 0);
+        posts[i]->postFiles(true);
+    }
+    QTRY_VERIFY_WITH_TIMEOUT(window->queuePanel() != nullptr, 10000);
+    QueuePanel *panel = window->queuePanel();
+    auto *toggle = window->findChild<QToolButton *>("queueToggle");
+    QVERIFY(toggle && toggle->isVisible());
+    QTRY_COMPARE_WITH_TIMEOUT(panel->model()->rowCount(), 2, 10000);
+    QTRY_VERIFY_WITH_TIMEOUT(toggle->text().contains("2"), 5000);
+    // Not offered yet: posts made from files, and the editor.
+    QVERIFY(!panel->action(QueuePanel::Command::AddFiles)->isVisible());
+    QVERIFY(!panel->action(QueuePanel::Command::Edit)->isVisible());
+    if (!panel->isVisible())
+        toggle->click();
+    QVERIFY(panel->isVisible());
+    // The transfer, as it goes.
+    const QModelIndex first = panel->model()->index(0, 0);
+    QTRY_VERIFY_WITH_TIMEOUT(panel->model()->data(first, QueueTableModel::PercentRole).toInt() >= 0,
+                             20000);
+    // Its commands act on that queue: the second one held.
+    const qint64 second = ngPost.postQueue()->order().value(1);
+    panel->selectPosts({ second });
+    panel->trigger(QueuePanel::Command::Hold);
+    QTRY_VERIFY_WITH_TIMEOUT(ngPost.postQueue()->find(second)->held, 5000);
+    ngPost.postQueue()->setPaused(true); // nothing more is sent before the end
 }
 
 void TestMainWindow::stop_request_closes_a_posting_window_without_asking()

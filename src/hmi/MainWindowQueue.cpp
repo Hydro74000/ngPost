@@ -60,9 +60,37 @@ private:
 void MainWindow::_initQueuePanel()
 {
     if (!queue::QueuePreview::requested())
-        return;
+        return; // the queue engine's own, once ngPost is known: _initEngineQueuePanel()
     _queuePreview = new queue::QueuePreview(this);
-    _queuePanel = new QueuePanel(_queuePreview->queue(), _queuePreview->executor(), this);
+    _attachQueuePanel(_queuePreview->queue(), _queuePreview->executor());
+    _queuePreview->addDemoPosts();
+    _onQueueCounts(static_cast<int>(_queuePreview->queue()->snapshot().size()), 0);
+}
+
+void MainWindow::_initEngineQueuePanel()
+{
+    if (_queuePanel || !_ngPost || !_ngPost->queueEngineEnabled())
+        return;
+    // The queue that posts: shown as soon as it runs, at start-up or at the
+    // first post (lot C7a.1).
+    const auto attach = [this] {
+        if (_queuePanel || !_ngPost->postQueue() || !_ngPost->queueExecutor())
+            return;
+        _attachQueuePanel(_ngPost->postQueue(), _ngPost->queueExecutor());
+        // Until their own steps: posts made from files, and their editor.
+        _queuePanel->setUnavailable({ QueuePanel::Command::AddFiles, QueuePanel::Command::Edit });
+        const int total = static_cast<int>(_ngPost->postQueue()->snapshot().size());
+        _onQueueCounts(total, 0);
+        _setQueuePanelShown(total > 0); // folded while it is empty
+    };
+    attach();
+    if (!_queuePanel)
+        connect(_ngPost, &NgPost::queueStarted, this, attach);
+}
+
+void MainWindow::_attachQueuePanel(queue::PostQueue *queue, queue::QueueExecutor *executor)
+{
+    _queuePanel = new QueuePanel(queue, executor, this);
     _queuePanel->setDialogGuard([this]() -> std::shared_ptr<void> {
         if (!_ngPost)
             return nullptr;
@@ -73,6 +101,7 @@ void MainWindow::_initQueuePanel()
     _ui->vSplitter->setStretchFactor(2, 2);
 
     _queueToggle = new QToolButton(this);
+    _queueToggle->setObjectName(QStringLiteral("queueToggle"));
     _queueToggle->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
     _queueToggle->setIcon(
         queueicons::icon(queueicons::Glyph::Chevron, palette().color(QPalette::ButtonText), 12));
@@ -86,16 +115,19 @@ void MainWindow::_initQueuePanel()
     });
 
     _queueBlockedBadge = new QToolButton(this);
+    _queueBlockedBadge->setObjectName(QStringLiteral("queueBlockedBadge"));
     _queueBlockedBadge->setAutoRaise(true);
     _queueBlockedBadge->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
     _queueBlockedBadge->setIcon(
         queueicons::icon(queueicons::Glyph::Warn, QColor(0xc2, 0x41, 0x0c), 14));
     _queueBlockedBadge->setToolTip(tr("Blocked posts: show the queue"));
+    _queueBlockedBadge->hide();
     connect(_queueBlockedBadge, &QToolButton::clicked, this, [this] { _setQueuePanelShown(true); });
     if (auto *bar = qobject_cast<QHBoxLayout *>(_ui->uploadFrame->layout())) {
         bar->insertWidget(0, _queueBlockedBadge);
         bar->insertWidget(0, _queueToggle);
     }
+    _queueToggle->show(); // the window may be shown already (a queue started later)
 
     connect(_queuePanel, &QueuePanel::countsChanged, this, &MainWindow::_onQueueCounts);
     connect(_queuePanel, &QueuePanel::collapseRequested, this, [this] {
@@ -104,6 +136,8 @@ void MainWindow::_initQueuePanel()
     connect(_queuePanel, &QueuePanel::expandToggled, this, &MainWindow::_toggleQueueExpanded);
     connect(_queuePanel, &QueuePanel::detachRequested, this, &MainWindow::_detachQueuePanel);
     connect(_queuePanel, &QueuePanel::addFilesRequested, this, [this](const QStringList &dropped) {
+        if (!_queuePreview)
+            return; // the queue engine's: lot C7a.7
         QStringList paths = dropped;
         if (paths.isEmpty()) {
             const auto hold = _ngPost ? std::make_optional(_ngPost->holdShutdown()) : std::nullopt;
@@ -111,8 +145,6 @@ void MainWindow::_initQueuePanel()
         }
         _queuePreview->addPaths(paths);
     });
-    _queuePreview->addDemoPosts();
-    _onQueueCounts(static_cast<int>(_queuePreview->queue()->snapshot().size()), 0);
 }
 
 void MainWindow::_onQueueCounts(int total, int blocked)

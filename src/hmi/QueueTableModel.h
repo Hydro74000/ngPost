@@ -77,6 +77,8 @@ public:
     queue::PostQueue *queue() const { return _queue; }
     //! Drag and drop reorders only when nothing is filtered out.
     void setReorderEnabled(bool enabled) { _reorderEnabled = enabled; }
+    //! Files dropped from outside make posts (off until they can, lot C7a).
+    void setFileDropsEnabled(bool enabled) { _fileDropsEnabled = enabled; }
 
     // Texts shared with the delegate and the panel (translated).
     static QString stateText(const queue::QueueEntry &entry);
@@ -107,6 +109,7 @@ private:
     QHash<qint64, Live> _live;
     bool _refreshScheduled = false;
     bool _reorderEnabled = true;
+    bool _fileDropsEnabled = true;
 };
 
 #endif // HMI_QUEUETABLEMODEL_H

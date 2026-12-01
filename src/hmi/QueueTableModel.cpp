@@ -332,7 +332,7 @@ bool QueueTableModel::canDropMimeData(const QMimeData *data,
     Q_UNUSED(parent)
     if (data->hasFormat(kIdsMime))
         return _reorderEnabled && action == Qt::MoveAction;
-    return data->hasUrls();
+    return _fileDropsEnabled && data->hasUrls();
 }
 
 bool QueueTableModel::dropMimeData(const QMimeData *data,

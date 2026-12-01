@@ -337,6 +337,7 @@ MainWindow::~MainWindow()
 void MainWindow::init(NgPost *ngPost)
 {
     _ngPost = ngPost;
+    _initEngineQueuePanel();
     _par2SettingsButton = new QPushButton(tr("PAR2 Settings…"), this);
     _par2SettingsButton->setObjectName(QStringLiteral("par2SettingsButton"));
     _ui->horizontalLayout_keepNfo->insertWidget(2, _par2SettingsButton);

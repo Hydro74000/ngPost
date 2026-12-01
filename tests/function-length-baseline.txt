@@ -362,7 +362,7 @@
 24	src/NgPostQueue.cpp	NgPost::_retryMonitoredAdmission( const QFileInfo & fileInfo , const QString & monitorFolder)
 21	src/NgPostQueue.cpp	NgPost::_sayResourcesBlock( const QueueEntry & entry)
 23	src/NgPostQueue.cpp	NgPost::_secretFiles( qint64 postId , bool * unread) const
-43	src/NgPostQueue.cpp	NgPost::_startQueue()
+44	src/NgPostQueue.cpp	NgPost::_startQueue()
 13	src/NgPostQueue.cpp	NgPost::_stopQueueRuntimes()
 8	src/NgPostQueue.cpp	NgPost::_storeAccess() const
 38	src/NgPostQueue.cpp	NgPost::admitFinalizationOnly( qint64 postId , const PostHistoryStore :: PostDetails & details , const QString & nzbPath , const QList<QString> & groups , PostingWidget * view)
@@ -371,6 +371,7 @@
 22	src/NgPostQueue.cpp	NgPost::closeQueueKeeping( bool letTransferFinish)
 25	src/NgPostQueue.cpp	NgPost::preparationRoot( const QueueEntry & entry , qint64 estimate) const
 4	src/NgPostQueue.cpp	NgPost::preparationRoot( const QueueEntry & entry) const
+4	src/NgPostQueue.cpp	NgPost::queueExecutor() const
 4	src/NgPostQueue.cpp	NgPost::queueHasEntries() const
 12	src/NgPostQueue.cpp	NgPost::requestGracefulExit()
 8	src/NgPostQueue.cpp	NgPost::startQueuedWork()
@@ -702,6 +703,7 @@
 9	src/PostingJob.h	PostingJob::articlePosted( quint64 size)
 1	src/PostingJob.h	PostingJob::articleSizeBytes() const
 24	src/PostingJob.h	PostingJob::avgSpeed() const
+7	src/PostingJob.h	PostingJob::bytesPerSecond() const
 4	src/PostingJob.h	PostingJob::cancelRequested() const
 4	src/PostingJob.h	PostingJob::describedPar2Pct() const
 5	src/PostingJob.h	PostingJob::enterFinalizationRepair( bool needsSecret)
@@ -759,9 +761,9 @@
 2	src/PostingJob.h	PostingJob::unrestoredOriginalsForTest( QMap<QString,QString> const & stillObfuscated)
 4	src/PostingJob.h	PostingJob::widget() const
 17	src/PostingJobExecution.h	PreparedManifest::isValid() const
-11	src/PostingJobExecutor.cpp	PostingJobExecutor::PostingJobExecutor( const PostQueue * queue , Factory factory , QString ownerId , QObject * parent)
+14	src/PostingJobExecutor.cpp	PostingJobExecutor::PostingJobExecutor( const PostQueue * queue , Factory factory , QString ownerId , QObject * parent)
 12	src/PostingJobExecutor.cpp	PostingJobExecutor::abandonPlanning( qint64 postId , const QString & runId)
-54	src/PostingJobExecutor.cpp	PostingJobExecutor::activate( qint64 postId , const QString & runId , const QString & setId)
+55	src/PostingJobExecutor.cpp	PostingJobExecutor::activate( qint64 postId , const QString & runId , const QString & setId)
 18	src/PostingJobExecutor.cpp	PostingJobExecutor::completeKeep( qint64 postId , PostingJob * job , const QString & runId , const PostingJob :: TransferOutcome & outcome)
 30	src/PostingJobExecutor.cpp	PostingJobExecutor::completeLocalWork( qint64 postId , const QString & runId)
 23	src/PostingJobExecutor.cpp	PostingJobExecutor::createJob( qint64 postId , const QString & runId , const QString & setId)
@@ -779,6 +781,7 @@
 24	src/PostingJobExecutor.cpp	PostingJobExecutor::quiescePreparation( qint64 postId , const QString & runId)
 11	src/PostingJobExecutor.cpp	PostingJobExecutor::releaseRuntime( qint64 postId)
 37	src/PostingJobExecutor.cpp	PostingJobExecutor::repairFinalization( qint64 postId , const QString & runId)
+18	src/PostingJobExecutor.cpp	PostingJobExecutor::reportProgress()
 6	src/PostingJobExecutor.cpp	PostingJobExecutor::resumeTransfer( qint64 postId)
 4	src/PostingJobExecutor.cpp	PostingJobExecutor::retryFinalization( qint64 postId , const QString & runId)
 26	src/PostingJobExecutor.cpp	PostingJobExecutor::retryFlush( qint64 postId , const QString & runId)
@@ -1403,7 +1406,7 @@
 4	src/hmi/MainWindow.cpp	MainWindow::hasAutoCompress() const
 10	src/hmi/MainWindow.cpp	MainWindow::hasFinishedPosts() const
 9	src/hmi/MainWindow.cpp	MainWindow::hasUnsubmittedPosts() const
-72	src/hmi/MainWindow.cpp	MainWindow::init( NgPost * ngPost)
+73	src/hmi/MainWindow.cpp	MainWindow::init( NgPost * ngPost)
 4	src/hmi/MainWindow.cpp	MainWindow::isDarkMode() const
 8	src/hmi/MainWindow.cpp	MainWindow::log( const QString & aMsg , bool newline) const
 4	src/hmi/MainWindow.cpp	MainWindow::logBlockCountForTest() const
@@ -1490,8 +1493,10 @@
 1	src/hmi/MainWindow.h	MainWindow::zoomButton() const
 1	src/hmi/MainWindow.h	MainWindow::zoomPopup() const
 1	src/hmi/MainWindow.h	MainWindow::zoomSlider() const
+58	src/hmi/MainWindowQueue.cpp	MainWindow::_attachQueuePanel( queue :: PostQueue * queue , queue :: QueueExecutor * executor)
 12	src/hmi/MainWindowQueue.cpp	MainWindow::_detachQueuePanel()
-57	src/hmi/MainWindowQueue.cpp	MainWindow::_initQueuePanel()
+20	src/hmi/MainWindowQueue.cpp	MainWindow::_initEngineQueuePanel()
+9	src/hmi/MainWindowQueue.cpp	MainWindow::_initQueuePanel()
 8	src/hmi/MainWindowQueue.cpp	MainWindow::_onQueueCounts( int total , int blocked)
 12	src/hmi/MainWindowQueue.cpp	MainWindow::_redockQueuePanel()
 13	src/hmi/MainWindowQueue.cpp	MainWindow::_setQueuePanelShown( bool shown)
@@ -1692,10 +1697,11 @@
 4	src/hmi/QueuePanel.cpp	QueuePanel::report( const QueueCommandResult & result)
 11	src/hmi/QueuePanel.cpp	QueuePanel::selectPosts( const QList<qint64> & postIds)
 12	src/hmi/QueuePanel.cpp	QueuePanel::selectedPostIds() const
+13	src/hmi/QueuePanel.cpp	QueuePanel::setUnavailable( const QList<Command> & commands)
 22	src/hmi/QueuePanel.cpp	QueuePanel::showContextMenu( const QPoint & pos)
 8	src/hmi/QueuePanel.cpp	QueuePanel::toggleHold()
 28	src/hmi/QueuePanel.cpp	QueuePanel::trigger( Command command)
-24	src/hmi/QueuePanel.cpp	QueuePanel::updateActions()
+26	src/hmi/QueuePanel.cpp	QueuePanel::updateActions()
 20	src/hmi/QueuePanel.cpp	QueuePanel::updateFooter()
 29	src/hmi/QueuePanel.cpp	commandError( const QueueCommandResult & result)
 8	src/hmi/QueuePanel.cpp	toolButton( QAction * action , bool withText)
@@ -1731,6 +1737,7 @@
 9	src/hmi/QueueTableModel.cpp	stepName( PrepStep step)
 1	src/hmi/QueueTableModel.h	QueueTableModel::live( qint64 postId) const
 1	src/hmi/QueueTableModel.h	QueueTableModel::queue() const
+1	src/hmi/QueueTableModel.h	QueueTableModel::setFileDropsEnabled( bool enabled)
 1	src/hmi/QueueTableModel.h	QueueTableModel::setReorderEnabled( bool enabled)
 1	src/hmi/QueueTableModel.h	QueueTableModel::shownView() const
 13	src/hmi/SignedListWidget.cpp	SignedListWidget::SignedListWidget( QWidget * parent)

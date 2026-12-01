@@ -300,6 +300,22 @@ void QueuePanel::updateActions()
     _actions[Command::Duplicate]->setEnabled(single && all(Action::Duplicate));
     _actions[Command::Remove]->setEnabled(all(Action::Remove));
     _actions[Command::Resolve]->setEnabled(single && all(Action::Revalidate));
+    for (Command c : std::as_const(_unavailable))
+        _actions[c]->setEnabled(false);
+}
+
+void QueuePanel::setUnavailable(const QList<Command> &commands)
+{
+    for (Command c : commands) {
+        _unavailable.insert(c);
+        _actions[c]->setVisible(false);
+        _actions[c]->setEnabled(false);
+        for (QToolButton *button : findChildren<QToolButton *>())
+            if (button->defaultAction() == _actions[c])
+                button->hide();
+    }
+    _model->setFileDropsEnabled(!_unavailable.contains(Command::AddFiles));
+    updateActions();
 }
 
 void QueuePanel::updateFooter()

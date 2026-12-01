@@ -209,7 +209,13 @@ bool NgPost::_startQueue()
     _queueScheduler->setPreparationFailurePolicy(QueueScheduler::PreparationFailure::Retire);
     _connectQueueVpn();
     _connectQueueEvents();
+    emit queueStarted();
     return true;
+}
+
+queue::QueueExecutor *NgPost::queueExecutor() const
+{
+    return _queueExecutor;
 }
 
 //! The VPN of the queue: the admission of a transfer, and the side-effect free

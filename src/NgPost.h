@@ -62,6 +62,7 @@ namespace queue
 {
 class OwnerLock;
 class PostQueue;
+class QueueExecutor;
 class QueueScheduler;
 struct QueueEntry;
 } // namespace queue
@@ -1157,6 +1158,8 @@ public:
                                const QList<PersistedSource> &recorded = {},
                                bool finalizationOnly = false);
     queue::PostQueue *postQueue() const { return _postQueue; }
+    //! The executor of the running queue, null until it starts.
+    queue::QueueExecutor *queueExecutor() const;
     //! Queue engine: closes the session keeping its queue (plan_queue.md §6.2):
     //! no admission, no new start, running transfers and preparations kept for
     //! a restart, engaged finalizations finished. queueClosed() tells the end.
@@ -1183,6 +1186,8 @@ private:
 signals:
     //! closeQueueKeeping() is over: @p ok when everything was kept durably.
     void queueClosed(bool ok);
+    //! The queue engine runs: its queue and executor can be shown (lot C7a).
+    void queueStarted();
     void postingStateChanged();
     void par2DefaultsChanged();
     void log(QString msg, bool newline); //!< in case we signal from another thread

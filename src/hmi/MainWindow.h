@@ -55,6 +55,8 @@ class QueuePanel;
 namespace queue
 {
 class QueuePreview;
+class PostQueue;
+class QueueExecutor;
 }
 class QFrame;
 class QResizeEvent;
@@ -508,6 +510,8 @@ private:
 
     // Queue manager drawer (plan_queue.md §4), see MainWindowQueue.cpp.
     void _initQueuePanel();
+    void _initEngineQueuePanel();
+    void _attachQueuePanel(queue::PostQueue *queue, queue::QueueExecutor *executor);
     void _setQueuePanelShown(bool shown);
     void _toggleQueueExpanded();
     void _detachQueuePanel();

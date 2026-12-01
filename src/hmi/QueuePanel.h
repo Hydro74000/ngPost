@@ -16,6 +16,7 @@
 
 #include <QFrame>
 #include <QHash>
+#include <QSet>
 
 #include <functional>
 #include <memory>
@@ -53,6 +54,8 @@ public:
     QueueTableModel *model() const { return _model; }
     QTableView *table() const { return _table; }
     QAction *action(Command command) const { return _actions.value(command); }
+    //! Commands not offered here (yet): hidden, never enabled.
+    void setUnavailable(const QList<QueuePanel::Command> &commands);
     //! Selects the rows of these posts (tests, "show in queue").
     void selectPosts(const QList<qint64> &postIds);
     QList<qint64> selectedPostIds() const;
@@ -96,6 +99,7 @@ private:
     QLabel *_footer = nullptr;
     QLabel *_message = nullptr;
     QHash<Command, QAction *> _actions;
+    QSet<Command> _unavailable;
     std::function<std::shared_ptr<void>()> _guard;
     QList<qint64> _selectionBeforeReset;
 };

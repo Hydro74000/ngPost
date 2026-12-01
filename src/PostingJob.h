@@ -316,6 +316,8 @@ public:
 #endif
 
     inline QString avgSpeed() const;
+    //! Bytes sent per second over its transfer so far, 0 before it starts.
+    inline qint64 bytesPerSecond() const;
 
     inline void articlePosted(quint64 size);
     inline void articleFailed(quint64 size);
@@ -758,6 +760,14 @@ QString PostingJob::avgSpeed() const
     }
 
     return QString("%1 %2B/s").arg(bandwidth, 6, 'f', 2).arg(power);
+}
+
+qint64 PostingJob::bytesPerSecond() const
+{
+    if (!_timeStart.isValid())
+        return 0;
+    const qint64 ms = _activeMsAtEnd >= 0 ? _activeMsAtEnd : _timeStart.elapsed() - _pauseDuration;
+    return ms > 0 ? static_cast<qint64>(_uploadedSize) * 1000 / ms : 0;
 }
 
 NntpFile *PostingJob::_getNextFile()
