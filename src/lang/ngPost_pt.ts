@@ -5008,6 +5008,14 @@ O seu ficheiro de configuração activo é:
         <source>%1 changed while it waited to be queued: drop it again to post it</source>
         <translation>%1 mudou enquanto aguardava entrar na fila: volte a colocá-lo para o publicar</translation>
     </message>
+    <message>
+        <source>%1 changed while ngPost was queuing it: it is not queued</source>
+        <translation>%1 mudou enquanto o ngPost o colocava na fila: não é colocado na fila</translation>
+    </message>
+    <message>
+        <source>%1 left before it was queued: nothing to post</source>
+        <translation>%1 desapareceu antes de entrar na fila: nada a publicar</translation>
+    </message>
 </context>
 <context>
     <name>NntpCheckCon</name>

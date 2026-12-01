@@ -942,6 +942,10 @@ bool PostHistoryStore::_releaseQueuedPost(QSqlDatabase &db, qint64 postId, QStri
 
 bool PostHistoryStore::_admitQueueEntry(QSqlDatabase &db, QueueEntry &entry, QString *error)
 {
+    // What the admission checked, read again now that nobody else writes: a
+    // file put at a source's path while it waited is not this post's (75.1).
+    if (!_sourcesAsAdmitted(entry.options, error))
+        return false;
     // A file the watcher reports that a live post already stands for, in any
     // queue or origin: nothing new, decided in this same transaction (C5.11).
     if (entry.origin == Origin::Auto) {

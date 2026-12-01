@@ -2180,6 +2180,13 @@ void NgPost::_post(const QFileInfo &fileInfo,
 {
     if (!arrival)
         arrival = ++_arrivals; // a scan at startup: its attempts are its own too
+    // However it ends but by another attempt, this arrival is no longer waited
+    // for: a .nfo bundled since included (review 75.3).
+    bool retrying = false;
+    const auto settle = qScopeGuard([this, arrival, &retrying] {
+        if (!retrying && _admissionRetries.remove(arrival))
+            QMetaObject::invokeMethod(this, &NgPost::maybeFinishApplication, Qt::QueuedConnection);
+    });
     // What arrived: another file put at this path since is not it.
     const PathIdentity seen = arrived ? *arrived : PathIdentity::of(fileInfo.absoluteFilePath());
     // AUTO_INCLUDE_NFO: a .nfo that belongs to a sibling file is not posted on its
@@ -2223,17 +2230,21 @@ void NgPost::_post(const QFileInfo &fileInfo,
     const QString path = fileInfo.absoluteFilePath();
     // Replaced or written since it was reported, even by a file of the same
     // size and time: not what this line stands for, and the watcher knows its
-    // name already (reviews 73.1, 74.2). One that left is refused as before.
-    if (QFileInfo::exists(path) && !PathIdentity::of(path).unchanged(seen)) {
-        _admissionRetries.remove(arrival);
-        _error(tr("%1 changed while it waited to be queued: drop it again to post it").arg(path));
-        QMetaObject::invokeMethod(this, &NgPost::maybeFinishApplication, Qt::QueuedConnection);
+    // name already (reviews 73.1, 74.2). Gone: nothing to post (75.2).
+    const PathIdentity now = PathIdentity::of(path);
+    if (!now.unchanged(seen)) {
+        if (now.entry)
+            _error(
+                tr("%1 changed while it waited to be queued: drop it again to post it").arg(path));
+        else
+            _log(tr("%1 left before it was queued: nothing to post").arg(path));
         return;
     }
     switch (admitPost(options, queue::Origin::Auto, 0, nullptr, arrival).outcome) {
     case QueueAdmission::Outcome::RetryableFailure:
         if (!_lastPostingStartCanceled) {
             // The watcher will not report it again; its line goes on with it.
+            retrying = true;
             _retryMonitoredAdmission(fileInfo, monitorFolder, arrival, seen);
             return;
         }
@@ -2247,7 +2258,6 @@ void NgPost::_post(const QFileInfo &fileInfo,
     case QueueAdmission::Outcome::Refused: // said already
         break;
     }
-    _admissionRetries.remove(arrival);
 }
 
 #ifdef NGPOST_TESTING

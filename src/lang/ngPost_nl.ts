@@ -5013,6 +5013,14 @@ Eén ding verandert wel voor zo&apos;n script: het oude configuratiebestand heef
         <source>%1 changed while it waited to be queued: drop it again to post it</source>
         <translation>%1 is gewijzigd terwijl het wachtte om in de wachtrij te komen: zet het opnieuw neer om het te posten</translation>
     </message>
+    <message>
+        <source>%1 changed while ngPost was queuing it: it is not queued</source>
+        <translation>%1 is gewijzigd terwijl ngPost het in de wachtrij zette: het wordt niet in de wachtrij gezet</translation>
+    </message>
+    <message>
+        <source>%1 left before it was queued: nothing to post</source>
+        <translation>%1 is verdwenen voordat het in de wachtrij kwam: niets te posten</translation>
+    </message>
 </context>
 <context>
     <name>NntpCheckCon</name>

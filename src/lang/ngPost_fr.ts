@@ -4999,6 +4999,14 @@ Votre fichier de configuration actif est :
         <source>%1 changed while it waited to be queued: drop it again to post it</source>
         <translation>%1 a changé pendant son attente avant la mise en file : déposez-le à nouveau pour le poster</translation>
     </message>
+    <message>
+        <source>%1 changed while ngPost was queuing it: it is not queued</source>
+        <translation>%1 a changé pendant sa mise en file : il n’est pas mis en file</translation>
+    </message>
+    <message>
+        <source>%1 left before it was queued: nothing to post</source>
+        <translation>%1 a disparu avant sa mise en file : rien à poster</translation>
+    </message>
 </context>
 <context>
     <name>NntpCheckCon</name>

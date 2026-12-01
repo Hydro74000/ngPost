@@ -57,6 +57,13 @@ struct NativeFileIdentity
         return sameFile(other) && size == other.size && mtimeMs == other.mtimeMs
             && directory == other.directory && link == other.link;
     }
+    //! The same entry as @p then: a file not written since, a folder whatever
+    //! entries it gained or lost meanwhile (a post takes its content when it is
+    //! admitted, review 75.4).
+    bool sameEntry(const NativeFileIdentity &then) const
+    {
+        return directory && then.directory ? sameFile(then) && link == then.link : unchanged(then);
+    }
 };
 
 //! What a path names now: the entry itself and, a link followed to its end,
@@ -68,8 +75,9 @@ struct PathIdentity
     std::optional<NativeFileIdentity> target; //!< where it leads, every link followed
 
     static PathIdentity of(const QString &path);
-    //! The same entry leading to the same file, neither written since; what
-    //! could not be read then must not be readable now either.
+    //! The same entry leading to the same file, neither written since (a
+    //! folder: the same folder, see sameEntry()); what could not be read then
+    //! must not be readable now either.
     bool unchanged(const PathIdentity &other) const;
 };
 Q_DECLARE_METATYPE(PathIdentity)

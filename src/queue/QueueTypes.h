@@ -228,7 +228,8 @@ enum class CommitRefusal {
     Busy,        //!< another process held the history past every attempt
     Conflict,    //!< a place another live post holds, for now
     Represented, //!< an Auto admission whose source a live post already stands for
-    Ineligible   //!< a finalization only its history no longer allows (lot C6.5d)
+    Ineligible,  //!< a finalization only its history no longer allows (lot C6.5d)
+    SourceChanged //!< a source no longer what its admission saw there (review 75.1)
 };
 
 } // namespace queue

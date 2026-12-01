@@ -36,11 +36,14 @@
 #include <QSqlDatabase>
 #include <QSqlError>
 #include <QSqlQuery>
+#include <QThread>
 #include <QUuid>
 #include <QtTest>
 
+#include <atomic>
 #include <cerrno>
 #include <memory>
+#include <thread>
 
 // Where a supervisor proves the stop of a tool and all its descendants (lot
 // C5.6); macOS runs tools without ever proving anything.
@@ -383,6 +386,45 @@ private slots:
         env.ngPost->reportArrivalForTest(file, reported);
         QCOMPARE(env.ngPost->pendingAdmissionRetriesForTest(), 0);
         QCOMPARE(env.scalar(QStringLiteral("SELECT COUNT(*) FROM posts")).toInt(), 0);
+    }
+
+    //! A file gone between the watcher's report and its handling is not
+    //! queued, nor waited for (review 75.2).
+    void aFileGoneBeforeItsReportIsHandledIsNotQueued()
+    {
+        Env env;
+        QString error;
+        QVERIFY2(env.start(&error), qPrintable(error));
+        const QFileInfo file = env.source(QStringLiteral("gone"));
+        const PathIdentity reported = PathIdentity::of(file.absoluteFilePath());
+        QVERIFY(QFile::remove(file.absoluteFilePath()));
+        env.ngPost->reportArrivalForTest(file, reported);
+        QCOMPARE(env.ngPost->pendingAdmissionRetriesForTest(), 0);
+        QCOMPARE(env.scalar(QStringLiteral("SELECT COUNT(*) FROM posts")).toInt(), 0);
+    }
+
+    //! A .nfo waiting for another attempt whose sibling arrives meanwhile is
+    //! bundled with it: no longer waited for (review 75.3).
+    void aRetriedNfoBundledSinceIsNoLongerWaitedFor()
+    {
+        Env env;
+        QString error;
+        QVERIFY2(env.start(&error, {}, QStringLiteral("AUTO_INCLUDE_NFO = true\n")),
+                 qPrintable(error));
+        QVERIFY(env.sql(QStringLiteral("CREATE TRIGGER refuse_posts BEFORE INSERT ON posts "
+                                       "BEGIN SELECT RAISE(ABORT, 'injected'); END")));
+        env.ngPost->setAdmissionRetryBaseMsForTest(100);
+        const QString nfo = env.root + QStringLiteral("/film.nfo");
+        {
+            QFile file(nfo);
+            QVERIFY(file.open(QIODevice::WriteOnly));
+            file.write("about the film");
+        }
+        env.ngPost->postMonitoredForTest(QFileInfo(nfo)); // alone so far: posted on its own
+        QCOMPARE(env.ngPost->pendingAdmissionRetriesForTest(), 1);
+        env.source(QStringLiteral("film")); // film.bin, its sibling, arrives
+        QTRY_COMPARE_WITH_TIMEOUT(env.ngPost->pendingAdmissionRetriesForTest(), 0, 3000);
+        QVERIFY(!env.ngPost->hasPostingJobs());
     }
 
     //! Two arrivals at one path, the first replaced by the second: each keeps
@@ -1645,6 +1687,78 @@ private slots:
         QVERIFY2(admission.error.contains(QStringLiteral("changed while")),
                  qPrintable(admission.error));
         QVERIFY(!env.ngPost->postQueue() || env.ngPost->postQueue()->order().isEmpty());
+    }
+
+    //! A file replaced while its admission waited for the history, another
+    //! process holding it: never recorded for this post (review 75.1).
+    void aFileReplacedWhileTheHistoryIsBusyIsNotRecordedForIt()
+    {
+        Env env;
+        QString error;
+        QVERIFY2(env.start(&error), qPrintable(error));
+        const PostingJobOptions options = env.post(QStringLiteral("busy"));
+        const QString path = options.files.first().absoluteFilePath();
+        const QString database = env.dbPath();
+        std::atomic<int> held{ 0 }; // 1 held, -1 could not
+        bool replaced = false;
+        std::thread other([&] {
+            const QString name = QUuid::createUuid().toString();
+            {
+                QSqlDatabase db = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), name);
+                db.setDatabaseName(database);
+                QSqlQuery q(db);
+                if (!db.open() || !q.exec(QStringLiteral("BEGIN IMMEDIATE"))) {
+                    held = -1;
+                } else {
+                    held = 1;
+                    QThread::msleep(400); // the admission waits meanwhile
+                    replaced = replaceKeepingSizeAndTime(path);
+                    q.exec(QStringLiteral("COMMIT"));
+                }
+            }
+            QSqlDatabase::removeDatabase(name);
+        });
+        while (held == 0)
+            QThread::msleep(5);
+        const NgPost::QueueAdmission admission = held == 1
+            ? env.ngPost->admitPost(options, Origin::Cli)
+            : NgPost::QueueAdmission{};
+        other.join();
+        QCOMPARE(held.load(), 1);
+        QVERIFY(replaced);
+        QVERIFY(!admission.accepted);
+        QVERIFY2(admission.error.contains(QStringLiteral("changed while")),
+                 qPrintable(admission.error));
+        QCOMPARE(env.scalar(QStringLiteral("SELECT COUNT(*) FROM posts")).toInt(), 0);
+    }
+
+    //! A folder that gains an entry while its admission asks is still the same
+    //! folder: its content is the one it has when it is queued (review 75.4).
+    void aFolderGainingAnEntryWhileAskedIsStillQueued()
+    {
+        Env env;
+        QString error;
+        QVERIFY2(env.start(&error), qPrintable(error));
+        const QString folder = env.root + QStringLiteral("/growing");
+        QVERIFY(QDir().mkpath(folder));
+        {
+            QFile first(folder + QStringLiteral("/first.bin"));
+            QVERIFY(first.open(QIODevice::WriteOnly));
+            first.write(QByteArray(20000, 'f'));
+        }
+        PostingJobOptions options = env.post(QStringLiteral("growing-unused"));
+        options.files = { QFileInfo(folder) };
+        options.inputPaths = { folder };
+        options.nzbFilePath = env.root + QStringLiteral("/growing.nzb");
+        bool added = false;
+        env.ngPost->setDuringAdmissionQuestionForTest([&folder, &added] {
+            QFile second(folder + QStringLiteral("/second.bin"));
+            added = second.open(QIODevice::WriteOnly) && second.write("2") == 1;
+        });
+        const NgPost::QueueAdmission admission = env.ngPost->admitPost(options, Origin::Cli);
+        env.ngPost->setDuringAdmissionQuestionForTest({});
+        QVERIFY(added);
+        QVERIFY2(admission.accepted, qPrintable(admission.error));
     }
 
     void aCommandLinePostNotAdmittedNeverSucceeds_data()

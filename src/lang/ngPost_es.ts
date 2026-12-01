@@ -5009,6 +5009,14 @@ Su archivo de configuración activo es:
         <source>%1 changed while it waited to be queued: drop it again to post it</source>
         <translation>%1 cambió mientras esperaba entrar en la cola: vuelva a dejarlo para publicarlo</translation>
     </message>
+    <message>
+        <source>%1 changed while ngPost was queuing it: it is not queued</source>
+        <translation>%1 cambió mientras ngPost lo ponía en cola: no se pone en cola</translation>
+    </message>
+    <message>
+        <source>%1 left before it was queued: nothing to post</source>
+        <translation>%1 desapareció antes de ponerse en cola: nada que publicar</translation>
+    </message>
 </context>
 <context>
     <name>NntpCheckCon</name>

@@ -853,6 +853,9 @@ private:
                             const QList<PathRef> &ownSources,
                             QList<PathRef> *refs,
                             QString *error);
+    //! Each source still leads where its admission saw it lead (review 75.1),
+    //! read once the history is held: otherwise refused, `SourceChanged`.
+    bool _sourcesAsAdmitted(const PersistedQueueOptions &options, QString *error);
     //! What a post reads, and deletes or renames when it says so (lot C5.9e):
     //! one reference per source, a folder whole, where it leads.
     static bool _sourceRefs(const PersistedQueueOptions &options,

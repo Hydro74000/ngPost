@@ -506,6 +506,23 @@ bool PostHistoryStore::recordOutputIdentity(qint64 postId,
     }, error);
 }
 
+bool PostHistoryStore::_sourcesAsAdmitted(const PersistedQueueOptions &options, QString *error)
+{
+    for (const PersistedSource &source : options.sources) {
+        const auto admitted = options.admittedTargets.constFind(source.path);
+        if (admitted == options.admittedTargets.cend())
+            continue;
+        const auto now = resourceIdentity(source.path);
+        if (!now || !now->sameEntry(*admitted)) {
+            _refused = queue::CommitRefusal::SourceChanged;
+            if (error)
+                *error = QStringLiteral("source_changed: %1").arg(source.path);
+            return false;
+        }
+    }
+    return true;
+}
+
 bool PostHistoryStore::_sourceRefs(const PersistedQueueOptions &options,
                                    QList<PathRef> *refs,
                                    QString *error)

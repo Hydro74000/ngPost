@@ -5009,6 +5009,14 @@ Your active configuration file is:
         <source>%1 changed while it waited to be queued: drop it again to post it</source>
         <translation>%1 在等待加入队列期间发生了变化：请重新放入以发布</translation>
     </message>
+    <message>
+        <source>%1 changed while ngPost was queuing it: it is not queued</source>
+        <translation>%1 在 ngPost 将其加入队列期间发生了变化：未加入队列</translation>
+    </message>
+    <message>
+        <source>%1 left before it was queued: nothing to post</source>
+        <translation>%1 在加入队列前已消失：没有可发布的内容</translation>
+    </message>
 </context>
 <context>
     <name>NntpCheckCon</name>

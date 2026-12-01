@@ -968,7 +968,13 @@ NgPost::QueueAdmission NgPost::admitPost(const PostingJobOptions &options,
             return admission;
         }
     }
-    const QueueCommandResult result = _postQueue->submit(_queueRecipe(options), origin, tabNumber);
+    PersistedQueueOptions recipe = _queueRecipe(options);
+    // Checked again once the history is held: another process may replace a
+    // file while this one waits for it (review 75.1).
+    for (const auto &[path, before] : std::as_const(seen))
+        if (before.target)
+            recipe.admittedTargets.insert(path, *before.target);
+    const QueueCommandResult result = _postQueue->submit(recipe, origin, tabNumber);
     admission = _queueAdmitted(result, view);
 #ifdef __USE_HMI__
     // The Auto Posting tab lists a monitored file by its path: the line to
@@ -1129,6 +1135,14 @@ NgPost::QueueAdmission NgPost::_queueAdmitted(const QueueCommandResult &result, 
             _error(tr("This post can no longer be finalized on its own: it was finalized, or "
                       "something is left to send, since it was checked."),
                    ERROR_CODE::ERR_HISTORY);
+            return admission;
+        }
+        if (code == QLatin1String("source_changed")) {
+            admission.outcome = QueueAdmission::Outcome::Refused;
+            const QString path = result.message.mid(code.size() + 2); // "source_changed: <path>"
+            admission.error = tr("%1 changed while ngPost was queuing it: it is not queued")
+                                  .arg(path);
+            _error(admission.error);
             return admission;
         }
         if (code == QLatin1String("source_moves_unprovable")) {

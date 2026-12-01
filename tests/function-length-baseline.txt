@@ -105,7 +105,7 @@
 34	src/NgPost.cpp	NgPost::_parseConfigVpnKey( const QString & opt , QString val , ConfigParseState & state)
 54	src/NgPost.cpp	NgPost::_parseServerKey( const QString & opt , QString val , ConfigParseState & state)
 20	src/NgPost.cpp	NgPost::_parseVpnProfileKey( const QString & opt , QString val , ConfigParseState & state)
-76	src/NgPost.cpp	NgPost::_post( const QFileInfo & fileInfo , const QString & monitorFolder , quint64 arrival , const std :: optional<PathIdentity> & arrived)
+86	src/NgPost.cpp	NgPost::_post( const QFileInfo & fileInfo , const QString & monitorFolder , quint64 arrival , const std :: optional<PathIdentity> & arrived)
 35	src/NgPost.cpp	NgPost::_prepareCliOutput( const QCommandLineParser & parser)
 10	src/NgPost.cpp	NgPost::_prepareNextPacking()
 34	src/NgPost.cpp	NgPost::_printHistory( bool jsonOutput)
@@ -358,7 +358,7 @@
 14	src/NgPostQueue.cpp	NgPost::_provenSecretOf( qint64 postId , QString * why) const
 15	src/NgPostQueue.cpp	NgPost::_publishedThere( qint64 postId , const QString & nzbPath) const
 24	src/NgPostQueue.cpp	NgPost::_queueAdmissionConfirmed( QueueAdmission * admission)
-43	src/NgPostQueue.cpp	NgPost::_queueAdmitted( const QueueCommandResult & result , PostingWidget * view)
+51	src/NgPostQueue.cpp	NgPost::_queueAdmitted( const QueueCommandResult & result , PostingWidget * view)
 15	src/NgPostQueue.cpp	NgPost::_queueCanProgress() const
 12	src/NgPostQueue.cpp	NgPost::_queueHasRuntimes() const
 4	src/NgPostQueue.cpp	NgPost::_queueHasWork() const
@@ -381,7 +381,7 @@
 8	src/NgPostQueue.cpp	NgPost::_storeAccess() const
 10	src/NgPostQueue.cpp	NgPost::_toolsMissing( const QueueEntry & entry) const
 38	src/NgPostQueue.cpp	NgPost::admitFinalizationOnly( qint64 postId , const PostHistoryStore :: PostDetails & details , const QString & nzbPath , const QList<QString> & groups , PostingWidget * view)
-47	src/NgPostQueue.cpp	NgPost::admitPost( const PostingJobOptions & options , Origin origin , int tabNumber , PostingWidget * view , quint64 autoArrival)
+53	src/NgPostQueue.cpp	NgPost::admitPost( const PostingJobOptions & options , Origin origin , int tabNumber , PostingWidget * view , quint64 autoArrival)
 36	src/NgPostQueue.cpp	NgPost::admitResume( qint64 postId , const PostingJobOptions & options , Origin origin , PostingWidget * view , const QList<PersistedSource> & recorded , bool finalizationOnly)
 20	src/NgPostQueue.cpp	NgPost::clearRestoredLot( bool discardArchives , QString * why)
 22	src/NgPostQueue.cpp	NgPost::closeQueueKeeping( bool letTransferFinish)
@@ -1126,6 +1126,7 @@
 63	src/history/PostHistoryStorePaths.cpp	PostHistoryStore::_reservePathsIn( QSqlDatabase & db , qint64 postId , const QString & runId , const QList<PathRef> & refs , QString * error , bool * contention)
 72	src/history/PostHistoryStorePaths.cpp	PostHistoryStore::_settleDestination( QSqlDatabase & db , queue :: QueueEntry & entry , QList<PathRef> * refs , bool * chosen , QString * error)
 40	src/history/PostHistoryStorePaths.cpp	PostHistoryStore::_sourceRefs( const PersistedQueueOptions & options , QList<PathRef> * refs , QString * error)
+16	src/history/PostHistoryStorePaths.cpp	PostHistoryStore::_sourcesAsAdmitted( const PersistedQueueOptions & options , QString * error)
 31	src/history/PostHistoryStorePaths.cpp	PostHistoryStore::_writeNzbPublication( qint64 postId , const NzbPublication & publication , QString * error)
 10	src/history/PostHistoryStorePaths.cpp	PostHistoryStore::confirmNzbPublication( qint64 postId , const QString & path , const QString & identityJson , QString * error)
 30	src/history/PostHistoryStorePaths.cpp	PostHistoryStore::livePathRefs( qint64 postId , QString * error)
@@ -1178,7 +1179,7 @@
 9	src/history/PostHistoryStorePreparation.cpp	supervisionOf( QSqlDatabase & db , const QString & setId , const QString & given)
 24	src/history/PostHistoryStorePreparation.cpp	toolStepAllowed( const QString & from , const QString & to)
 42	src/history/PostHistoryStoreQueue.cpp	PostHistoryStore::_admitExistingQueueEntry( QSqlDatabase & db , QueueEntry & entry , QString * error , bool finalizationOnly)
-87	src/history/PostHistoryStoreQueue.cpp	PostHistoryStore::_admitQueueEntry( QSqlDatabase & db , QueueEntry & entry , QString * error)
+91	src/history/PostHistoryStoreQueue.cpp	PostHistoryStore::_admitQueueEntry( QSqlDatabase & db , QueueEntry & entry , QString * error)
 34	src/history/PostHistoryStoreQueue.cpp	PostHistoryStore::_appendToQueue( QSqlDatabase & db , const QString & queueId , Domain domain , const QList<qint64> & ids , QString * error)
 98	src/history/PostHistoryStoreQueue.cpp	PostHistoryStore::_applyQueueTransaction( QSqlDatabase & db , const QueueTransaction & transaction , QueueCommit & result)
 33	src/history/PostHistoryStoreQueue.cpp	PostHistoryStore::_checkPreconditions( QSqlDatabase & db , const QueueTransaction & transaction , QString * error)
@@ -2169,7 +2170,7 @@
 7	src/queue/PostQueue.cpp	queue::clearUnprovenStop( QueueEntry & entry)
 4	src/queue/PostQueue.cpp	queue::codeStale()
 8	src/queue/PostQueue.cpp	queue::inOrder( const QList<qint64> & order , const QList<qint64> & ids)
-11	src/queue/PostQueue.cpp	queue::refusalCode( CommitRefusal refusal)
+12	src/queue/PostQueue.cpp	queue::refusalCode( CommitRefusal refusal)
 25	src/queue/PostQueue.cpp	queue::restoredEntry( QueueEntry & entry , const RestoreDecision & decision , QueueTransaction & tx)
 1	src/queue/PostQueue.h	queue::PostQueue::intent() const
 1	src/queue/PostQueue.h	queue::PostQueue::isPaused() const
@@ -2415,6 +2416,7 @@
 15	src/utils/NativeFileIdentity.cpp	fromInformation( const BY_HANDLE_FILE_INFORMATION & info)
 16	src/utils/NativeFileIdentity.cpp	fromStat( const struct stat & st)
 5	src/utils/NativeFileIdentity.cpp	sameState( const std :: optional<NativeFileIdentity> & then , const std :: optional<NativeFileIdentity> & now)
+4	src/utils/NativeFileIdentity.h	NativeFileIdentity::sameEntry( const NativeFileIdentity & then) const
 4	src/utils/NativeFileIdentity.h	NativeFileIdentity::sameFile( const NativeFileIdentity & other) const
 5	src/utils/NativeFileIdentity.h	NativeFileIdentity::unchanged( const NativeFileIdentity & other) const
 52	src/utils/NoReplaceRename.cpp	noreplace::rename( const QString & from , const QString & to , int * error)

@@ -4987,6 +4987,14 @@ One thing does change for such a script: the old configuration file has no POST_
         <source>%1 changed while it waited to be queued: drop it again to post it</source>
         <translation>%1 changed while it waited to be queued: drop it again to post it</translation>
     </message>
+    <message>
+        <source>%1 changed while ngPost was queuing it: it is not queued</source>
+        <translation>%1 changed while ngPost was queuing it: it is not queued</translation>
+    </message>
+    <message>
+        <source>%1 left before it was queued: nothing to post</source>
+        <translation>%1 left before it was queued: nothing to post</translation>
+    </message>
 </context>
 <context>
     <name>NntpCheckCon</name>

@@ -404,6 +404,7 @@ static QString refusalCode(CommitRefusal refusal)
     case CommitRefusal::Busy: return QStringLiteral("store_busy");
     case CommitRefusal::Conflict: return QStringLiteral("path_reserved");
     case CommitRefusal::Ineligible: return QStringLiteral("not_finalizable");
+    case CommitRefusal::SourceChanged: return QStringLiteral("source_changed");
     case CommitRefusal::Other: break;
     }
     return QStringLiteral("store_failed");

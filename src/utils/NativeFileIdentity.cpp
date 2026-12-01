@@ -176,7 +176,7 @@ PathIdentity PathIdentity::of(const QString &path)
 static bool sameState(const std::optional<NativeFileIdentity> &then,
                       const std::optional<NativeFileIdentity> &now)
 {
-    return then ? now && now->unchanged(*then) : !now;
+    return then ? now && now->sameEntry(*then) : !now;
 }
 
 bool PathIdentity::unchanged(const PathIdentity &other) const

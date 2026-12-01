@@ -21,7 +21,9 @@
 
 #include "PostingJobOptions.h"
 #include "queue/QueueTypes.h"
+#include "utils/NativeFileIdentity.h"
 
+#include <QHash>
 #include <QJsonObject>
 #include <QList>
 #include <QSet>
@@ -75,6 +77,10 @@ struct PersistedQueueOptions
     //! Fields that could not be persisted safely and must be entered again
     //! before this post runs after a restoration (e.g. "rarArgs").
     QStringList omittedFields;
+
+    //! Never stored: what each source path led to when its admission checked
+    //! it, checked again once the history is held (review 75.1).
+    QHash<QString, NativeFileIdentity> admittedTargets;
 };
 
 namespace optionscodec
