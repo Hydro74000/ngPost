@@ -43,6 +43,7 @@
 #include <QDebug>
 #include <QDir>
 #include <QMetaObject>
+#include <QStorageInfo>
 #include <QMutex>
 #include <QProcess>
 #include <QRegularExpression>
@@ -1175,6 +1176,19 @@ bool PostingJob::activateTransfer(const PreparedManifest &given)
     _packed = true;
     _postFiles();
     return true;
+}
+
+QString PostingJob::_outOfSpaceError() const
+{
+    // Its file system all but full as its tool failed: the room ran out, and
+    // what it wrote says how much more is needed at least.
+    if (!_compressDir)
+        return {};
+    const QStorageInfo storage(_compressDir->absolutePath());
+    constexpr qint64 kAllButFull = 64LL * 1024 * 1024;
+    if (!storage.isValid() || !storage.isReady() || storage.bytesAvailable() >= kAllButFull)
+        return {};
+    return queue::stepError(queue::kStepOutOfSpace, QString::number(_compressDirBytes()));
 }
 
 qint64 PostingJob::_compressDirBytes() const
@@ -3801,6 +3815,8 @@ void PostingJob::onCompressionFinished(int exitCode, QProcess::ExitStatus exitSt
         } else if (failed) {
             error = tr("Error during compression: %1").arg(exitCode);
             _error(error);
+            if (const QString full = _outOfSpaceError(); !full.isEmpty())
+                error = full; // told before its partial files go (review 66b.1)
             _cleanCompressDir();
         } else
             _compressedThisRun = true;
@@ -3961,6 +3977,9 @@ void PostingJob::onGenPar2Finished(int exitCode, QProcess::ExitStatus exitStatus
                    "them against PAR2_TOOL.");
     if (!error.isEmpty()) {
         _error(error);
+        if (const QString full = _stepDriven && failed ? _outOfSpaceError() : QString();
+            !full.isEmpty())
+            error = full; // told before its partial files go (review 66b.1)
         _cleanCompressDir();
     }
     if (_stepDriven) {

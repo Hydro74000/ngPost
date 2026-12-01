@@ -596,6 +596,9 @@ private:
     //! is never re-entered.
     void _finishStep(queue::PrepStep step, bool ok, const QString &reported);
     qint64 _compressDirBytes() const;
+    //! "out_of_space: <bytes written>" when its tool failed on a full file
+    //! system, empty otherwise (review 66b.1).
+    QString _outOfSpaceError() const;
     void _log(const QString &aMsg, bool newline = true) const; //!< log function for QString
     void _error(const QString &error) const;
     //! What this job alone knows, before the history consolidates it.

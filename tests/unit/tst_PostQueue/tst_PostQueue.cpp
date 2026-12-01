@@ -920,6 +920,29 @@ private slots:
               "workspace_ambiguous",
               false,
               false },
+            { "archived again without the arguments it could not keep",
+              [](QueueEntry &e, RestoreFacts &f, RestoreChecks &) {
+            e.options.job.doCompress = true;
+            e.options.omittedFields = { QStringLiteral("rarArgs") };
+            f.runState = QStringLiteral("queued");
+        },
+              RestoreStep::Block,
+              "options_reentry",
+              false,
+              false },
+            { "its set stands: no archiver to run",
+              [](QueueEntry &e, RestoreFacts &f, RestoreChecks &c) {
+            e.options.job.doCompress = true;
+            e.options.omittedFields = { QStringLiteral("rarArgs") };
+            f.setId = QStringLiteral("s");
+            f.setState = QStringLiteral("verified");
+            f.setToolState = QStringLiteral("idle");
+            c.setIntact = true;
+        },
+              RestoreStep::Prepared,
+              "",
+              false,
+              false },
             { "a restoration's block lifted",
               [](QueueEntry &e, RestoreFacts &f, RestoreChecks &) {
             e.blocked = { QStringLiteral("sources_changed"), {} };

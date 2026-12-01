@@ -330,7 +330,10 @@ QueueScheduler::SpacePlan QueueScheduler::planSpace(const QueueEntry &entry, qin
 {
     // Its sources measured now: one that grew since its admission counts.
     const qint64 measured = _budget.measureSources ? _budget.measureSources(entry) : -1;
-    const qint64 estimate = QueueResourceGuard::estimate(entry, measured);
+    qint64 estimate = QueueResourceGuard::estimate(entry, measured);
+    // No less than what a tool that ran out of room proved it needs.
+    if (estimate >= 0)
+        estimate = qMax(estimate, _spaceFloors.value(entry.postId));
     const QString root = _budget.rootFor ? _budget.rootFor(entry, estimate) : QString();
     return planSpaceAt(entry, estimate, root, leaving);
 }
@@ -571,9 +574,19 @@ bool QueueScheduler::recordStep(qint64 postId,
     bool written = false;
     const bool settled = !_executor->holdsUnsettledWork(postId);
     // A tool that ran out of room: the post waits for it, never fails (C6.8).
-    const std::optional<BlockReason> shortOfSpace = !ok && settled && step != PrepStep::Collect
-        ? shortOfSpaceAfterFailure(*_queue->find(postId))
-        : std::nullopt;
+    // Seen by the tool itself before its partial files went, it waits for
+    // more than it wrote, so that the same attempt does not start again at
+    // once (review 66b.1); otherwise, for a preparation that no longer fits.
+    std::optional<BlockReason> shortOfSpace;
+    if (!ok && settled && stepErrorIs(error, kStepOutOfSpace)) {
+        const qint64 wrote = qMax<qint64>(0, error.section(QStringLiteral(": "), 1).toLongLong());
+        const qint64 floor = QueueResourceGuard::saturatedAdd(wrote, wrote / 10 + 1);
+        _spaceFloors.insert(postId, qMax(_spaceFloors.value(postId), floor));
+        _spaceShort = true;
+        shortOfSpace = resourcesBlock(planSpace(*_queue->find(postId)));
+    } else if (!ok && settled && step != PrepStep::Collect) {
+        shortOfSpace = shortOfSpaceAfterFailure(*_queue->find(postId));
+    }
     if (shortOfSpace) {
         written = _queue->engineBlock(postId, *shortOfSpace, Lifecycle::Queued);
     } else if (!ok && _preparationFailure == PreparationFailure::Retire && settled) {
@@ -594,6 +607,8 @@ bool QueueScheduler::recordStep(qint64 postId,
     _remainingSteps.remove(postId);
     _preparedBytes.remove(postId);
     _preparationEstimates.remove(postId);
+    if (ok)
+        _spaceFloors.remove(postId); // prepared: what it needed is known now
     return true;
 }
 

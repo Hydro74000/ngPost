@@ -610,6 +610,7 @@
 5	src/PostingJob.cpp	PostingJob::_onToolStarted()
 57	src/PostingJob.cpp	PostingJob::_onToolStopped()
 49	src/PostingJob.cpp	PostingJob::_openWorkspace()
+12	src/PostingJob.cpp	PostingJob::_outOfSpaceError() const
 121	src/PostingJob.cpp	PostingJob::_postFiles()
 5	src/PostingJob.cpp	PostingJob::_postInfoBaseDir() const
 6	src/PostingJob.cpp	PostingJob::_postInfoOutputPattern() const
@@ -663,12 +664,12 @@
 20	src/PostingJob.cpp	PostingJob::manifestOf( const PostHistoryStore :: ArtifactSetRecord & set)
 14	src/PostingJob.cpp	PostingJob::nbArticlesUnknown() const
 10	src/PostingJob.cpp	PostingJob::noticeArtifactsKept()
-69	src/PostingJob.cpp	PostingJob::onCompressionFinished( int exitCode , QProcess :: ExitStatus exitStatus)
+71	src/PostingJob.cpp	PostingJob::onCompressionFinished( int exitCode , QProcess :: ExitStatus exitStatus)
 56	src/PostingJob.cpp	PostingJob::onDisconnectedConnection( NntpConnection * con)
 22	src/PostingJob.cpp	PostingJob::onExtProcError( QProcess :: ProcessError error)
 4	src/PostingJob.cpp	PostingJob::onExtProcReadyReadStandardError()
 4	src/PostingJob.cpp	PostingJob::onExtProcReadyReadStandardOutput()
-41	src/PostingJob.cpp	PostingJob::onGenPar2Finished( int exitCode , QProcess :: ExitStatus exitStatus)
+44	src/PostingJob.cpp	PostingJob::onGenPar2Finished( int exitCode , QProcess :: ExitStatus exitStatus)
 18	src/PostingJob.cpp	PostingJob::onImmediateSpeedComputation()
 29	src/PostingJob.cpp	PostingJob::onNntpErrorReading()
 41	src/PostingJob.cpp	PostingJob::onNntpFilePosted()
@@ -1762,7 +1763,7 @@
 4	src/hmi/QueuePanel.h	qHash( QueuePanel :: Command command , size_t seed = 0)
 13	src/hmi/QueueTableModel.cpp	QueueTableModel::QueueTableModel( PostQueue * queue , QueueExecutor * executor , QObject * parent)
 15	src/hmi/QueueTableModel.cpp	QueueTableModel::blockDetail( const BlockReason & reason)
-26	src/hmi/QueueTableModel.cpp	QueueTableModel::blockText( const BlockReason & reason)
+28	src/hmi/QueueTableModel.cpp	QueueTableModel::blockText( const BlockReason & reason)
 13	src/hmi/QueueTableModel.cpp	QueueTableModel::canDropMimeData( const QMimeData * data , Qt :: DropAction action , int row , int column , const QModelIndex & parent) const
 4	src/hmi/QueueTableModel.cpp	QueueTableModel::columnCount( const QModelIndex & parent) const
 41	src/hmi/QueueTableModel.cpp	QueueTableModel::data( const QModelIndex & index , int role) const
@@ -2191,8 +2192,8 @@
 1	src/queue/QueueResourceGuard.h	queue::QueueResourceGuard::setHeldSets( QList<HeldSet> sets)
 8	src/queue/QueueRestore.cpp	queue::blocked( const QString & code , const RestoreFacts & facts)
 7	src/queue/QueueRestore.cpp	queue::cut( const RestoreFacts & facts)
-58	src/queue/QueueRestore.cpp	queue::decideRestore( const QueueEntry & entry , const RestoreFacts & facts , const RestoreChecks & checks)
-9	src/queue/QueueRestore.cpp	queue::isRestoreBlock( const QString & code)
+64	src/queue/QueueRestore.cpp	queue::decideRestore( const QueueEntry & entry , const RestoreFacts & facts , const RestoreChecks & checks)
+10	src/queue/QueueRestore.cpp	queue::isRestoreBlock( const QString & code)
 7	src/queue/QueueRestore.cpp	queue::step( RestoreStep s , bool interrupt = false)
 5	src/queue/QueueRestore.cpp	queue::toolProven( const RestoreFacts & facts)
 13	src/queue/QueueRestore.cpp	queue::withoutSecret( const QueueEntry & entry , const RestoreFacts & facts)
@@ -2224,12 +2225,12 @@
 46	src/queue/QueueScheduler.cpp	queue::QueueScheduler::onRuntimeActionRequested( qint64 postId , RuntimeRequest request)
 36	src/queue/QueueScheduler.cpp	queue::QueueScheduler::onStepFinished( qint64 postId , const QString & runId , const QString & setId , PrepStep step , bool ok , const QString & error , qint64 bytes)
 57	src/queue/QueueScheduler.cpp	queue::QueueScheduler::onTransferFinished( qint64 postId , const QString & runId , const AttemptResult & result)
-8	src/queue/QueueScheduler.cpp	queue::QueueScheduler::planSpace( const QueueEntry & entry , qint64 leaving) const
+11	src/queue/QueueScheduler.cpp	queue::QueueScheduler::planSpace( const QueueEntry & entry , qint64 leaving) const
 32	src/queue/QueueScheduler.cpp	queue::QueueScheduler::planSpaceAt( const QueueEntry & entry , qint64 estimate , const QString & root , qint64 leaving) const
 8	src/queue/QueueScheduler.cpp	queue::QueueScheduler::preparedCount() const
 5	src/queue/QueueScheduler.cpp	queue::QueueScheduler::recheckSpaceLater()
 47	src/queue/QueueScheduler.cpp	queue::QueueScheduler::recordQuiesced( qint64 postId , const QString & runId , PendingStop why , bool manifest , bool wasTransfer , qint64 activeMs)
-43	src/queue/QueueScheduler.cpp	queue::QueueScheduler::recordStep( qint64 postId , PrepStep step , bool ok , const QString & error , qint64 bytes)
+55	src/queue/QueueScheduler.cpp	queue::QueueScheduler::recordStep( qint64 postId , PrepStep step , bool ok , const QString & error , qint64 bytes)
 40	src/queue/QueueScheduler.cpp	queue::QueueScheduler::reevaluate()
 12	src/queue/QueueScheduler.cpp	queue::QueueScheduler::requestStop( const QueueEntry & entry , PendingStop why , Disposition disposition)
 18	src/queue/QueueScheduler.cpp	queue::QueueScheduler::requiredPreparation() const

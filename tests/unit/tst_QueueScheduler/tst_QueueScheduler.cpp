@@ -1538,6 +1538,35 @@ private slots:
         QVERIFY(!f.queue.find(a));
     }
 
+    //! A tool that ran out of room, seen before its partial files went: the
+    //! post waits for more room than it wrote, even once the cleanup freed
+    //! what it had, and goes on by itself once there is (review 66b.1).
+    void aToolOutOfRoomWaitsForMoreThanItWrote()
+    {
+        Fixture f(2, 20);
+        f.scheduler->setPreparationFailurePolicy(QueueScheduler::PreparationFailure::Retire);
+        const qint64 a = f.add(QStringLiteral("a"), true);
+        settle();
+        QCOMPARE(f.state(a), Lifecycle::Preparing);
+        f.freeBytes = 1'500'000; // its partial files gone: the estimate fits again
+        QVERIFY(
+            f.executor.ackStep(a, false, 0, stepError(kStepOutOfSpace, QStringLiteral("2000000"))));
+        settle();
+        QVERIFY(f.queue.find(a)); // never failed, never retried at once
+        QCOMPARE(f.state(a), Lifecycle::Queued);
+        const BlockReason blocked = f.queue.find(a)->blocked;
+        QCOMPARE(blocked.code, QStringLiteral("resources"));
+        QVERIFY(blocked.params.value(QStringLiteral("required")).toLongLong() > 2'000'000);
+        QTest::qWait(100);
+        QCOMPARE(f.state(a), Lifecycle::Queued);
+        f.freeBytes = 10'000'000; // room enough for more than it wrote
+        QTRY_COMPARE(f.state(a), Lifecycle::Preparing);
+        // Prepared, what it needed is known: no floor left behind.
+        QVERIFY(f.executor.ackStep(a, true, 1000));
+        settle();
+        QVERIFY(f.state(a) != Lifecycle::Queued || !f.queue.find(a)->blocked.isBlocked());
+    }
+
     // --- QueueResourceGuard (lot C6.7) -----------------------------------------------------
 
     //! What a preparation writes: archives about the size of their sources,

@@ -95,6 +95,9 @@ constexpr const char *kPreparedFilesChanged = "prepared_files_changed";
 //! Block code of a preparation the temporary space cannot hold (lot C6.8):
 //! lifted by the scheduler itself once it fits.
 constexpr const char *kResourcesBlock = "resources";
+//! A tool that ran out of room, measured before its partial files went
+//! (review 66b.1): "out_of_space: <bytes it had written>".
+constexpr const char *kStepOutOfSpace = "out_of_space";
 QString stepError(const char *code, const QString &text);
 bool stepErrorIs(const QString &error, const char *code);
 

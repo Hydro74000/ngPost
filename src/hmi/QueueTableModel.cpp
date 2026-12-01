@@ -203,6 +203,8 @@ QString QueueTableModel::blockText(const BlockReason &reason)
         { QStringLiteral("workspace_ambiguous"),
           QT_TR_NOOP("Its temporary folder cannot be told apart") },
         { QStringLiteral("options_unreadable"), QT_TR_NOOP("Its settings cannot be read") },
+        { QStringLiteral("options_reentry"),
+          QT_TR_NOOP("Its archiver arguments are to be entered again") },
     };
     const char *text = texts.value(reason.code, nullptr);
     return text ? tr(text) : reason.code;

@@ -96,6 +96,12 @@ RestoreDecision decideRestore(const QueueEntry &entry,
     const bool prepared = facts.setState == QLatin1String("verified") && checks.setIntact;
     if (!prepared && !checks.recipeSourcesAvailable)
         return blocked(QStringLiteral("sources_changed"), facts);
+    // Archived again, never with the archiver's defaults in place of the
+    // arguments its recipe could not keep (§5.3, review 66b.2): entered again
+    // first. A set that stands needs no archiver any more.
+    if (!prepared && entry.options.job.doCompress
+        && entry.options.omittedFields.contains(QLatin1String("rarArgs")))
+        return blocked(QStringLiteral("options_reentry"), facts);
     // Drawn again, it is prepared anew: from what was queued only.
     if (checks.secret == RestoreChecks::Secret::Missing) {
         if (!checks.recipeSourcesAvailable)
@@ -122,7 +128,8 @@ bool isRestoreBlock(const QString &code)
     static const QStringList codes{
         QStringLiteral("manifest_incomplete"), QStringLiteral("sources_changed"),
         QStringLiteral("password_required"),   QStringLiteral("password_confirm"),
-        QStringLiteral("source_blocked"),      QStringLiteral("workspace_ambiguous")
+        QStringLiteral("source_blocked"),      QStringLiteral("workspace_ambiguous"),
+        QStringLiteral("options_reentry")
     };
     return codes.contains(code);
 }

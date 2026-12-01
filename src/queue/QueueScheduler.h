@@ -232,6 +232,8 @@ private:
     bool _closing = false; //!< keepRunningForClose(): nothing new starts
     bool _scheduled = false;
     PreparationFailure _preparationFailure = PreparationFailure::Block;
+    //! Of posts whose tool ran out of room: what it had written, and more.
+    QHash<qint64, qint64> _spaceFloors;
     bool _technicalPause = false;
     QString _technicalReason;
     QList<std::function<bool()>> _waitingWrites; //!< acknowledgements not yet durable
