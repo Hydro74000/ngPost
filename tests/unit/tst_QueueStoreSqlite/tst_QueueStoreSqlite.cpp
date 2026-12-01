@@ -2265,6 +2265,12 @@ private slots:
         QCOMPARE(f.queue->enqueueExisting(a, o, Origin::Resume, 0, true).errorCode,
                  QStringLiteral("not_finalizable"));
         f.scalar(QStringLiteral("UPDATE posts SET nb_files=1 WHERE id=?"), { a });
+        // The NFO it would copy beside its NZB taken by another post: a
+        // finalization copies none, so it is not refused for it (66a.7).
+        o.job.copyNfoWithNzb = true;
+        PersistedQueueOptions other = makeOptions(QStringLiteral("b"));
+        other.job.nzbFilePath = adjacentNfoPath(o.job.nzbFilePath);
+        QVERIFY(f.queue->submit(other, Origin::Quick).ok());
         // Eligible: admitted, engaged in the same commit, its NZB's place only.
         QVERIFY(f.queue->enqueueExisting(a, o, Origin::Resume, 0, true).ok());
         QCOMPARE(runs(), before + 1);
@@ -2276,6 +2282,7 @@ private slots:
                  1);
         QVERIFY(placesOf(*f.store, a, QStringLiteral("source")).isEmpty());
         QVERIFY(!placesOf(*f.store, a, QStringLiteral("nzb")).isEmpty());
+        QVERIFY(placesOf(*f.store, a, QStringLiteral("metadata")).isEmpty());
     }
 
     void aRunHeaderIsRecordedForItsOwnRunOnly()

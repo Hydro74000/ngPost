@@ -1131,13 +1131,16 @@ bool PostHistoryStore::_reserveOwnDestination(QSqlDatabase &db,
         });
     }),
                           reading.sources.end());
-    // A finalization only reads nothing: its destination alone (lot C6.5d).
-    if (destinationOnly)
+    // A finalization only reads nothing: its destination alone (lot C6.5d),
+    // its NZB without the NFO it never copies (review 66a.7).
+    PostingJobOptions writing = entry.options.job;
+    if (destinationOnly) {
         reading.sources.clear();
+        writing.copyNfoWithNzb = false;
+    }
     QList<PathRef> destination;
     QList<PathRef> sources;
-    if (!_destinationRefs(entry.options.job, &destination, error)
-        || !_sourceRefs(reading, &sources, error))
+    if (!_destinationRefs(writing, &destination, error) || !_sourceRefs(reading, &sources, error))
         return false;
     return _reservePathsIn(db, entry.postId, entry.runId, destination + sources, error);
 }
