@@ -1295,6 +1295,69 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(QFileInfo::exists(env.root + QStringLiteral("/g1.nzb")), 30000);
     }
 
+    //! The lot was taken over, then the queue could not be read: nothing it
+    //! holds starts at the next admission; restored, it waits for the user,
+    //! and Resume is there even before anything was queued (66a.1, 66a.4).
+    void aRestorationThatCouldNotLoadNeverRunsTheLotUnasked()
+    {
+        Env env;
+        QString error;
+        QVERIFY2(env.start(&error), qPrintable(error));
+        QList<qint64> ids;
+        queuedThenGone(env, { QStringLiteral("l1") }, &ids);
+        if (QTest::currentTestFailed())
+            return;
+        QVERIFY2(env.reboot(&error), qPrintable(error));
+        env.ngPost->failNextQueueLoadForTest();
+        env.ngPost->restorePersistedQueueForTest(true);
+        QVERIFY(!env.ngPost->postQueue());
+        QVERIFY(env.ngPost->restorationIncomplete());
+        QVERIFY(env.ngPost->isPaused());
+        // A new post: the queue is built, the earlier lot with it, all paused.
+        const NgPost::QueueAdmission admission = env.ngPost->admitPost(env.post(
+                                                                           QStringLiteral("l2")),
+                                                                       Origin::Quick);
+        QVERIFY2(admission.accepted, qPrintable(admission.error));
+        QVERIFY(!env.ngPost->restorationIncomplete());
+        QCOMPARE(orderOf(env, Domain::Session), (QList<qint64>{ ids.first(), admission.postId }));
+        QTest::qWait(500);
+        QCOMPARE(env.settledArticles(), 0);
+        env.ngPost->resume();
+        QTRY_VERIFY_WITH_TIMEOUT(orderOf(env, Domain::Session).isEmpty(), 30000);
+        QVERIFY(QFileInfo::exists(env.root + QStringLiteral("/l1.nzb")));
+    }
+
+    //! A restored lot is set aside whole or not at all: one post whose
+    //! settings cannot be read keeps it in the queue, paused, said (66d.6).
+    void aRestoredLotIsSetAsideWholeOrNotAtAll()
+    {
+        Env env;
+        QString error;
+        QVERIFY2(env.start(&error), qPrintable(error));
+        QList<qint64> ids;
+        queuedThenGone(env, { QStringLiteral("d1"), QStringLiteral("d2") }, &ids);
+        if (QTest::currentTestFailed())
+            return;
+        QVERIFY2(env.reboot(&error), qPrintable(error));
+        QVERIFY(env.sql(QStringLiteral("UPDATE post_queue SET options_json='{' WHERE post_id=%1")
+                            .arg(ids.last())));
+        env.ngPost->restorePersistedQueueForTest(true);
+        QCOMPARE(env.ngPost->postQueue()->find(ids.last())->blocked.code,
+                 QStringLiteral("options_unreadable"));
+        QString why;
+        QVERIFY(!env.ngPost->deferRestoredLot(&why));
+        QVERIFY2(why.contains(QStringLiteral("cannot be read")), qPrintable(why));
+        QCOMPARE(orderOf(env, Domain::Session), ids); // nothing moved
+        QVERIFY(orderOf(env, Domain::Deferred).isEmpty());
+        QVERIFY(env.ngPost->queueRestorePausedForTest());
+        // Taken out, the rest goes aside.
+        QVERIFY(env.ngPost->postQueue()
+                    ->remove({ ids.last() }, RemovePolicy::Default, env.ngPost->postQueue()->view())
+                    .ok());
+        QVERIFY2(env.ngPost->deferRestoredLot(&why), qPrintable(why));
+        QCOMPARE(orderOf(env, Domain::Deferred), QList<qint64>{ ids.first() });
+    }
+
     //! A post of the history everything was posted for, never finalized and
     //! with no NZB: as an earlier engine cut short, or a lost NZB, leaves it.
     static void postedNeverFinalized(Env &env, const QString &name, qint64 *id)

@@ -4684,10 +4684,14 @@ bool NgPost::_parseConfigTransferKey(const QString &opt, QString val, QString &e
             { QStringLiteral("never"), QueueRestore::Never }
         };
         const QString policy = val.trimmed().toLower();
-        if (policies.contains(policy))
+        if (policies.contains(policy)) {
             _queueRestore = policies.value(policy);
-        else
+        } else {
+            // Never what an earlier line said: the default, which runs
+            // nothing on its own (review 66a.9).
+            _queueRestore = QueueRestore::Default;
             _error(tr("QUEUE_RESTORE must be ask, paused, auto or never."));
+        }
     } else if (opt == sOptionNames[Opt::QUEUE_PREPARED_MAX]) {
         const int count = val.trimmed().toInt(&ok);
         if (ok && count >= 0)

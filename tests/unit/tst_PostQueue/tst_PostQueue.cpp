@@ -18,6 +18,22 @@
 using namespace queue;
 using queuetest::makeOptions;
 
+//! A history that keeps no password (HISTORY_STORE_PASSWORDS = false).
+class ForgetfulStore : public InMemoryQueueStore
+{
+public:
+    std::optional<QueueSnapshot> loadSnapshot(const QString &queueId, QString *error) const override
+    {
+        std::optional<QueueSnapshot> snapshot = InMemoryQueueStore::loadSnapshot(queueId, error);
+        if (snapshot)
+            for (QueueEntry &entry : snapshot->entries) {
+                entry.options.job.rarPass.clear();
+                entry.options.job.declaredPassword.clear();
+            }
+        return snapshot;
+    }
+};
+
 class tst_PostQueue : public QObject
 {
     Q_OBJECT
@@ -47,6 +63,28 @@ private:
     }
 
 private slots:
+    //! Read again from a history that keeps no password, an entry the session
+    //! knows as it was keeps the passwords only the session holds (66a.5).
+    void aReloadKeepsTheSessionSecretsOfAnEntryReadBackAsItWas()
+    {
+        ForgetfulStore store;
+        PostQueue queue(&store, QStringLiteral("session-A"));
+        PersistedQueueOptions options = makeOptions(QStringLiteral("secret"), true);
+        options.job.rarPass = QStringLiteral("s3cr3t");
+        options.job.declaredPassword = QStringLiteral("declared");
+        const QueueCommandResult submitted = queue.submit(options, Origin::Quick);
+        QVERIFY(submitted.ok());
+        const qint64 id = submitted.postIds.value(0);
+        QString error;
+        QVERIFY2(queue.load(&error), qPrintable(error));
+        QCOMPARE(queue.find(id)->options.job.rarPass, QStringLiteral("s3cr3t"));
+        QCOMPARE(queue.find(id)->options.job.declaredPassword, QStringLiteral("declared"));
+        // A session that never knew it has nothing to keep.
+        PostQueue other(&store, QStringLiteral("session-A"));
+        QVERIFY2(other.load(&error), qPrintable(error));
+        QVERIFY(other.find(id)->options.job.rarPass.isEmpty());
+    }
+
     // --- capabilities ---------------------------------------------------------------
     void capabilitiesOfWaitingEntries()
     {

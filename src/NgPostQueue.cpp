@@ -47,6 +47,7 @@
 #include <QUuid>
 
 #include <limits>
+#include <utility>
 
 using namespace queue;
 
@@ -88,6 +89,26 @@ QString storageKey(const QString &root)
 
 bool NgPost::_ensureQueueEngine()
 {
+    if (_restoreIncomplete && !_postQueue) {
+        // A restoration that could not even load at start: done first, what
+        // it took over rebuilt, the queue held as its restoration holds it;
+        // never run on part of the history (review 66a.1).
+        if (!_openQueue())
+            return false;
+        if (_queueRestorePaused)
+            _postQueue->setPaused(true);
+        _startQueue();
+        if (!_completeRestoration())
+            _error(tr("The queue stays paused: what an earlier session left could not all be "
+                      "restored yet."),
+                   ERROR_CODE::ERR_HISTORY);
+        else if (_queueRestorePaused && !_postQueue->order(Domain::Session).isEmpty())
+            _log(tr("Posts left by an earlier session are back in the queue (%1), paused: resume "
+                    "the queue to send them.")
+                     .arg(_postQueue->order(Domain::Session).size()));
+        emit postingStateChanged();
+        return true;
+    }
     return _openQueue() && _startQueue();
 }
 
@@ -131,7 +152,14 @@ bool NgPost::_openQueue(std::optional<Domain> claimInto, orphanclaims::Result *c
     }
     _queueStore = new ServiceQueueStore(_historyService);
     _postQueue = new PostQueue(_queueStore, _sessionQueueId, this);
-    if (!_postQueue->load(&error)) {
+    bool loaded = true;
+#ifdef NGPOST_TESTING
+    if (std::exchange(_failQueueLoadForTest, false)) {
+        loaded = false;
+        error = QStringLiteral("injected");
+    }
+#endif
+    if (!loaded || !_postQueue->load(&error)) {
         _error(tr("History database error: %1").arg(error), ERROR_CODE::ERR_HISTORY);
         delete _postQueue;
         _postQueue = nullptr;
@@ -357,10 +385,19 @@ void NgPost::_restorePersistedQueue(bool gui)
     if (!_queueEngine || _postQueue)
         return; // once, before anything else of the queue
     const QueueRestore policy = _effectiveQueueRestore(gui);
+    const Domain claimInto = policy == QueueRestore::Never ? Domain::Deferred : Domain::Session;
     orphanclaims::Result claimed;
-    if (!_openQueue(policy == QueueRestore::Never ? Domain::Deferred : Domain::Session, &claimed)) {
-        // Nothing loaded: the queue is built again at the first admission.
+    if (!_openQueue(claimInto, &claimed)) {
+        // Nothing loaded, perhaps something already taken over: claimed again
+        // and rebuilt before anything runs. Taken into this session's queue,
+        // it waits for the user, as a restoration not complete does (66a.1).
         _restoreIncomplete = true;
+        _retryClaimInto = claimInto;
+        if (claimInto == Domain::Session) {
+            _queueRestorePaused = true;
+            _queuePaused = true;
+        }
+        emit postingStateChanged();
         return;
     }
     for (const QString &owner : std::as_const(claimed.uncertain))
@@ -423,12 +460,21 @@ void NgPost::dismissRestoreBanner()
 
 bool NgPost::deferRestoredLot(QString *why)
 {
-    // A post whose settings cannot be read cannot be written again either: it
-    // stays, blocked, to be taken out.
-    QList<qint64> lot;
-    for (qint64 id : restoredLot())
-        if (_postQueue->find(id)->blocked.code != QLatin1String("options_unreadable"))
-            lot << id;
+    // A post whose settings cannot be read cannot be written again either:
+    // the lot is set aside whole or not at all, never part of it unsaid
+    // (review 66d.6); such a post is taken out first.
+    const QList<qint64> lot = restoredLot();
+    int unreadable = 0;
+    for (qint64 id : lot)
+        if (const QueueEntry *entry = _postQueue->find(id);
+            entry && entry->blocked.code == QLatin1String("options_unreadable"))
+            ++unreadable;
+    if (unreadable > 0) {
+        if (why)
+            *why = tr("%1 of them have settings that cannot be read: clear them first")
+                       .arg(unreadable);
+        return false;
+    }
     if (!lot.isEmpty()) {
         const QueueCommandResult result = _postQueue->deferEntries(lot);
         if (!result.ok()) {

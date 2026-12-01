@@ -3271,8 +3271,10 @@ void MainWindow::_fitPostingControls()
 void MainWindow::_refreshPostingControls()
 {
     _fitPostingControls();
-    const bool enabled = _ngPost->hasPostingJobs() && !_ngPost->_cancelingAll;
-    const bool paused = _ngPost->isPaused();
+    // A restoration to finish is taken up from here, even with nothing queued.
+    const bool retry = _ngPost->restorationIncomplete();
+    const bool enabled = (_ngPost->hasPostingJobs() || retry) && !_ngPost->_cancelingAll;
+    const bool paused = _ngPost->isPaused() || retry;
     _ui->pauseButton->setEnabled(enabled);
     _ui->pauseButton->setIcon(PostingControlIcon::icon(paused ? PostingControlIcon::Glyph::Resume
                                                               : PostingControlIcon::Glyph::Pause,
@@ -3331,7 +3333,9 @@ void MainWindow::onCloseAllTabs()
 
 void MainWindow::onPauseClicked()
 {
-    if (_ngPost->hasPostingJobs()) {
+    if (_ngPost->restorationIncomplete())
+        _ngPost->resume(); // tries the restoration again (review 66a.4)
+    else if (_ngPost->hasPostingJobs()) {
         if (_ngPost->isPaused())
             _ngPost->resume();
         else

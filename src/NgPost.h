@@ -647,6 +647,7 @@ private:
     bool _queueCanProgress() const;
 #ifdef NGPOST_TESTING
     bool _queueEngineUnavailableForTest = false;
+    bool _failQueueLoadForTest = false;
     int _shutdownStartCount = 0;
     int _exitRequestCount = 0; //!< QCoreApplication::exit() asked by a fatal error
     int _shutdownRecheckCount = 0;
@@ -840,6 +841,9 @@ public:
     bool queueTechnicallyPaused() const;
     //! A global cancel still under way: posts stopping, none refused yet.
     bool isCancelingAll() const { return _cancelingAll; }
+    //! What an earlier session left is not all restored yet: Resume tries
+    //! again, even with nothing queued (review 66a.4).
+    bool restorationIncomplete() const { return _queueEngine && _restoreIncomplete; }
 
     // pure virtual from CmdOrGuiApp
     bool parseCommandLine(int argc, char *argv[]) override;
@@ -888,6 +892,8 @@ public:
     {
         _queueEngineUnavailableForTest = unavailable;
     }
+    //! The next read of the queue fails, after what it claimed was written.
+    void failNextQueueLoadForTest() { _failQueueLoadForTest = true; }
     queue::QueueScheduler *queueSchedulerForTest() const { return _queueScheduler; }
     bool resourcesSaidForTest(qint64 postId) const { return _resourcesSaid.contains(postId); }
     const QList<NntpServerParams *> &nntpServersForTest() const { return _nntpServers; }

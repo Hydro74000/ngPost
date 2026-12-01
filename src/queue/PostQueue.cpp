@@ -18,6 +18,7 @@
 #include <QUuid>
 
 #include <algorithm>
+#include <utility>
 
 namespace queue
 {
@@ -85,11 +86,22 @@ bool PostQueue::load(QString *error)
             *error = err.isEmpty() ? QStringLiteral("queue_unreadable") : err;
         return false;
     }
-    _entries.clear();
+    // A password the history does not keep lives in this session only: an
+    // entry read back as it was keeps it (review 66a.5).
+    const QHash<qint64, QueueEntry> before = std::exchange(_entries, {});
     _orders.clear();
     _orderRevisions.clear();
-    for (const QueueEntry &entry : snapshot->entries)
+    for (QueueEntry entry : snapshot->entries) {
+        const auto known = before.constFind(entry.postId);
+        if (known != before.cend() && known->runId == entry.runId
+            && known->recipeRevision == entry.recipeRevision) {
+            if (entry.options.job.rarPass.isEmpty())
+                entry.options.job.rarPass = known->options.job.rarPass;
+            if (entry.options.job.declaredPassword.isEmpty())
+                entry.options.job.declaredPassword = known->options.job.declaredPassword;
+        }
         _entries.insert(entry.postId, entry);
+    }
     for (auto it = snapshot->orders.cbegin(); it != snapshot->orders.cend(); ++it)
         if (!it.value().isEmpty())
             _orders.insert(orderKey(_sessionQueueId, it.key()), it.value());

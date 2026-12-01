@@ -99,7 +99,7 @@
 42	src/NgPost.cpp	NgPost::_parseConfigPar2Key( const QString & opt , const QString & val , ConfigParseState & state , QString & err)
 39	src/NgPost.cpp	NgPost::_parseConfigPostInfoKey( const QString & opt , const QString & val , QString & err)
 42	src/NgPost.cpp	NgPost::_parseConfigRamKey( const QString & opt , const QString & val , QString & err)
-81	src/NgPost.cpp	NgPost::_parseConfigTransferKey( const QString & opt , QString val , QString & err)
+85	src/NgPost.cpp	NgPost::_parseConfigTransferKey( const QString & opt , QString val , QString & err)
 34	src/NgPost.cpp	NgPost::_parseConfigVpnKey( const QString & opt , QString val , ConfigParseState & state)
 54	src/NgPost.cpp	NgPost::_parseServerKey( const QString & opt , QString val , ConfigParseState & state)
 20	src/NgPost.cpp	NgPost::_parseVpnProfileKey( const QString & opt , QString val , ConfigParseState & state)
@@ -242,6 +242,7 @@
 4	src/NgPost.h	NgPost::errCode() const
 1	src/NgPost.h	NgPost::exitPendingForTest() const
 1	src/NgPost.h	NgPost::exitRequestCountForTest() const
+1	src/NgPost.h	NgPost::failNextQueueLoadForTest()
 4	src/NgPost.h	NgPost::folderMonitoringName()
 7	src/NgPost.h	NgPost::from() const
 7	src/NgPost.h	NgPost::getPostingGroups() const
@@ -301,6 +302,7 @@
 4	src/NgPost.h	NgPost::removeRarRootFolder() const
 4	src/NgPost.h	NgPost::requestExitForTest( bool waitForActiveJob)
 1	src/NgPost.h	NgPost::resourcesSaidForTest( qint64 postId) const
+1	src/NgPost.h	NgPost::restorationIncomplete() const
 1	src/NgPost.h	NgPost::restorePersistedQueueForTest( bool gui)
 1	src/NgPost.h	NgPost::sessionPostInfoTemplates() const
 1	src/NgPost.h	NgPost::setAdmissionRetryBaseMsForTest( int ms)
@@ -333,7 +335,7 @@
 37	src/NgPostQueue.cpp	NgPost::_createQueueRuntime( const QueueEntry & entry , const JobExecutionContext & context)
 15	src/NgPostQueue.cpp	NgPost::_createRepairRuntime( const QueueEntry & entry , const JobExecutionContext & context , QString * error)
 14	src/NgPostQueue.cpp	NgPost::_effectiveQueueRestore( bool gui)
-4	src/NgPostQueue.cpp	NgPost::_ensureQueueEngine()
+24	src/NgPostQueue.cpp	NgPost::_ensureQueueEngine()
 31	src/NgPostQueue.cpp	NgPost::_finalizeIfNothingLeft( const QueueEntry & entry)
 12	src/NgPostQueue.cpp	NgPost::_freezePostInfo( PostingJobOptions & job) const
 25	src/NgPostQueue.cpp	NgPost::_localizeTools( const PersistedQueueOptions & recipe , PostingJobOptions & job) const
@@ -344,7 +346,7 @@
 19	src/NgPostQueue.cpp	NgPost::_onQueueRuntimeEnded( qint64 postId , PostingJob * job)
 13	src/NgPostQueue.cpp	NgPost::_onQueueRuntimeKept( qint64 postId , PostingJob * job)
 10	src/NgPostQueue.cpp	NgPost::_onQueueTransferEnded( qint64 postId , PostingJob * job)
-76	src/NgPostQueue.cpp	NgPost::_openQueue( std :: optional<Domain> claimInto , orphanclaims :: Result * claimed)
+83	src/NgPostQueue.cpp	NgPost::_openQueue( std :: optional<Domain> claimInto , orphanclaims :: Result * claimed)
 14	src/NgPostQueue.cpp	NgPost::_provenSecretOf( qint64 postId , QString * why) const
 15	src/NgPostQueue.cpp	NgPost::_publishedThere( qint64 postId , const QString & nzbPath) const
 20	src/NgPostQueue.cpp	NgPost::_queueAdmissionConfirmed( QueueAdmission * admission)
@@ -360,7 +362,7 @@
 21	src/NgPostQueue.cpp	NgPost::_releaseQueuedPost( qint64 postId , int attempt)
 30	src/NgPostQueue.cpp	NgPost::_removeQueuedPosts( bool monitoredOnly)
 19	src/NgPostQueue.cpp	NgPost::_restoreHooks() const
-44	src/NgPostQueue.cpp	NgPost::_restorePersistedQueue( bool gui)
+53	src/NgPostQueue.cpp	NgPost::_restorePersistedQueue( bool gui)
 24	src/NgPostQueue.cpp	NgPost::_retryMonitoredAdmission( const QFileInfo & fileInfo , const QString & monitorFolder)
 21	src/NgPostQueue.cpp	NgPost::_sayResourcesBlock( const QueueEntry & entry)
 23	src/NgPostQueue.cpp	NgPost::_secretFiles( qint64 postId , bool * unread) const
@@ -372,7 +374,7 @@
 36	src/NgPostQueue.cpp	NgPost::admitResume( qint64 postId , const PostingJobOptions & options , Origin origin , PostingWidget * view , const QList<PersistedSource> & recorded , bool finalizationOnly)
 20	src/NgPostQueue.cpp	NgPost::clearRestoredLot( bool discardArchives , QString * why)
 22	src/NgPostQueue.cpp	NgPost::closeQueueKeeping( bool letTransferFinish)
-24	src/NgPostQueue.cpp	NgPost::deferRestoredLot( QString * why)
+33	src/NgPostQueue.cpp	NgPost::deferRestoredLot( QString * why)
 6	src/NgPostQueue.cpp	NgPost::dismissRestoreBanner()
 21	src/NgPostQueue.cpp	NgPost::followQueuedPost( qint64 postId , PostingWidget * view)
 25	src/NgPostQueue.cpp	NgPost::preparationRoot( const QueueEntry & entry , qint64 estimate) const
@@ -1391,7 +1393,7 @@
 8	src/hmi/MainWindow.cpp	MainWindow::_queuedPostIds() const
 134	src/hmi/MainWindow.cpp	MainWindow::_refreshHistoryViews( bool rewindEmptyPage)
 12	src/hmi/MainWindow.cpp	MainWindow::_refreshNewQuickTab()
-18	src/hmi/MainWindow.cpp	MainWindow::_refreshPostingControls()
+20	src/hmi/MainWindow.cpp	MainWindow::_refreshPostingControls()
 17	src/hmi/MainWindow.cpp	MainWindow::_refreshStopOrCloseAll()
 14	src/hmi/MainWindow.cpp	MainWindow::_repositionZoomPopup()
 17	src/hmi/MainWindow.cpp	MainWindow::_resetHistoryColumns()
@@ -1452,7 +1454,7 @@
 11	src/hmi/MainWindow.cpp	MainWindow::onNzbPathClicked()
 8	src/hmi/MainWindow.cpp	MainWindow::onObfucateToggled( bool checked)
 9	src/hmi/MainWindow.cpp	MainWindow::onPar2Settings()
-9	src/hmi/MainWindow.cpp	MainWindow::onPauseClicked()
+11	src/hmi/MainWindow.cpp	MainWindow::onPauseClicked()
 11	src/hmi/MainWindow.cpp	MainWindow::onPostAllTabs()
 9	src/hmi/MainWindow.cpp	MainWindow::onRarPassUpdated( const QString & fixedPass)
 6	src/hmi/MainWindow.cpp	MainWindow::onSaveConfig()
@@ -2113,7 +2115,7 @@
 27	src/queue/PostQueue.cpp	queue::PostQueue::holdOrRelease( const QList<qint64> & ids , bool held)
 11	src/queue/PostQueue.cpp	queue::PostQueue::intentTargetValid() const
 7	src/queue/PostQueue.cpp	queue::PostQueue::intentTouches( const QList<qint64> & ids) const
-25	src/queue/PostQueue.cpp	queue::PostQueue::load( QString * error)
+36	src/queue/PostQueue.cpp	queue::PostQueue::load( QString * error)
 26	src/queue/PostQueue.cpp	queue::PostQueue::move( const QList<qint64> & ids , int targetIndex , const QueueView & seen)
 12	src/queue/PostQueue.cpp	queue::PostQueue::moveToEdge( const QList<qint64> & ids , Edge edge , const QueueView & seen)
 16	src/queue/PostQueue.cpp	queue::PostQueue::newEntry( const PersistedQueueOptions & options , Origin origin , int tabNumber) const
