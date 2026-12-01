@@ -883,7 +883,12 @@ void MainWindow::_onStopAll()
     }
     // The queue engine's: what to stop is said, pausing first (D11, lot C7a.5).
     const auto hold = std::make_optional(_ngPost->holdShutdown());
+    // Named, not pointed to: the box runs an event loop, where the post being
+    // sent may end and leave the queue.
     const queue::QueueEntry *active = queue->activeEntry();
+    const qint64 activeId = active ? active->postId : 0;
+    const QString activeRun = active ? active->runId : QString();
+    const QString activeName = active ? active->name : QString();
     QMessageBox box(QMessageBox::Question,
                     tr("Stop"),
                     tr("What should stop?"),
@@ -895,11 +900,11 @@ void MainWindow::_onStopAll()
     QPushButton *pause = box.addButton(tr("Pause the queue"), QMessageBox::AcceptRole);
     pause->setObjectName(QStringLiteral("pause"));
     QPushButton *stopActive = nullptr;
-    if (active) {
+    if (activeId) {
         stopActive = box.addButton(tr("Stop the post being sent"), QMessageBox::ActionRole);
         stopActive->setObjectName(QStringLiteral("stopActive"));
         stopActive->setToolTip(
-            tr("%1 stops; it stays resumable from the history.").arg(active->name));
+            tr("%1 stops; it stays resumable from the history.").arg(activeName));
     }
     QPushButton *clear = box.addButton(tr("Clear the queue…"), QMessageBox::DestructiveRole);
     clear->setObjectName(QStringLiteral("clear"));
@@ -908,7 +913,16 @@ void MainWindow::_onStopAll()
     if (box.clickedButton() == pause)
         _ngPost->pause();
     else if (stopActive && box.clickedButton() == stopActive) {
-        const queue::QueueCommandResult result = queue->remove({ active->postId },
+        // Only the post the box named, and only while it is still the one sent.
+        const queue::QueueEntry *now = queue->activeEntry();
+        if (!now || now->postId != activeId || now->runId != activeRun) {
+            QMessageBox::information(
+                this,
+                tr("Stop"),
+                tr("%1 is no longer the post being sent: nothing was stopped.").arg(activeName));
+            return;
+        }
+        const queue::QueueCommandResult result = queue->remove({ activeId },
                                                                queue::RemovePolicy::Default,
                                                                queue->view());
         if (!result.ok())
@@ -920,23 +934,47 @@ void MainWindow::_onStopAll()
         _confirmClearQueue();
 }
 
+QSet<qint64> MainWindow::_queuedPostIds() const
+{
+    QSet<qint64> ids;
+    if (const queue::PostQueue *queue = _ngPost->postQueue())
+        for (const queue::QueueEntry &entry : queue->snapshot())
+            ids.insert(entry.postId);
+    return ids;
+}
+
+bool MainWindow::_queueGrewSince(const QSet<qint64> &shown) const
+{
+    QSet<qint64> now = _queuedPostIds();
+    return !now.subtract(shown).isEmpty();
+}
+
 void MainWindow::_confirmClearQueue()
 {
-    const int total = static_cast<int>(_ngPost->postQueue()->snapshot().size());
-    QMessageBox box(QMessageBox::Warning,
-                    tr("Clear the queue"),
-                    tr("Take the %1 posts out of the queue?").arg(total),
-                    QMessageBox::Cancel,
-                    this);
-    box.setObjectName(QStringLiteral("queueStopClearBox"));
-    box.setInformativeText(tr("The post being sent stops; whatever was already sent stays "
-                              "resumable from the history. Prepared archives go as each post's "
-                              "\"Keep Archives\" says."));
-    QPushButton *clear = box.addButton(tr("Clear"), QMessageBox::DestructiveRole);
-    clear->setObjectName(QStringLiteral("clear"));
-    box.exec();
-    if (box.clickedButton() == clear)
-        _ngPost->cancelAllPostingJobs();
+    const auto hold = std::make_optional(_ngPost->holdShutdown());
+    // What is cleared is what was shown: posts queued while the box was open
+    // are asked about again (review 66d.2).
+    QSet<qint64> shown = _queuedPostIds();
+    for (;;) {
+        QMessageBox box(QMessageBox::Warning,
+                        tr("Clear the queue"),
+                        tr("Take the %1 posts out of the queue?").arg(shown.size()),
+                        QMessageBox::Cancel,
+                        this);
+        box.setObjectName(QStringLiteral("queueStopClearBox"));
+        box.setInformativeText(tr("The post being sent stops; whatever was already sent stays "
+                                  "resumable from the history. Prepared archives go as each "
+                                  "post's \"Keep Archives\" says."));
+        QPushButton *clear = box.addButton(tr("Clear"), QMessageBox::DestructiveRole);
+        clear->setObjectName(QStringLiteral("clear"));
+        box.exec();
+        if (box.clickedButton() != clear)
+            return;
+        if (!_queueGrewSince(shown))
+            break;
+        shown = _queuedPostIds();
+    }
+    _ngPost->cancelAllPostingJobs();
 }
 
 QString MainWindow::_askHowToCloseWithQueue()
@@ -944,8 +982,20 @@ QString MainWindow::_askHowToCloseWithQueue()
     QString policy = _ngPost->queueKeepOnClose();
     if (policy != QLatin1String("ask"))
         return policy;
+    // Cleared is what was shown: posts queued while the box was open are
+    // asked about again (review 66d.2).
+    QSet<qint64> shown;
+    QString choice;
+    do {
+        shown = _queuedPostIds();
+        choice = _askHowToCloseWith(static_cast<int>(shown.size()));
+    } while (choice == QLatin1String("clear") && _queueGrewSince(shown));
+    return choice;
+}
+
+QString MainWindow::_askHowToCloseWith(int total)
+{
     const queue::PostQueue *queue = _ngPost->postQueue();
-    const int total = static_cast<int>(queue->snapshot().size());
     const bool sending = queue->activeEntry() != nullptr;
     QMessageBox box(QMessageBox::Question,
                     tr("Quit ngPost?"),
@@ -978,16 +1028,21 @@ void MainWindow::_clearQueueThenClose()
     statusBar()->showMessage(tr("Clearing the queue before closing..."));
     auto hold = std::make_shared<decltype(_ngPost->holdShutdown())>(_ngPost->holdShutdown());
     auto watch = std::make_shared<QMetaObject::Connection>();
-    const auto check = [this, hold, watch] {
-        if (_ngPost->queueHasEntries() && !_ngPost->queueTechnicallyPaused())
-            return; // still clearing
+    auto settled = std::make_shared<bool>(false);
+    const auto check = [this, hold, watch, settled] {
+        // Clearing until the cancel says it is over, done or refused: a post
+        // it could not take out never keeps the window waiting (review 66d.3).
+        if (*settled || (_ngPost->isCancelingAll() && !_ngPost->queueTechnicallyPaused()))
+            return; // still clearing, or already settled
+        *settled = true;
         disconnect(*watch);
         _keepingQueueForClose = false;
         centralWidget()->setEnabled(true);
         statusBar()->clearMessage();
         if (!_ngPost->queueHasEntries()) {
             _closeApproved = true;
-            close();
+            // Once the close event that asked is over (review 66d.4).
+            QTimer::singleShot(0, this, &MainWindow::close);
             return;
         }
         QMessageBox::warning(this,
@@ -1012,7 +1067,7 @@ void MainWindow::_keepQueueThenClose()
         statusBar()->clearMessage();
         if (ok) {
             _closeApproved = true;
-            close();
+            QTimer::singleShot(0, this, &MainWindow::close); // after the close event that asked
             return;
         }
         QMessageBox::warning(this,

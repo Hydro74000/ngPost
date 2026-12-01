@@ -525,6 +525,10 @@ void QueuePanel::postNow()
     QSettings settings;
     if (target && active && active->lifecycle == Lifecycle::Posting
         && settings.value(QLatin1String(kConfirmPostNowKey), true).toBool()) {
+        // The box runs an event loop: the post it says is set aside is named
+        // here, and checked again once it is answered (review 66d.8).
+        const qint64 announcedId = active->postId;
+        const QString announcedRun = active->runId;
         const auto hold = holdShutdown();
         QMessageBox box(
             QMessageBox::Question,
@@ -543,6 +547,12 @@ void QueuePanel::postNow()
         box.setCheckBox(dontAsk);
         if (box.exec() != QMessageBox::Yes)
             return;
+        const QueueEntry *now = _queue->activeEntry();
+        if (now && now->lifecycle == Lifecycle::Posting
+            && (now->postId != announcedId || now->runId != announcedRun)) {
+            postNow(); // another post is being sent now: asked about that one
+            return;
+        }
         if (dontAsk->isChecked())
             settings.setValue(QLatin1String(kConfirmPostNowKey), false);
     }

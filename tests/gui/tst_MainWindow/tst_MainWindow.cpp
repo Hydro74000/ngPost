@@ -275,6 +275,9 @@ private slots:
     void closing_follows_queue_keep_on_close_data();
     void the_stop_button_says_what_stops_data();
     void the_stop_button_says_what_stops();
+    void the_stop_dialogs_act_on_what_they_showed_data();
+    void the_stop_dialogs_act_on_what_they_showed();
+    void post_now_asks_again_when_the_post_sent_changed();
     void closing_follows_queue_keep_on_close();
     void the_queue_drawer_shows_the_queue_that_posts();
     void a_queued_post_leaves_its_tab_and_opens_again();
@@ -5914,10 +5917,14 @@ void TestMainWindow::closing_follows_queue_keep_on_close_data()
 {
     QTest::addColumn<QString>("policy");
     QTest::addColumn<QString>("answer");
-    QTest::newRow("ask, cleared") << QString() << QString("Clear the queue and quit");
-    QTest::newRow("ask, cancelled") << QString() << QString("Cancel");
-    QTest::newRow("keep") << QString("keep") << QString();
-    QTest::newRow("clear") << QString("clear") << QString();
+    QTest::addColumn<bool>("started");
+    QTest::newRow("ask, cleared") << QString() << QString("Clear the queue and quit") << true;
+    QTest::newRow("ask, cancelled") << QString() << QString("Cancel") << true;
+    QTest::newRow("keep") << QString("keep") << QString() << true;
+    QTest::newRow("clear") << QString("clear") << QString() << true;
+    // Held as they are queued, the first one stopping to be kept: cleared all
+    // the same, the window going with that one close (66d.3, 66d.4).
+    QTest::newRow("clear, held as they start") << QString("clear") << QString() << false;
 }
 
 // Closing with posts queued: QUEUE_KEEP_ON_CLOSE keeps or clears them without
@@ -5928,6 +5935,7 @@ void TestMainWindow::closing_follows_queue_keep_on_close()
         QSKIP("only the queue engine keeps or clears posts when the window closes");
     QFETCH(QString, policy);
     QFETCH(QString, answer);
+    QFETCH(bool, started);
     HomeSandbox sandbox;
     ngpost::tests::MockNntpServer mock;
     QVERIFY(mock.start({ "--slow-mode-ms", "150" }));
@@ -5961,7 +5969,13 @@ void TestMainWindow::closing_follows_queue_keep_on_close()
         posts[i]->addPath(file.fileName(), 0);
         posts[i]->postFiles(true);
     }
-    QTRY_VERIFY_WITH_TIMEOUT(mock.receivedArticles().size() > 1, 20000);
+    if (started) {
+        QTRY_VERIFY_WITH_TIMEOUT(mock.receivedArticles().size() > 1, 20000);
+    } else {
+        // Held at once: the first one, already started, stops to be kept.
+        queue::PostQueue *queue = ngPost.postQueue();
+        QVERIFY(queue->setHeld(queue->order(), true, queue->view()).ok());
+    }
     const QList<qint64> order = ngPost.postQueue()->order();
     QCOMPARE(order.size(), 2);
 
@@ -6091,6 +6105,219 @@ void TestMainWindow::the_stop_button_says_what_stops()
         QVERIFY(!ngPost.isPaused());
         QCOMPARE(queue->order(), order);
     }
+    queue->setPaused(true); // nothing more is sent before the end
+}
+
+void TestMainWindow::the_stop_dialogs_act_on_what_they_showed_data()
+{
+    QTest::addColumn<QString>("change");
+    QTest::newRow("the post named ended") << QString("ended");
+    QTest::newRow("a post queued meanwhile") << QString("queued");
+}
+
+// The stop dialogs run an event loop: the post being sent may end, another be
+// queued, while they are open. What they do is what they showed (66d.1, 66d.2).
+void TestMainWindow::the_stop_dialogs_act_on_what_they_showed()
+{
+    if (qEnvironmentVariable("NGPOST_QUEUE_ENGINE") != QLatin1String("1"))
+        QSKIP("the historical engine cancels every post at once");
+    QFETCH(QString, change);
+    HomeSandbox sandbox;
+    ngpost::tests::MockNntpServer mock;
+    QVERIFY(mock.start({ "--slow-mode-ms", "150" }));
+    int argc = 1;
+    QByteArray arg0("tst_MainWindow");
+    char *argv[] = { arg0.data(), nullptr };
+    NgPost ngPost(argc, argv);
+    const auto root = sandbox.rootPath();
+    QString error;
+    auto *window = bootWindow(ngPost,
+                              QString("GROUPS = alt.binaries.test\nthread = 1\nnzbPath = %1\n"
+                                      "[server]\nhost = 127.0.0.1\nport = %2\nssl = false\n"
+                                      "connection = 1\n")
+                                  .arg(root)
+                                  .arg(mock.port()),
+                              &error);
+    QVERIFY2(window, qPrintable(error));
+    window->show();
+    auto *tabs = window->findChild<QTabWidget *>("postTabWidget");
+    QList<QPointer<PostingWidget>> posts{ qobject_cast<PostingWidget *>(tabs->widget(2)),
+                                          window->addNewQuickTab() };
+    for (int i = 0; i < posts.size(); ++i) {
+        QFile file(root + QString("/shown-%1.bin").arg(i));
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        file.write(QByteArray(20 * 1024 * 1024, char('s' + i)));
+        file.close();
+        posts[i]->addPath(file.fileName(), 0);
+        posts[i]->postFiles(true);
+    }
+    QTRY_VERIFY_WITH_TIMEOUT(mock.receivedArticles().size() > 1, 20000);
+    queue::PostQueue *queue = ngPost.postQueue();
+    const QList<qint64> order = queue->order();
+    QCOMPARE(order.size(), 2);
+    const auto clickNamed = [](QMessageBox *box, const QString &name) {
+        for (QAbstractButton *button : box->buttons())
+            if (button->objectName() == name) {
+                button->click();
+                return;
+            }
+    };
+
+    bool removing = false, toldNothingStopped = false;
+    int clearAsked = 0;
+    qint64 added = 0;
+    QTimer reply;
+    connect(&reply, &QTimer::timeout, window, [&] {
+        for (auto *widget : QApplication::topLevelWidgets()) {
+            auto *box = qobject_cast<QMessageBox *>(widget);
+            if (!box || !box->isVisible())
+                continue;
+            if (box->objectName() == QLatin1String("queueStopBox")) {
+                if (change == QLatin1String("queued")) {
+                    clickNamed(box, QStringLiteral("clear"));
+                } else if (queue->find(order.first())) {
+                    // The post the box names ends while it is open.
+                    if (!removing)
+                        removing = queue
+                                       ->remove({ order.first() },
+                                                queue::RemovePolicy::Default,
+                                                queue->view())
+                                       .status
+                            != queue::QueueCommandResult::Status::Rejected;
+                } else {
+                    clickNamed(box, QStringLiteral("stopActive"));
+                }
+                return;
+            }
+            if (box->objectName() == QLatin1String("queueStopClearBox")) {
+                if (++clearAsked == 1) {
+                    // A post queued while the box is open: asked about again.
+                    QFile file(root + "/meanwhile.bin");
+                    if (file.open(QIODevice::WriteOnly)) {
+                        file.write(QByteArray(64000, 'm'));
+                        file.close();
+                    }
+                    PostingJobOptions options;
+                    options.files = { QFileInfo(file.fileName()) };
+                    options.inputPaths = { file.fileName() };
+                    options.nzbFilePath = root + "/meanwhile.nzb";
+                    options.grpList = { "alt.binaries.test" };
+                    options.from = "poster@example.invalid";
+                    options.articleSizeBytes = 16384;
+                    added = ngPost.admitPost(options, queue::Origin::Cli).postId;
+                    clickNamed(box, QStringLiteral("clear"));
+                } else {
+                    QVERIFY(box->text().contains(QString::number(3)));
+                    box->button(QMessageBox::Cancel)->click();
+                }
+                return;
+            }
+            if (box->text().contains(QLatin1String("nothing was stopped"))) {
+                toldNothingStopped = true;
+                box->button(QMessageBox::Ok)->click();
+                return;
+            }
+        }
+    });
+    reply.start(5);
+    window->findChild<QPushButton *>("stopAllTabsButton")->click();
+    reply.stop();
+    if (change == QLatin1String("ended")) {
+        QVERIFY(toldNothingStopped);
+        QTest::qWait(300);
+        QVERIFY(queue->find(order.last())); // the post now sent is left alone
+    } else {
+        QCOMPARE(clearAsked, 2);
+        QVERIFY(added > 0);
+        QCOMPARE(queue->order().size(), 3); // nothing cleared: the second box said no
+    }
+    queue->setPaused(true); // nothing more is sent before the end
+}
+
+// "Post now" names the post it sets aside; confirmed once another is being
+// sent, it asks about that one instead of interrupting it unasked (66d.8).
+void TestMainWindow::post_now_asks_again_when_the_post_sent_changed()
+{
+    if (qEnvironmentVariable("NGPOST_QUEUE_ENGINE") != QLatin1String("1"))
+        QSKIP("only the queue engine posts a queued post now");
+    HomeSandbox sandbox;
+    ngpost::tests::MockNntpServer mock;
+    QVERIFY(mock.start({ "--slow-mode-ms", "150" }));
+    int argc = 1;
+    QByteArray arg0("tst_MainWindow");
+    char *argv[] = { arg0.data(), nullptr };
+    NgPost ngPost(argc, argv);
+    const auto root = sandbox.rootPath();
+    QString error;
+    auto *window = bootWindow(ngPost,
+                              QString("GROUPS = alt.binaries.test\nthread = 1\nnzbPath = %1\n"
+                                      "[server]\nhost = 127.0.0.1\nport = %2\nssl = false\n"
+                                      "connection = 1\n")
+                                  .arg(root)
+                                  .arg(mock.port()),
+                              &error);
+    QVERIFY2(window, qPrintable(error));
+    window->show();
+    auto *tabs = window->findChild<QTabWidget *>("postTabWidget");
+    QList<QPointer<PostingWidget>> posts{ qobject_cast<PostingWidget *>(tabs->widget(2)),
+                                          window->addNewQuickTab(),
+                                          window->addNewQuickTab() };
+    for (int i = 0; i < posts.size(); ++i) {
+        QFile file(root + QString("/now-%1.bin").arg(i));
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        file.write(QByteArray(20 * 1024 * 1024, char('n' + i)));
+        file.close();
+        posts[i]->addPath(file.fileName(), 0);
+        posts[i]->postFiles(true);
+    }
+    QTRY_VERIFY_WITH_TIMEOUT(mock.receivedArticles().size() > 1, 20000);
+    queue::PostQueue *queue = ngPost.postQueue();
+    const QList<qint64> order = queue->order();
+    QCOMPARE(order.size(), 3);
+    const QString secondName = queue->find(order.at(1))->name;
+    QueuePanel *panel = window->queuePanel();
+    QTRY_VERIFY_WITH_TIMEOUT((panel->selectPosts({ order.last() }),
+                              panel->selectedPostIds() == QList<qint64>{ order.last() }),
+                             5000);
+
+    int asked = 0;
+    bool removing = false, secondNamed = false;
+    QTimer reply;
+    connect(&reply, &QTimer::timeout, window, [&] {
+        for (auto *widget : QApplication::topLevelWidgets()) {
+            auto *box = qobject_cast<QMessageBox *>(widget);
+            if (!box || !box->isVisible() || box->windowTitle() != QLatin1String("Post now?"))
+                continue;
+            const queue::QueueEntry *active = queue->activeEntry();
+            if (asked == 0) {
+                // The first box: the post it names ends, the next one starts.
+                if (!removing)
+                    removing = queue
+                                   ->remove({ order.first() },
+                                            queue::RemovePolicy::Default,
+                                            queue->view())
+                                   .status
+                        != queue::QueueCommandResult::Status::Rejected;
+                if (!active || active->postId != order.at(1)
+                    || active->lifecycle != queue::Lifecycle::Posting)
+                    return;
+                ++asked;
+                box->button(QMessageBox::Yes)->click();
+            } else {
+                ++asked;
+                secondNamed = box->text().contains(secondName);
+                box->button(QMessageBox::Cancel)->click();
+            }
+            return;
+        }
+    });
+    reply.start(5);
+    panel->trigger(QueuePanel::Command::PostNow);
+    reply.stop();
+    QCOMPARE(asked, 2);
+    QVERIFY(secondNamed);
+    QCOMPARE(queue->activeEntry()->postId, order.at(1)); // never interrupted unasked
+    QCOMPARE(queue->order(), (QList<qint64>{ order.at(1), order.at(2) }));
     queue->setPaused(true); // nothing more is sent before the end
 }
 

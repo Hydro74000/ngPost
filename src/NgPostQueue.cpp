@@ -610,6 +610,22 @@ void NgPost::_connectQueueEvents()
         emit postingStateChanged();
         maybeFinishApplication();
     });
+    // A global cancel takes out too what a stop under way brings back to the
+    // queue (a hold or a switch kept it): nothing stays behind (review 66d.3).
+    connect(_postQueue, &PostQueue::entryChanged, this, [this](qint64 postId) {
+        const QueueEntry *entry = _postQueue->find(postId);
+        if (!_cancelingAll || !entry || entry->domain != Domain::Session
+            || entry->slot != Slot::None
+            || !_postQueue->capabilityOf(Action::Remove, postId).allowed)
+            return;
+        QMetaObject::invokeMethod(this, [this] {
+            if (!_cancelingAll || !_postQueue || _removeQueuedPosts(false))
+                return;
+            _cancelingAll = false; // not all taken out: Cancel and Resume stay asked
+            _queuePaused = true;
+            emit postingStateChanged();
+        }, Qt::QueuedConnection);
+    });
     // The end of the last entry is what lets the application finish.
     connect(_postQueue, &PostQueue::entryRemoved, this, [this](qint64 postId) {
         _resourcesSaid.remove(postId);
@@ -1292,15 +1308,21 @@ void NgPost::_retryMonitoredAdmission(const QFileInfo &fileInfo, const QString &
 bool NgPost::_removeQueuedPosts(bool monitoredOnly)
 {
     QList<qint64> ids;
+    bool leftBehind = false;
     for (const QueueEntry &entry : _postQueue->snapshot(Domain::Session)) {
         if (monitoredOnly && entry.origin != Origin::Auto)
             continue;
-        // An entry already stopping or finalizing ends on its own.
+        // An entry already stopping or finalizing ends on its own; any other
+        // that cannot be taken out (a recovery under way, a switch being
+        // written) stays: the cancel is not complete (review 66d.3).
         if (_postQueue->capabilityOf(Action::Remove, entry.postId).allowed)
             ids << entry.postId;
+        else if (entry.lifecycle != Lifecycle::Quiescing
+                 && entry.lifecycle != Lifecycle::Finalizing)
+            leftBehind = true;
     }
     if (ids.isEmpty())
-        return true;
+        return !leftBehind;
     const QueueCommandResult removed = _postQueue->remove(ids,
                                                           RemovePolicy::Default,
                                                           _postQueue->view());
@@ -1310,7 +1332,8 @@ bool NgPost::_removeQueuedPosts(bool monitoredOnly)
                ERROR_CODE::ERR_HISTORY);
     // A running entry is only asked to stop once its Quiescing is written:
     // a technical pause here means that request did not leave.
-    return removed.ok() && !(_queueScheduler && _queueScheduler->isTechnicallyPaused());
+    return removed.ok() && !leftBehind
+        && !(_queueScheduler && _queueScheduler->isTechnicallyPaused());
 }
 
 void NgPost::closeQueueKeeping(bool letTransferFinish)

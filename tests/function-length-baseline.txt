@@ -255,6 +255,7 @@
 5	src/NgPost.h	NgPost::holdShutdown()
 4	src/NgPost.h	NgPost::immediateSpeedDuration()
 4	src/NgPost.h	NgPost::immediateSpeedDurationMs()
+1	src/NgPost.h	NgPost::isCancelingAll() const
 1	src/NgPost.h	NgPost::isClosingQueue() const
 1	src/NgPost.h	NgPost::isExiting() const
 4	src/NgPost.h	NgPost::isPosting() const
@@ -326,7 +327,7 @@
 38	src/NgPostQueue.cpp	NgPost::_checkQueueClosed()
 15	src/NgPostQueue.cpp	NgPost::_claimAtStart( Domain into , orphanclaims :: Result * claimed)
 27	src/NgPostQueue.cpp	NgPost::_completeRestoration()
-79	src/NgPostQueue.cpp	NgPost::_connectQueueEvents()
+95	src/NgPostQueue.cpp	NgPost::_connectQueueEvents()
 30	src/NgPostQueue.cpp	NgPost::_connectQueueExecutor()
 36	src/NgPostQueue.cpp	NgPost::_connectQueueVpn()
 37	src/NgPostQueue.cpp	NgPost::_createQueueRuntime( const QueueEntry & entry , const JobExecutionContext & context)
@@ -357,7 +358,7 @@
 9	src/NgPostQueue.cpp	NgPost::_recoverRepairedPost( qint64 postId)
 7	src/NgPostQueue.cpp	NgPost::_releaseQueueOwner()
 21	src/NgPostQueue.cpp	NgPost::_releaseQueuedPost( qint64 postId , int attempt)
-23	src/NgPostQueue.cpp	NgPost::_removeQueuedPosts( bool monitoredOnly)
+30	src/NgPostQueue.cpp	NgPost::_removeQueuedPosts( bool monitoredOnly)
 19	src/NgPostQueue.cpp	NgPost::_restoreHooks() const
 44	src/NgPostQueue.cpp	NgPost::_restorePersistedQueue( bool gui)
 24	src/NgPostQueue.cpp	NgPost::_retryMonitoredAdmission( const QFileInfo & fileInfo , const QString & monitorFolder)
@@ -1326,7 +1327,8 @@
 5	src/hmi/MainWindow.cpp	MainWindow::_applyStartupTab()
 9	src/hmi/MainWindow.cpp	MainWindow::_applyVpnPlatformVisibility()
 20	src/hmi/MainWindow.cpp	MainWindow::_applyZoomFont( const QFont & f , qreal scale)
-29	src/hmi/MainWindow.cpp	MainWindow::_askHowToCloseWithQueue()
+25	src/hmi/MainWindow.cpp	MainWindow::_askHowToCloseWith( int total)
+15	src/hmi/MainWindow.cpp	MainWindow::_askHowToCloseWithQueue()
 50	src/hmi/MainWindow.cpp	MainWindow::_buildHistoryDetail( QSplitter * histSplitter)
 68	src/hmi/MainWindow.cpp	MainWindow::_buildHistoryFilters( QWidget * histTab , QVBoxLayout * histLayout)
 50	src/hmi/MainWindow.cpp	MainWindow::_buildHistoryResume()
@@ -1334,9 +1336,9 @@
 66	src/hmi/MainWindow.cpp	MainWindow::_buildHistoryTab()
 51	src/hmi/MainWindow.cpp	MainWindow::_buildHistoryTable( QSplitter * histSplitter)
 46	src/hmi/MainWindow.cpp	MainWindow::_buildPostingControls()
-30	src/hmi/MainWindow.cpp	MainWindow::_clearQueueThenClose()
+35	src/hmi/MainWindow.cpp	MainWindow::_clearQueueThenClose()
 21	src/hmi/MainWindow.cpp	MainWindow::_configureWaylandSplitters()
-18	src/hmi/MainWindow.cpp	MainWindow::_confirmClearQueue()
+27	src/hmi/MainWindow.cpp	MainWindow::_confirmClearQueue()
 66	src/hmi/MainWindow.cpp	MainWindow::_connectHistoryControls()
 12	src/hmi/MainWindow.cpp	MainWindow::_connectPostingWidget( PostingWidget * post)
 37	src/hmi/MainWindow.cpp	MainWindow::_createUpdateDialog( const QString & tag , const QString & notes , const QUrl & releasePage , bool install)
@@ -1381,10 +1383,12 @@
 45	src/hmi/MainWindow.cpp	MainWindow::_onResumeSelectionChanged()
 13	src/hmi/MainWindow.cpp	MainWindow::_onServerFieldEdited()
 122	src/hmi/MainWindow.cpp	MainWindow::_onStatsRefresh()
-45	src/hmi/MainWindow.cpp	MainWindow::_onStopAll()
+59	src/hmi/MainWindow.cpp	MainWindow::_onStopAll()
 4	src/hmi/MainWindow.cpp	MainWindow::_onToggleLogBox()
 8	src/hmi/MainWindow.cpp	MainWindow::_postingWidgets() const
 17	src/hmi/MainWindow.cpp	MainWindow::_promptUpdate()
+5	src/hmi/MainWindow.cpp	MainWindow::_queueGrewSince( const QSet<qint64> & shown) const
+8	src/hmi/MainWindow.cpp	MainWindow::_queuedPostIds() const
 134	src/hmi/MainWindow.cpp	MainWindow::_refreshHistoryViews( bool rewindEmptyPage)
 12	src/hmi/MainWindow.cpp	MainWindow::_refreshNewQuickTab()
 18	src/hmi/MainWindow.cpp	MainWindow::_refreshPostingControls()
@@ -1516,7 +1520,7 @@
 1	src/hmi/MainWindow.h	MainWindow::zoomSlider() const
 54	src/hmi/MainWindowQueue.cpp	MainWindow::_attachQueuePanel( queue :: PostQueue * queue , queue :: QueueExecutor * executor)
 25	src/hmi/MainWindowQueue.cpp	MainWindow::_clearRestoredLot()
-28	src/hmi/MainWindowQueue.cpp	MainWindow::_connectRestoreBanner()
+30	src/hmi/MainWindowQueue.cpp	MainWindow::_connectRestoreBanner()
 22	src/hmi/MainWindowQueue.cpp	MainWindow::_ensureQueueTab()
 36	src/hmi/MainWindowQueue.cpp	MainWindow::_initEngineQueuePanel()
 6	src/hmi/MainWindowQueue.cpp	MainWindow::_initQueuePanel()
@@ -1727,7 +1731,7 @@
 4	src/hmi/QueuePanel.cpp	QueuePanel::lastMessage() const
 13	src/hmi/QueuePanel.cpp	QueuePanel::moveBy( int delta)
 11	src/hmi/QueuePanel.cpp	QueuePanel::moveTo( const QList<qint64> & ids , int targetRow)
-34	src/hmi/QueuePanel.cpp	QueuePanel::postNow()
+44	src/hmi/QueuePanel.cpp	QueuePanel::postNow()
 17	src/hmi/QueuePanel.cpp	QueuePanel::removeSelected()
 4	src/hmi/QueuePanel.cpp	QueuePanel::report( const QueueCommandResult & result)
 11	src/hmi/QueuePanel.cpp	QueuePanel::selectPosts( const QList<qint64> & postIds)

@@ -131,6 +131,10 @@ private:
     //! QUEUE_KEEP_ON_CLOSE, or the user's answer: "keep", "clear", or empty
     //! to stay open (lot C7a.4).
     QString _askHowToCloseWithQueue();
+    QString _askHowToCloseWith(int total);
+    //! The posts in the queue now, and whether one came since @p shown.
+    QSet<qint64> _queuedPostIds() const;
+    bool _queueGrewSince(const QSet<qint64> &shown) const;
     void _clearQueueThenClose();
     //! The stop of every post: with the queue engine, pause it, stop the post
     //! being sent, or clear the queue, said explicitly (D11, lot C7a.5).

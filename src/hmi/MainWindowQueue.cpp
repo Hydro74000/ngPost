@@ -317,10 +317,12 @@ void MainWindow::_connectRestoreBanner()
     });
     connect(_queuePanel, &QueuePanel::restoreDeferRequested, this, [this] {
         QString why;
-        if (!_ngPost->deferRestoredLot(&why))
-            QMessageBox::warning(this,
-                                 tr("Restored posts"),
-                                 tr("The restored posts could not be set aside (%1).").arg(why));
+        if (_ngPost->deferRestoredLot(&why))
+            return;
+        const auto hold = std::make_optional(_ngPost->holdShutdown());
+        QMessageBox::warning(this,
+                             tr("Restored posts"),
+                             tr("The restored posts could not be set aside (%1).").arg(why));
     });
     connect(_queuePanel, &QueuePanel::restoreClearRequested, this, &MainWindow::_clearRestoredLot);
     _updateRestoreBanner();

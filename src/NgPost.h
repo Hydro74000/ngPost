@@ -838,6 +838,8 @@ public:
     QString queueKeepOnClose() const { return _queueKeepOnClose; }
     //! The queue waits for the history: nothing it was asked can be written.
     bool queueTechnicallyPaused() const;
+    //! A global cancel still under way: posts stopping, none refused yet.
+    bool isCancelingAll() const { return _cancelingAll; }
 
     // pure virtual from CmdOrGuiApp
     bool parseCommandLine(int argc, char *argv[]) override;
