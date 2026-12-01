@@ -291,7 +291,7 @@ void FoldersMonitorForNewFiles::_emitSettledPath(const PendingPath &entry, ushor
              << ", lastModif: " << fi.lastModified();
 
     if (!MB_LoadAtomic(_stopListening))
-        emit newFileToProcess(fi);
+        emit newFileToProcess(fi, PathIdentity::of(fi.absoluteFilePath()));
 
 #ifdef __DEBUG__
     if (fi.isDir()) {

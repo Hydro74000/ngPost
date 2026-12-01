@@ -9,6 +9,7 @@
 
 #include <QDir>
 #include <QFile>
+#include <QFileInfo>
 #include <QJsonDocument>
 #include <QJsonObject>
 
@@ -160,4 +161,25 @@ std::optional<NativeFileIdentity> NativeFileIdentity::fromJson(const QString &js
     if (!deviceOk || !fileOk || !sizeOk || !mtimeOk)
         return std::nullopt;
     return id;
+}
+
+PathIdentity PathIdentity::of(const QString &path)
+{
+    PathIdentity identity;
+    identity.entry = NativeFileIdentity::of(path);
+    const QString target = QFileInfo(path).canonicalFilePath();
+    if (!target.isEmpty())
+        identity.target = NativeFileIdentity::of(target);
+    return identity;
+}
+
+static bool sameState(const std::optional<NativeFileIdentity> &then,
+                      const std::optional<NativeFileIdentity> &now)
+{
+    return then ? now && now->unchanged(*then) : !now;
+}
+
+bool PathIdentity::unchanged(const PathIdentity &other) const
+{
+    return sameState(other.entry, entry) && sameState(other.target, target);
 }

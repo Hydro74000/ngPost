@@ -370,6 +370,49 @@ private slots:
         QCOMPARE(env.scalar(QStringLiteral("SELECT COUNT(*) FROM posts")).toInt(), 0);
     }
 
+    //! A file replaced between the watcher's report and its handling is not
+    //! the one reported: never posted for it (review 74.2).
+    void aFileReplacedBeforeItsReportIsHandledIsNotPostedForIt()
+    {
+        Env env;
+        QString error;
+        QVERIFY2(env.start(&error), qPrintable(error));
+        const QFileInfo file = env.source(QStringLiteral("reported"));
+        const PathIdentity reported = PathIdentity::of(file.absoluteFilePath());
+        QVERIFY(replaceKeepingSizeAndTime(file.absoluteFilePath()));
+        env.ngPost->reportArrivalForTest(file, reported);
+        QCOMPARE(env.ngPost->pendingAdmissionRetriesForTest(), 0);
+        QCOMPARE(env.scalar(QStringLiteral("SELECT COUNT(*) FROM posts")).toInt(), 0);
+    }
+
+    //! Two arrivals at one path, the first replaced by the second: each keeps
+    //! its own attempts; the first giving up ends nothing of the second's
+    //! (review 74.3).
+    void twoArrivalsAtOnePathKeepTheirOwnAttempts()
+    {
+        Env env;
+        QString error;
+        QVERIFY2(env.start(&error), qPrintable(error));
+        QVERIFY(env.sql(QStringLiteral("CREATE TRIGGER refuse_posts BEFORE INSERT ON posts "
+                                       "BEGIN SELECT RAISE(ABORT, 'injected'); END")));
+        env.ngPost->setAdmissionRetryBaseMsForTest(100);
+        const QFileInfo file = env.source(QStringLiteral("arrived-twice"));
+        env.ngPost->postMonitoredForTest(file); // the first
+        QCOMPARE(env.ngPost->pendingAdmissionRetriesForTest(), 1);
+        QVERIFY(replaceKeepingSizeAndTime(file.absoluteFilePath()));
+        env.ngPost->setAdmissionRetryBaseMsForTest(1500);
+        env.ngPost->postMonitoredForTest(file); // the second, as it is now
+        QCOMPARE(env.ngPost->pendingAdmissionRetriesForTest(), 2);
+        QVERIFY(env.sql(QStringLiteral("DROP TRIGGER refuse_posts")));
+        // The first meets another file and gives up; the second still waits.
+        QTRY_COMPARE_WITH_TIMEOUT(env.ngPost->pendingAdmissionRetriesForTest(), 1, 1000);
+        QCOMPARE(env.scalar(QStringLiteral("SELECT COUNT(*) FROM posts")).toInt(), 0);
+        QTRY_COMPARE_WITH_TIMEOUT(env.scalar(QStringLiteral("SELECT COUNT(*) FROM posts")).toInt(),
+                                  1,
+                                  10000);
+        QCOMPARE(env.ngPost->pendingAdmissionRetriesForTest(), 0);
+    }
+
     void aCancelThatCannotBeWrittenStartsNothing()
     {
         Env env;
@@ -1556,25 +1599,37 @@ private slots:
 
     void aFileReplacedWhileAskedIsNotQueuedForIt_data()
     {
-        QTest::addColumn<bool>("sameSizeAndTime");
-        QTest::newRow("rewritten") << false;
-        QTest::newRow("renamed over, same size and time") << true;
+        QTest::addColumn<QString>("how");
+        QTest::newRow("rewritten") << QStringLiteral("rewritten");
+        QTest::newRow("renamed over, same size and time") << QStringLiteral("renamed");
+        QTest::newRow("behind its link, same size and time") << QStringLiteral("link"); // 74.1
     }
 
     //! A file replaced while its admission asked is another post, even one of
-    //! the same size and time: never queued in its place (review 73.1).
+    //! the same size and time, or behind the same link: never queued in its
+    //! place (reviews 73.1, 74.1).
     void aFileReplacedWhileAskedIsNotQueuedForIt()
     {
-        QFETCH(bool, sameSizeAndTime);
+        QFETCH(QString, how);
         Env env;
         QString error;
         QVERIFY2(env.start(&error), qPrintable(error));
         PostingJobOptions options = env.post(QStringLiteral("replaced"));
         const QString path = options.files.first().absoluteFilePath();
+        if (how == QLatin1String("link")) {
+#ifdef Q_OS_WIN
+            QSKIP("a symbolic link needs a privilege Windows rarely grants");
+#else
+            const QString link = env.root + QStringLiteral("/replaced-link.bin");
+            QVERIFY(QFile::link(path, link));
+            options.files = { QFileInfo(link) };
+            options.inputPaths = { link };
+#endif
+        }
         bool replaced = false;
-        env.ngPost->setDuringAdmissionQuestionForTest([&path, &replaced, sameSizeAndTime] {
-            if (sameSizeAndTime) {
-                replaced = replaceKeepingSizeAndTime(path);
+        env.ngPost->setDuringAdmissionQuestionForTest([&path, &replaced, &how] {
+            if (how != QLatin1String("rewritten")) {
+                replaced = replaceKeepingSizeAndTime(path); // the link's target, for a link
                 return;
             }
             QFile again(path);
@@ -1590,6 +1645,45 @@ private slots:
         QVERIFY2(admission.error.contains(QStringLiteral("changed while")),
                  qPrintable(admission.error));
         QVERIFY(!env.ngPost->postQueue() || env.ngPost->postQueue()->order().isEmpty());
+    }
+
+    void aCommandLinePostNotAdmittedNeverSucceeds_data()
+    {
+        QTest::addColumn<bool>("changed");
+        QTest::addColumn<int>("code");
+        QTest::newRow("its file changed while asked") << true << 17; // ERR_INPUT_READ
+        QTest::newRow("its history unavailable") << false << 18;     // ERR_HISTORY
+    }
+
+    //! A command line post that is not queued never exits with success,
+    //! whatever refused it (review 74.4).
+    void aCommandLinePostNotAdmittedNeverSucceeds()
+    {
+        QFETCH(bool, changed);
+        QFETCH(int, code);
+        Env env;
+        QString error;
+        QVERIFY2(env.start(&error), qPrintable(error));
+        const QFileInfo file = env.source(QStringLiteral("cli-refused"));
+        const QString path = file.absoluteFilePath();
+        const QString nzb = env.root + QStringLiteral("/cli-refused.nzb");
+        bool replaced = false;
+        if (changed)
+            env.ngPost->setDuringAdmissionQuestionForTest(
+                [&path, &replaced] { replaced = replaceKeepingSizeAndTime(path); });
+        else
+            env.ngPost->setQueueEngineUnavailableForTest(true);
+        QCOMPARE(env.ngPost->errCode(), 0);
+        QVERIFY(!env.ngPost->parseCommandLineForTest({ QStringLiteral("tst_NgPostQueue"),
+                                                       QStringLiteral("--input"),
+                                                       path,
+                                                       QStringLiteral("--output"),
+                                                       nzb }));
+        env.ngPost->setDuringAdmissionQuestionForTest({});
+        env.ngPost->setQueueEngineUnavailableForTest(false);
+        QCOMPARE(replaced, changed);
+        QCOMPARE(env.ngPost->errCode(), code);
+        QVERIFY(!QFileInfo::exists(nzb));
     }
 
     void aConfiguredPar2WrapperRunsWithItsEngineArguments_data()

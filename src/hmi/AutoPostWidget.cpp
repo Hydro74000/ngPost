@@ -326,15 +326,14 @@ void AutoPostWidget::onMonitoringClicked()
         _ui->filesList->setSelectionMode(QAbstractItemView::ExtendedSelection);
 }
 
-quint64 AutoPostWidget::newFileToProcess(const QFileInfo &fileInfo)
+void AutoPostWidget::newFileToProcess(const QFileInfo &fileInfo, quint64 arrival)
 {
     const QIcon icon(fileInfo.isDir() ? ":/icons/folder.png" : ":/icons/file.png");
     auto *newItem = new QListWidgetItem(icon, QString("- %1").arg(fileInfo.absoluteFilePath()));
     newItem->setData(Qt::UserRole, true);
-    newItem->setData(kRowArrivalRole, ++_arrivals);
+    newItem->setData(kRowArrivalRole, arrival);
     newItem->setForeground(_hmi->pendingColor());
     _ui->filesList->addItem(newItem);
-    return _arrivals;
 }
 
 void AutoPostWidget::tagArrival(quint64 arrival, qint64 postId)

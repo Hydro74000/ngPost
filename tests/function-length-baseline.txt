@@ -105,7 +105,7 @@
 34	src/NgPost.cpp	NgPost::_parseConfigVpnKey( const QString & opt , QString val , ConfigParseState & state)
 54	src/NgPost.cpp	NgPost::_parseServerKey( const QString & opt , QString val , ConfigParseState & state)
 20	src/NgPost.cpp	NgPost::_parseVpnProfileKey( const QString & opt , QString val , ConfigParseState & state)
-62	src/NgPost.cpp	NgPost::_post( const QFileInfo & fileInfo , const QString & monitorFolder , quint64 arrival)
+76	src/NgPost.cpp	NgPost::_post( const QFileInfo & fileInfo , const QString & monitorFolder , quint64 arrival , const std :: optional<PathIdentity> & arrived)
 35	src/NgPost.cpp	NgPost::_prepareCliOutput( const QCommandLineParser & parser)
 10	src/NgPost.cpp	NgPost::_prepareNextPacking()
 34	src/NgPost.cpp	NgPost::_printHistory( bool jsonOutput)
@@ -133,8 +133,8 @@
 25	src/NgPost.cpp	NgPost::_settleConfigToolNames( ConfigParseState & state)
 6	src/NgPost.cpp	NgPost::_showVersionASCII() const
 79	src/NgPost.cpp	NgPost::_startCliNzbCheck( const QCommandLineParser & parser)
-73	src/NgPost.cpp	NgPost::_startCliPosting( const QCommandLineParser & parser , bool isMonitoring , const QList<QFileInfo> & filesToUpload , const QStringList & rawInputPaths)
-10	src/NgPost.cpp	NgPost::_startMonitoring( const QString & folderPath)
+77	src/NgPost.cpp	NgPost::_startCliPosting( const QCommandLineParser & parser , bool isMonitoring , const QList<QFileInfo> & filesToUpload , const QStringList & rawInputPaths)
+14	src/NgPost.cpp	NgPost::_startMonitoring( const QString & folderPath)
 51	src/NgPost.cpp	NgPost::_startNextPostingJob()
 46	src/NgPost.cpp	NgPost::_startShutdown()
 14	src/NgPost.cpp	NgPost::_stopMonitoring()
@@ -182,7 +182,8 @@
 6	src/NgPost.cpp	NgPost::onErrorConnecting( const QString & err)
 4	src/NgPost.cpp	NgPost::onLog( const QString & msg , bool newline)
 21	src/NgPost.cpp	NgPost::onNetworkAccessibleChanged( QNetworkAccessManager :: NetworkAccessibility accessible)
-51	src/NgPost.cpp	NgPost::onNewFileToProcess( const QFileInfo & fileInfo)
+52	src/NgPost.cpp	NgPost::onNewFileArrived( const QFileInfo & fileInfo , const PathIdentity & identity)
+4	src/NgPost.cpp	NgPost::onNewFileToProcess( const QFileInfo & fileInfo)
 35	src/NgPost.cpp	NgPost::onPackingDone()
 46	src/NgPost.cpp	NgPost::onPostingJobFinished()
 12	src/NgPost.cpp	NgPost::onPostingJobStarted()
@@ -303,6 +304,7 @@
 35	src/NgPost.h	NgPost::randomStdFrom( ushort length)
 4	src/NgPost.h	NgPost::removeNntpServer( NntpServerParams * server)
 4	src/NgPost.h	NgPost::removeRarRootFolder() const
+4	src/NgPost.h	NgPost::reportArrivalForTest( const QFileInfo & file , const PathIdentity & identity)
 4	src/NgPost.h	NgPost::requestExitForTest( bool waitForActiveJob)
 1	src/NgPost.h	NgPost::resourcesSaidForTest( qint64 postId) const
 1	src/NgPost.h	NgPost::restorationIncomplete() const
@@ -369,7 +371,7 @@
 30	src/NgPostQueue.cpp	NgPost::_removeQueuedPosts( bool monitoredOnly)
 19	src/NgPostQueue.cpp	NgPost::_restoreHooks() const
 54	src/NgPostQueue.cpp	NgPost::_restorePersistedQueue( bool gui)
-40	src/NgPostQueue.cpp	NgPost::_retryMonitoredAdmission( const QFileInfo & fileInfo , const QString & monitorFolder , quint64 arrival , const std :: optional<NativeFileIdentity> & arrived)
+31	src/NgPostQueue.cpp	NgPost::_retryMonitoredAdmission( const QFileInfo & fileInfo , const QString & monitorFolder , quint64 arrival , const PathIdentity & arrived)
 33	src/NgPostQueue.cpp	NgPost::_runtimeTools( const PersistedQueueOptions & recipe , PostingJobOptions & job) const
 21	src/NgPostQueue.cpp	NgPost::_sayResourcesBlock( const QueueEntry & entry)
 23	src/NgPostQueue.cpp	NgPost::_secretFiles( qint64 postId , bool * unread) const
@@ -379,7 +381,7 @@
 8	src/NgPostQueue.cpp	NgPost::_storeAccess() const
 10	src/NgPostQueue.cpp	NgPost::_toolsMissing( const QueueEntry & entry) const
 38	src/NgPostQueue.cpp	NgPost::admitFinalizationOnly( qint64 postId , const PostHistoryStore :: PostDetails & details , const QString & nzbPath , const QList<QString> & groups , PostingWidget * view)
-44	src/NgPostQueue.cpp	NgPost::admitPost( const PostingJobOptions & options , Origin origin , int tabNumber , PostingWidget * view , quint64 autoArrival)
+47	src/NgPostQueue.cpp	NgPost::admitPost( const PostingJobOptions & options , Origin origin , int tabNumber , PostingWidget * view , quint64 autoArrival)
 36	src/NgPostQueue.cpp	NgPost::admitResume( qint64 postId , const PostingJobOptions & options , Origin origin , PostingWidget * view , const QList<PersistedSource> & recorded , bool finalizationOnly)
 20	src/NgPostQueue.cpp	NgPost::clearRestoredLot( bool discardArchives , QString * why)
 22	src/NgPostQueue.cpp	NgPost::closeQueueKeeping( bool letTransferFinish)
@@ -400,7 +402,6 @@
 25	src/NgPostQueue.cpp	cgroupMemoryLevels()
 8	src/NgPostQueue.cpp	forgetsSessionSecretsForTest()
 5	src/NgPostQueue.cpp	readAll( const QString & path)
-5	src/NgPostQueue.cpp	stillNames( const QString & path , const std :: optional<NativeFileIdentity> & before)
 18	src/NgPostQueue.cpp	storageFreeBytes( const QString & root , double ramRatio)
 7	src/NgPostQueue.cpp	storageKey( const QString & root)
 30	src/NntpCheckCon.cpp	NntpCheckCon::NntpCheckCon( NzbCheck * nzbCheck , int id , const NntpServerParams & srvParams)
@@ -1288,7 +1289,7 @@
 12	src/hmi/AutoPostWidget.cpp	AutoPostWidget::handleDropEvent( QDropEvent * e)
 16	src/hmi/AutoPostWidget.cpp	AutoPostWidget::handleKeyEvent( QKeyEvent * keyEvent)
 69	src/hmi/AutoPostWidget.cpp	AutoPostWidget::init()
-10	src/hmi/AutoPostWidget.cpp	AutoPostWidget::newFileToProcess( const QFileInfo & fileInfo)
+9	src/hmi/AutoPostWidget.cpp	AutoPostWidget::newFileToProcess( const QFileInfo & fileInfo , quint64 arrival)
 18	src/hmi/AutoPostWidget.cpp	AutoPostWidget::onAddMonitoringFolder()
 6	src/hmi/AutoPostWidget.cpp	AutoPostWidget::onCompressToggled( bool checked)
 8	src/hmi/AutoPostWidget.cpp	AutoPostWidget::onDelFilesToggled( bool checked)
@@ -2409,8 +2410,11 @@
 17	src/utils/NativeFileIdentity.cpp	NativeFileIdentity::ofOpen( const QFile & file)
 38	src/utils/NativeFileIdentity.cpp	NativeFileIdentity::probe( const QString & path , NativeFileIdentity * identity)
 11	src/utils/NativeFileIdentity.cpp	NativeFileIdentity::toJson() const
+9	src/utils/NativeFileIdentity.cpp	PathIdentity::of( const QString & path)
+4	src/utils/NativeFileIdentity.cpp	PathIdentity::unchanged( const PathIdentity & other) const
 15	src/utils/NativeFileIdentity.cpp	fromInformation( const BY_HANDLE_FILE_INFORMATION & info)
 16	src/utils/NativeFileIdentity.cpp	fromStat( const struct stat & st)
+5	src/utils/NativeFileIdentity.cpp	sameState( const std :: optional<NativeFileIdentity> & then , const std :: optional<NativeFileIdentity> & now)
 4	src/utils/NativeFileIdentity.h	NativeFileIdentity::sameFile( const NativeFileIdentity & other) const
 5	src/utils/NativeFileIdentity.h	NativeFileIdentity::unchanged( const NativeFileIdentity & other) const
 52	src/utils/NoReplaceRename.cpp	noreplace::rename( const QString & from , const QString & to , int * error)

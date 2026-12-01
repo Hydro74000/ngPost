@@ -27,6 +27,9 @@
 #include <QMap>
 #include <QMutex>
 #include <QSet>
+
+#include "utils/NativeFileIdentity.h"
+
 using AtomicBool = QAtomicInteger<unsigned short>; // 16 bit only (faster than using 8 bit variable...)
 using PathSet = QSet<QString>;
 
@@ -100,7 +103,9 @@ public:
     static bool isInternalName(const QString &fileName);
 
 signals:
-    void newFileToProcess(const QFileInfo &fileInfo);
+    //! A settled new entry, and what its path named when it was reported:
+    //! another file put there before it is handled is not it (review 74.2).
+    void newFileToProcess(const QFileInfo &fileInfo, const PathIdentity &identity);
 
 public slots:
     void onDirectoryChanged(const QString &folderPath);

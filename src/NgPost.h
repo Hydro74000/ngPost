@@ -649,7 +649,10 @@ private:
     //! removed now; false when the queue refused to write it.
     bool _removeQueuedPosts(bool monitoredOnly);
     quint64 _monitorGeneration = 0;        //!< bumped when monitoring stops
-    QHash<QString, int> _admissionRetries; //!< monitored path -> failed admissions
+    //! Monitored arrival -> its failed admissions: each its own, whatever else
+    //! arrives at its path meanwhile (review 74.3).
+    QHash<quint64, int> _admissionRetries;
+    quint64 _arrivals = 0; //!< monitored files reported so far, each its own number
     static constexpr int kMaxAdmissionRetries = 5;
     int _admissionRetryBaseMs = 1000; //!< doubled at each retry, 30 s at most
     //! A monitored file the queue refused: asked again later, the watcher
@@ -659,7 +662,7 @@ private:
     void _retryMonitoredAdmission(const QFileInfo &fileInfo,
                                   const QString &monitorFolder,
                                   quint64 arrival,
-                                  const std::optional<NativeFileIdentity> &arrived);
+                                  const PathIdentity &arrived);
     //! Something will still happen without the user: not only blocked or held.
     bool _queueCanProgress() const;
     //! The arguments parseCommandLine() reads: the process's own.
@@ -907,6 +910,11 @@ public:
     void restorePersistedQueueForTest(bool gui) { _restorePersistedQueue(gui); }
     bool queueRestorePausedForTest() const { return _queueRestorePaused; }
     void postMonitoredForTest(const QFileInfo &file) { _post(file, QString()); }
+    //! As the watcher reports @p file, @p identity being what it saw then.
+    void reportArrivalForTest(const QFileInfo &file, const PathIdentity &identity)
+    {
+        onNewFileArrived(file, identity);
+    }
     void setAdmissionRetryBaseMsForTest(int ms) { _admissionRetryBaseMs = ms; }
     int pendingAdmissionRetriesForTest() const { return int(_admissionRetries.size()); }
     bool cancelingAllForTest() const { return _cancelingAll; }
@@ -1298,13 +1306,21 @@ private slots:
     void onErrorConnecting(const QString &err);
     void onRefreshprogressbarBar();
 
+    //! A monitored file, as its path is now.
     void onNewFileToProcess(const QFileInfo &fileInfo);
+    //! A monitored file, as the watcher saw it when it reported it.
+    void onNewFileArrived(const QFileInfo &fileInfo, const PathIdentity &identity);
 
 private:
     void _loadTanslators();
 
     //! @p arrival: its line in the Auto Posting tab, 0 when it has none.
-    void _post(const QFileInfo &fileInfo, const QString &monitorFolder = "", quint64 arrival = 0);
+    //! Posts a monitored file; @p arrived is what its path named when it was
+    //! reported (now when not given).
+    void _post(const QFileInfo &fileInfo,
+               const QString &monitorFolder = "",
+               quint64 arrival = 0,
+               const std::optional<PathIdentity> &arrived = std::nullopt);
     //! The packing of a monitored post: the Auto Posting tab's in the GUI, the
     //! command line's otherwise.
     void _packMonitoredPost(PostingJobOptions &options);

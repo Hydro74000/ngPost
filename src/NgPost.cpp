@@ -668,7 +668,11 @@ void NgPost::_startMonitoring(const QString &folderPath)
     _monitorThread->setObjectName("Monitoring");
     _folderMonitor = new FoldersMonitorForNewFiles(folderPath);
     _folderMonitor->moveToThread(_monitorThread);
-    connect(_folderMonitor, &FoldersMonitorForNewFiles::newFileToProcess, this, &NgPost::onNewFileToProcess, Qt::QueuedConnection);
+    connect(_folderMonitor,
+            &FoldersMonitorForNewFiles::newFileToProcess,
+            this,
+            &NgPost::onNewFileArrived,
+            Qt::QueuedConnection);
     _monitorThread->start();
 }
 
@@ -1738,7 +1742,12 @@ void NgPost::onRefreshprogressbarBar()
         _progressbarTimer.start(_refreshRate);
 }
 
-void NgPost::onNewFileToProcess(const QFileInfo & fileInfo)
+void NgPost::onNewFileToProcess(const QFileInfo &fileInfo)
+{
+    onNewFileArrived(fileInfo, PathIdentity::of(fileInfo.absoluteFilePath()));
+}
+
+void NgPost::onNewFileArrived(const QFileInfo &fileInfo, const PathIdentity &identity)
 {
     if (fileInfo.isDir())
     {
@@ -1779,15 +1788,16 @@ void NgPost::onNewFileToProcess(const QFileInfo & fileInfo)
         return;
     }
 
-    quint64 arrival = 0;
+    const quint64 arrival = ++_arrivals;
 #ifdef __USE_HMI__
     if (_hmi)
-        arrival = _hmi->autoWidget()->newFileToProcess(fileInfo);
+        _hmi->autoWidget()->newFileToProcess(fileInfo, arrival);
 #endif
     _log(tr("Processing new incoming file: %1").arg(fileInfo.absoluteFilePath()));
     _post(fileInfo,
           _monitor_nzb_folders ? QDir(fileInfo.absolutePath()).dirName() : QString(),
-          arrival);
+          arrival,
+          identity);
 }
 
 #include <QTranslator>
@@ -2163,10 +2173,15 @@ qint64 NgPost::recursiveSize(const QFileInfo &fi)
 #endif
 
 
-void NgPost::_post(const QFileInfo &fileInfo, const QString &monitorFolder, quint64 arrival)
+void NgPost::_post(const QFileInfo &fileInfo,
+                   const QString &monitorFolder,
+                   quint64 arrival,
+                   const std::optional<PathIdentity> &arrived)
 {
-    // What arrived, before any question: another file put at this path since is not it.
-    const auto arrived = NativeFileIdentity::of(fileInfo.absoluteFilePath());
+    if (!arrival)
+        arrival = ++_arrivals; // a scan at startup: its attempts are its own too
+    // What arrived: another file put at this path since is not it.
+    const PathIdentity seen = arrived ? *arrived : PathIdentity::of(fileInfo.absoluteFilePath());
     // AUTO_INCLUDE_NFO: a .nfo that belongs to a sibling file is not posted on its
     // own, it is bundled with that sibling (see the QFileInfoList built below).
     if (_autoIsBundledNfo(fileInfo))
@@ -2206,11 +2221,20 @@ void NgPost::_post(const QFileInfo &fileInfo, const QString &monitorFolder, quin
         return;
     }
     const QString path = fileInfo.absoluteFilePath();
+    // Replaced or written since it was reported, even by a file of the same
+    // size and time: not what this line stands for, and the watcher knows its
+    // name already (reviews 73.1, 74.2). One that left is refused as before.
+    if (QFileInfo::exists(path) && !PathIdentity::of(path).unchanged(seen)) {
+        _admissionRetries.remove(arrival);
+        _error(tr("%1 changed while it waited to be queued: drop it again to post it").arg(path));
+        QMetaObject::invokeMethod(this, &NgPost::maybeFinishApplication, Qt::QueuedConnection);
+        return;
+    }
     switch (admitPost(options, queue::Origin::Auto, 0, nullptr, arrival).outcome) {
     case QueueAdmission::Outcome::RetryableFailure:
         if (!_lastPostingStartCanceled) {
             // The watcher will not report it again; its line goes on with it.
-            _retryMonitoredAdmission(fileInfo, monitorFolder, arrival, arrived);
+            _retryMonitoredAdmission(fileInfo, monitorFolder, arrival, seen);
             return;
         }
         break;
@@ -2223,7 +2247,7 @@ void NgPost::_post(const QFileInfo &fileInfo, const QString &monitorFolder, quin
     case QueueAdmission::Outcome::Refused: // said already
         break;
     }
-    _admissionRetries.remove(path);
+    _admissionRetries.remove(arrival);
 }
 
 #ifdef NGPOST_TESTING
@@ -4156,10 +4180,14 @@ bool NgPost::_startCliPosting(const QCommandLineParser &parser,
         options.inputPaths        = rawInputPaths;
         if (_queueEngine) {
             _normalizeLegacyPosts(); // a classic run: only what nobody holds
-            // Refused: nothing would ever end the event loop of this run.
-            if (!admitPost(options, queue::Origin::Cli).accepted && _autoDirs.isEmpty()
-                && !isMonitoring)
-                return false;
+            if (!admitPost(options, queue::Origin::Cli).accepted) {
+                // Not posted: never a success, whatever the reason (74.4).
+                if (_err == ERROR_CODE::NONE)
+                    _err = ERROR_CODE::ERR_HISTORY;
+                // Nothing would ever end the event loop of this run.
+                if (_autoDirs.isEmpty() && !isMonitoring)
+                    return false;
+            }
         } else
             startPostingJob(new PostingJob(this, options));
     }

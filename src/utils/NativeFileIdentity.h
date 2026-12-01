@@ -11,6 +11,7 @@
 #ifndef UTILS_NATIVEFILEIDENTITY_H
 #define UTILS_NATIVEFILEIDENTITY_H
 
+#include <QMetaType>
 #include <QString>
 
 class QFile;
@@ -57,5 +58,20 @@ struct NativeFileIdentity
             && directory == other.directory && link == other.link;
     }
 };
+
+//! What a path names now: the entry itself and, a link followed to its end,
+//! the file it leads to (review 74.1). For anything but a link, both are the
+//! same file.
+struct PathIdentity
+{
+    std::optional<NativeFileIdentity> entry;  //!< the path itself, a link not followed
+    std::optional<NativeFileIdentity> target; //!< where it leads, every link followed
+
+    static PathIdentity of(const QString &path);
+    //! The same entry leading to the same file, neither written since; what
+    //! could not be read then must not be readable now either.
+    bool unchanged(const PathIdentity &other) const;
+};
+Q_DECLARE_METATYPE(PathIdentity)
 
 #endif // UTILS_NATIVEFILEIDENTITY_H
