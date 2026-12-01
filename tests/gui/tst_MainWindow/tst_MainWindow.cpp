@@ -16,6 +16,7 @@
 //========================================================================
 
 #include <QtTest>
+#include <algorithm>
 #include <csignal>
 #include <cmath>
 #include <memory>
@@ -586,6 +587,33 @@ private slots:
 
 namespace
 {
+//! The queue engine adds its pinned "Queue" tab to the bar (lot C7a.6).
+int queueTabs()
+{
+    return qEnvironmentVariable("NGPOST_QUEUE_ENGINE") == QLatin1String("1") ? 1 : 0;
+}
+
+//! The queue engine: a queued post's tab back in the bar, as "Open" does.
+//! True when there is nothing to open (the historical engine keeps it there).
+bool openQueuedTab(MainWindow *window, PostingWidget *post)
+{
+    QueuePanel *panel = window->queuePanel();
+    if (!panel || !post || !post->queuedPostId())
+        return true;
+    // The table follows the queue a moment later.
+    const QList<qint64> wanted{ post->queuedPostId() };
+    QDeadlineTimer deadline(5000);
+    do {
+        panel->selectPosts(wanted);
+        if (panel->selectedPostIds() == wanted)
+            break;
+        QTest::qWait(20);
+    } while (!deadline.hasExpired());
+    panel->trigger(QueuePanel::Command::Edit);
+    auto *tabs = window->findChild<QTabWidget *>("postTabWidget");
+    return tabs->indexOf(post) >= 0;
+}
+
 //! MainWindow::onAddServer is a private slot that's only connected to the
 //! addServerButton inside init(NgPost*) — which we don't call in these
 //! tests (it would pull in NgPost / VpnManager / config). Invoking via
@@ -2369,7 +2397,8 @@ void TestMainWindow::auto_posting_chooses_the_archive_password()
     files->addItem(source.fileName());
     QVERIFY(QMetaObject::invokeMethod(automatic, "onGenQuickPosts"));
     auto *tabs = window->findChild<QTabWidget *>(QStringLiteral("postTabWidget"));
-    auto *post = qobject_cast<PostingWidget *>(tabs->widget(tabs->count() - 1));
+    // The last post tab: before the queue tab, with the queue engine.
+    auto *post = qobject_cast<PostingWidget *>(tabs->widget(tabs->count() - 1 - queueTabs()));
     QVERIFY(post && post != tabs->widget(2));
     auto *passCB = post->findChild<QCheckBox *>(QStringLiteral("nzbPassCB"));
     QString const pass = post->findChild<QLineEdit *>(QStringLiteral("nzbPassEdit"))->text();
@@ -2510,19 +2539,25 @@ void TestMainWindow::generated_auto_posts_all_keep_the_password_length()
         source.close();
         files->addItem(source.fileName());
     }
+    const QList<PostingWidget *> before = window->findChildren<PostingWidget *>();
     QVERIFY(QMetaObject::invokeMethod(automatic, "onGenQuickPosts"));
 
     // The first post started wrote its tab's LENGTH_PASS over the shared one:
-    // the second must still get the length chosen here.
+    // the second must still get the length chosen here. With the queue engine
+    // they left the bar at once (lot C7a.6): found among the window's posts.
     auto *tabs = window->findChild<QTabWidget *>(QStringLiteral("postTabWidget"));
-    QCOMPARE(tabs->count(), 5);
-    auto *first = qobject_cast<PostingWidget *>(tabs->widget(3));
-    auto *second = qobject_cast<PostingWidget *>(tabs->widget(4));
-    QVERIFY(first && second);
-    for (PostingWidget *post : { first, second })
+    QCOMPARE(tabs->count(), queueTabs() ? 4 : 5);
+    QList<QPointer<PostingWidget>> generated;
+    for (PostingWidget *post : window->findChildren<PostingWidget *>())
+        if (!before.contains(post))
+            generated << post;
+    QCOMPARE(generated.size(), 2);
+    for (const QPointer<PostingWidget> &post : std::as_const(generated))
         QCOMPARE(post->findChild<QLineEdit *>(QStringLiteral("nzbPassEdit"))->text().size(), 37);
-    QTRY_VERIFY(!ngPost.hasPostingJobs() && first->isPostingFinished()
-                && second->isPostingFinished());
+    QTRY_VERIFY(!ngPost.hasPostingJobs()
+                && std::all_of(generated.cbegin(), generated.cend(), [](const auto &post) {
+        return post.isNull() || post->isPostingFinished(); // sent, gone with its tab
+    }));
 }
 
 void TestMainWindow::keep_archives_default_is_owned_by_the_dialog()
@@ -2796,7 +2831,7 @@ void TestMainWindow::startup_tab_is_the_quick_post_until_one_is_pinned()
     QCOMPARE(tabs->currentIndex(), 2);
     QCOMPARE(tabBar->startupTab(), -1);
 
-    QCOMPARE(tabs->count(), 3);
+    QCOMPARE(tabs->count(), 3 + queueTabs());
     QVERIFY(tabs->widget(0)->findChild<QTableWidget *>("historyTable"));
     QVERIFY(qobject_cast<AutoPostWidget *>(tabs->widget(1)));
     auto *quick = qobject_cast<PostingWidget *>(tabs->widget(2));
@@ -2813,7 +2848,7 @@ void TestMainWindow::startup_tab_is_the_quick_post_until_one_is_pinned()
     // Fixed tabs must stay open, including Quick Post now at index 2.
     for (int index = 0; index < 3; ++index)
         QVERIFY(QMetaObject::invokeMethod(tabBar, "tabCloseRequested", Q_ARG(int, index)));
-    QCOMPARE(tabs->count(), 3);
+    QCOMPARE(tabs->count(), 3 + queueTabs());
     QCOMPARE(tabs->currentWidget(), quick);
 
     // The three fixed tabs offer the option, unticked...
@@ -4012,8 +4047,8 @@ void TestMainWindow::queued_post_keeps_rar_and_par2_settings()
     auto *window = bootWindow(ngPost, conf, &err);
     QVERIFY2(window, qPrintable(err));
     auto *tabs = window->findChild<QTabWidget *>("postTabWidget");
-    auto *first = qobject_cast<PostingWidget *>(tabs->widget(2));
-    auto *second = window->addNewQuickTab();
+    QPointer<PostingWidget> first = qobject_cast<PostingWidget *>(tabs->widget(2));
+    QPointer<PostingWidget> second = window->addNewQuickTab();
     QFile firstFile(root + "/first.bin"), secondFile(root + "/second.bin");
     QVERIFY(firstFile.open(QIODevice::WriteOnly));
     firstFile.write(QByteArray(500000, 'a'));
@@ -4029,8 +4064,10 @@ void TestMainWindow::queued_post_keeps_rar_and_par2_settings()
     tabs->setCurrentWidget(second);
     window->findChild<QPushButton *>("postAllTabsButton")->click();
     QVERIFY(first->isPosting() && second->isPosting());
-    // The first post is on screen from the click, not once the queue moves on.
-    QCOMPARE(tabs->currentWidget(), first);
+    // The first post is on screen from the click, not once the queue moves on;
+    // with the queue engine, the queue that runs them (lot C7a.6).
+    QCOMPARE(tabs->currentWidget(),
+             queueTabs() ? window->queueTab() : static_cast<QWidget *>(first.data()));
     QVERIFY(!QFileInfo::exists(rar + ".args")); // the second job is still waiting
     {
         CompressionSettingsDialog dialog(&ngPost, window);
@@ -4045,7 +4082,10 @@ void TestMainWindow::queued_post_keeps_rar_and_par2_settings()
         parDialog.accept();
         QCOMPARE(parDialog.result(), int(QDialog::Accepted));
     }
-    QTRY_VERIFY_WITH_TIMEOUT(first->isPostingFinished() && second->isPostingFinished(), 20000);
+    // Sent, with the queue engine their tabs go with them.
+    QTRY_VERIFY_WITH_TIMEOUT((first.isNull() || first->isPostingFinished())
+                                 && (second.isNull() || second->isPostingFinished()),
+                             20000);
     QFile rarArgs(rar + ".args"), parArgs(par + ".args");
     QVERIFY(rarArgs.open(QIODevice::ReadOnly));
     const auto recordedRar =
@@ -6387,33 +6427,6 @@ bool addShutdownTestFile(PostingWidget *post, const QString &path)
     file.close();
     post->addPath(path, 0);
     return true;
-}
-
-//! The queue engine adds its pinned "Queue" tab to the bar (lot C7a.6).
-int queueTabs()
-{
-    return qEnvironmentVariable("NGPOST_QUEUE_ENGINE") == QLatin1String("1") ? 1 : 0;
-}
-
-//! The queue engine: a queued post's tab back in the bar, as "Open" does.
-//! True when there is nothing to open (the historical engine keeps it there).
-bool openQueuedTab(MainWindow *window, PostingWidget *post)
-{
-    QueuePanel *panel = window->queuePanel();
-    if (!panel || !post || !post->queuedPostId())
-        return true;
-    // The table follows the queue a moment later.
-    const QList<qint64> wanted{ post->queuedPostId() };
-    QDeadlineTimer deadline(5000);
-    do {
-        panel->selectPosts(wanted);
-        if (panel->selectedPostIds() == wanted)
-            break;
-        QTest::qWait(20);
-    } while (!deadline.hasExpired());
-    panel->trigger(QueuePanel::Command::Edit);
-    auto *tabs = window->findChild<QTabWidget *>("postTabWidget");
-    return tabs->indexOf(post) >= 0;
 }
 }
 
@@ -9289,6 +9302,7 @@ void TestMainWindow::pending_clock_icon_adapts_to_dark_mode()
     first->postFiles(true);
     ngPost.pause(); // Hold the queue before the first queued start is processed.
     second->postFiles(true);
+    QVERIFY(openQueuedTab(window, second)); // the queue engine: its tab left the bar
 
     const int secondIdx = tabs->indexOf(second);
     QCOMPARE(second->findChild<QPushButton *>("postButton")->text(),
@@ -10005,6 +10019,7 @@ void verifyFilesLocked(MainWindow *window,
                        const QString &extra,
                        bool clearable)
 {
+    QVERIFY(openQueuedTab(window, post)); // the queue engine: its tab left the bar
     window->findChild<QTabWidget *>("postTabWidget")->setCurrentWidget(post);
     auto *list = post->findChild<QListWidget *>("filesList");
     const int rows = list->count();
@@ -10091,6 +10106,8 @@ void TestMainWindow::quick_post_files_are_locked_until_the_post_is_stopped()
 
 void TestMainWindow::quick_post_files_stay_locked_once_posted()
 {
+    if (queueTabs())
+        QSKIP("with the queue engine, a post sent goes with its tab (lot C7a.6)");
     HomeSandbox sandbox;
     ngpost::tests::MockNntpServer mock;
     QVERIFY(mock.start());
@@ -10235,7 +10252,7 @@ void TestMainWindow::auto_posting_tab_never_changes_new_quick_posts()
     automatic->findChild<QCheckBox *>(QStringLiteral("startJobsCB"))->setChecked(false);
     automatic->findChild<QListWidget *>(QStringLiteral("filesList"))->addItem(release);
     QVERIFY(QMetaObject::invokeMethod(automatic, "onGenQuickPosts"));
-    auto *generated = qobject_cast<PostingWidget *>(tabs->widget(tabs->count() - 1));
+    auto *generated = qobject_cast<PostingWidget *>(tabs->widget(tabs->count() - 1 - queueTabs()));
     QVERIFY(generated && generated != quick);
     QVERIFY(!isTicked(generated, "compressCB"));
     QVERIFY(isTicked(generated, "par2CB"));
