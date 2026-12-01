@@ -1456,6 +1456,56 @@ private slots:
         QCOMPARE(orderOf(env, Domain::Deferred), QList<qint64>{ ids.first() });
     }
 
+    //! The PAR2 engine a queued post runs: a wrapper with a name that says
+    //! nothing, chosen by the configuration, is kept for its family; a file
+    //! named after another engine never runs a frozen family (69.4, 71.1).
+    void aQueuedPostRunsThePar2EngineOfItsFamily()
+    {
+        Env env;
+        const QString root = env.sandbox.rootPath();
+#ifdef Q_OS_WIN
+        const QString suffix = QStringLiteral(".exe");
+#else
+        const QString suffix;
+#endif
+        const auto executable = [](const QString &path) {
+            QFile file(path);
+            if (!file.open(QIODevice::WriteOnly))
+                return false;
+            file.write("#!/bin/sh\nexit 0\n");
+            file.close();
+            return file.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner
+                                       | QFileDevice::ExeOwner);
+        };
+        const QString wrapper = root + QStringLiteral("/par2-wrapper") + suffix;
+        const QString parpar = root + QStringLiteral("/parpar") + suffix;
+        QVERIFY(executable(wrapper) && executable(parpar));
+        QString error;
+        QVERIFY2(env.start(&error,
+                           {},
+                           QStringLiteral(
+                               "PAR2_TOOL = parpar\nPAR2_SOURCE = custom\nPAR2_PATH = %1\n")
+                               .arg(wrapper)),
+                 qPrintable(error));
+        PersistedQueueOptions recipe;
+        recipe.par2Family = QStringLiteral("parpar");
+        PostingJobOptions job;
+        job.doPar2 = true;
+        job.par2Tool = par2::Tool::ParPar;
+        job.par2Path = wrapper;
+        job.par2PathConfigured = true;
+        env.ngPost->runtimeToolsForTest(recipe, job);
+        QCOMPARE(job.par2Path, wrapper);
+        // ParPar by its name, for a recipe frozen on par2cmdline: never run.
+        recipe.par2Family = QStringLiteral("par2cmdline");
+        PostingJobOptions other;
+        other.doPar2 = true;
+        other.par2Tool = par2::Tool::Par2cmdline;
+        other.par2Path = parpar;
+        env.ngPost->runtimeToolsForTest(recipe, other);
+        QVERIFY(other.par2Path != parpar);
+    }
+
     //! Prepared, then taken out before any transfer: its archives go at once,
     //! proven its own, and the post is let go (review 66d.5).
     void aPreparedPostTakenOutLeavesNothingBehind()
@@ -1499,6 +1549,11 @@ private slots:
         const QString setDir = QFileInfo(env.root + QStringLiteral("/tmp")).canonicalFilePath()
             + QStringLiteral("/ngpost-%1-g1").arg(id);
         QVERIFY(QFileInfo::exists(setDir));
+        // Its owner, read before it leaves: on a platform that cannot clean,
+        // the same one stays (review 71.3).
+        const QString owner =
+            env.scalar(QStringLiteral("SELECT owner_id FROM posts WHERE id=%1").arg(id)).toString();
+        QVERIFY(!owner.isEmpty());
         QVERIFY(queue->remove({ id }, RemovePolicy::Default, queue->view()).ok());
         const auto ownerless = [&env, id] {
             return env
@@ -1511,7 +1566,9 @@ private slots:
             // (review 70.1).
             QTest::qWait(500);
             QVERIFY(QFileInfo::exists(setDir));
-            QVERIFY(!ownerless());
+            QCOMPARE(env.scalar(QStringLiteral("SELECT owner_id FROM posts WHERE id=%1").arg(id))
+                         .toString(),
+                     owner);
             env.ngPost->pause();
             return;
         }

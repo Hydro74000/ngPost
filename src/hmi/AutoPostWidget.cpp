@@ -443,9 +443,17 @@ int AutoPostWidget::_rowOf(const QString &srcPath, qint64 postId, int from) cons
 
 void AutoPostWidget::tagRow(const QString &path, qint64 postId)
 {
-    const int row = _rowOf(QString("- %1").arg(path), 0, 1);
-    if (row > 0)
-        _ui->filesList->item(row)->setData(kRowPostRole, postId);
+    // The line of this arrival: the last one of its path, still open and no
+    // post's yet; an earlier one an admission refused never takes it (71.2).
+    const QString srcPath = QString("- %1").arg(path);
+    for (int i = _ui->filesList->count() - 1; i > 0; --i) {
+        QListWidgetItem *item = _ui->filesList->item(i);
+        if (rowSource(item) == srcPath && !rowFinished(item)
+            && item->data(kRowPostRole).toLongLong() == 0) {
+            item->setData(kRowPostRole, postId);
+            return;
+        }
+    }
 }
 
 void AutoPostWidget::updateStartedJob(const QString &path, qint64 postId)

@@ -16,9 +16,9 @@ enum class Distribution { Automatic, Equal, Uniform, PowersOfTwo, Decimal };
 QString toolName(Tool tool);
 bool parseTool(const QString &name, Tool &tool);
 Tool detectTool(const QString &path);
-//! The engine a path's name says it is, when it says one (review 70.2):
-//! "parpar…", "par2j…", "par2…"; none for a name that tells nothing (a
-//! wrapper script), which is never taken for another engine.
+//! The engine a path's name says it is, when it says one (reviews 70.2,
+//! 71.1): the file names --par2_path recognizes (parpar, par2, par2j,
+//! par2j64); none for any other name (a wrapper), never taken for another.
 std::optional<Tool> identifyTool(const QString &path);
 QString findExecutable(Tool tool);
 QString joinArguments(const QStringList &args);

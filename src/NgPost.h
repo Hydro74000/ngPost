@@ -904,6 +904,10 @@ public:
     }
     //! The next read of the queue fails, after what it claimed was written.
     void failNextQueueLoadForTest() { _failQueueLoadForTest = true; }
+    void runtimeToolsForTest(const PersistedQueueOptions &recipe, PostingJobOptions &job) const
+    {
+        _runtimeTools(recipe, job);
+    }
     queue::QueueScheduler *queueSchedulerForTest() const { return _queueScheduler; }
     bool resourcesSaidForTest(qint64 postId) const { return _resourcesSaid.contains(postId); }
     const QList<NntpServerParams *> &nntpServersForTest() const { return _nntpServers; }

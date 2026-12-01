@@ -306,6 +306,7 @@
 1	src/NgPost.h	NgPost::restorationIncomplete() const
 1	src/NgPost.h	NgPost::restoreIntentDropped() const
 1	src/NgPost.h	NgPost::restorePersistedQueueForTest( bool gui)
+4	src/NgPost.h	NgPost::runtimeToolsForTest( const PersistedQueueOptions & recipe , PostingJobOptions & job) const
 1	src/NgPost.h	NgPost::sessionPostInfoTemplates() const
 1	src/NgPost.h	NgPost::setAdmissionRetryBaseMsForTest( int ms)
 4	src/NgPost.h	NgPost::setDebug( ushort level)
@@ -1302,7 +1303,7 @@
 8	src/hmi/AutoPostWidget.cpp	AutoPostWidget::refreshPendingColors()
 18	src/hmi/AutoPostWidget.cpp	AutoPostWidget::retranslate()
 10	src/hmi/AutoPostWidget.cpp	AutoPostWidget::retranslatePostInfoTexts()
-6	src/hmi/AutoPostWidget.cpp	AutoPostWidget::tagRow( const QString & path , qint64 postId)
+14	src/hmi/AutoPostWidget.cpp	AutoPostWidget::tagRow( const QString & path , qint64 postId)
 33	src/hmi/AutoPostWidget.cpp	AutoPostWidget::udatePostingParams()
 16	src/hmi/AutoPostWidget.cpp	AutoPostWidget::updateBlockedJob( const QString & path , const QString & why , qint64 postId)
 8	src/hmi/AutoPostWidget.cpp	AutoPostWidget::updateFinishedJob( const QString & path , uint nbArticles , uint nbUploaded , uint nbFailed , qint64 postId)
@@ -1987,7 +1988,7 @@
 11	src/par2/Par2Settings.cpp	par2::estimatedBlockBytes( const Settings & s , qint64 sourceBytes , qint64 largest)
 15	src/par2/Par2Settings.cpp	par2::estimatedRecoveryBlocks( Tool tool , qint64 sourceBlocks , uint redundancy)
 4	src/par2/Par2Settings.cpp	par2::findExecutable( Tool tool)
-11	src/par2/Par2Settings.cpp	par2::identifyTool( const QString & path)
+9	src/par2/Par2Settings.cpp	par2::identifyTool( const QString & path)
 12	src/par2/Par2Settings.cpp	par2::joinArguments( const QStringList & args)
 11	src/par2/Par2Settings.cpp	par2::multiParError( const Settings & s)
 8	src/par2/Par2Settings.cpp	par2::openClDeviceCount( const QByteArray & output)

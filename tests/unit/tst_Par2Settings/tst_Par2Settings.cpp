@@ -89,7 +89,9 @@ private slots:
         QCOMPARE(par2::identifyTool("C:/Tools/parpar.exe"), std::optional(par2::Tool::ParPar));
         QCOMPARE(par2::identifyTool("C:/Tools/par2j64.exe"), std::optional(par2::Tool::MultiPar));
         QCOMPARE(par2::identifyTool("/usr/bin/par2"), std::optional(par2::Tool::Par2cmdline));
-        QCOMPARE(par2::identifyTool("/usr/bin/par2create"), std::optional(par2::Tool::Par2cmdline));
+        // Only an engine's own name: a wrapper named after one says nothing (71.1).
+        QCOMPARE(par2::identifyTool("/usr/bin/par2create"), std::optional<par2::Tool>());
+        QCOMPARE(par2::identifyTool("/opt/bin/par2-wrapper"), std::optional<par2::Tool>());
         QCOMPARE(par2::identifyTool("/opt/bin/parity-wrapper"), std::optional<par2::Tool>());
         QCOMPARE(par2::identifyTool("/opt/parpar/bin/run"), std::optional<par2::Tool>());
         QCOMPARE(par2::identifyTool({}), std::optional<par2::Tool>());

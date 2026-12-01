@@ -68,13 +68,11 @@ Tool detectTool(const QString &path)
 }
 std::optional<Tool> identifyTool(const QString &path)
 {
-    const QString name = QFileInfo(path).fileName();
-    if (name.contains(QStringLiteral("parpar"), Qt::CaseInsensitive))
-        return Tool::ParPar;
-    if (name.contains(QStringLiteral("par2j"), Qt::CaseInsensitive))
-        return Tool::MultiPar;
-    if (name.startsWith(QStringLiteral("par2"), Qt::CaseInsensitive))
-        return Tool::Par2cmdline;
+    // The rule --par2_path applies (externaltool::toolForFile): an engine's
+    // own file name, or nothing (review 71.1).
+    Tool tool = Tool::Auto;
+    if (parseTool(externaltool::toolForFile(path), tool) && tool != Tool::Auto)
+        return tool;
     return std::nullopt;
 }
 
