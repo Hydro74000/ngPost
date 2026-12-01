@@ -123,9 +123,10 @@ public:
     //! Interruption kept: interrupted run recorded, successor run attached.
     bool engineInterrupt(qint64 postId, bool manifestEngaged, bool hold, bool keepArtifacts);
     bool engineSetIntentSwitching();
-    //! "Post now" switch: interrupts the old active and, when the target is
-    //! still valid, puts it first, all in one transaction.
-    bool engineCommitSwitch(bool manifestEngaged);
+    //! "Post now" switch: interrupts the old active, its transfer time kept,
+    //! and, when the target is still valid (checked again by the store, lot
+    //! C6.11), puts it first, all in one transaction.
+    bool engineCommitSwitch(bool manifestEngaged, qint64 activeMs = 0);
     bool engineDropIntent(const QString &reason);
     //! Renamed sources are not all back in place (journal not settled), or are.
     bool engineSetSourceJournal(qint64 postId, bool unsettled);

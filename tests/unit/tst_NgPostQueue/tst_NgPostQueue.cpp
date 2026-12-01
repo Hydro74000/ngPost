@@ -1678,6 +1678,46 @@ private slots:
         QCOMPARE(env.ngPost->postQueue()->find(second.postId)->lifecycle, Lifecycle::Queued);
     }
 
+    //! A "post now" left by a session that stopped short is never replayed:
+    //! the next start finds no intent, and takes the queue up in the order it
+    //! had, as QUEUE_RESTORE says (lot C6.11).
+    void aPostNowLeftByAnEarlierSessionIsNeverReplayed()
+    {
+        Env env;
+        QString error;
+        QVERIFY2(env.start(&error, { QStringLiteral("--slow-mode-ms"), QStringLiteral("20") }),
+                 qPrintable(error));
+        const NgPost::QueueAdmission first = env.ngPost->admitPost(env.post(QStringLiteral("first"),
+                                                                            2000000),
+                                                                   Origin::Cli);
+        const NgPost::QueueAdmission target = env.ngPost->admitPost(env.post(
+                                                                        QStringLiteral("target")),
+                                                                    Origin::Cli);
+        QVERIFY(first.accepted && target.accepted);
+        queue::PostQueue *queue = env.ngPost->postQueue();
+        QTRY_VERIFY_WITH_TIMEOUT(env.mock.receivedArticles().size() > 5, 20000);
+        // Paused, the switch waits: the intent is all there is when it stops.
+        queue->setPaused(true);
+        QVERIFY(queue->postNow(target.postId, queue->view()).ok());
+        QTest::qWait(300);
+        QVERIFY(!queue->intent().isNull());
+        QCOMPARE(queue->find(first.postId)->lifecycle, Lifecycle::Posting);
+        QCOMPARE(env.scalar(QStringLiteral("SELECT COUNT(*) FROM post_queue_intents")).toInt(), 1);
+
+        QVERIFY2(env.reboot(&error, QStringLiteral("QUEUE_RESTORE = auto\n")), qPrintable(error));
+        env.ngPost->restorePersistedQueueForTest(false);
+        queue = env.ngPost->postQueue();
+        QVERIFY(queue);
+        QVERIFY(queue->intent().isNull());
+        QCOMPARE(env.scalar(QStringLiteral("SELECT COUNT(*) FROM post_queue_intents")).toInt(), 0);
+        QCOMPARE(orderOf(env, Domain::Session).value(0), first.postId); // never preempted
+        QTRY_VERIFY_WITH_TIMEOUT(orderOf(env, Domain::Session).isEmpty(), 60000);
+        for (qint64 id : { first.postId, target.postId })
+            QCOMPARE(env.scalar(QStringLiteral("SELECT status FROM posts WHERE id=%1").arg(id))
+                         .toString(),
+                     QStringLiteral("success"));
+    }
+
     //! "Post now" towards a post whose VPN cannot be had: said, and dropped
     //! before anything is interrupted; the post being sent goes on, and the
     //! target is never sent without its VPN (lot C6.10).

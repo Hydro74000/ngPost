@@ -4028,6 +4028,78 @@ private slots:
         QCOMPARE(env.historyStatus(a), QStringLiteral("success"));
         QCOMPARE(env.historyStatus(b), QStringLiteral("success"));
     }
+
+    // --- "post now", really run (lot C6.11) ------------------------------------------------------
+
+    void aPostNowSwitchesAndTheOldActiveSendsOnlyWhatIsLeft_data()
+    {
+        QTest::addColumn<bool>("refusedOnce");
+        QTest::newRow("written at once") << false;
+        QTest::newRow("refused once by the history") << true;
+    }
+
+    //! "Post now": the target is prepared while the active keeps sending, then
+    //! the active is interrupted and kept, with its time, the target sent, and
+    //! the old active sends only what is left. A switch the history refuses
+    //! pauses the queue and goes through once it can be written.
+    void aPostNowSwitchesAndTheOldActiveSendsOnlyWhatIsLeft()
+    {
+        QFETCH(bool, refusedOnce);
+        Env env;
+        env.runtimesAsNgPost = true;
+        QString error;
+        QVERIFY2(env.start(&error,
+                           QStringLiteral("sleep=500;write=40000"),
+                           { QStringLiteral("--slow-mode-ms"), QStringLiteral("20") }),
+                 qPrintable(error));
+        QueueScheduler scheduler(env.queue.get(), env.executor.get(), realBudget(env));
+        QSignalSpy started(env.executor.get(), &QueueExecutor::transferStarted);
+        const int bytes = 3000000;
+        const int articles = (bytes + 16383) / 16384;
+        const qint64 a = env.submit(env.post(QStringLiteral("active"), false, false, bytes));
+        const qint64 b = env.submit(env.post(QStringLiteral("urgent"), true));
+        QTRY_VERIFY_WITH_TIMEOUT(env.mock.receivedArticles().size() > 10, 20000);
+        const QString oldRun = env.queue->find(a)->runId;
+        if (refusedOnce)
+            QVERIFY(env.exec(QStringLiteral("CREATE TRIGGER refuse_switch BEFORE DELETE ON "
+                                            "post_queue_intents BEGIN SELECT RAISE(ABORT, "
+                                            "'injected'); END")));
+        QVERIFY(env.queue->postNow(b, env.queue->view()).ok());
+        if (refusedOnce) {
+            QTRY_VERIFY_WITH_TIMEOUT(scheduler.isTechnicallyPaused(), 30000);
+            QCOMPARE(env.queue->order(), (QList<qint64>{ a, b })); // nothing switched yet
+            QVERIFY(env.exec(QStringLiteral("DROP TRIGGER refuse_switch")));
+            scheduler.retryAfterTechnicalPause();
+        }
+        QTRY_VERIFY_WITH_TIMEOUT(!env.queue->find(b), 30000);
+        QTRY_VERIFY_WITH_TIMEOUT(!env.queue->find(a), 60000);
+        QVERIFY(!scheduler.isTechnicallyPaused());
+        QCOMPARE(startOrder(started), (QList<qint64>{ a, b, a }));
+        QCOMPARE(env.historyStatus(a), QStringLiteral("success"));
+        QCOMPARE(env.historyStatus(b), QStringLiteral("success"));
+        QCOMPARE(runsOf(env, a), 2);
+        QCOMPARE(
+            sqlValue(env.dbPath(),
+                     QStringLiteral("SELECT result FROM post_runs WHERE run_id='%1'").arg(oldRun))
+                .toString(),
+            QStringLiteral("interrupted"));
+        QVERIFY(sqlValue(
+                    env.dbPath(),
+                    QStringLiteral("SELECT active_ms FROM post_runs WHERE run_id='%1'").arg(oldRun))
+                    .toLongLong()
+                > 0);
+        // The old active's articles: each once, but the few on their way at its stop.
+        const int sentOfA = static_cast<int>(env.mock.receivedArticles().size())
+            - sqlValue(env.dbPath(),
+                       QStringLiteral("SELECT SUM(total_articles) FROM post_files WHERE post_id=%1")
+                           .arg(b))
+                  .toInt();
+        QVERIFY2(sentOfA >= articles && sentOfA <= articles + 2,
+                 qPrintable(QStringLiteral("%1 sent for %2").arg(sentOfA).arg(articles)));
+        QCOMPARE(sqlValue(env.dbPath(), QStringLiteral("SELECT COUNT(*) FROM post_queue_intents"))
+                     .toInt(),
+                 0);
+    }
 };
 
 NGPOST_TEST_MAIN_WITH(tst_PostingJobExecutor, beforeTests)

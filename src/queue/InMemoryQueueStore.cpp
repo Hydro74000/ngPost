@@ -93,6 +93,23 @@ QString InMemoryQueueStore::validateRuns(const QueueTransaction &transaction) co
     return {};
 }
 
+QString InMemoryQueueStore::checkSwitch(const SwitchGuard &guard, bool *reorder) const
+{
+    *reorder = false;
+    const auto intent = _intents.constFind(guard.queueId);
+    if (intent == _intents.cend() || intent->intentId != guard.intentId
+        || intent->state != PostNowIntent::State::Switching)
+        return QStringLiteral("intent_gone: %1").arg(guard.intentId);
+    if (guard.targetPostId == 0 || intent->targetPostId != guard.targetPostId
+        || intent->targetRecipeRevision != guard.targetRevision)
+        return {};
+    const auto target = _entries.constFind(guard.targetPostId);
+    *reorder = target != _entries.cend() && target->domain == Domain::Session && !target->held
+        && !target->blocked.isBlocked() && target->recipeRevision == guard.targetRevision
+        && target->lifecycle == guard.targetLifecycle;
+    return {};
+}
+
 QueueCommit InMemoryQueueStore::commit(const QueueTransaction &transaction)
 {
     QueueCommit result;
@@ -108,8 +125,12 @@ QueueCommit InMemoryQueueStore::commit(const QueueTransaction &transaction)
     result.error = validate(transaction);
     if (result.ok())
         result.error = validateRuns(transaction);
+    bool reorder = true;
+    if (result.ok() && transaction.switchGuard)
+        result.error = checkSwitch(*transaction.switchGuard, &reorder);
     if (!result.ok())
         return result;
+    result.switchReordered = transaction.switchGuard && reorder;
 
     for (QueueEntry entry : transaction.upserts) {
         if (entry.postId <= 0) {
@@ -154,6 +175,8 @@ QueueCommit InMemoryQueueStore::commit(const QueueTransaction &transaction)
     for (qint64 id : transaction.releases)
         _released.insert(id);
     for (const QueueTransaction::Order &order : transaction.orders) {
+        if (transaction.switchGuard && !reorder)
+            break; // its target no longer holds: the old active stays first
         QList<qint64> ids;
         for (qint64 id : order.ids)
             ids << result.assignedIds.value(id, id);

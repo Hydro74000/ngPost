@@ -318,6 +318,68 @@ private slots:
         QCOMPARE(reloaded.order(), QList<qint64>{ a });
     }
 
+    void aSwitchIsCheckedAgainAsTheHistoryHoldsIt_data()
+    {
+        QTest::addColumn<QString>("change");
+        QTest::newRow("target still valid") << QString();
+        QTest::newRow("target held behind the queue") << QStringLiteral("held");
+        QTest::newRow("target blocked behind the queue") << QStringLiteral("blocked");
+        QTest::newRow("intent gone") << QStringLiteral("gone");
+    }
+
+    //! A "post now" switch is checked again in its own transaction (lot
+    //! C6.11): its target goes first only as the history holds it; the run of
+    //! the old active ends interrupted with its time either way, the intent
+    //! goes; an intent gone writes nothing at all.
+    void aSwitchIsCheckedAgainAsTheHistoryHoldsIt()
+    {
+        QFETCH(QString, change);
+        Fixture f;
+        const qint64 a = f.add(QStringLiteral("a"));
+        const qint64 b = f.add(QStringLiteral("b"));
+        const qint64 c = f.add(QStringLiteral("c"));
+        QVERIFY(f.queue->engineActivate(a));
+        QVERIFY(f.queue->postNow(c, f.queue->view()).ok());
+        QVERIFY(f.queue->engineSetIntentSwitching());
+        const QString oldRun = f.queue->find(a)->runId;
+        if (change == QLatin1String("held"))
+            f.scalar(QStringLiteral("UPDATE post_queue SET held=1 WHERE post_id=?"), { c });
+        else if (change == QLatin1String("blocked"))
+            f.scalar(QStringLiteral("UPDATE post_queue SET blocked_reason='sources_missing' "
+                                    "WHERE post_id=?"),
+                     { c });
+        else if (change == QLatin1String("gone"))
+            f.scalar(QStringLiteral("DELETE FROM post_queue_intents"));
+        const bool committed = f.queue->engineCommitSwitch(true, 4200);
+        if (change == QLatin1String("gone")) {
+            QVERIFY(!committed);
+            QCOMPARE(f.queue->find(a)->runId, oldRun);
+            QCOMPARE(f.queue->find(a)->lifecycle, Lifecycle::Posting);
+            QCOMPARE(f.scalar(QStringLiteral("SELECT COUNT(*) FROM post_runs WHERE post_id=?"),
+                              { a })
+                         .toInt(),
+                     1);
+            return;
+        }
+        QVERIFY(committed);
+        const QList<qint64> expected = change.isEmpty() ? QList<qint64>{ c, a, b }
+                                                        : QList<qint64>{ a, c, b };
+        QCOMPARE(f.queue->order(), expected);
+        PostQueue reloaded(f.adapter.get(), QStringLiteral("queue-A"));
+        QVERIFY(reloaded.load());
+        QCOMPARE(reloaded.order(), expected);
+        QVERIFY(reloaded.intent().isNull());
+        QCOMPARE(f.scalar(QStringLiteral("SELECT result FROM post_runs WHERE run_id=?"), { oldRun })
+                     .toString(),
+                 QStringLiteral("interrupted"));
+        QCOMPARE(f.scalar(QStringLiteral("SELECT active_ms FROM post_runs WHERE run_id=?"),
+                          { oldRun })
+                     .toLongLong(),
+                 qint64(4200));
+        QVERIFY(f.queue->find(a)->runId != oldRun);
+        QVERIFY(f.queue->find(a)->transferManifestEngaged);
+    }
+
     void anInterruptionRenewsTheRunOnce()
     {
         Fixture f;

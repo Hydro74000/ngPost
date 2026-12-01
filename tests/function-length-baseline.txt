@@ -1143,10 +1143,11 @@
 42	src/history/PostHistoryStoreQueue.cpp	PostHistoryStore::_admitExistingQueueEntry( QSqlDatabase & db , QueueEntry & entry , QString * error , bool finalizationOnly)
 87	src/history/PostHistoryStoreQueue.cpp	PostHistoryStore::_admitQueueEntry( QSqlDatabase & db , QueueEntry & entry , QString * error)
 34	src/history/PostHistoryStoreQueue.cpp	PostHistoryStore::_appendToQueue( QSqlDatabase & db , const QString & queueId , Domain domain , const QList<qint64> & ids , QString * error)
-94	src/history/PostHistoryStoreQueue.cpp	PostHistoryStore::_applyQueueTransaction( QSqlDatabase & db , const QueueTransaction & transaction , QueueCommit & result)
+95	src/history/PostHistoryStoreQueue.cpp	PostHistoryStore::_applyQueueTransaction( QSqlDatabase & db , const QueueTransaction & transaction , QueueCommit & result)
 33	src/history/PostHistoryStoreQueue.cpp	PostHistoryStore::_checkPreconditions( QSqlDatabase & db , const QueueTransaction & transaction , QString * error)
 26	src/history/PostHistoryStoreQueue.cpp	PostHistoryStore::_checkQueuedRun( QSqlDatabase & db , qint64 postId , const QString & runId , QString * error)
 17	src/history/PostHistoryStoreQueue.cpp	PostHistoryStore::_checkRestoreGuards( QSqlDatabase & db , const QueueTransaction & transaction , QString * error)
+43	src/history/PostHistoryStoreQueue.cpp	PostHistoryStore::_checkSwitch( QSqlDatabase & db , const SwitchGuard & guard , bool * reorder , QString * error)
 37	src/history/PostHistoryStoreQueue.cpp	PostHistoryStore::_engageFinalizationOnly( QSqlDatabase & db , qint64 postId , QString * error)
 39	src/history/PostHistoryStoreQueue.cpp	PostHistoryStore::_finishQueuedRun( QSqlDatabase & db , const FinalizationStep & step , QString * error)
 91	src/history/PostHistoryStoreQueue.cpp	PostHistoryStore::_migrateToV6( QSqlDatabase & db , QString * error)
@@ -1174,6 +1175,7 @@
 97	src/history/PostHistoryStoreQueue.cpp	PostHistoryStore::_writeQueueEntry( QSqlDatabase & db , const QueueEntry & entry , bool insert , QString * error , bool runFollows)
 28	src/history/PostHistoryStoreQueue.cpp	PostHistoryStore::_writeQueueIntent( QSqlDatabase & db , const QueueTransaction & transaction , QString * error)
 23	src/history/PostHistoryStoreQueue.cpp	PostHistoryStore::_writeQueueOrder( QSqlDatabase & db , const QString & queueId , Domain domain , const QList<qint64> & ids , quint64 revision , QString * error)
+13	src/history/PostHistoryStoreQueue.cpp	PostHistoryStore::_writeQueueOrders( QSqlDatabase & db , const QueueTransaction & transaction , QueueCommit & result)
 44	src/history/PostHistoryStoreQueue.cpp	PostHistoryStore::claimOrphanPosts( const QString & fromOwnerId , const QString & toOwnerId , QString * error)
 26	src/history/PostHistoryStoreQueue.cpp	PostHistoryStore::claimOwnerlessPosts( const QString & toOwnerId , QString * error)
 94	src/history/PostHistoryStoreQueue.cpp	PostHistoryStore::claimQueue( const QString & fromQueueId , const QString & fromOwnerId , const QString & toQueueId , const QString & toOwnerId , Domain sessionDomain , QString * error)
@@ -1964,7 +1966,7 @@
 1	src/postinfo/PostInfoTemplate.h	PostInfoTemplate::Token::isMeta() const
 6	src/queue/FakeQueueExecutor.cpp	queue::FakeQueueExecutor::abandonPlanning( qint64 postId , const QString & runId)
 12	src/queue/FakeQueueExecutor.cpp	queue::FakeQueueExecutor::ackFinalized( qint64 postId , bool ok , const QString & error)
-9	src/queue/FakeQueueExecutor.cpp	queue::FakeQueueExecutor::ackQuiesced( qint64 postId , bool ok , bool manifestEngaged)
+9	src/queue/FakeQueueExecutor.cpp	queue::FakeQueueExecutor::ackQuiesced( qint64 postId , bool ok , bool manifestEngaged , qint64 activeMs)
 9	src/queue/FakeQueueExecutor.cpp	queue::FakeQueueExecutor::ackStep( qint64 postId , bool ok , qint64 bytes , const QString & error)
 13	src/queue/FakeQueueExecutor.cpp	queue::FakeQueueExecutor::ackTransferFinished( qint64 postId , bool success)
 9	src/queue/FakeQueueExecutor.cpp	queue::FakeQueueExecutor::ackTransferStarted( qint64 postId)
@@ -1989,7 +1991,8 @@
 1	src/queue/FakeQueueExecutor.h	queue::FakeQueueExecutor::commands() const
 1	src/queue/FakeQueueExecutor.h	queue::FakeQueueExecutor::holdsUnsettledWork( qint64 postId) const
 7	src/queue/FakeQueueExecutor.h	queue::FakeQueueExecutor::setUnsettled( qint64 postId , bool unsettled = true)
-77	src/queue/InMemoryQueueStore.cpp	queue::InMemoryQueueStore::commit( const QueueTransaction & transaction)
+16	src/queue/InMemoryQueueStore.cpp	queue::InMemoryQueueStore::checkSwitch( const SwitchGuard & guard , bool * reorder) const
+83	src/queue/InMemoryQueueStore.cpp	queue::InMemoryQueueStore::commit( const QueueTransaction & transaction)
 5	src/queue/InMemoryQueueStore.cpp	queue::InMemoryQueueStore::failNextCommits( int count , const QString & error)
 23	src/queue/InMemoryQueueStore.cpp	queue::InMemoryQueueStore::loadSnapshot( const QString & queueId , QString * error) const
 4	src/queue/InMemoryQueueStore.cpp	queue::InMemoryQueueStore::orderKey( const QString & queueId , Domain domain)
@@ -2019,7 +2022,7 @@
 4	src/queue/PostQueue.cpp	queue::PostQueue::activeEntry() const
 18	src/queue/PostQueue.cpp	queue::PostQueue::addLeaving( QueueTransaction & tx , const QList<qint64> & ids) const
 14	src/queue/PostQueue.cpp	queue::PostQueue::admitEntry( QueueEntry entry)
-66	src/queue/PostQueue.cpp	queue::PostQueue::apply( const QueueTransaction & transaction , QueueCommit * result)
+71	src/queue/PostQueue.cpp	queue::PostQueue::apply( const QueueTransaction & transaction , QueueCommit * result)
 15	src/queue/PostQueue.cpp	queue::PostQueue::cancelPostNow( const QString & intentId)
 7	src/queue/PostQueue.cpp	queue::PostQueue::capabilityOf( Action action , qint64 postId) const
 9	src/queue/PostQueue.cpp	queue::PostQueue::checkAction( Action action , const QList<qint64> & ids) const
@@ -2031,7 +2034,7 @@
 16	src/queue/PostQueue.cpp	queue::PostQueue::engineActivate( qint64 postId)
 13	src/queue/PostQueue.cpp	queue::PostQueue::engineBeginPreparation( qint64 postId , const ArtifactSetRef & set)
 22	src/queue/PostQueue.cpp	queue::PostQueue::engineBlock( qint64 postId , const BlockReason & reason , Lifecycle lifecycle)
-28	src/queue/PostQueue.cpp	queue::PostQueue::engineCommitSwitch( bool manifestEngaged)
+39	src/queue/PostQueue.cpp	queue::PostQueue::engineCommitSwitch( bool manifestEngaged , qint64 activeMs)
 12	src/queue/PostQueue.cpp	queue::PostQueue::engineDropIntent( const QString & reason)
 15	src/queue/PostQueue.cpp	queue::PostQueue::engineFailPreparation( qint64 postId , PrepStep step , const QString & error)
 17	src/queue/PostQueue.cpp	queue::PostQueue::engineFinishFinalization( qint64 postId , const QString & runId , FinalizationStep :: Kind kind)

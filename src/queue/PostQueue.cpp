@@ -307,7 +307,11 @@ bool PostQueue::apply(const QueueTransaction &transaction, QueueCommit *result)
         removedIds << step.postId;
     for (qint64 id : removedIds)
         _entries.remove(id);
+    // A switch's order only where the store found its target still holding.
+    const bool ordersWritten = !transaction.switchGuard || commit.switchReordered;
     for (const QueueTransaction::Order &o : transaction.orders) {
+        if (!ordersWritten)
+            break;
         QList<qint64> ids;
         for (qint64 id : o.ids)
             ids << commit.assignedIds.value(id, id);
@@ -325,7 +329,8 @@ bool PostQueue::apply(const QueueTransaction &transaction, QueueCommit *result)
     for (qint64 id : removedIds)
         emit entryRemoved(id);
     for (const QueueTransaction::Order &o : transaction.orders)
-        emit orderChanged(o.queueId, o.domain);
+        if (ordersWritten)
+            emit orderChanged(o.queueId, o.domain);
     if (intentChanges)
         emit intentChanged();
     emit changed();
@@ -984,7 +989,7 @@ bool PostQueue::engineSetIntentSwitching()
     return apply(tx);
 }
 
-bool PostQueue::engineCommitSwitch(bool manifestEngaged)
+bool PostQueue::engineCommitSwitch(bool manifestEngaged, qint64 activeMs)
 {
     const QueueEntry *active = activeEntry();
     if (_intent.isNull() || !active)
@@ -995,12 +1000,19 @@ bool PostQueue::engineCommitSwitch(bool manifestEngaged)
     old.slot = Slot::None;
     old.transferManifestEngaged = old.transferManifestEngaged || manifestEngaged;
 
+    // Interruption, its time, the next run, the order and the end of the
+    // intent in one transaction, which checks the intent and the target again
+    // as the history holds them (lot C6.11).
     QueueTransaction tx;
     tx.expectedRuns.insert(old.postId, old.runId);
     tx.expectedRevisions.insert(old.postId, old.recipeRevision);
     tx.upserts << old;
     tx.renewRuns << old.postId;
+    tx.interruptedActiveMs.insert(old.postId, qMax<qint64>(0, activeMs));
     tx.dropIntentId = _intent.intentId;
+    SwitchGuard guard;
+    guard.intentId = _intent.intentId;
+    guard.queueId = _sessionQueueId;
     const QueueEntry *target = find(_intent.targetPostId);
     if (intentTargetValid() && target->isReady()) {
         QList<qint64> newOrder = order(Domain::Session);
@@ -1009,7 +1021,11 @@ bool PostQueue::engineCommitSwitch(bool manifestEngaged)
         newOrder.prepend(old.postId);
         newOrder.prepend(_intent.targetPostId);
         tx.orders << orderUpdate(resolve(Domain::Session, {}), newOrder);
+        guard.targetPostId = target->postId;
+        guard.targetRevision = _intent.targetRecipeRevision;
+        guard.targetLifecycle = target->lifecycle;
     }
+    tx.switchGuard = guard;
     return apply(tx);
 }
 

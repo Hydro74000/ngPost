@@ -463,6 +463,11 @@ bool PostHistoryStore::_applyQueueTransaction(QSqlDatabase &db,
 {
     if (!_checkPreconditions(db, transaction, &result.error))
         return false;
+    bool reorder = true;
+    if (transaction.switchGuard
+        && !_checkSwitch(db, *transaction.switchGuard, &reorder, &result.error))
+        return false;
+    result.switchReordered = transaction.switchGuard && reorder;
     for (qint64 postId : transaction.normalizeArticles)
         if (!_normalizeCaughtArticles(db, postId, &result.error))
             return false;
@@ -539,6 +544,19 @@ bool PostHistoryStore::_applyQueueTransaction(QSqlDatabase &db,
     for (const FinalizationStep &step : transaction.finalizations)
         if (!_finishQueuedRun(db, step, &result.error))
             return false;
+    // A switch whose target no longer holds keeps the old active first.
+    if ((!transaction.switchGuard || reorder) && !_writeQueueOrders(db, transaction, result))
+        return false;
+    for (qint64 postId : transaction.releases)
+        if (!_releaseQueuedPost(db, postId, &result.error))
+            return false;
+    return _writeQueueIntent(db, transaction, &result.error);
+}
+
+bool PostHistoryStore::_writeQueueOrders(QSqlDatabase &db,
+                                         const QueueTransaction &transaction,
+                                         QueueCommit &result)
+{
     for (const QueueTransaction::Order &order : transaction.orders) {
         QList<qint64> ids;
         for (qint64 id : order.ids)
@@ -546,10 +564,7 @@ bool PostHistoryStore::_applyQueueTransaction(QSqlDatabase &db,
         if (!_writeQueueOrder(db, order.queueId, order.domain, ids, order.revision, &result.error))
             return false;
     }
-    for (qint64 postId : transaction.releases)
-        if (!_releaseQueuedPost(db, postId, &result.error))
-            return false;
-    return _writeQueueIntent(db, transaction, &result.error);
+    return true;
 }
 
 //! Every operation on a run states the run it was issued for: F1, F3 and
@@ -587,6 +602,50 @@ bool PostHistoryStore::_checkPreconditions(QSqlDatabase &db,
         }
     }
     return _checkRestoreGuards(db, transaction, error);
+}
+
+bool PostHistoryStore::_checkSwitch(QSqlDatabase &db,
+                                    const SwitchGuard &guard,
+                                    bool *reorder,
+                                    QString *error)
+{
+    *reorder = false;
+    QSqlQuery intent(db);
+    intent.prepare(QStringLiteral("SELECT target_post_id, target_recipe_revision FROM "
+                                  "post_queue_intents WHERE intent_id=? AND queue_id=? AND "
+                                  "state='switching'"));
+    intent.addBindValue(guard.intentId);
+    intent.addBindValue(guard.queueId);
+    if (!intent.exec()) {
+        _setQueryError(error, intent);
+        return false;
+    }
+    if (!intent.next()) {
+        if (error)
+            *error = QStringLiteral("intent_gone: %1").arg(guard.intentId);
+        return false;
+    }
+    const qint64 target = intent.value(0).toLongLong();
+    const quint64 revision = static_cast<quint64>(intent.value(1).toLongLong());
+    if (guard.targetPostId == 0 || target != guard.targetPostId || revision != guard.targetRevision)
+        return true; // kept first: the old active
+    // The target as the history holds it, not as memory says.
+    QSqlQuery entry(db);
+    entry.prepare(QStringLiteral("SELECT queue_id, restore_state, held, blocked_reason, "
+                                 "recipe_revision, stage FROM post_queue WHERE post_id=?"));
+    entry.addBindValue(target);
+    if (!entry.exec()) {
+        _setQueryError(error, entry);
+        return false;
+    }
+    if (!entry.next())
+        return true;
+    *reorder = entry.value(0).toString() == guard.queueId
+        && entry.value(1).toString() == QLatin1String("session") && entry.value(2).toInt() == 0
+        && entry.value(3).toString().isEmpty()
+        && static_cast<quint64>(entry.value(4).toLongLong()) == guard.targetRevision
+        && entry.value(5).toString() == lifecycleName(guard.targetLifecycle);
+    return true;
 }
 
 bool PostHistoryStore::setRunScratchNzb(const QString &runId,

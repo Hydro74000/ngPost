@@ -68,6 +68,18 @@ struct FinalizationStep
     Kind kind = Kind::Complete;
 };
 
+//! A "post now" switch, checked again in the store's own transaction (lot
+//! C6.11): its intent must still be there, switching, or nothing is written;
+//! its target goes first only if it still is what the switch saw.
+struct SwitchGuard
+{
+    QString intentId;
+    QString queueId;
+    qint64 targetPostId = 0; //!< 0: the switch found its target gone already
+    quint64 targetRevision = 0;
+    Lifecycle targetLifecycle = Lifecycle::Prepared; //!< ready, as the switch saw it
+};
+
 struct QueueTransaction
 {
     struct Order
@@ -146,6 +158,8 @@ struct QueueTransaction
 
     std::optional<PostNowIntent> setIntent;
     QString dropIntentId;
+    //! A switch: its orders are written only if its target still holds.
+    std::optional<SwitchGuard> switchGuard;
 
     // --- restoration of a queue taken up again (lot C6.4) ---
     //! Post id -> the facts its restoration was decided on: anything else in
@@ -193,6 +207,9 @@ struct QueueCommit
     //! post id -> NZB destination the store chose and reserved for an
     //! admission or an edit: the one asked, or <name>_N.nzb (lot C5.9)
     QHash<qint64, QString> destinations;
+
+    //! A switch's target went first (its orders written), or stayed behind.
+    bool switchReordered = false;
 
     //! Why a failed transaction failed, when that is known (lot C5.11).
     using Refusal = CommitRefusal;

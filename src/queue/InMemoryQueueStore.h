@@ -66,6 +66,9 @@ public:
 
 private:
     QString validateRuns(const QueueTransaction &transaction) const;
+    //! As the history checks a switch (lot C6.11): an error when its intent is
+    //! gone; @p reorder, whether its target still holds.
+    QString checkSwitch(const SwitchGuard &guard, bool *reorder) const;
 
     static QString orderKey(const QString &queueId, Domain domain);
     QString validate(const QueueTransaction &transaction) const;

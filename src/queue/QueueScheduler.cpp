@@ -839,7 +839,7 @@ bool QueueScheduler::recordQuiesced(qint64 postId,
     // A kept run ends interrupted with its transfer time; its successor resumes
     // the transfer manifest when one was engaged (plan_queue.md §6.2).
     switch (why) {
-    case PendingStop::SwitchActive: written = _queue->engineCommitSwitch(manifest); break;
+    case PendingStop::SwitchActive: written = _queue->engineCommitSwitch(manifest, activeMs); break;
     case PendingStop::Hold:
         written = _queue
                       ->engineKeepForRestart(postId, runId, activeMs, manifest, true, wasTransfer);

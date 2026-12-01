@@ -87,7 +87,10 @@ public:
     bool ackTransferStarted(qint64 postId);
     bool ackTransferFinished(qint64 postId, bool success = true);
     bool ackFinalized(qint64 postId, bool ok = true, const QString &error = {});
-    bool ackQuiesced(qint64 postId, bool ok = true, bool manifestEngaged = false);
+    bool ackQuiesced(qint64 postId,
+                     bool ok = true,
+                     bool manifestEngaged = false,
+                     qint64 activeMs = 0);
 
 private:
     struct Simulated

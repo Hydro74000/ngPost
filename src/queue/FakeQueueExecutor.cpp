@@ -278,13 +278,13 @@ bool FakeQueueExecutor::ackFinalized(qint64 postId, bool ok, const QString &erro
     return true;
 }
 
-bool FakeQueueExecutor::ackQuiesced(qint64 postId, bool ok, bool manifestEngaged)
+bool FakeQueueExecutor::ackQuiesced(qint64 postId, bool ok, bool manifestEngaged, qint64 activeMs)
 {
     const Command *c = last(Command::Kind::Interrupt, postId);
     if (!c)
         return false;
     const QString runId = c->runId;
-    emit quiesced(postId, runId, ok, manifestEngaged);
+    emit quiesced(postId, runId, ok, manifestEngaged, activeMs);
     return true;
 }
 

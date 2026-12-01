@@ -31,6 +31,7 @@ namespace queue
 {
 struct QueueEntry;
 struct QueueTransaction;
+struct SwitchGuard;
 struct QueueSnapshot;
 struct RunOutcome;
 struct AttemptResult;
@@ -950,6 +951,16 @@ private:
     bool _checkPreconditions(QSqlDatabase &db,
                              const queue::QueueTransaction &transaction,
                              QString *error);
+    //! The orders of @p transaction, admissions' placeholders resolved.
+    bool _writeQueueOrders(QSqlDatabase &db,
+                           const queue::QueueTransaction &transaction,
+                           queue::QueueCommit &result);
+    //! A "post now" switch (lot C6.11): its intent still there, switching,
+    //! or false; @p reorder, whether its target still is what it saw.
+    bool _checkSwitch(QSqlDatabase &db,
+                      const queue::SwitchGuard &guard,
+                      bool *reorder,
+                      QString *error);
     bool _checkQueuedRun(QSqlDatabase &db, qint64 postId, const QString &runId, QString *error);
     bool _recordAttemptResult(QSqlDatabase &db,
                               const queue::AttemptResult &attempt,

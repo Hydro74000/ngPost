@@ -276,6 +276,27 @@ private slots:
         QCOMPARE(f.state(b), Lifecycle::Posting);
     }
 
+    //! The time the old active sent is kept with its interruption, in the
+    //! switch's own transaction (lot C6.11).
+    void aSwitchKeepsTheTimeTheOldActiveSent()
+    {
+        Fixture f;
+        const qint64 a = f.add(QStringLiteral("a"));
+        const qint64 b = f.add(QStringLiteral("b"));
+        settle();
+        QVERIFY(f.executor.ackTransferStarted(a));
+        settle();
+        QVERIFY(f.queue.postNow(b, f.queue.view()).ok());
+        settle();
+        QVERIFY(f.executor.last(Kind::Interrupt, a));
+        const QString oldRun = f.queue.find(a)->runId;
+        QVERIFY(f.executor.ackQuiesced(a, true, true, 4200));
+        settle();
+        QCOMPARE(f.store.keptActiveMs(oldRun), qint64(4200));
+        QCOMPARE(f.queue.order(), (QList<qint64>{ b, a }));
+        QCOMPARE(f.state(b), Lifecycle::Posting);
+    }
+
     void postNowIsDroppedWhenTheActiveEndsFirst()
     {
         Fixture f;
