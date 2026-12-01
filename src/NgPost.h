@@ -652,7 +652,9 @@ private:
     int _admissionRetryBaseMs = 1000; //!< doubled at each retry, 30 s at most
     //! A monitored file the queue refused: asked again later, the watcher
     //! having already counted it as seen.
-    void _retryMonitoredAdmission(const QFileInfo &fileInfo, const QString &monitorFolder);
+    void _retryMonitoredAdmission(const QFileInfo &fileInfo,
+                                  const QString &monitorFolder,
+                                  quint64 arrival = 0);
     //! Something will still happen without the user: not only blocked or held.
     bool _queueCanProgress() const;
 #ifdef NGPOST_TESTING
@@ -1169,10 +1171,12 @@ public:
         QString error;
     };
     //! A new post enters the queue (queue engine only); @p view follows it.
+    //! @p autoArrival: the Auto Posting line of a monitored file (72.1).
     QueueAdmission admitPost(const PostingJobOptions &options,
                              queue::Origin origin,
                              int tabNumber = 0,
-                             PostingWidget *view = nullptr);
+                             PostingWidget *view = nullptr,
+                             quint64 autoArrival = 0);
     //! A post of the history enters the queue again to be resumed.
     //! A post of the history everything was posted for, never finalized: queued
     //! for its finalization alone, nothing sent (lot C6.5).
@@ -1275,7 +1279,8 @@ private slots:
 private:
     void _loadTanslators();
 
-    void _post(const QFileInfo &fileInfo, const QString &monitorFolder = "");
+    //! @p arrival: its line in the Auto Posting tab, 0 when it has none.
+    void _post(const QFileInfo &fileInfo, const QString &monitorFolder = "", quint64 arrival = 0);
     //! The packing of a monitored post: the Auto Posting tab's in the GUI, the
     //! command line's otherwise.
     void _packMonitoredPost(PostingJobOptions &options);

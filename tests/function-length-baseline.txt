@@ -104,7 +104,7 @@
 34	src/NgPost.cpp	NgPost::_parseConfigVpnKey( const QString & opt , QString val , ConfigParseState & state)
 54	src/NgPost.cpp	NgPost::_parseServerKey( const QString & opt , QString val , ConfigParseState & state)
 20	src/NgPost.cpp	NgPost::_parseVpnProfileKey( const QString & opt , QString val , ConfigParseState & state)
-60	src/NgPost.cpp	NgPost::_post( const QFileInfo & fileInfo , const QString & monitorFolder)
+60	src/NgPost.cpp	NgPost::_post( const QFileInfo & fileInfo , const QString & monitorFolder , quint64 arrival)
 35	src/NgPost.cpp	NgPost::_prepareCliOutput( const QCommandLineParser & parser)
 10	src/NgPost.cpp	NgPost::_prepareNextPacking()
 34	src/NgPost.cpp	NgPost::_printHistory( bool jsonOutput)
@@ -181,7 +181,7 @@
 6	src/NgPost.cpp	NgPost::onErrorConnecting( const QString & err)
 4	src/NgPost.cpp	NgPost::onLog( const QString & msg , bool newline)
 21	src/NgPost.cpp	NgPost::onNetworkAccessibleChanged( QNetworkAccessManager :: NetworkAccessibility accessible)
-48	src/NgPost.cpp	NgPost::onNewFileToProcess( const QFileInfo & fileInfo)
+51	src/NgPost.cpp	NgPost::onNewFileToProcess( const QFileInfo & fileInfo)
 35	src/NgPost.cpp	NgPost::onPackingDone()
 46	src/NgPost.cpp	NgPost::onPostingJobFinished()
 12	src/NgPost.cpp	NgPost::onPostingJobStarted()
@@ -366,7 +366,7 @@
 30	src/NgPostQueue.cpp	NgPost::_removeQueuedPosts( bool monitoredOnly)
 19	src/NgPostQueue.cpp	NgPost::_restoreHooks() const
 54	src/NgPostQueue.cpp	NgPost::_restorePersistedQueue( bool gui)
-24	src/NgPostQueue.cpp	NgPost::_retryMonitoredAdmission( const QFileInfo & fileInfo , const QString & monitorFolder)
+26	src/NgPostQueue.cpp	NgPost::_retryMonitoredAdmission( const QFileInfo & fileInfo , const QString & monitorFolder , quint64 arrival)
 33	src/NgPostQueue.cpp	NgPost::_runtimeTools( const PersistedQueueOptions & recipe , PostingJobOptions & job) const
 21	src/NgPostQueue.cpp	NgPost::_sayResourcesBlock( const QueueEntry & entry)
 23	src/NgPostQueue.cpp	NgPost::_secretFiles( qint64 postId , bool * unread) const
@@ -376,7 +376,7 @@
 8	src/NgPostQueue.cpp	NgPost::_storeAccess() const
 10	src/NgPostQueue.cpp	NgPost::_toolsMissing( const QueueEntry & entry) const
 38	src/NgPostQueue.cpp	NgPost::admitFinalizationOnly( qint64 postId , const PostHistoryStore :: PostDetails & details , const QString & nzbPath , const QList<QString> & groups , PostingWidget * view)
-23	src/NgPostQueue.cpp	NgPost::admitPost( const PostingJobOptions & options , Origin origin , int tabNumber , PostingWidget * view)
+30	src/NgPostQueue.cpp	NgPost::admitPost( const PostingJobOptions & options , Origin origin , int tabNumber , PostingWidget * view , quint64 autoArrival)
 36	src/NgPostQueue.cpp	NgPost::admitResume( qint64 postId , const PostingJobOptions & options , Origin origin , PostingWidget * view , const QList<PersistedSource> & recorded , bool finalizationOnly)
 20	src/NgPostQueue.cpp	NgPost::clearRestoredLot( bool discardArchives , QString * why)
 22	src/NgPostQueue.cpp	NgPost::closeQueueKeeping( bool letTransferFinish)
@@ -1284,7 +1284,7 @@
 12	src/hmi/AutoPostWidget.cpp	AutoPostWidget::handleDropEvent( QDropEvent * e)
 16	src/hmi/AutoPostWidget.cpp	AutoPostWidget::handleKeyEvent( QKeyEvent * keyEvent)
 69	src/hmi/AutoPostWidget.cpp	AutoPostWidget::init()
-8	src/hmi/AutoPostWidget.cpp	AutoPostWidget::newFileToProcess( const QFileInfo & fileInfo)
+10	src/hmi/AutoPostWidget.cpp	AutoPostWidget::newFileToProcess( const QFileInfo & fileInfo)
 18	src/hmi/AutoPostWidget.cpp	AutoPostWidget::onAddMonitoringFolder()
 6	src/hmi/AutoPostWidget.cpp	AutoPostWidget::onCompressToggled( bool checked)
 8	src/hmi/AutoPostWidget.cpp	AutoPostWidget::onDelFilesToggled( bool checked)
@@ -1303,6 +1303,7 @@
 8	src/hmi/AutoPostWidget.cpp	AutoPostWidget::refreshPendingColors()
 18	src/hmi/AutoPostWidget.cpp	AutoPostWidget::retranslate()
 10	src/hmi/AutoPostWidget.cpp	AutoPostWidget::retranslatePostInfoTexts()
+10	src/hmi/AutoPostWidget.cpp	AutoPostWidget::tagArrival( quint64 arrival , qint64 postId)
 14	src/hmi/AutoPostWidget.cpp	AutoPostWidget::tagRow( const QString & path , qint64 postId)
 33	src/hmi/AutoPostWidget.cpp	AutoPostWidget::udatePostingParams()
 16	src/hmi/AutoPostWidget.cpp	AutoPostWidget::updateBlockedJob( const QString & path , const QString & why , qint64 postId)

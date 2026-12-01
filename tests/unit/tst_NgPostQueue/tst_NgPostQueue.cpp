@@ -30,6 +30,7 @@
 #include <QDir>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QRegularExpression>
 #include <QScopeGuard>
 #include <QSignalSpy>
 #include <QSqlDatabase>
@@ -1504,6 +1505,58 @@ private slots:
         other.par2Path = parpar;
         env.ngPost->runtimeToolsForTest(recipe, other);
         QVERIFY(other.par2Path != parpar);
+    }
+
+    //! End to end, as the configuration names it: a wrapper with a neutral
+    //! name configured for ParPar is what a queued post runs, with ParPar's
+    //! arguments (review 72.2).
+    void aConfiguredPar2WrapperRunsWithItsEngineArguments()
+    {
+        Env env;
+        const QString root = env.sandbox.rootPath();
+#ifdef Q_OS_WIN
+        const QString wrapper = root + QStringLiteral("/par2-wrapper.exe");
+#else
+        const QString wrapper = root + QStringLiteral("/par2-wrapper");
+#endif
+        QVERIFY(QFile::copy(QCoreApplication::applicationFilePath(), wrapper));
+        const QString argsFile = root + QStringLiteral("/wrapper.args");
+        qputenv("NGPOST_FAKE_TOOLS", "1");
+        qputenv("NGPOST_FAKE_PAR2",
+                QStringLiteral("args=%1;write=4000").arg(argsFile).toLocal8Bit());
+        const auto unset = qScopeGuard([] {
+            qunsetenv("NGPOST_FAKE_TOOLS");
+            qunsetenv("NGPOST_FAKE_PAR2");
+        });
+        QVERIFY(QDir().mkpath(root + QStringLiteral("/tmp")));
+        QString error;
+        QVERIFY2(env.start(&error,
+                           {},
+                           QStringLiteral(
+                               "PAR2_TOOL = parpar\nPAR2_SOURCE = custom\nPAR2_PATH = %1\n"
+                               "TMP_DIR = %2\n")
+                               .arg(wrapper, root + QStringLiteral("/tmp"))),
+                 qPrintable(error));
+        const QFileInfo file = env.source(QStringLiteral("wrapped"));
+        PostingJobOptions options = env.ngPost->monitoredPostOptionsForTest(file);
+        options.doCompress = false;
+        options.doPar2 = true;
+        options.files = { file };
+        options.inputPaths = { file.absoluteFilePath() };
+        options.nzbFilePath = root + QStringLiteral("/wrapped.nzb");
+        QCOMPARE(options.par2Path, wrapper);
+        const NgPost::QueueAdmission admission = env.ngPost->admitPost(options, Origin::Cli);
+        QVERIFY2(admission.accepted, qPrintable(admission.error));
+        QTRY_VERIFY_WITH_TIMEOUT(QFileInfo::exists(root + QStringLiteral("/wrapped.nzb")), 30000);
+        QFile args(argsFile);
+        QVERIFY(args.open(QIODevice::ReadOnly));
+        const QStringList lines = QString::fromLocal8Bit(args.readAll())
+                                      .split(QLatin1Char('\n'), Qt::SkipEmptyParts);
+        // ParPar's "-r<n>%" and "-o", never par2cmdline's "c" verb.
+        QVERIFY2(!lines.filter(QRegularExpression(QStringLiteral("^-r\\d+%$"))).isEmpty()
+                     && lines.contains(QStringLiteral("-o")),
+                 qPrintable(lines.join(QLatin1Char(' '))));
+        QVERIFY(!lines.contains(QStringLiteral("c")));
     }
 
     //! Prepared, then taken out before any transfer: its archives go at once,

@@ -943,7 +943,8 @@ void NgPost::_freezePostInfo(PostingJobOptions &job) const
 NgPost::QueueAdmission NgPost::admitPost(const PostingJobOptions &options,
                                          Origin origin,
                                          int tabNumber,
-                                         PostingWidget *view)
+                                         PostingWidget *view,
+                                         quint64 autoArrival)
 {
     // A confirmation may run a nested event loop: no shutdown in that gap.
     const auto hold = holdShutdown();
@@ -957,9 +958,15 @@ NgPost::QueueAdmission NgPost::admitPost(const PostingJobOptions &options,
     // close if the post leaves without a transfer.
     if (admission.accepted && origin == Origin::Auto && !options.files.isEmpty()) {
         _autoRows.insert(admission.postId, options.files.first().absoluteFilePath());
-        if (_hmi) // its line knows its post from now on (review 70.4)
+        // Its line knows its post from now on: the line of this very arrival
+        // when it is known, whatever came at that path meanwhile (70.4, 72.1).
+        if (_hmi && autoArrival)
+            _hmi->autoWidget()->tagArrival(autoArrival, admission.postId);
+        else if (_hmi)
             _hmi->autoWidget()->tagRow(options.files.first().absoluteFilePath(), admission.postId);
     }
+#else
+    Q_UNUSED(autoArrival)
 #endif
     return admission;
 }
@@ -1444,7 +1451,9 @@ void NgPost::_onQueueRuntimeEnded(qint64 postId, PostingJob *job)
     emit postingStateChanged();
 }
 
-void NgPost::_retryMonitoredAdmission(const QFileInfo &fileInfo, const QString &monitorFolder)
+void NgPost::_retryMonitoredAdmission(const QFileInfo &fileInfo,
+                                      const QString &monitorFolder,
+                                      quint64 arrival)
 {
     const QString path = fileInfo.absoluteFilePath();
     const int attempt = ++_admissionRetries[path];
@@ -1458,14 +1467,14 @@ void NgPost::_retryMonitoredAdmission(const QFileInfo &fileInfo, const QString &
     }
     const int delayMs = std::min(_admissionRetryBaseMs << (attempt - 1), 30000);
     const quint64 generation = _monitorGeneration;
-    QTimer::singleShot(delayMs, this, [this, fileInfo, monitorFolder, generation] {
+    QTimer::singleShot(delayMs, this, [this, fileInfo, monitorFolder, generation, arrival] {
         if (generation != _monitorGeneration || !QFileInfo::exists(fileInfo.absoluteFilePath())) {
             // Monitoring stopped, or the file left.
             _admissionRetries.remove(fileInfo.absoluteFilePath());
             maybeFinishApplication();
             return;
         }
-        _post(fileInfo, monitorFolder);
+        _post(fileInfo, monitorFolder, arrival);
     });
 }
 

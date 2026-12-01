@@ -41,6 +41,7 @@ class AutoPostWidget : public QWidget
 {
     Q_OBJECT
 private:
+    quint64 _arrivals = 0; //!< lines added for monitored files so far
     Ui::AutoPostWidget *_ui;
 
     //! Post info file for the whole auto-post run: one choice, applied to
@@ -71,7 +72,10 @@ public:
 
     void udatePostingParams();
 
-    void newFileToProcess(const QFileInfo &fileInfo);
+    //! Its line, and the number of this arrival: what its admission names (72.1).
+    quint64 newFileToProcess(const QFileInfo &fileInfo);
+    //! The line of arrival @p arrival is post @p postId's from now on.
+    void tagArrival(quint64 arrival, qint64 postId);
     void updateStartedJob(const QString &path, qint64 postId = 0);
     //! The line of @p path waiting for its post, @p postId from now on.
     void tagRow(const QString &path, qint64 postId);

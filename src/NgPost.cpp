@@ -1779,12 +1779,15 @@ void NgPost::onNewFileToProcess(const QFileInfo & fileInfo)
         return;
     }
 
+    quint64 arrival = 0;
 #ifdef __USE_HMI__
     if (_hmi)
-        _hmi->autoWidget()->newFileToProcess(fileInfo);
+        arrival = _hmi->autoWidget()->newFileToProcess(fileInfo);
 #endif
     _log(tr("Processing new incoming file: %1").arg(fileInfo.absoluteFilePath()));
-    _post(fileInfo, _monitor_nzb_folders ? QDir(fileInfo.absolutePath()).dirName() : QString());
+    _post(fileInfo,
+          _monitor_nzb_folders ? QDir(fileInfo.absolutePath()).dirName() : QString(),
+          arrival);
 }
 
 #include <QTranslator>
@@ -2160,8 +2163,7 @@ qint64 NgPost::recursiveSize(const QFileInfo &fi)
 #endif
 
 
-
-void NgPost::_post(const QFileInfo &fileInfo, const QString &monitorFolder)
+void NgPost::_post(const QFileInfo &fileInfo, const QString &monitorFolder, quint64 arrival)
 {
     // AUTO_INCLUDE_NFO: a .nfo that belongs to a sibling file is not posted on its
     // own, it is bundled with that sibling (see the QFileInfoList built below).
@@ -2202,11 +2204,11 @@ void NgPost::_post(const QFileInfo &fileInfo, const QString &monitorFolder)
         return;
     }
     const QString path = fileInfo.absoluteFilePath();
-    switch (admitPost(options, queue::Origin::Auto).outcome) {
+    switch (admitPost(options, queue::Origin::Auto, 0, nullptr, arrival).outcome) {
     case QueueAdmission::Outcome::RetryableFailure:
         if (!_lastPostingStartCanceled) {
-            _retryMonitoredAdmission(fileInfo,
-                                     monitorFolder); // the watcher will not report it again
+            // The watcher will not report it again; its line goes on with it.
+            _retryMonitoredAdmission(fileInfo, monitorFolder, arrival);
             return;
         }
         break;

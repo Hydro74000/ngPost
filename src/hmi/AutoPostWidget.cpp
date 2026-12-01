@@ -40,6 +40,8 @@ namespace
 constexpr int kRowSourceRole = Qt::UserRole + 1;
 //! The queue post a row stands for, once admitted (review 70.4).
 constexpr int kRowPostRole = Qt::UserRole + 2;
+//! The arrival of a monitored file a row was added for (review 72.1).
+constexpr int kRowArrivalRole = Qt::UserRole + 3;
 
 QString rowSource(const QListWidgetItem *item)
 {
@@ -324,13 +326,26 @@ void AutoPostWidget::onMonitoringClicked()
         _ui->filesList->setSelectionMode(QAbstractItemView::ExtendedSelection);
 }
 
-void AutoPostWidget::newFileToProcess(const QFileInfo &fileInfo)
+quint64 AutoPostWidget::newFileToProcess(const QFileInfo &fileInfo)
 {
     const QIcon icon(fileInfo.isDir() ? ":/icons/folder.png" : ":/icons/file.png");
     auto *newItem = new QListWidgetItem(icon, QString("- %1").arg(fileInfo.absoluteFilePath()));
     newItem->setData(Qt::UserRole, true);
+    newItem->setData(kRowArrivalRole, ++_arrivals);
     newItem->setForeground(_hmi->pendingColor());
     _ui->filesList->addItem(newItem);
+    return _arrivals;
+}
+
+void AutoPostWidget::tagArrival(quint64 arrival, qint64 postId)
+{
+    for (int i = 1; i < _ui->filesList->count(); ++i) {
+        QListWidgetItem *item = _ui->filesList->item(i);
+        if (item->data(kRowArrivalRole).toULongLong() == arrival) {
+            item->setData(kRowPostRole, postId);
+            return;
+        }
+    }
 }
 
 void AutoPostWidget::onDelFilesToggled(bool checked)
