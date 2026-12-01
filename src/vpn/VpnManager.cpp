@@ -1044,6 +1044,7 @@ void VpnManager::_setHealth(VpnHealth health)
         || health == VpnHealth::RecoveringInternally
         || health == VpnHealth::Restarting)
         _cancelAutoDisconnect();
+    emit healthChanged(health);
 }
 
 bool VpnManager::_consumeRecoveryAttempt()

@@ -302,6 +302,8 @@ public:
 
 signals:
     void stateChanged(State newState);
+    //! The tunnel's health moved (Healthy, Suspect...), its state may not.
+    void healthChanged(VpnHealth health);
     //! Full verbose stream — routed to the dedicated VPN log panel.
     void logLine(QString const &line);
     //! High-level status events — routed to the main Posting log so the user

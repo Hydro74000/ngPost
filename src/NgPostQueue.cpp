@@ -106,7 +106,7 @@ QList<QueueResourceGuard::CgroupMemory> cgroupMemoryLevels()
 //! Free bytes of the file system holding @p root, as a new file could take
 //! them; -1 when that cannot be told (lot C6.8). One in memory (tmpfs) takes
 //! them out of the RAM too: no more than the memory left (review 66b.4).
-qint64 storageFreeBytes(const QString &root)
+qint64 storageFreeBytes(const QString &root, double ramRatio)
 {
     const QStorageInfo storage(root);
     if (!storage.isValid() || !storage.isReady())
@@ -115,12 +115,16 @@ qint64 storageFreeBytes(const QString &root)
     const QByteArray type = storage.fileSystemType();
     if (type != "tmpfs" && type != "ramfs")
         return free;
-    const qint64 memory = QueueResourceGuard::memoryLeft(readAll(QStringLiteral("/proc/meminfo")),
-                                                         cgroupMemoryLevels());
+    qint64 memory = QueueResourceGuard::memoryLeft(readAll(QStringLiteral("/proc/meminfo")),
+                                                   cgroupMemoryLevels());
     if (memory < 0)
         return -1;
+    // What a file takes in memory, TMP_RAM_RATIO times its size (review 68.7).
+    if (ramRatio > 1.0)
+        memory = static_cast<qint64>(static_cast<double>(memory) / ramRatio);
     return type == "ramfs" ? memory : qMin(free, memory); // a ramfs has no size of its own
 }
+
 
 //! Its device and mount point: two roots on one file system are one storage.
 QString storageKey(const QString &root)
@@ -148,10 +152,14 @@ bool NgPost::_ensureQueueEngine()
             _error(tr("The queue stays paused: what an earlier session left could not all be "
                       "restored yet."),
                    ERROR_CODE::ERR_HISTORY);
-        else if (_queueRestorePaused && !_postQueue->order(Domain::Session).isEmpty())
+        else if (_queueRestorePaused && !_postQueue->order(Domain::Session).isEmpty()) {
+            // The lot it brought back, with the banner a start would show (68.5).
+            _restoredLot = _postQueue->order(Domain::Session);
+            _restoreBanner = _restoreAsks;
             _log(tr("Posts left by an earlier session are back in the queue (%1), paused: resume "
                     "the queue to send them.")
-                     .arg(_postQueue->order(Domain::Session).size()));
+                     .arg(_restoredLot.size()));
+        }
         emit postingStateChanged();
         return true;
     }
@@ -277,7 +285,13 @@ bool NgPost::_startQueue()
     // 2 posts ahead unless set (arbitrage 43, point 14).
     budget.preparedMax = !_preparePacking ? 0 : _queuePreparedMax >= 0 ? _queuePreparedMax : 2;
     budget.marginBytes = _queueTmpMarginMb * 1024 * 1024;
-    budget.freeBytes = storageFreeBytes;
+#ifdef __USE_TMP_RAM__
+    const double ratio = ramRatio();
+#else
+    const double ratio = 1.0;
+#endif
+    // A RAM folder, TMP_DIR as well as TMP_RAM, with TMP_RAM_RATIO (68.7).
+    budget.freeBytes = [ratio](const QString &root) { return storageFreeBytes(root, ratio); };
     budget.storageOf = storageKey;
     // Where a preparation writes, chosen before its set records it (lot C5.8).
     budget.rootFor = [this](const QueueEntry &entry, qint64 estimate) {
@@ -340,6 +354,19 @@ void NgPost::followQueuedPost(qint64 postId, PostingWidget *view)
 //! check a "post now" switch makes before interrupting the post being sent.
 void NgPost::_connectQueueVpn()
 {
+    // A tunnel healthy again, with no change of state: a "post now" that
+    // waited for it is looked at again (review 68.6).
+    if (_vpnManager)
+        connect(_vpnManager,
+                &VpnManager::healthChanged,
+                this,
+                [this](VpnManager::VpnHealth health) {
+            if (health == VpnManager::VpnHealth::Healthy && _queueScheduler
+                && !_postQueue->intent().isNull())
+                QMetaObject::invokeMethod(_queueScheduler,
+                                          &QueueScheduler::reevaluate,
+                                          Qt::QueuedConnection);
+        });
     // "Post now": the target's VPN asked before the post being sent is
     // interrupted, with no effect on the tunnel (lot C6.10); the admission
     // after the switch stays the one that starts it.
@@ -447,6 +474,7 @@ void NgPost::_restorePersistedQueue(bool gui)
     if (!_queueEngine || _postQueue)
         return; // once, before anything else of the queue
     const QueueRestore policy = _effectiveQueueRestore(gui);
+    _restoreAsks = policy == QueueRestore::Ask; // its banner, even restored later (68.5)
     const Domain claimInto = policy == QueueRestore::Never ? Domain::Deferred : Domain::Session;
     orphanclaims::Result claimed;
     if (!_openQueue(claimInto, &claimed)) {
@@ -1098,12 +1126,23 @@ PostingJob *NgPost::_createRepairRuntime(const QueueEntry &entry,
 {
     Q_UNUSED(error)
     const PostingJobOptions &options = entry.options.job;
-    auto *job = new PostingJob(this, options, context, nullptr);
+#ifdef __USE_HMI__
+    // A tab opened on it meanwhile follows it to its end (review 68.3).
+    PostingWidget *view = _queueViews.value(entry.postId);
+#else
+    PostingWidget *view = nullptr;
+#endif
+    auto *job = new PostingJob(this, options, context, view);
     // Its NZB announces its own password, or none: one this session does not
     // know is read, at each F2 that publishes, from what it proves its own.
     job->enterFinalizationRepair(entry.options.passwordOrigin != PasswordOrigin::Absent
                                  && options.rarPass.isEmpty()
                                  && options.declaredPassword.isEmpty());
+    job->setReportsToAutoTab(entry.origin == Origin::Auto);
+#ifdef __USE_HMI__
+    if (view)
+        view->bindQueueRuntime(job);
+#endif
     _repairedPosts.insert(entry.postId);
     return job;
 }
@@ -1547,7 +1586,10 @@ QString NgPost::preparationRoot(const QueueEntry &entry, qint64 estimate) const
     // TMP_RAM when the post fits in it, its ratio applied and the margin kept
     // free there too, by the same rule as a start (lot C6.8).
     if (useTmpRam() && (job.doCompress || job.doPar2) && estimate >= 0) {
-        const QueueResourceGuard ram(storageKey, storageFreeBytes, _queueTmpMarginMb * 1024 * 1024);
+        // The ratio applied to what it needs here, not to the room (68.7).
+        const QueueResourceGuard ram(storageKey, [](const QString &where) {
+            return storageFreeBytes(where, 1.0);
+        }, _queueTmpMarginMb * 1024 * 1024);
         const double scaled = ramRatio() * static_cast<double>(estimate);
         const qint64 needed = scaled >= 9.0e18 ? std::numeric_limits<qint64>::max()
                                                : static_cast<qint64>(scaled);

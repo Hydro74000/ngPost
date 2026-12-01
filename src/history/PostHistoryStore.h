@@ -961,7 +961,8 @@ private:
     bool _checkSwitch(QSqlDatabase &db,
                       const queue::SwitchGuard &guard,
                       bool *reorder,
-                      QString *error);
+                      QString *error,
+                      queue::QueueCommit *commit = nullptr);
     bool _checkQueuedRun(QSqlDatabase &db, qint64 postId, const QString &runId, QString *error);
     bool _recordAttemptResult(QSqlDatabase &db,
                               const queue::AttemptResult &attempt,

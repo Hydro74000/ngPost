@@ -388,6 +388,12 @@ public:
     inline bool hasPostStarted() const;
     inline bool hasPostFinished() const;
     inline bool hasPostFinishedSuccessfully() const;
+    //! Its post went through: sent whole, or its finalization repaired for a
+    //! run its history records a success (review 68.3).
+    bool postWentThrough() const
+    {
+        return _finalizationRepair ? _repairSucceeded : hasPostFinishedSuccessfully();
+    }
     //! Stop/Cancel was requested, whether or not the job had already finished.
     inline bool cancelRequested() const;
 

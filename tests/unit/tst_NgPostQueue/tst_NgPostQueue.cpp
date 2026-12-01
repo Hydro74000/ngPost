@@ -1247,13 +1247,18 @@ private slots:
                                        "id=%1")
                             .arg(legacy.postId)));
         QVERIFY2(env.reboot(&error), qPrintable(error));
-        QByteArray arg0("tst_NgPostQueue"), arg1("--resume-all");
-        char *argv[] = { arg0.data(), arg1.data(), nullptr };
-        QVERIFY(!env.ngPost->parseCommandLine(2, argv));
+        // With --auto too: refused before any restoration (review 68.2).
+        const QString watched = env.root + QStringLiteral("/watched-yes");
+        QVERIFY(QDir().mkpath(watched));
+        QByteArray arg0("tst_NgPostQueue"), arg1("--resume-all"), arg2("--auto"),
+            arg3(watched.toUtf8());
+        char *argv[] = { arg0.data(), arg1.data(), arg2.data(), arg3.data(), nullptr };
+        QVERIFY(!env.ngPost->parseCommandLine(4, argv));
         QCOMPARE(env.scalar(
                         QStringLiteral("SELECT status FROM posts WHERE id=%1").arg(legacy.postId))
                      .toString(),
                  QStringLiteral("posting"));
+        QVERIFY(!env.ngPost->postQueue()); // nothing taken over
     }
 
     //! Restarted twice without ever resuming: the same posts, once each; a
@@ -1381,6 +1386,9 @@ private slots:
         QVERIFY2(admission.accepted, qPrintable(admission.error));
         QVERIFY(!env.ngPost->restorationIncomplete());
         QCOMPARE(orderOf(env, Domain::Session), (QList<qint64>{ ids.first(), admission.postId }));
+        // Its banner as a start would show it (review 68.5).
+        QCOMPARE(env.ngPost->restoredLot(), QList<qint64>{ ids.first() });
+        QVERIFY(env.ngPost->restoreBannerWanted());
         QTest::qWait(500);
         QCOMPARE(env.settledArticles(), 0);
         env.ngPost->resume();

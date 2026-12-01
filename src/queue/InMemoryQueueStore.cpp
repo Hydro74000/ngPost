@@ -93,7 +93,9 @@ QString InMemoryQueueStore::validateRuns(const QueueTransaction &transaction) co
     return {};
 }
 
-QString InMemoryQueueStore::checkSwitch(const SwitchGuard &guard, bool *reorder) const
+QString InMemoryQueueStore::checkSwitch(const SwitchGuard &guard,
+                                        bool *reorder,
+                                        QueueCommit *commit) const
 {
     *reorder = false;
     const auto intent = _intents.constFind(guard.queueId);
@@ -101,10 +103,21 @@ QString InMemoryQueueStore::checkSwitch(const SwitchGuard &guard, bool *reorder)
         || intent->state != PostNowIntent::State::Switching
         || intent->activeRunId != guard.activeRunId)
         return QStringLiteral("intent_gone: %1").arg(guard.intentId);
-    if (guard.targetPostId == 0 || intent->targetPostId != guard.targetPostId
-        || intent->targetRecipeRevision != guard.targetRevision)
+    if (guard.targetPostId == 0)
         return {};
     const auto target = _entries.constFind(guard.targetPostId);
+    QueueCommit::SwitchTarget held;
+    if (target != _entries.cend()) {
+        held.present = true;
+        held.held = target->held;
+        held.blockedCode = target->blocked.code;
+        held.domain = target->domain;
+    }
+    if (commit)
+        commit->switchTarget = held;
+    if (intent->targetPostId != guard.targetPostId
+        || intent->targetRecipeRevision != guard.targetRevision)
+        return {};
     *reorder = target != _entries.cend() && target->domain == Domain::Session && !target->held
         && !target->blocked.isBlocked() && target->recipeRevision == guard.targetRevision
         && target->lifecycle == guard.targetLifecycle;
@@ -128,7 +141,7 @@ QueueCommit InMemoryQueueStore::commit(const QueueTransaction &transaction)
         result.error = validateRuns(transaction);
     bool reorder = true;
     if (result.ok() && transaction.switchGuard)
-        result.error = checkSwitch(*transaction.switchGuard, &reorder);
+        result.error = checkSwitch(*transaction.switchGuard, &reorder, &result);
     if (!result.ok())
         return result;
     result.switchReordered = transaction.switchGuard && reorder;

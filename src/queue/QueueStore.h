@@ -212,6 +212,16 @@ struct QueueCommit
 
     //! A switch's target went first (its orders written), or stayed behind.
     bool switchReordered = false;
+    //! A guarded switch's target as the history holds it, read in the same
+    //! transaction (review 68.1): memory takes it, never sends a stale copy.
+    struct SwitchTarget
+    {
+        bool present = false; //!< still an entry of the queues
+        bool held = false;
+        QString blockedCode;
+        Domain domain = Domain::Session;
+    };
+    std::optional<SwitchTarget> switchTarget;
 
     //! Why a failed transaction failed, when that is known (lot C5.11).
     using Refusal = CommitRefusal;

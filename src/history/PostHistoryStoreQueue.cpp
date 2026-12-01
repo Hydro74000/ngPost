@@ -465,7 +465,7 @@ bool PostHistoryStore::_applyQueueTransaction(QSqlDatabase &db,
         return false;
     bool reorder = true;
     if (transaction.switchGuard
-        && !_checkSwitch(db, *transaction.switchGuard, &reorder, &result.error))
+        && !_checkSwitch(db, *transaction.switchGuard, &reorder, &result.error, &result))
         return false;
     result.switchReordered = transaction.switchGuard && reorder;
     for (qint64 postId : transaction.normalizeArticles)
@@ -607,7 +607,8 @@ bool PostHistoryStore::_checkPreconditions(QSqlDatabase &db,
 bool PostHistoryStore::_checkSwitch(QSqlDatabase &db,
                                     const SwitchGuard &guard,
                                     bool *reorder,
-                                    QString *error)
+                                    QString *error,
+                                    QueueCommit *commit)
 {
     *reorder = false;
     QSqlQuery intent(db);
@@ -630,22 +631,33 @@ bool PostHistoryStore::_checkSwitch(QSqlDatabase &db,
     }
     const qint64 target = intent.value(0).toLongLong();
     const quint64 revision = static_cast<quint64>(intent.value(1).toLongLong());
-    if (guard.targetPostId == 0 || target != guard.targetPostId || revision != guard.targetRevision)
+    if (guard.targetPostId == 0)
         return true; // kept first: the old active
-    // The target as the history holds it, not as memory says.
+    // The target as the history holds it, not as memory says: told back
+    // whatever is decided, so that memory never keeps a stale copy (68.1).
     QSqlQuery entry(db);
     entry.prepare(QStringLiteral("SELECT queue_id, restore_state, held, blocked_reason, "
                                  "recipe_revision, stage FROM post_queue WHERE post_id=?"));
-    entry.addBindValue(target);
+    entry.addBindValue(guard.targetPostId);
     if (!entry.exec()) {
         _setQueryError(error, entry);
         return false;
     }
-    if (!entry.next())
-        return true;
+    QueueCommit::SwitchTarget held;
+    if (entry.next()) {
+        held.present = true;
+        held.held = entry.value(2).toInt() != 0;
+        held.blockedCode = entry.value(3).toString();
+        held.domain = entry.value(1).toString() == QLatin1String("deferred") ? Domain::Deferred
+                                                                             : Domain::Session;
+    }
+    if (commit)
+        commit->switchTarget = held;
+    if (!held.present || target != guard.targetPostId || revision != guard.targetRevision)
+        return true; // kept first: the old active
     *reorder = entry.value(0).toString() == guard.queueId
-        && entry.value(1).toString() == QLatin1String("session") && entry.value(2).toInt() == 0
-        && entry.value(3).toString().isEmpty()
+        && entry.value(1).toString() == QLatin1String("session") && !held.held
+        && held.blockedCode.isEmpty()
         && static_cast<quint64>(entry.value(4).toLongLong()) == guard.targetRevision
         && entry.value(5).toString() == lifecycleName(guard.targetLifecycle);
     return true;

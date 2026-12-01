@@ -193,8 +193,8 @@ private:
 
     //! Commits, then applies to memory and emits; false leaves memory untouched.
     bool apply(const QueueTransaction &transaction, QueueCommit *result = nullptr);
-    //! One entry read again from the history, as it holds it.
-    void rereadEntry(qint64 postId);
+    //! A switch's target as the history held it in the switch's transaction.
+    void takeSwitchTarget(qint64 postId, const QueueCommit::SwitchTarget &held);
     QueueTransaction::Order orderUpdate(const OrderRef &ref, const QList<qint64> &ids) const;
     QueueCommandResult commitOrder(const OrderRef &ref, const QList<qint64> &ids, bool dropsIntent);
     QString refusedRecipe(const PersistedQueueOptions &options) const;

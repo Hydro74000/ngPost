@@ -874,7 +874,8 @@ bool NgPost::_historyCommandQueuesPosts(const QCommandLineParser &parser) const
         || parser.isSet(QStringLiteral("resume-all"))
         || parser.isSet(sOptionNames[Opt::RESUME_POST])
         || parser.isSet(QStringLiteral("resume-post"));
-    return resume && !dryRun;
+    // Without --yes it is refused before anything is queued (review 68.2).
+    return resume && !dryRun && parser.isSet(sOptionNames[Opt::YES]);
 }
 
 bool NgPost::_handleHistoryCommand(QCommandLineParser &parser, bool *startEventLoop)

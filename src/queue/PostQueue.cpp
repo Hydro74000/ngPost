@@ -1075,39 +1075,39 @@ bool PostQueue::engineCommitSwitch(bool manifestEngaged, qint64 activeMs)
     QueueCommit commit;
     if (!apply(tx, &commit))
         return false;
-    // The history found the target otherwise than memory holds it (held,
-    // blocked, gone): read again as it is there, so that a stale copy is
-    // never sent nor written back (review 66c.3).
-    if (guard.targetPostId && !commit.switchReordered)
-        rereadEntry(guard.targetPostId);
+    // The target as the history holds it, read in this same transaction:
+    // held, blocked, set aside or gone there, so in memory too, never sent
+    // nor written back from a stale copy (reviews 66c.3, 68.1).
+    if (!commit.switchReordered && commit.switchTarget)
+        takeSwitchTarget(guard.targetPostId, *commit.switchTarget);
     return true;
 }
 
-void PostQueue::rereadEntry(qint64 postId)
+void PostQueue::takeSwitchTarget(qint64 postId, const QueueCommit::SwitchTarget &held)
 {
-    QString error;
-    const std::optional<QueueSnapshot> snapshot = _store->loadSnapshot(_sessionQueueId, &error);
-    if (!snapshot)
-        return; // unread: the next command touching it is checked by the history anyway
-    const QueueEntry *known = find(postId);
-    for (QueueEntry entry : snapshot->entries) {
-        if (entry.postId != postId)
-            continue;
-        if (known && entry.options.job.rarPass.isEmpty())
-            entry.options.job.rarPass = known->options.job.rarPass;
-        if (known && entry.options.job.declaredPassword.isEmpty())
-            entry.options.job.declaredPassword = known->options.job.declaredPassword;
-        _entries.insert(postId, entry);
-        emit entryChanged(postId);
-        emit changed();
+    if (!_entries.contains(postId))
         return;
-    }
-    if (_entries.remove(postId) > 0) {
+    if (!held.present) {
+        _entries.remove(postId);
         for (QList<qint64> &ids : _orders)
             ids.removeOne(postId);
         emit entryRemoved(postId);
         emit changed();
+        return;
     }
+    QueueEntry &entry = _entries[postId];
+    const bool blockedThere = !held.blockedCode.isEmpty();
+    if (entry.held == held.held && entry.domain == held.domain
+        && entry.blocked.isBlocked() == blockedThere)
+        return;
+    entry.held = held.held;
+    entry.domain = held.domain;
+    if (blockedThere && entry.blocked.code != held.blockedCode)
+        entry.blocked = { held.blockedCode, {} };
+    else if (!blockedThere)
+        entry.blocked = {};
+    emit entryChanged(postId);
+    emit changed();
 }
 
 bool PostQueue::engineDropIntent(const QString &reason)

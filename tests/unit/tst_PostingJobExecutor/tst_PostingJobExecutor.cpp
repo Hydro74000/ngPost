@@ -3919,6 +3919,15 @@ private slots:
         QueueScheduler scheduler(env.queue.get(), env.executor.get(), realBudget(env));
         QSignalSpy started(env.executor.get(), &QueueExecutor::transferStarted);
         QSignalSpy steps(env.executor.get(), &QueueExecutor::stepFinished);
+        // In the order they happen: the overtaken tool's steps, the first
+        // post's end of transfer (review 68.9).
+        QStringList events;
+        connect(env.executor.get(), &QueueExecutor::stepFinished, this, [&events](qint64 id) {
+            events << QStringLiteral("step %1").arg(id);
+        });
+        connect(env.executor.get(), &QueueExecutor::transferFinished, this, [&events](qint64 id) {
+            events << QStringLiteral("sent %1").arg(id);
+        });
         const auto stepsOf = [&steps](qint64 id) {
             return std::count_if(steps.cbegin(), steps.cend(), [id](const QList<QVariant> &step) {
                 return step.at(0).toLongLong() == id;
@@ -3935,7 +3944,12 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(!env.queue->find(a) && !env.queue->find(b) && !env.queue->find(c),
                                  60000);
         QCOMPARE(startOrder(started), (QList<qint64>{ a, c, b }));
-        QVERIFY(stepsOf(b) > 0);     // its tool went on to its end
+        QVERIFY(stepsOf(b) > 0); // its tool went on to its end
+        // ...while the first post was being sent: preparation and transfer side by side.
+        const qsizetype firstStep = events.indexOf(QStringLiteral("step %1").arg(b));
+        const qsizetype firstSent = events.indexOf(QStringLiteral("sent %1").arg(a));
+        QVERIFY2(firstStep >= 0 && firstSent > firstStep,
+                 qPrintable(events.join(QLatin1Char(','))));
         QCOMPARE(runsOf(env, b), 1); // never interrupted
         for (qint64 id : { a, b, c })
             QCOMPARE(env.historyStatus(id), QStringLiteral("success"));
@@ -4163,6 +4177,10 @@ private slots:
             QVERIFY(env.exec(QStringLiteral("DROP TRIGGER refuse_switch")));
             scheduler.retryAfterTechnicalPause();
         }
+        // What the old active had confirmed as the target starts (review 68.9).
+        QTRY_VERIFY_WITH_TIMEOUT(started.size() >= 2, 30000);
+        const QStringList confirmedAtSwitch = confirmedMessageIds(env.dbPath(), a);
+        QVERIFY(!confirmedAtSwitch.isEmpty());
         QTRY_VERIFY_WITH_TIMEOUT(!env.queue->find(b), 30000);
         QTRY_VERIFY_WITH_TIMEOUT(!env.queue->find(a), 60000);
         QVERIFY(!scheduler.isTechnicallyPaused());
@@ -4188,6 +4206,7 @@ private slots:
                   .toInt();
         QVERIFY2(sentOfA >= articles && sentOfA <= articles + 2,
                  qPrintable(QStringLiteral("%1 sent for %2").arg(sentOfA).arg(articles)));
+        QCOMPARE(env.mock.resent(confirmedAtSwitch), QStringList()); // none confirmed sent twice
         QCOMPARE(sqlValue(env.dbPath(), QStringLiteral("SELECT COUNT(*) FROM post_queue_intents"))
                      .toInt(),
                  0);

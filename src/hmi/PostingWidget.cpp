@@ -187,6 +187,9 @@ void PostingWidget::_showFilesPostedBefore(const PostingJob *job)
 {
     if (!job->isResumeFromHistory())
         return;
+    // A new run: what it posts is looked for from the top, not from the row
+    // an earlier run followed (review 68.4).
+    _ui->filesList->followItem(nullptr);
     const QMap<QString, uint> &postedBefore = job->filesPostedBefore();
     QSet<QString> listed;
     for (int i = 0; i < _ui->filesList->count(); ++i) {
@@ -254,7 +257,7 @@ void PostingWidget::_handlePostingJobDone()
     PostingJob *job = std::exchange(_postingJob, nullptr);
     _postingFinished = true;
     _blockedWhy.clear();
-    _postSent = job->hasPostFinishedSuccessfully();
+    _postSent = job->postWentThrough();
     _queuedPostId = 0;
 
     if (job->nbArticlesTotal() > 0) {

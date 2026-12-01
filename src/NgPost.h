@@ -459,6 +459,7 @@ private:
     QList<qint64> _restoredLot;     //!< restored at start-up (lot C7a.3)
     bool _restoreBanner = false;    //!< its banner not answered yet
     bool _restoreIntentDropped = false; //!< a "post now" of that lot not replayed
+    bool _restoreAsks = false;          //!< QUEUE_RESTORE asks with a banner
     int _queuePreparedMax = -1;     //!< QUEUE_PREPARED_MAX, -1 not set: 2 (lot C6.8)
     qint64 _queueTmpMarginMb = 1024; //!< QUEUE_TMP_MARGIN, in MB
     QString _queueKeepOnClose = QStringLiteral("ask"); //!< QUEUE_KEEP_ON_CLOSE (lot C7a.4)
@@ -1453,8 +1454,8 @@ private:
 
     void _showVersionASCII() const;
     bool _ensureHistoryStore();
-    //! --resume-all or --resume-post for real: posts are queued, after the
-    //! restoration of what an earlier session left.
+    //! --resume-all or --resume-post for real, confirmed: posts are queued,
+    //! after the restoration of what an earlier session left.
     bool _historyCommandQueuesPosts(const QCommandLineParser &parser) const;
     bool _handleHistoryCommand(QCommandLineParser &parser, bool *startEventLoop = nullptr);
     void _printHistory(bool jsonOutput = false);
