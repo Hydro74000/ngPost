@@ -529,7 +529,9 @@ QVariant sqlValue(const QString &dbPath, const QString &sql)
 // posts it ("transfer") until an article is confirmed in the history. Then
 // it writes what it knows to <facts>/facts.json and ends at once, no
 // destructor run: its tool's supervisor and the history are left as a crash
-// leaves them.
+// leaves them. "switch-before" and "switch-after" (lot C6.12): a scheduler
+// sends a long post, then a "post now" of another one is cut before its
+// switch is written (the history refusing it), or once the target sends.
 
 constexpr const char *kCrashSwitch = "--crash-fixture";
 constexpr const char *kCrashSecret = "crash-secret";
@@ -563,6 +565,56 @@ bool crashFactsReady(const Env &env,
         && readPid(facts + QStringLiteral("/descendant.pid")) > 0;
 }
 
+//! Counts the articles of @p post the history holds as posted.
+int postedArticles(const QString &db, qint64 post)
+{
+    return sqlValue(db,
+                    QStringLiteral("SELECT COUNT(*) FROM post_articles a JOIN post_files f ON "
+                                   "f.id=a.file_id WHERE f.post_id=%1 AND a.status='posted'")
+                        .arg(post))
+        .toInt();
+}
+
+//! The "post now" switch cut before or after its transaction, see above.
+int crashSwitchFixture(Env &env, const QString &facts, bool after)
+{
+    QueueScheduler::Budget budget;
+    budget.rootFor = [&env](const QueueEntry &, qint64) { return env.tmpRoot(); };
+    QueueScheduler scheduler(env.queue.get(), env.executor.get(), budget);
+    const qint64 active = env.submit(env.post(QStringLiteral("active"), false, false, 2000000));
+    const qint64 target = env.submit(env.post(QStringLiteral("target"), false, false, 600000));
+    if (!QTest::qWaitFor([&] { return postedArticles(env.dbPath(), active) > 2; }, 30000))
+        return 6;
+    const QString cut = env.queue->find(active)->runId;
+    if (!after
+        && !env.exec(QStringLiteral("CREATE TRIGGER refuse_switch BEFORE DELETE ON "
+                                    "post_queue_intents BEGIN SELECT RAISE(ABORT, 'injected'); "
+                                    "END")))
+        return 6;
+    if (!env.queue->postNow(target, env.queue->view()).ok())
+        return 6;
+    const bool reached = QTest::qWaitFor([&] {
+        if (!after)
+            return scheduler.isTechnicallyPaused();
+        return postedArticles(env.dbPath(), target) > 2;
+    }, 30000);
+    if (!reached)
+        return 6;
+    if (!after && !env.exec(QStringLiteral("DROP TRIGGER refuse_switch")))
+        return 6;
+    QFile out(facts + QStringLiteral("/facts.json"));
+    if (!out.open(QIODevice::WriteOnly))
+        return 7;
+    out.write(QJsonDocument(QJsonObject{ { QStringLiteral("root"), env.root },
+                                         { QStringLiteral("db"), env.dbPath() },
+                                         { QStringLiteral("active"), active },
+                                         { QStringLiteral("target"), target },
+                                         { QStringLiteral("cut"), cut } })
+                  .toJson());
+    out.close();
+    std::_Exit(9);
+}
+
 int crashFixture(int argc, char *argv[])
 {
     QCoreApplication app(argc, argv);
@@ -583,6 +635,11 @@ int crashFixture(int argc, char *argv[])
     if (!self->acquire(&error))
         return 3;
     env.ngPost->historyService()->setOwnerId(self->ownerId());
+    if (mode.startsWith(QLatin1String("switch-"))) {
+        env.runtimesAsNgPost = true;
+        env.renewExecutor();
+        return crashSwitchFixture(env, facts, mode == QLatin1String("switch-after"));
+    }
     PersistedQueueOptions options = env.post(QStringLiteral("crashed"), true, false, 400000, true);
     options.job.keepRar = mode == QLatin1String("prep-keep");
     options.job.rarPass = QString::fromLatin1(kCrashSecret);
@@ -4099,6 +4156,84 @@ private slots:
         QCOMPARE(sqlValue(env.dbPath(), QStringLiteral("SELECT COUNT(*) FROM post_queue_intents"))
                      .toInt(),
                  0);
+    }
+
+    // --- a "post now" cut by a crash, taken up by another ngPost (lot C6.12) ---------------------
+
+    void aSwitchCutByACrashIsNeverReplayed_data()
+    {
+        QTest::addColumn<bool>("after");
+        QTest::newRow("before its transaction") << false;
+        QTest::newRow("after its transaction") << true;
+    }
+
+    //! A controller crashes during a "post now" switch, before its transaction
+    //! is written or once the target sends. Another ngPost takes the queue up:
+    //! no intent is left nor replayed, the order is the last one written, and
+    //! each post sends only what the history does not hold as sent.
+    void aSwitchCutByACrashIsNeverReplayed()
+    {
+        QFETCH(bool, after);
+        MockNntpServer mock;
+        QVERIFY(mock.start({ QStringLiteral("--slow-mode-ms"), QStringLiteral("30") }));
+        QTemporaryDir facts;
+        const QJsonObject known = crashController(after ? QStringLiteral("switch-after")
+                                                        : QStringLiteral("switch-before"),
+                                                  facts.path(),
+                                                  mock.port());
+        QVERIFY(!known.isEmpty());
+        const QString root = known.value(QStringLiteral("root")).toString();
+        const auto removeRoot = qScopeGuard([&root] { QDir(root).removeRecursively(); });
+        const QString db = known.value(QStringLiteral("db")).toString();
+        const qint64 active = known.value(QStringLiteral("active")).toInteger();
+        const qint64 target = known.value(QStringLiteral("target")).toInteger();
+        QCOMPARE(sqlValue(db, QStringLiteral("SELECT COUNT(*) FROM post_queue_intents")).toInt(),
+                 after ? 0 : 1);
+        // Another ngPost starting on that history takes the crashed queue over.
+        Env env;
+        env.externalPort = mock.port();
+        env.dbOverride = db;
+        env.runtimesAsNgPost = true;
+        env.queueId = QStringLiteral("session-next");
+        QString error;
+        QVERIFY2(env.start(&error), qPrintable(error));
+        PostHistoryStore store(db, false);
+        QVERIFY2(store.initialize(&error), qPrintable(error));
+        store.setOwnerId(QStringLiteral("owner-test"));
+        const orphanclaims::Result claimed = orphanclaims::claim(store,
+                                                                 store.databaseFile(),
+                                                                 env.queueId,
+                                                                 Domain::Session);
+        QVERIFY2(claimed.error.isEmpty(), qPrintable(claimed.error));
+        QCOMPARE(claimed.entries, 2);
+        QVERIFY(env.queue->load());
+        QVERIFY(env.queue->intent().isNull());
+        QCOMPARE(sqlValue(db, QStringLiteral("SELECT COUNT(*) FROM post_queue_intents")).toInt(),
+                 0);
+        const QList<qint64> order = after ? QList<qint64>{ target, active }
+                                          : QList<qint64>{ active, target };
+        QCOMPARE(env.queue->order(), order);
+        for (qint64 id : order) {
+            const queuerestore::EntryReport report = restoreUntilSettled(*env.queue, store, id);
+            QVERIFY2(report.error.isEmpty(), qPrintable(report.error));
+            QVERIFY(report.step != RestoreStep::Block);
+        }
+        QCOMPARE(env.queue->order(), order);
+        // The queue goes on: each post sends only what is left of it.
+        // One file each, of 16 KiB articles: 2 000 000 and 600 000 bytes (the
+        // target may have no file in the history yet).
+        const int total = (2000000 + 16383) / 16384 + (600000 + 16383) / 16384;
+        const int confirmed = postedArticles(db, active) + postedArticles(db, target);
+        const qsizetype before = mock.receivedArticles().size();
+        QueueScheduler scheduler(env.queue.get(), env.executor.get(), realBudget(env));
+        QSignalSpy started(env.executor.get(), &QueueExecutor::transferStarted);
+        scheduler.reevaluate(); // a queue taken up, as NgPost starts it
+        QTRY_VERIFY_WITH_TIMEOUT(env.queue->order().isEmpty(), 60000);
+        QCOMPARE(startOrder(started), order);
+        QCOMPARE(mock.receivedArticles().size() - before,
+                 static_cast<qsizetype>(total - confirmed));
+        QCOMPARE(env.historyStatus(active), QStringLiteral("success"));
+        QCOMPARE(env.historyStatus(target), QStringLiteral("success"));
     }
 };
 
