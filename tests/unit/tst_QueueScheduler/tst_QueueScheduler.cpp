@@ -1357,6 +1357,38 @@ private slots:
         QCOMPARE(f.state(a), Lifecycle::Queued);
     }
 
+    //! The user's pause and a technical pause are two causes: ending one never
+    //! ends the other (lot C6.9).
+    void theUserPauseAndATechnicalPauseNeverEndEachOther()
+    {
+        Fixture f;
+        const qint64 a = f.add(QStringLiteral("a"), true);
+        settle();
+        QVERIFY(f.executor.ackStep(a, true, 100)); // compressed
+        settle();
+        f.store.failNextCommits(1); // its preparation done, but not recorded
+        QVERIFY(f.executor.ackStep(a, true, 0));
+        settle();
+        QVERIFY(f.scheduler->isTechnicallyPaused());
+        // The user pauses and resumes: the write still waits, nothing starts.
+        f.queue.setPaused(true);
+        f.queue.setPaused(false);
+        settle();
+        QVERIFY(f.scheduler->isTechnicallyPaused());
+        QCOMPARE(f.executor.count(Kind::Activate, a), 0);
+        // The write goes through while the user pauses: the user's pause stays.
+        f.queue.setPaused(true);
+        f.scheduler->retryAfterTechnicalPause();
+        settle();
+        QVERIFY(!f.scheduler->isTechnicallyPaused());
+        QVERIFY(f.queue.isPaused());
+        QCOMPARE(f.state(a), Lifecycle::Prepared);
+        QCOMPARE(f.executor.count(Kind::Activate, a), 0);
+        f.queue.setPaused(false);
+        settle();
+        QCOMPARE(f.executor.count(Kind::Activate, a), 1);
+    }
+
     // --- the temporary space (lot C6.8) ------------------------------------------------------
 
     //! The required one ignores the count of posts prepared ahead, never the

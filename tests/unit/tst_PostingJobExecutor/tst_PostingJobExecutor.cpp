@@ -3808,6 +3808,226 @@ private slots:
         QVERIFY(env.mock.receivedArticles().size() > 0);
         QCOMPARE(env.historyStatus(id), QStringLiteral("success"));
     }
+
+    // --- two slots and holds, really run (lot C6.9) ------------------------------------------
+
+    //! The scheduler as NgPost runs it, on the executor under test.
+    static QueueScheduler::Budget realBudget(Env &env)
+    {
+        QueueScheduler::Budget budget;
+        budget.preparedMax = 2;
+        budget.rootFor = [&env](const QueueEntry &, qint64) { return env.tmpRoot(); };
+        return budget;
+    }
+    static int runsOf(Env &env, qint64 id)
+    {
+        return sqlValue(env.dbPath(),
+                        QStringLiteral("SELECT COUNT(*) FROM post_runs WHERE post_id=%1").arg(id))
+            .toInt();
+    }
+    static QList<qint64> startOrder(const QSignalSpy &started)
+    {
+        QList<qint64> ids;
+        for (const QList<QVariant> &call : started)
+            ids << call.at(0).toLongLong();
+        return ids;
+    }
+
+    //! An overtaken preparation ends as it would, never stopped nor sent out of
+    //! its turn; posts go in the order asked.
+    void anOvertakenPreparationEndsAndWaitsItsTurn()
+    {
+        Env env;
+        env.runtimesAsNgPost = true; // as NgPost runs them: a kept transfer resumes
+        QString error;
+        QVERIFY2(env.start(&error,
+                           QStringLiteral("sleep=800;write=40000"),
+                           { QStringLiteral("--slow-mode-ms"), QStringLiteral("20") }),
+                 qPrintable(error));
+        QueueScheduler scheduler(env.queue.get(), env.executor.get(), realBudget(env));
+        QSignalSpy started(env.executor.get(), &QueueExecutor::transferStarted);
+        const qint64 a = env.submit(env.post(QStringLiteral("first"), false, false, 1500000));
+        const qint64 b = env.submit(env.post(QStringLiteral("overtaken"), true));
+        const qint64 c = env.submit(env.post(QStringLiteral("overtaking"), true));
+        QTRY_COMPARE_WITH_TIMEOUT(env.queue->find(b)->lifecycle, Lifecycle::Preparing, 10000);
+        QVERIFY(env.queue->postNext({ c }, env.queue->view()).ok());
+        QCOMPARE(env.queue->order(), (QList<qint64>{ a, c, b }));
+        QTRY_VERIFY_WITH_TIMEOUT(!env.queue->find(a) && !env.queue->find(b) && !env.queue->find(c),
+                                 60000);
+        QCOMPARE(startOrder(started), (QList<qint64>{ a, c, b }));
+        QCOMPARE(runsOf(env, b), 1); // never interrupted
+        for (qint64 id : { a, b, c })
+            QCOMPARE(env.historyStatus(id), QStringLiteral("success"));
+    }
+
+    //! Held while its tool runs: the tool stopped and proven, the post kept
+    //! under one new run; released, it is prepared anew and sent.
+    void aHeldPreparationIsPreparedAnewUnderOneNewRun()
+    {
+#ifndef PROVEN_SUPERVISION
+        QSKIP("nothing proves the stop of a tool here (lot C5.12b)");
+#else
+        Env env;
+        env.runtimesAsNgPost = true; // as NgPost runs them: a kept transfer resumes
+        QString error;
+        QVERIFY2(env.start(&error, QStringLiteral("sleep=60000;write=40000")), qPrintable(error));
+        QueueScheduler scheduler(env.queue.get(), env.executor.get(), realBudget(env));
+        const qint64 id = env.submit(env.post(QStringLiteral("held"), true, true));
+        QTRY_VERIFY_WITH_TIMEOUT(!env.queue->find(id)->artifacts.isNull(), 10000);
+        const QString set = env.queue->find(id)->artifacts.id;
+        QVERIFY(env.waitToolState(set, QStringLiteral("running")));
+        QCOMPARE(env.queue->setHeld({ id }, true, env.queue->view()).status,
+                 QueueCommandResult::Status::InProgress);
+        QTRY_VERIFY_WITH_TIMEOUT(env.queue->find(id)->slot == Slot::None, 15000);
+        QCOMPARE(env.queue->find(id)->lifecycle, Lifecycle::Queued);
+        QVERIFY(env.queue->find(id)->held);
+        QCOMPARE(runsOf(env, id), 2);
+        QTest::qWait(300);
+        QVERIFY(!env.executor->runtime(id)); // nothing starts while held
+        // Released, with a tool that ends at once this time.
+        qputenv("NGPOST_FAKE_RAR", "write=40000");
+        QVERIFY(env.queue->setHeld({ id }, false, env.queue->view()).ok());
+        QTRY_VERIFY_WITH_TIMEOUT(!env.queue->find(id), 30000);
+        QCOMPARE(env.historyStatus(id), QStringLiteral("success"));
+        QCOMPARE(runsOf(env, id), 2);
+        QVERIFY(!scheduler.isTechnicallyPaused());
+#endif
+    }
+
+    //! Held once prepared: nothing runs to stop, its set and its run stay;
+    //! released, it is sent from that set.
+    void aHeldPreparedPostKeepsItsSetAndItsRun()
+    {
+#ifndef PROVEN_SUPERVISION
+        QSKIP("a prepared runtime is kept until its tool is proven stopped (lot C5.12b)");
+#else
+        Env env;
+        env.runtimesAsNgPost = true; // as NgPost runs them: a kept transfer resumes
+        QString error;
+        QVERIFY2(env.start(&error, {}, { QStringLiteral("--slow-mode-ms"), QStringLiteral("20") }),
+                 qPrintable(error));
+        QueueScheduler scheduler(env.queue.get(), env.executor.get(), realBudget(env));
+        const qint64 a = env.submit(env.post(QStringLiteral("long"), false, false, 4000000));
+        const qint64 b = env.submit(env.post(QStringLiteral("ready"), true));
+        QTRY_COMPARE_WITH_TIMEOUT(env.queue->find(b)->lifecycle, Lifecycle::Prepared, 15000);
+        QVERIFY(env.queue->find(a)); // still sending
+        const QString run = env.queue->find(b)->runId;
+        const QString set = env.queue->find(b)->artifacts.id;
+        QCOMPARE(env.queue->setHeld({ b }, true, env.queue->view()).status,
+                 QueueCommandResult::Status::Done);
+        QTRY_VERIFY_WITH_TIMEOUT(!env.queue->find(a), 60000);
+        QTest::qWait(300);
+        QCOMPARE(env.queue->find(b)->lifecycle, Lifecycle::Prepared); // never sent while held
+        QCOMPARE(env.queue->find(b)->runId, run);
+        QVERIFY(env.queue->setHeld({ b }, false, env.queue->view()).ok());
+        QTRY_VERIFY_WITH_TIMEOUT(!env.queue->find(b), 30000);
+        QCOMPARE(env.historyStatus(b), QStringLiteral("success"));
+        QCOMPARE(runsOf(env, b), 1);
+        QCOMPARE(env.set(set).state, QStringLiteral("discarded")); // posted, then gone
+#endif
+    }
+
+    //! Held while it sends: stopped and kept, its manifest engaged, under one
+    //! new run; released, only what is left is sent.
+    void aHeldTransferSendsOnlyWhatIsLeftUnderOneNewRun()
+    {
+        Env env;
+        env.runtimesAsNgPost = true; // as NgPost runs them: a kept transfer resumes
+        QString error;
+        QVERIFY2(env.start(&error, {}, { QStringLiteral("--slow-mode-ms"), QStringLiteral("20") }),
+                 qPrintable(error));
+        QueueScheduler scheduler(env.queue.get(), env.executor.get(), realBudget(env));
+        const int bytes = 2000000;
+        const int articles = (bytes + 16383) / 16384;
+        const qint64 id = env.submit(env.post(QStringLiteral("cut"), false, false, bytes));
+        QTRY_VERIFY_WITH_TIMEOUT(env.mock.receivedArticles().size() > 20, 20000);
+        QCOMPARE(env.queue->setHeld({ id }, true, env.queue->view()).status,
+                 QueueCommandResult::Status::InProgress);
+        QTRY_VERIFY_WITH_TIMEOUT(env.queue->find(id)->slot == Slot::None, 15000);
+        QCOMPARE(env.queue->find(id)->lifecycle, Lifecycle::Queued);
+        QVERIFY(env.queue->find(id)->held);
+        QVERIFY(env.queue->find(id)->transferManifestEngaged);
+        QCOMPARE(runsOf(env, id), 2);
+        QTest::qWait(500); // what was on its way has landed
+        const qsizetype atHold = env.mock.receivedArticles().size();
+        const int confirmed = sqlValue(env.dbPath(),
+                                       QStringLiteral("SELECT COUNT(*) FROM post_articles a JOIN "
+                                                      "post_files f ON f.id=a.file_id WHERE "
+                                                      "f.post_id=%1 AND a.status='posted'")
+                                           .arg(id))
+                                  .toInt();
+        QVERIFY(env.queue->setHeld({ id }, false, env.queue->view()).ok());
+        QTRY_VERIFY_WITH_TIMEOUT(!env.queue->find(id), 60000);
+        QCOMPARE(env.historyStatus(id), QStringLiteral("success"));
+        QCOMPARE(runsOf(env, id), 2);
+        // Only what was not confirmed is sent again.
+        QCOMPARE(env.mock.receivedArticles().size() - atHold,
+                 static_cast<qsizetype>(articles - confirmed));
+    }
+
+    //! The global pause falls between two steps: the one under way ends, the
+    //! next waits for the resume.
+    void aGlobalPauseLetsTheStepUnderWayEnd()
+    {
+        Env env;
+        env.runtimesAsNgPost = true; // as NgPost runs them: a kept transfer resumes
+        QString error;
+        QVERIFY2(env.start(&error, QStringLiteral("sleep=1000;write=40000")), qPrintable(error));
+        QueueScheduler scheduler(env.queue.get(), env.executor.get(), realBudget(env));
+        QSignalSpy steps(env.executor.get(), &QueueExecutor::stepFinished);
+        const qint64 id = env.submit(env.post(QStringLiteral("paused"), true, true));
+        QTRY_VERIFY_WITH_TIMEOUT(!env.queue->find(id)->artifacts.isNull(), 10000);
+        env.queue->setPaused(true);
+        QTRY_COMPARE_WITH_TIMEOUT(steps.size(), 1, 15000); // its compression ends
+        QVERIFY(steps.first().at(4).toBool());
+        QTest::qWait(1500);
+        QCOMPARE(steps.size(), 1); // no PAR2 while paused
+        QCOMPARE(env.queue->find(id)->lifecycle, Lifecycle::Preparing);
+        QCOMPARE(env.mock.receivedArticles().size(), 0);
+        env.queue->setPaused(false);
+        QTRY_VERIFY_WITH_TIMEOUT(!env.queue->find(id), 30000);
+        QCOMPARE(env.historyStatus(id), QStringLiteral("success"));
+        QCOMPARE(runsOf(env, id), 1);
+    }
+
+    void aReadyPostOvertakesAPreparationWithoutStoppingIt_data()
+    {
+        QTest::addColumn<bool>("duringPar2");
+        QTest::newRow("compression") << false;
+        QTest::newRow("par2") << true;
+    }
+
+    //! A ready post moved before one being prepared, while its archiver or its
+    //! PAR2 engine runs, is sent beside that preparation, which goes on untouched.
+    void aReadyPostOvertakesAPreparationWithoutStoppingIt()
+    {
+        QFETCH(bool, duringPar2);
+        Env env;
+        env.runtimesAsNgPost = true; // as NgPost runs them: a kept transfer resumes
+        QString error;
+        const QString slow = QStringLiteral("sleep=1500;write=40000");
+        QVERIFY2(env.start(&error,
+                           duringPar2 ? QStringLiteral("write=40000") : slow,
+                           {},
+                           duringPar2 ? QStringLiteral("sleep=1500;write=4000") : QString()),
+                 qPrintable(error));
+        QueueScheduler scheduler(env.queue.get(), env.executor.get(), realBudget(env));
+        QSignalSpy started(env.executor.get(), &QueueExecutor::transferStarted);
+        QSignalSpy steps(env.executor.get(), &QueueExecutor::stepFinished);
+        const qint64 a = env.submit(env.post(QStringLiteral("packed"), true, true));
+        const qint64 b = env.submit(env.post(QStringLiteral("plain")));
+        QTRY_VERIFY_WITH_TIMEOUT(!env.queue->find(a)->artifacts.isNull(), 10000);
+        if (duringPar2)
+            QTRY_COMPARE_WITH_TIMEOUT(steps.size(), 1, 15000); // compressed, PAR2 under way
+        QVERIFY(env.queue->moveToEdge({ b }, Edge::Top, env.queue->view()).ok());
+        QTRY_VERIFY_WITH_TIMEOUT(!env.queue->find(b), 30000);
+        QVERIFY(env.queue->find(a)); // still being prepared when b was sent
+        QTRY_VERIFY_WITH_TIMEOUT(!env.queue->find(a), 30000);
+        QCOMPARE(startOrder(started), (QList<qint64>{ b, a }));
+        QCOMPARE(runsOf(env, a), 1);
+        QCOMPARE(env.historyStatus(a), QStringLiteral("success"));
+        QCOMPARE(env.historyStatus(b), QStringLiteral("success"));
+    }
 };
 
 NGPOST_TEST_MAIN_WITH(tst_PostingJobExecutor, beforeTests)
