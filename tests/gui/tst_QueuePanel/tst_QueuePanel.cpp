@@ -192,6 +192,37 @@ private slots:
         QCOMPARE(f.model()->index(0, 0).data(QueueTableModel::PercentRole).toInt(), 42);
     }
 
+    //! A blocked entry says why in its tooltip, with what its reason holds
+    //! (lot C7a.2).
+    void aBlockedEntrySaysWhyInItsTooltip()
+    {
+        Fixture f;
+        const qint64 a = f.add(QStringLiteral("a"), true);
+        const qint64 b = f.add(QStringLiteral("b"), true);
+        QVERIFY(f.queue.engineBlock(a,
+                                    { QStringLiteral("preparation_failed"),
+                                      { { QStringLiteral("error"),
+                                          QStringLiteral("Error during compression: 2") } } },
+                                    Lifecycle::Queued));
+        QVERIFY(f.queue.engineBlock(b,
+                                    { QStringLiteral("resources"),
+                                      { { QStringLiteral("required"), Q_INT64_C(3) << 30 },
+                                        { QStringLiteral("free"), Q_INT64_C(1) << 30 },
+                                        { QStringLiteral("root"), QStringLiteral("/tmp") } } },
+                                    Lifecycle::Queued));
+        settle();
+        const QString first =
+            f.model()->index(0, QueueTableModel::StateColumn).data(Qt::ToolTipRole).toString();
+        QVERIFY2(first.contains(QStringLiteral("Archive or PAR2 creation failed"))
+                     && first.contains(QStringLiteral("Error during compression: 2")),
+                 qPrintable(first));
+        const QString second =
+            f.model()->index(1, QueueTableModel::ProgressColumn).data(Qt::ToolTipRole).toString();
+        QVERIFY2(second.contains(QStringLiteral("Not enough temporary space"))
+                     && second.contains(QStringLiteral("QUEUE_TMP_MARGIN")),
+                 qPrintable(second));
+    }
+
     //! Renders the real drawer for a visual review; runs only on demand.
     void renderForReview()
     {

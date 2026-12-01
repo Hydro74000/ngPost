@@ -2284,6 +2284,30 @@ O registo indica o motivo; retomar os envios tenta de novo.</translation>
         <source>&lt;span style=&apos;color:darkblue&apos;&gt;Finalization only&lt;/span&gt;</source>
         <translation>&lt;span style=&apos;color:darkblue&apos;&gt;Apenas finalização&lt;/span&gt;</translation>
     </message>
+    <message>
+        <source>Blocked post</source>
+        <translation>Publicação bloqueada</translation>
+    </message>
+    <message>
+        <source>%1 is blocked: %2</source>
+        <translation>%1 está bloqueada: %2</translation>
+    </message>
+    <message>
+        <source>Fix the cause, then try again: the post goes back in its place.</source>
+        <translation>Corrija a causa e tente novamente: a publicação volta ao seu lugar.</translation>
+    </message>
+    <message>
+        <source>Try again</source>
+        <translation>Tentar novamente</translation>
+    </message>
+    <message>
+        <source>%1 is still blocked: %2</source>
+        <translation>%1 continua bloqueada: %2</translation>
+    </message>
+    <message>
+        <source>%1 could not be tried again (%2).</source>
+        <translation>Não foi possível tentar novamente %1 (%2).</translation>
+    </message>
 </context>
 <context>
     <name>NgPost</name>
@@ -9190,6 +9214,34 @@ O seu ficheiro de configuração em &lt;configDir&gt;/vpn/ e as suas credenciais
     <message>
         <source>Its archive or PAR2 tool could not be confirmed stopped</source>
         <translation>Não foi possível confirmar que a sua ferramenta de arquivo ou PAR2 parou</translation>
+    </message>
+    <message>
+        <source>A source file cannot be read</source>
+        <translation>Não é possível ler um ficheiro de origem</translation>
+    </message>
+    <message>
+        <source>Its password is to be confirmed</source>
+        <translation>A sua palavra-passe tem de ser confirmada</translation>
+    </message>
+    <message>
+        <source>The history no longer holds every file of this post</source>
+        <translation>O histórico já não contém todos os ficheiros desta publicação</translation>
+    </message>
+    <message>
+        <source>Its temporary folder cannot be told apart</source>
+        <translation>A sua pasta temporária não pode ser identificada com certeza</translation>
+    </message>
+    <message>
+        <source>Its settings cannot be read</source>
+        <translation>Não é possível ler as suas definições</translation>
+    </message>
+    <message>
+        <source>The free space of %1 cannot be read.</source>
+        <translation>Não é possível ler o espaço livre de %1.</translation>
+    </message>
+    <message>
+        <source>%1 needed with the margin of QUEUE_TMP_MARGIN, %2 free in %3.</source>
+        <translation>São necessários %1 com a margem de QUEUE_TMP_MARGIN, %2 livres em %3.</translation>
     </message>
 </context>
 </TS>

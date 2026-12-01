@@ -52,6 +52,7 @@ public:
     //! Called around every dialog: keeps "shut down when done" from firing.
     void setDialogGuard(std::function<std::shared_ptr<void>()> guard) { _guard = std::move(guard); }
     QueueTableModel *model() const { return _model; }
+    queue::PostQueue *queue() const { return _queue; }
     QTableView *table() const { return _table; }
     QAction *action(Command command) const { return _actions.value(command); }
     //! Commands not offered here (yet): hidden, never enabled.

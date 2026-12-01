@@ -204,8 +204,9 @@ bool NgPost::_startQueue()
     _queueScheduler = new QueueScheduler(_postQueue, _queueExecutor, budget, this);
     _queueScheduler->setNothingLeftCheck(
         [this](const QueueEntry &entry) { return _finalizeIfNothingLeft(entry); });
-    // Until the queue view can show a blocked entry (C7a), a failed preparation
-    // ends its post as failed, as it always did.
+    // A failed preparation still ends its post as failed, as it always did:
+    // keeping it blocked asks its tab and its Auto line to show that state too
+    // (lot C7a.6, arbitrage 64).
     _queueScheduler->setPreparationFailurePolicy(QueueScheduler::PreparationFailure::Retire);
     _connectQueueVpn();
     _connectQueueEvents();

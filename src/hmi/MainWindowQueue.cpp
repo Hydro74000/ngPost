@@ -16,11 +16,15 @@
 #include "NgPost.h"
 #include "QueueIcons.h"
 #include "QueuePanel.h"
+#include "QueueTableModel.h"
+#include "queue/PostQueue.h"
 #include "queue/QueuePreview.h"
 
 #include <QEvent>
 #include <QFileDialog>
 #include <QHBoxLayout>
+#include <QPushButton>
+#include <QMessageBox>
 #include <QToolButton>
 
 #include <memory>
@@ -135,6 +139,7 @@ void MainWindow::_attachQueuePanel(queue::PostQueue *queue, queue::QueueExecutor
     });
     connect(_queuePanel, &QueuePanel::expandToggled, this, &MainWindow::_toggleQueueExpanded);
     connect(_queuePanel, &QueuePanel::detachRequested, this, &MainWindow::_detachQueuePanel);
+    connect(_queuePanel, &QueuePanel::resolveRequested, this, &MainWindow::_resolveQueuePost);
     connect(_queuePanel, &QueuePanel::addFilesRequested, this, [this](const QStringList &dropped) {
         if (!_queuePreview)
             return; // the queue engine's: lot C7a.7
@@ -145,6 +150,42 @@ void MainWindow::_attachQueuePanel(queue::PostQueue *queue, queue::QueueExecutor
         }
         _queuePreview->addPaths(paths);
     });
+}
+
+void MainWindow::_resolveQueuePost(qint64 postId)
+{
+    queue::PostQueue *queue = _queuePanel ? _queuePanel->queue() : nullptr;
+    const queue::QueueEntry *entry = queue ? queue->find(postId) : nullptr;
+    if (!entry || !entry->blocked.isBlocked())
+        return;
+    const QString name = entry->name;
+    const QString why = QueueTableModel::blockText(entry->blocked);
+    const QString detail = QueueTableModel::blockDetail(entry->blocked);
+    const auto hold = _ngPost ? std::make_optional(_ngPost->holdShutdown()) : std::nullopt;
+    QMessageBox box(QMessageBox::Warning,
+                    tr("Blocked post"),
+                    tr("%1 is blocked: %2").arg(name, why),
+                    QMessageBox::Cancel,
+                    this);
+    box.setObjectName(QStringLiteral("queueResolveBox"));
+    box.setInformativeText((detail.isEmpty() ? QString() : detail + QStringLiteral("\n\n"))
+                           + tr("Fix the cause, then try again: the post goes back in its place."));
+    QPushButton *retry = box.addButton(tr("Try again"), QMessageBox::AcceptRole);
+    box.setDefaultButton(retry);
+    box.exec();
+    if (box.clickedButton() != retry)
+        return;
+    // Its entry may have changed while the box was open: asked as it is now.
+    const queue::QueueCommandResult result = queue->revalidate(postId, queue->view());
+    if (result.ok())
+        return;
+    const queue::QueueEntry *now = queue->find(postId);
+    QMessageBox::information(
+        this,
+        tr("Blocked post"),
+        now && now->blocked.isBlocked()
+            ? tr("%1 is still blocked: %2").arg(name, QueueTableModel::blockText(now->blocked))
+            : tr("%1 could not be tried again (%2).").arg(name, result.errorCode));
 }
 
 void MainWindow::_onQueueCounts(int total, int blocked)

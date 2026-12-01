@@ -2275,6 +2275,30 @@ Le journal en donne la raison ; reprendre les envois réessaie.</translation>
         <source>&lt;span style=&apos;color:darkblue&apos;&gt;Finalization only&lt;/span&gt;</source>
         <translation>&lt;span style=&apos;color:darkblue&apos;&gt;Finalisation seule&lt;/span&gt;</translation>
     </message>
+    <message>
+        <source>Blocked post</source>
+        <translation>Post bloqué</translation>
+    </message>
+    <message>
+        <source>%1 is blocked: %2</source>
+        <translation>%1 est bloqué : %2</translation>
+    </message>
+    <message>
+        <source>Fix the cause, then try again: the post goes back in its place.</source>
+        <translation>Corrigez la cause, puis réessayez : le post reprend sa place.</translation>
+    </message>
+    <message>
+        <source>Try again</source>
+        <translation>Réessayer</translation>
+    </message>
+    <message>
+        <source>%1 is still blocked: %2</source>
+        <translation>%1 est toujours bloqué : %2</translation>
+    </message>
+    <message>
+        <source>%1 could not be tried again (%2).</source>
+        <translation>%1 n&apos;a pas pu être réessayé (%2).</translation>
+    </message>
 </context>
 <context>
     <name>NgPost</name>
@@ -9180,6 +9204,34 @@ Son fichier de configuration sous &lt;configDir&gt;/vpn/ et ses identifiants dan
     <message>
         <source>Its archive or PAR2 tool could not be confirmed stopped</source>
         <translation>L’arrêt de son outil d’archive ou PAR2 n’a pas pu être confirmé</translation>
+    </message>
+    <message>
+        <source>A source file cannot be read</source>
+        <translation>Un fichier source ne peut pas être lu</translation>
+    </message>
+    <message>
+        <source>Its password is to be confirmed</source>
+        <translation>Son mot de passe est à confirmer</translation>
+    </message>
+    <message>
+        <source>The history no longer holds every file of this post</source>
+        <translation>L&apos;historique ne contient plus tous les fichiers de ce post</translation>
+    </message>
+    <message>
+        <source>Its temporary folder cannot be told apart</source>
+        <translation>Son dossier temporaire ne peut pas être identifié avec certitude</translation>
+    </message>
+    <message>
+        <source>Its settings cannot be read</source>
+        <translation>Ses réglages ne peuvent pas être lus</translation>
+    </message>
+    <message>
+        <source>The free space of %1 cannot be read.</source>
+        <translation>L&apos;espace libre de %1 ne peut pas être lu.</translation>
+    </message>
+    <message>
+        <source>%1 needed with the margin of QUEUE_TMP_MARGIN, %2 free in %3.</source>
+        <translation>%1 nécessaires avec la marge de QUEUE_TMP_MARGIN, %2 libres dans %3.</translation>
     </message>
 </context>
 </TS>

@@ -362,7 +362,7 @@
 24	src/NgPostQueue.cpp	NgPost::_retryMonitoredAdmission( const QFileInfo & fileInfo , const QString & monitorFolder)
 21	src/NgPostQueue.cpp	NgPost::_sayResourcesBlock( const QueueEntry & entry)
 23	src/NgPostQueue.cpp	NgPost::_secretFiles( qint64 postId , bool * unread) const
-44	src/NgPostQueue.cpp	NgPost::_startQueue()
+47	src/NgPostQueue.cpp	NgPost::_startQueue()
 13	src/NgPostQueue.cpp	NgPost::_stopQueueRuntimes()
 8	src/NgPostQueue.cpp	NgPost::_storeAccess() const
 38	src/NgPostQueue.cpp	NgPost::admitFinalizationOnly( qint64 postId , const PostHistoryStore :: PostDetails & details , const QString & nzbPath , const QList<QString> & groups , PostingWidget * view)
@@ -1493,12 +1493,13 @@
 1	src/hmi/MainWindow.h	MainWindow::zoomButton() const
 1	src/hmi/MainWindow.h	MainWindow::zoomPopup() const
 1	src/hmi/MainWindow.h	MainWindow::zoomSlider() const
-58	src/hmi/MainWindowQueue.cpp	MainWindow::_attachQueuePanel( queue :: PostQueue * queue , queue :: QueueExecutor * executor)
+59	src/hmi/MainWindowQueue.cpp	MainWindow::_attachQueuePanel( queue :: PostQueue * queue , queue :: QueueExecutor * executor)
 12	src/hmi/MainWindowQueue.cpp	MainWindow::_detachQueuePanel()
 20	src/hmi/MainWindowQueue.cpp	MainWindow::_initEngineQueuePanel()
 9	src/hmi/MainWindowQueue.cpp	MainWindow::_initQueuePanel()
 8	src/hmi/MainWindowQueue.cpp	MainWindow::_onQueueCounts( int total , int blocked)
 12	src/hmi/MainWindowQueue.cpp	MainWindow::_redockQueuePanel()
+35	src/hmi/MainWindowQueue.cpp	MainWindow::_resolveQueuePost( qint64 postId)
 13	src/hmi/MainWindowQueue.cpp	MainWindow::_setQueuePanelShown( bool shown)
 15	src/hmi/MainWindowQueue.cpp	MainWindow::_toggleQueueExpanded()
 5	src/hmi/MainWindowQueue.cpp	RedockOnClose::RedockOnClose( QObject * parent , std :: function<void()> redock)
@@ -1707,14 +1708,16 @@
 8	src/hmi/QueuePanel.cpp	toolButton( QAction * action , bool withText)
 1	src/hmi/QueuePanel.h	QueuePanel::action( Command command) const
 1	src/hmi/QueuePanel.h	QueuePanel::model() const
+1	src/hmi/QueuePanel.h	QueuePanel::queue() const
 1	src/hmi/QueuePanel.h	QueuePanel::setDialogGuard( std :: function<std::shared_ptr<void>()> guard)
 1	src/hmi/QueuePanel.h	QueuePanel::table() const
 4	src/hmi/QueuePanel.h	qHash( QueuePanel :: Command command , size_t seed = 0)
 13	src/hmi/QueueTableModel.cpp	QueueTableModel::QueueTableModel( PostQueue * queue , QueueExecutor * executor , QObject * parent)
-18	src/hmi/QueueTableModel.cpp	QueueTableModel::blockText( const BlockReason & reason)
+15	src/hmi/QueueTableModel.cpp	QueueTableModel::blockDetail( const BlockReason & reason)
+26	src/hmi/QueueTableModel.cpp	QueueTableModel::blockText( const BlockReason & reason)
 13	src/hmi/QueueTableModel.cpp	QueueTableModel::canDropMimeData( const QMimeData * data , Qt :: DropAction action , int row , int column , const QModelIndex & parent) const
 4	src/hmi/QueueTableModel.cpp	QueueTableModel::columnCount( const QModelIndex & parent) const
-35	src/hmi/QueueTableModel.cpp	QueueTableModel::data( const QModelIndex & index , int role) const
+41	src/hmi/QueueTableModel.cpp	QueueTableModel::data( const QModelIndex & index , int role) const
 29	src/hmi/QueueTableModel.cpp	QueueTableModel::detailText( const QueueEntry & entry) const
 24	src/hmi/QueueTableModel.cpp	QueueTableModel::dropMimeData( const QMimeData * data , Qt :: DropAction action , int row , int column , const QModelIndex & parent)
 4	src/hmi/QueueTableModel.cpp	QueueTableModel::entryAt( int row) const

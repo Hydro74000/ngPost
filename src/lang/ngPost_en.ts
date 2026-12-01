@@ -2273,6 +2273,30 @@ The log tells why; resuming the posts tries again.</translation>
         <source>&lt;span style=&apos;color:darkblue&apos;&gt;Finalization only&lt;/span&gt;</source>
         <translation>&lt;span style=&apos;color:darkblue&apos;&gt;Finalization only&lt;/span&gt;</translation>
     </message>
+    <message>
+        <source>Blocked post</source>
+        <translation>Blocked post</translation>
+    </message>
+    <message>
+        <source>%1 is blocked: %2</source>
+        <translation>%1 is blocked: %2</translation>
+    </message>
+    <message>
+        <source>Fix the cause, then try again: the post goes back in its place.</source>
+        <translation>Fix the cause, then try again: the post goes back in its place.</translation>
+    </message>
+    <message>
+        <source>Try again</source>
+        <translation>Try again</translation>
+    </message>
+    <message>
+        <source>%1 is still blocked: %2</source>
+        <translation>%1 is still blocked: %2</translation>
+    </message>
+    <message>
+        <source>%1 could not be tried again (%2).</source>
+        <translation>%1 could not be tried again (%2).</translation>
+    </message>
 </context>
 <context>
     <name>NgPost</name>
@@ -9157,6 +9181,34 @@ Its config file under &lt;configDir&gt;/vpn/ and its credentials in the keychain
     <message>
         <source>Its archive or PAR2 tool could not be confirmed stopped</source>
         <translation>Its archive or PAR2 tool could not be confirmed stopped</translation>
+    </message>
+    <message>
+        <source>A source file cannot be read</source>
+        <translation>A source file cannot be read</translation>
+    </message>
+    <message>
+        <source>Its password is to be confirmed</source>
+        <translation>Its password is to be confirmed</translation>
+    </message>
+    <message>
+        <source>The history no longer holds every file of this post</source>
+        <translation>The history no longer holds every file of this post</translation>
+    </message>
+    <message>
+        <source>Its temporary folder cannot be told apart</source>
+        <translation>Its temporary folder cannot be told apart</translation>
+    </message>
+    <message>
+        <source>Its settings cannot be read</source>
+        <translation>Its settings cannot be read</translation>
+    </message>
+    <message>
+        <source>The free space of %1 cannot be read.</source>
+        <translation>The free space of %1 cannot be read.</translation>
+    </message>
+    <message>
+        <source>%1 needed with the margin of QUEUE_TMP_MARGIN, %2 free in %3.</source>
+        <translation>%1 needed with the margin of QUEUE_TMP_MARGIN, %2 free in %3.</translation>
     </message>
 </context>
 </TS>

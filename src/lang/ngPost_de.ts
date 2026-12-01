@@ -2285,6 +2285,30 @@ Das Protokoll nennt den Grund; das Fortsetzen der Posts versucht es erneut.</tra
         <source>&lt;span style=&apos;color:darkblue&apos;&gt;Finalization only&lt;/span&gt;</source>
         <translation>&lt;span style=&apos;color:darkblue&apos;&gt;Nur Abschluss&lt;/span&gt;</translation>
     </message>
+    <message>
+        <source>Blocked post</source>
+        <translation>Blockierter Post</translation>
+    </message>
+    <message>
+        <source>%1 is blocked: %2</source>
+        <translation>%1 ist blockiert: %2</translation>
+    </message>
+    <message>
+        <source>Fix the cause, then try again: the post goes back in its place.</source>
+        <translation>Beheben Sie die Ursache und versuchen Sie es erneut: Der Post kehrt an seinen Platz zurück.</translation>
+    </message>
+    <message>
+        <source>Try again</source>
+        <translation>Erneut versuchen</translation>
+    </message>
+    <message>
+        <source>%1 is still blocked: %2</source>
+        <translation>%1 ist weiterhin blockiert: %2</translation>
+    </message>
+    <message>
+        <source>%1 could not be tried again (%2).</source>
+        <translation>%1 konnte nicht erneut versucht werden (%2).</translation>
+    </message>
 </context>
 <context>
     <name>NgPost</name>
@@ -9190,6 +9214,34 @@ Seine Konfigurationsdatei unter &lt;configDir&gt;/vpn/ und seine Zugangsdaten im
     <message>
         <source>Its archive or PAR2 tool could not be confirmed stopped</source>
         <translation>Das Ende seines Archiv- oder PAR2-Werkzeugs konnte nicht bestätigt werden</translation>
+    </message>
+    <message>
+        <source>A source file cannot be read</source>
+        <translation>Eine Quelldatei kann nicht gelesen werden</translation>
+    </message>
+    <message>
+        <source>Its password is to be confirmed</source>
+        <translation>Sein Passwort muss bestätigt werden</translation>
+    </message>
+    <message>
+        <source>The history no longer holds every file of this post</source>
+        <translation>Der Verlauf enthält nicht mehr alle Dateien dieses Posts</translation>
+    </message>
+    <message>
+        <source>Its temporary folder cannot be told apart</source>
+        <translation>Sein temporärer Ordner lässt sich nicht eindeutig zuordnen</translation>
+    </message>
+    <message>
+        <source>Its settings cannot be read</source>
+        <translation>Seine Einstellungen können nicht gelesen werden</translation>
+    </message>
+    <message>
+        <source>The free space of %1 cannot be read.</source>
+        <translation>Der freie Speicherplatz von %1 kann nicht gelesen werden.</translation>
+    </message>
+    <message>
+        <source>%1 needed with the margin of QUEUE_TMP_MARGIN, %2 free in %3.</source>
+        <translation>%1 benötigt mit der Reserve von QUEUE_TMP_MARGIN, %2 frei in %3.</translation>
     </message>
 </context>
 </TS>

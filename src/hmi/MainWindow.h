@@ -512,6 +512,8 @@ private:
     void _initQueuePanel();
     void _initEngineQueuePanel();
     void _attachQueuePanel(queue::PostQueue *queue, queue::QueueExecutor *executor);
+    //! "Resolve…": why the post is blocked, and its retry (lot C7a.2).
+    void _resolveQueuePost(qint64 postId);
     void _setQueuePanelShown(bool shown);
     void _toggleQueueExpanded();
     void _detachQueuePanel();

@@ -2286,6 +2286,30 @@ Het logboek vermeldt de reden; de posts hervatten probeert het opnieuw.</transla
         <source>&lt;span style=&apos;color:darkblue&apos;&gt;Finalization only&lt;/span&gt;</source>
         <translation>&lt;span style=&apos;color:darkblue&apos;&gt;Alleen afronding&lt;/span&gt;</translation>
     </message>
+    <message>
+        <source>Blocked post</source>
+        <translation>Geblokkeerde post</translation>
+    </message>
+    <message>
+        <source>%1 is blocked: %2</source>
+        <translation>%1 is geblokkeerd: %2</translation>
+    </message>
+    <message>
+        <source>Fix the cause, then try again: the post goes back in its place.</source>
+        <translation>Verhelp de oorzaak en probeer het opnieuw: de post keert terug naar zijn plaats.</translation>
+    </message>
+    <message>
+        <source>Try again</source>
+        <translation>Opnieuw proberen</translation>
+    </message>
+    <message>
+        <source>%1 is still blocked: %2</source>
+        <translation>%1 is nog steeds geblokkeerd: %2</translation>
+    </message>
+    <message>
+        <source>%1 could not be tried again (%2).</source>
+        <translation>%1 kon niet opnieuw worden geprobeerd (%2).</translation>
+    </message>
 </context>
 <context>
     <name>NgPost</name>
@@ -9195,6 +9219,34 @@ Zijn configuratiebestand onder &lt;configDir&gt;/vpn/ en zijn inloggegevens in d
     <message>
         <source>Its archive or PAR2 tool could not be confirmed stopped</source>
         <translation>Het stoppen van het archief- of PAR2-hulpprogramma kon niet worden bevestigd</translation>
+    </message>
+    <message>
+        <source>A source file cannot be read</source>
+        <translation>Een bronbestand kan niet worden gelezen</translation>
+    </message>
+    <message>
+        <source>Its password is to be confirmed</source>
+        <translation>Het wachtwoord moet worden bevestigd</translation>
+    </message>
+    <message>
+        <source>The history no longer holds every file of this post</source>
+        <translation>De geschiedenis bevat niet meer alle bestanden van deze post</translation>
+    </message>
+    <message>
+        <source>Its temporary folder cannot be told apart</source>
+        <translation>Zijn tijdelijke map kan niet met zekerheid worden onderscheiden</translation>
+    </message>
+    <message>
+        <source>Its settings cannot be read</source>
+        <translation>De instellingen kunnen niet worden gelezen</translation>
+    </message>
+    <message>
+        <source>The free space of %1 cannot be read.</source>
+        <translation>De vrije ruimte van %1 kan niet worden gelezen.</translation>
+    </message>
+    <message>
+        <source>%1 needed with the margin of QUEUE_TMP_MARGIN, %2 free in %3.</source>
+        <translation>%1 nodig met de marge van QUEUE_TMP_MARGIN, %2 vrij in %3.</translation>
     </message>
 </context>
 </TS>

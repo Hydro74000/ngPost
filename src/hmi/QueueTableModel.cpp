@@ -3,6 +3,7 @@
 #include "QueueTableModel.h"
 
 #include <QDateTime>
+#include <QDir>
 #include <QLocale>
 #include <QMimeData>
 #include <QSet>
@@ -194,9 +195,33 @@ QString QueueTableModel::blockText(const BlockReason &reason)
         { QStringLiteral("sources_pending_recovery"),
           QT_TR_NOOP("Waiting for its sources to be restored") },
         { QStringLiteral("sources_missing"), QT_TR_NOOP("A source file is missing or changed") },
+        { QStringLiteral("sources_changed"), QT_TR_NOOP("A source file is missing or changed") },
+        { QStringLiteral("source_blocked"), QT_TR_NOOP("A source file cannot be read") },
+        { QStringLiteral("password_confirm"), QT_TR_NOOP("Its password is to be confirmed") },
+        { QStringLiteral("manifest_incomplete"),
+          QT_TR_NOOP("The history no longer holds every file of this post") },
+        { QStringLiteral("workspace_ambiguous"),
+          QT_TR_NOOP("Its temporary folder cannot be told apart") },
+        { QStringLiteral("options_unreadable"), QT_TR_NOOP("Its settings cannot be read") },
     };
     const char *text = texts.value(reason.code, nullptr);
     return text ? tr(text) : reason.code;
+}
+
+QString QueueTableModel::blockDetail(const BlockReason &reason)
+{
+    const QVariantMap &p = reason.params;
+    if (reason.code == QLatin1String("preparation_failed"))
+        return p.value(QStringLiteral("error")).toString();
+    if (reason.code == QLatin1String("resources")) {
+        const qint64 free = p.value(QStringLiteral("free"), -1).toLongLong();
+        const QString root = QDir::toNativeSeparators(p.value(QStringLiteral("root")).toString());
+        if (free < 0)
+            return tr("The free space of %1 cannot be read.").arg(root);
+        return tr("%1 needed with the margin of QUEUE_TMP_MARGIN, %2 free in %3.")
+            .arg(sizeText(p.value(QStringLiteral("required")).toLongLong()), sizeText(free), root);
+    }
+    return {};
 }
 
 QString QueueTableModel::detailText(const QueueEntry &entry) const
@@ -244,6 +269,12 @@ QVariant QueueTableModel::data(const QModelIndex &index, int role) const
         return QVariant(Qt::AlignRight | Qt::AlignVCenter);
     if (role == Qt::ToolTipRole && index.column() == PostColumn)
         return e->options.job.nzbFilePath;
+    if (role == Qt::ToolTipRole && e->blocked.isBlocked()
+        && (index.column() == StateColumn || index.column() == ProgressColumn)) {
+        const QString detail = blockDetail(e->blocked);
+        return detail.isEmpty() ? blockText(e->blocked)
+                                : blockText(e->blocked) + QLatin1Char('\n') + detail;
+    }
     if (role == Qt::AccessibleTextRole)
         return tr("Position %1: %2, %3, %4, %5")
             .arg(index.row() + 1)

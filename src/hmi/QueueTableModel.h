@@ -84,6 +84,9 @@ public:
     static QString stateText(const queue::QueueEntry &entry);
     static QString originText(const queue::QueueEntry &entry);
     static QString blockText(const queue::BlockReason &reason);
+    //! What a block's parameters tell, for a tooltip or a dialog; empty when
+    //! they tell nothing more (lot C7a.2).
+    static QString blockDetail(const queue::BlockReason &reason);
     static QString sizeText(qint64 bytes);
     QString detailText(const queue::QueueEntry &entry) const;
 

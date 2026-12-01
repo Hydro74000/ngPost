@@ -271,6 +271,7 @@ private slots:
     //! Queue engine: closing keeps the queue; the window goes only once it is kept.
     void closing_keeps_the_queue_before_the_window_goes();
     void the_queue_drawer_shows_the_queue_that_posts();
+    void a_blocked_post_says_why_and_is_tried_again();
     //! A stop signal or the end of the session: Qt then closes the windows,
     //! which must not ask whether to quit while a post is being sent.
     void stop_request_closes_a_posting_window_without_asking();
@@ -5618,6 +5619,89 @@ void TestMainWindow::the_queue_drawer_shows_the_queue_that_posts()
     panel->trigger(QueuePanel::Command::Hold);
     QTRY_VERIFY_WITH_TIMEOUT(ngPost.postQueue()->find(second)->held, 5000);
     ngPost.postQueue()->setPaused(true); // nothing more is sent before the end
+}
+
+// A blocked post says why in the drawer, the bottom bar counts it, and
+// "Resolve…" says why again and tries it once more (lot C7a.2).
+void TestMainWindow::a_blocked_post_says_why_and_is_tried_again()
+{
+    if (qEnvironmentVariable("NGPOST_QUEUE_ENGINE") != QLatin1String("1"))
+        QSKIP("the queue engine blocks a post short of temporary space");
+    HomeSandbox sandbox;
+    ngpost::tests::MockNntpServer mock;
+    QVERIFY(mock.start());
+    int argc = 1;
+    QByteArray arg0("tst_MainWindow");
+    char *argv[] = { arg0.data(), nullptr };
+    NgPost ngPost(argc, argv);
+    const auto root = sandbox.rootPath();
+    QString error;
+    // A margin no disk has: every compression waits for room.
+    auto *window = bootWindow(ngPost,
+                              QString("GROUPS = alt.binaries.test\nthread = 1\nnzbPath = %1\n"
+                                      "TMP_DIR = %1\nQUEUE_TMP_MARGIN = 1000000000\n"
+                                      "[server]\nhost = 127.0.0.1\nport = %2\nssl = false\n"
+                                      "connection = 1\n")
+                                  .arg(root)
+                                  .arg(mock.port()),
+                              &error);
+    QVERIFY2(window, qPrintable(error));
+    window->show();
+    auto *tabs = window->findChild<QTabWidget *>("postTabWidget");
+    auto *post = qobject_cast<PostingWidget *>(tabs->widget(2));
+    QVERIFY(post);
+    QFile file(root + "/blocked.bin");
+    QVERIFY(file.open(QIODevice::WriteOnly));
+    file.write(QByteArray(64000, 'b'));
+    file.close();
+    post->addPath(file.fileName(), 0);
+    post->findChild<QCheckBox *>(QStringLiteral("compressCB"))->setChecked(true);
+    post->postFiles(true);
+    QTRY_VERIFY_WITH_TIMEOUT(window->queuePanel() != nullptr, 10000);
+    QTRY_VERIFY_WITH_TIMEOUT(
+        ngPost.postQueue()->order().size() == 1
+            && ngPost.postQueue()->find(ngPost.postQueue()->order().first())->blocked.code
+                == QLatin1String("resources"),
+        20000);
+    const qint64 id = ngPost.postQueue()->order().first();
+    QueuePanel *panel = window->queuePanel();
+    // The table follows the queue a moment later.
+    QTRY_VERIFY_WITH_TIMEOUT(panel->model()
+                                 ->index(0, QueueTableModel::StateColumn)
+                                 .data(Qt::ToolTipRole)
+                                 .toString()
+                                 .contains("QUEUE_TMP_MARGIN"),
+                             5000);
+    auto *badge = window->findChild<QToolButton *>("queueBlockedBadge");
+    QTRY_VERIFY_WITH_TIMEOUT(badge && badge->isVisible() && badge->text() == "1", 5000);
+
+    // "Resolve…": the reason, then "Try again".
+    const quint64 revision = ngPost.postQueue()->find(id)->recipeRevision;
+    bool asked = false;
+    QTimer answer;
+    connect(&answer, &QTimer::timeout, window, [&] {
+        for (auto *widget : QApplication::topLevelWidgets()) {
+            auto *box = qobject_cast<QMessageBox *>(widget);
+            if (!box || box->objectName() != QLatin1String("queueResolveBox"))
+                continue;
+            asked = asked || box->informativeText().contains("QUEUE_TMP_MARGIN");
+            for (QAbstractButton *button : box->buttons())
+                if (button->text() == QLatin1String("Try again"))
+                    button->click();
+        }
+    });
+    answer.start(5);
+    panel->selectPosts({ id });
+    panel->trigger(QueuePanel::Command::Resolve);
+    answer.stop();
+    QVERIFY(asked);
+    // Tried again, still without room: blocked once more, never failed.
+    QTRY_VERIFY_WITH_TIMEOUT(ngPost.postQueue()->find(id)
+                                 && ngPost.postQueue()->find(id)->blocked.code
+                                     == QLatin1String("resources")
+                                 && ngPost.postQueue()->find(id)->recipeRevision > revision + 1,
+                             20000);
+    QCOMPARE(mock.receivedArticles().size(), 0);
 }
 
 void TestMainWindow::stop_request_closes_a_posting_window_without_asking()

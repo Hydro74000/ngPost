@@ -2284,6 +2284,30 @@ El registro indica el motivo; reanudar los envíos lo vuelve a intentar.</transl
         <source>&lt;span style=&apos;color:darkblue&apos;&gt;Finalization only&lt;/span&gt;</source>
         <translation>&lt;span style=&apos;color:darkblue&apos;&gt;Solo finalización&lt;/span&gt;</translation>
     </message>
+    <message>
+        <source>Blocked post</source>
+        <translation>Publicación bloqueada</translation>
+    </message>
+    <message>
+        <source>%1 is blocked: %2</source>
+        <translation>%1 está bloqueada: %2</translation>
+    </message>
+    <message>
+        <source>Fix the cause, then try again: the post goes back in its place.</source>
+        <translation>Corrija la causa y vuelva a intentarlo: la publicación vuelve a su lugar.</translation>
+    </message>
+    <message>
+        <source>Try again</source>
+        <translation>Reintentar</translation>
+    </message>
+    <message>
+        <source>%1 is still blocked: %2</source>
+        <translation>%1 sigue bloqueada: %2</translation>
+    </message>
+    <message>
+        <source>%1 could not be tried again (%2).</source>
+        <translation>No se pudo reintentar %1 (%2).</translation>
+    </message>
 </context>
 <context>
     <name>NgPost</name>
@@ -9191,6 +9215,34 @@ Se eliminarán su archivo de configuración bajo &lt;configDir&gt;/vpn/ y sus cr
     <message>
         <source>Its archive or PAR2 tool could not be confirmed stopped</source>
         <translation>No se pudo confirmar que su herramienta de archivo o PAR2 se detuviera</translation>
+    </message>
+    <message>
+        <source>A source file cannot be read</source>
+        <translation>No se puede leer un archivo de origen</translation>
+    </message>
+    <message>
+        <source>Its password is to be confirmed</source>
+        <translation>Hay que confirmar su contraseña</translation>
+    </message>
+    <message>
+        <source>The history no longer holds every file of this post</source>
+        <translation>El historial ya no contiene todos los archivos de esta publicación</translation>
+    </message>
+    <message>
+        <source>Its temporary folder cannot be told apart</source>
+        <translation>Su carpeta temporal no se puede identificar con certeza</translation>
+    </message>
+    <message>
+        <source>Its settings cannot be read</source>
+        <translation>No se pueden leer sus ajustes</translation>
+    </message>
+    <message>
+        <source>The free space of %1 cannot be read.</source>
+        <translation>No se puede leer el espacio libre de %1.</translation>
+    </message>
+    <message>
+        <source>%1 needed with the margin of QUEUE_TMP_MARGIN, %2 free in %3.</source>
+        <translation>Se necesitan %1 con el margen de QUEUE_TMP_MARGIN, %2 libres en %3.</translation>
     </message>
 </context>
 </TS>

@@ -2285,6 +2285,30 @@ The log tells why; resuming the posts tries again.</source>
         <source>&lt;span style=&apos;color:darkblue&apos;&gt;Finalization only&lt;/span&gt;</source>
         <translation>&lt;span style=&apos;color:darkblue&apos;&gt;仅需完成&lt;/span&gt;</translation>
     </message>
+    <message>
+        <source>Blocked post</source>
+        <translation>已阻塞的帖子</translation>
+    </message>
+    <message>
+        <source>%1 is blocked: %2</source>
+        <translation>%1 已阻塞：%2</translation>
+    </message>
+    <message>
+        <source>Fix the cause, then try again: the post goes back in its place.</source>
+        <translation>请先解决原因再重试：帖子将回到原来的位置。</translation>
+    </message>
+    <message>
+        <source>Try again</source>
+        <translation>重试</translation>
+    </message>
+    <message>
+        <source>%1 is still blocked: %2</source>
+        <translation>%1 仍然阻塞：%2</translation>
+    </message>
+    <message>
+        <source>%1 could not be tried again (%2).</source>
+        <translation>无法重试 %1（%2）。</translation>
+    </message>
 </context>
 <context>
     <name>NgPost</name>
@@ -9191,6 +9215,34 @@ Its config file under &lt;configDir&gt;/vpn/ and its credentials in the keychain
     <message>
         <source>Its archive or PAR2 tool could not be confirmed stopped</source>
         <translation>无法确认其归档或 PAR2 工具已停止</translation>
+    </message>
+    <message>
+        <source>A source file cannot be read</source>
+        <translation>无法读取某个源文件</translation>
+    </message>
+    <message>
+        <source>Its password is to be confirmed</source>
+        <translation>需要确认其密码</translation>
+    </message>
+    <message>
+        <source>The history no longer holds every file of this post</source>
+        <translation>历史记录中已不再包含此帖子的全部文件</translation>
+    </message>
+    <message>
+        <source>Its temporary folder cannot be told apart</source>
+        <translation>无法确定其临时文件夹</translation>
+    </message>
+    <message>
+        <source>Its settings cannot be read</source>
+        <translation>无法读取其设置</translation>
+    </message>
+    <message>
+        <source>The free space of %1 cannot be read.</source>
+        <translation>无法读取 %1 的可用空间。</translation>
+    </message>
+    <message>
+        <source>%1 needed with the margin of QUEUE_TMP_MARGIN, %2 free in %3.</source>
+        <translation>含 QUEUE_TMP_MARGIN 余量需要 %1，%3 中可用 %2。</translation>
     </message>
 </context>
 </TS>
