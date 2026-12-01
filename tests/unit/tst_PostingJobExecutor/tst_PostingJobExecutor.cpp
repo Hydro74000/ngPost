@@ -4122,6 +4122,14 @@ private slots:
         QueueScheduler scheduler(env.queue.get(), env.executor.get(), realBudget(env));
         QSignalSpy started(env.executor.get(), &QueueExecutor::transferStarted);
         QSignalSpy steps(env.executor.get(), &QueueExecutor::stepFinished);
+        // In the order they happen: transfers started, steps over (review 69.6).
+        QStringList events;
+        connect(env.executor.get(), &QueueExecutor::transferStarted, this, [&events](qint64 id) {
+            events << QStringLiteral("start %1").arg(id);
+        });
+        connect(env.executor.get(), &QueueExecutor::stepFinished, this, [&events](qint64 id) {
+            events << QStringLiteral("step %1").arg(id);
+        });
         const qint64 a = env.submit(env.post(QStringLiteral("packed"), true, true));
         const qint64 b = env.submit(env.post(QStringLiteral("plain")));
         QTRY_VERIFY_WITH_TIMEOUT(!env.queue->find(a)->artifacts.isNull(), 10000);
@@ -4132,6 +4140,15 @@ private slots:
         QVERIFY(env.queue->find(a)); // still being prepared when b was sent
         QTRY_VERIFY_WITH_TIMEOUT(!env.queue->find(a), 30000);
         QCOMPARE(startOrder(started), (QList<qint64>{ b, a }));
+        // b went while the step it overtook still ran: its archiver, or its
+        // PAR2 engine once the archive was made.
+        const qsizetype bStarted = events.indexOf(QStringLiteral("start %1").arg(b));
+        qsizetype overtakenDone = -1;
+        for (qsizetype i = 0, seen = 0; i < events.size() && overtakenDone < 0; ++i)
+            if (events.at(i) == QStringLiteral("step %1").arg(a) && ++seen == (duringPar2 ? 2 : 1))
+                overtakenDone = i;
+        QVERIFY2(bStarted >= 0 && overtakenDone > bStarted,
+                 qPrintable(events.join(QLatin1Char(','))));
         QCOMPARE(runsOf(env, a), 1);
         QCOMPARE(env.historyStatus(a), QStringLiteral("success"));
         QCOMPARE(env.historyStatus(b), QStringLiteral("success"));

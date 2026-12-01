@@ -45,6 +45,14 @@ QString rowSource(const QListWidgetItem *item)
     return source.isValid() ? source.toString() : item->text();
 }
 
+//! A row whose post is over: a file dropped again at the same path is
+//! another row, never this one (review 69.5).
+bool rowFinished(const QListWidgetItem *item)
+{
+    const QVariant waiting = item->data(Qt::UserRole);
+    return waiting.isValid() && !waiting.toBool();
+}
+
 
 //! The rows of the password choice, in the order of AutoPostWidget.ui.
 enum PassRow {
@@ -421,7 +429,7 @@ void AutoPostWidget::updateStartedJob(const QString &path)
     for (int pass = 0; pass < 2; ++pass)
         for (int i = pass == 0 ? _currentPostIdx : 1; i < nbFiles; ++i) {
             QListWidgetItem *item = _ui->filesList->item(i);
-            if (rowSource(item) == srcPath) {
+            if (rowSource(item) == srcPath && !rowFinished(item)) {
                 item->setText(srcPath); // a block it showed is over
                 item->setForeground(_hmi->sPostingColor);
                 _ui->filesList->followItem(item);
@@ -436,7 +444,7 @@ void AutoPostWidget::updateBlockedJob(const QString &path, const QString &why)
     const QString srcPath = QString("- %1").arg(path);
     for (int i = 1; i < _ui->filesList->count(); ++i) {
         QListWidgetItem *item = _ui->filesList->item(i);
-        if (rowSource(item) != srcPath)
+        if (rowSource(item) != srcPath || rowFinished(item))
             continue;
         item->setData(kRowSourceRole, srcPath);
         if (why.isEmpty()) {
@@ -513,7 +521,7 @@ void AutoPostWidget::_handleFinishedJob(const QString &path,
     int nbFiles = _ui->filesList->count();
     for (int i = 1; i < nbFiles; ++i) {
         QListWidgetItem *item = _ui->filesList->item(i);
-        if (rowSource(item) == srcPath) {
+        if (rowSource(item) == srcPath && !rowFinished(item)) {
             item->setData(kRowSourceRole, srcPath);
             QColor color(_hmi->sDoneOKColor);
             if (nbUploaded > 0 && nbFailed == 0)

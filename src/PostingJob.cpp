@@ -1191,11 +1191,15 @@ QString PostingJob::_outOfSpaceError() const
     // what it wrote says how much more is needed at least.
     if (!_compressDir)
         return {};
+    // A tool that wrote nothing did not fill anything: another failure (69.3).
+    const qint64 written = _compressDirBytes();
+    if (written <= 0)
+        return {};
     const QStorageInfo storage(_compressDir->absolutePath());
     constexpr qint64 kAllButFull = 64LL * 1024 * 1024;
     if (!storage.isValid() || !storage.isReady() || storage.bytesAvailable() >= kAllButFull)
         return {};
-    return queue::stepError(queue::kStepOutOfSpace, QString::number(_compressDirBytes()));
+    return queue::stepError(queue::kStepOutOfSpace, QString::number(written));
 }
 
 qint64 PostingJob::_compressDirBytes() const

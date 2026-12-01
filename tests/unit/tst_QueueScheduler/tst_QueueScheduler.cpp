@@ -1568,6 +1568,44 @@ private slots:
         QCOMPARE(f.state(a), Lifecycle::Preparing);
     }
 
+    //! A recipe that lost archiver arguments it could not keep is never
+    //! archived with the defaults, whatever brought it (a duplicate): blocked
+    //! for them to be entered again (review 69.1).
+    void aRecipeWithoutItsArchiverArgumentsIsNeverArchived()
+    {
+        Fixture f;
+        PersistedQueueOptions options = queuetest::makeOptions(QStringLiteral("lost"), true);
+        options.omittedFields = { QStringLiteral("rarArgs") };
+        const qint64 a = f.queue.submit(options, Origin::Quick).postIds.value(0);
+        settle();
+        QCOMPARE(f.queue.find(a)->blocked.code, QStringLiteral("options_reentry"));
+        QCOMPARE(f.executor.count(Kind::Prepare), 0);
+    }
+
+    //! Out of room again and again: it waits each time for twice the room,
+    //! never the same attempt over and over (review 69.3).
+    void aToolOutOfRoomAgainWaitsForTwiceTheRoom()
+    {
+        Fixture f(2, 20);
+        f.scheduler->setPreparationFailurePolicy(QueueScheduler::PreparationFailure::Retire);
+        const qint64 a = f.add(QStringLiteral("a"), true);
+        f.freeBytes = 100'000'000;
+        settle();
+        QCOMPARE(f.state(a), Lifecycle::Preparing);
+        QVERIFY(
+            f.executor.ackStep(a, false, 0, stepError(kStepOutOfSpace, QStringLiteral("5000000"))));
+        QTRY_COMPARE(f.state(a), Lifecycle::Preparing); // room for more than it wrote
+        f.freeBytes = 8'000'000; // more than its first wait, less than twice it
+        QVERIFY(
+            f.executor.ackStep(a, false, 0, stepError(kStepOutOfSpace, QStringLiteral("5000000"))));
+        settle();
+        QTest::qWait(100);
+        QCOMPARE(f.state(a), Lifecycle::Queued);
+        QCOMPARE(f.queue.find(a)->blocked.code, QStringLiteral("resources"));
+        f.freeBytes = 100'000'000;
+        QTRY_COMPARE(f.state(a), Lifecycle::Preparing);
+    }
+
     //! A tool that ran out of room, seen before its partial files went: the
     //! post waits for more room than it wrote, even once the cleanup freed
     //! what it had, and goes on by itself once there is (review 66b.1).

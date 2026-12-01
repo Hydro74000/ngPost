@@ -175,7 +175,9 @@ const QueueEntry *PostQueue::headEntry() const
     // while it is still preparing. A ready entry behind it waits.
     for (qint64 id : order(Domain::Session)) {
         const QueueEntry *entry = find(id);
-        if (!entry || entry->held || entry->blocked.isBlocked() || entry->slot == Slot::Transfer)
+        // Only the session's own: one the history holds aside never runs (69.2).
+        if (!entry || entry->domain != Domain::Session || entry->held || entry->blocked.isBlocked()
+            || entry->slot == Slot::Transfer)
             continue;
         if (entry->lifecycle == Lifecycle::Queued || entry->lifecycle == Lifecycle::Preparing
             || entry->lifecycle == Lifecycle::Prepared)
@@ -1105,7 +1107,13 @@ void PostQueue::takeSwitchTarget(qint64 postId, const QueueCommit::SwitchTarget 
         && entry.blocked.isBlocked() == blockedThere)
         return;
     entry.held = held.held;
-    entry.domain = held.domain;
+    if (entry.domain != held.domain) {
+        // In the order of the domain the history holds it in (review 69.2).
+        for (QList<qint64> &ids : _orders)
+            ids.removeOne(postId);
+        _orders[orderKey(entry.queueId, held.domain)] << postId;
+        entry.domain = held.domain;
+    }
     if (blockedThere && entry.blocked.code != held.blockedCode)
         entry.blocked = { held.blockedCode, {} };
     else if (!blockedThere)

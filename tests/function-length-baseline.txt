@@ -366,7 +366,7 @@
 19	src/NgPostQueue.cpp	NgPost::_restoreHooks() const
 54	src/NgPostQueue.cpp	NgPost::_restorePersistedQueue( bool gui)
 24	src/NgPostQueue.cpp	NgPost::_retryMonitoredAdmission( const QFileInfo & fileInfo , const QString & monitorFolder)
-21	src/NgPostQueue.cpp	NgPost::_runtimeTools( const PersistedQueueOptions & recipe , PostingJobOptions & job) const
+28	src/NgPostQueue.cpp	NgPost::_runtimeTools( const PersistedQueueOptions & recipe , PostingJobOptions & job) const
 21	src/NgPostQueue.cpp	NgPost::_sayResourcesBlock( const QueueEntry & entry)
 23	src/NgPostQueue.cpp	NgPost::_secretFiles( qint64 postId , bool * unread) const
 20	src/NgPostQueue.cpp	NgPost::_showBlockState( qint64 postId)
@@ -613,7 +613,7 @@
 5	src/PostingJob.cpp	PostingJob::_onToolStarted()
 57	src/PostingJob.cpp	PostingJob::_onToolStopped()
 49	src/PostingJob.cpp	PostingJob::_openWorkspace()
-12	src/PostingJob.cpp	PostingJob::_outOfSpaceError() const
+16	src/PostingJob.cpp	PostingJob::_outOfSpaceError() const
 121	src/PostingJob.cpp	PostingJob::_postFiles()
 5	src/PostingJob.cpp	PostingJob::_postInfoBaseDir() const
 6	src/PostingJob.cpp	PostingJob::_postInfoOutputPattern() const
@@ -1308,6 +1308,7 @@
 18	src/hmi/AutoPostWidget.cpp	AutoPostWidget::updateStartedJob( const QString & path)
 4	src/hmi/AutoPostWidget.cpp	AutoPostWidget::~AutoPostWidget()
 8	src/hmi/AutoPostWidget.cpp	passChoice( QComboBox const * box)
+5	src/hmi/AutoPostWidget.cpp	rowFinished( const QListWidgetItem * item)
 5	src/hmi/AutoPostWidget.cpp	rowSource( const QListWidgetItem * item)
 6	src/hmi/AutoPostWidget.cpp	setPassChoice( QComboBox * box , NgPost :: AutoPass pass)
 14	src/hmi/CheckBoxCenterWidget.cpp	CheckBoxCenterWidget::CheckBoxCenterWidget( QWidget * parent , bool isChecked)
@@ -2124,7 +2125,7 @@
 8	src/queue/PostQueue.cpp	queue::PostQueue::factsFor( const QueueEntry & entry) const
 5	src/queue/PostQueue.cpp	queue::PostQueue::find( qint64 postId) const
 13	src/queue/PostQueue.cpp	queue::PostQueue::firstFreeIndex( const QList<qint64> & rest , const QList<qint64> & moving) const
-14	src/queue/PostQueue.cpp	queue::PostQueue::headEntry() const
+16	src/queue/PostQueue.cpp	queue::PostQueue::headEntry() const
 27	src/queue/PostQueue.cpp	queue::PostQueue::holdOrRelease( const QList<qint64> & ids , bool held)
 11	src/queue/PostQueue.cpp	queue::PostQueue::intentTargetValid() const
 7	src/queue/PostQueue.cpp	queue::PostQueue::intentTouches( const QList<qint64> & ids) const
@@ -2152,7 +2153,7 @@
 4	src/queue/PostQueue.cpp	queue::PostQueue::setRevalidateFunction( std :: function<BlockReason(const QueueEntry&)> revalidate)
 7	src/queue/PostQueue.cpp	queue::PostQueue::snapshot( Domain domain , const QString & queueId) const
 10	src/queue/PostQueue.cpp	queue::PostQueue::submit( const PersistedQueueOptions & options , Origin origin , int tabNumber)
-26	src/queue/PostQueue.cpp	queue::PostQueue::takeSwitchTarget( qint64 postId , const QueueCommit :: SwitchTarget & held)
+32	src/queue/PostQueue.cpp	queue::PostQueue::takeSwitchTarget( qint64 postId , const QueueCommit :: SwitchTarget & held)
 11	src/queue/PostQueue.cpp	queue::PostQueue::view( Domain domain , const QString & queueId) const
 11	src/queue/PostQueue.cpp	queue::allPostedResult( qint64 postId , const QString & runId)
 7	src/queue/PostQueue.cpp	queue::clearUnprovenStop( QueueEntry & entry)
@@ -2238,7 +2239,7 @@
 8	src/queue/QueueScheduler.cpp	queue::QueueScheduler::preparedCount() const
 5	src/queue/QueueScheduler.cpp	queue::QueueScheduler::recheckSpaceLater()
 47	src/queue/QueueScheduler.cpp	queue::QueueScheduler::recordQuiesced( qint64 postId , const QString & runId , PendingStop why , bool manifest , bool wasTransfer , qint64 activeMs)
-59	src/queue/QueueScheduler.cpp	queue::QueueScheduler::recordStep( qint64 postId , PrepStep step , bool ok , const QString & error , qint64 bytes)
+63	src/queue/QueueScheduler.cpp	queue::QueueScheduler::recordStep( qint64 postId , PrepStep step , bool ok , const QString & error , qint64 bytes)
 40	src/queue/QueueScheduler.cpp	queue::QueueScheduler::reevaluate()
 12	src/queue/QueueScheduler.cpp	queue::QueueScheduler::requestStop( const QueueEntry & entry , PendingStop why , Disposition disposition)
 18	src/queue/QueueScheduler.cpp	queue::QueueScheduler::requiredPreparation() const
@@ -2250,7 +2251,7 @@
 14	src/queue/QueueScheduler.cpp	queue::QueueScheduler::shortOfSpaceAfterFailure( const QueueEntry & entry)
 14	src/queue/QueueScheduler.cpp	queue::QueueScheduler::speculativePreparation() const
 17	src/queue/QueueScheduler.cpp	queue::QueueScheduler::startLocalFinalization()
-29	src/queue/QueueScheduler.cpp	queue::QueueScheduler::startPreparation()
+40	src/queue/QueueScheduler.cpp	queue::QueueScheduler::startPreparation()
 10	src/queue/QueueScheduler.cpp	queue::QueueScheduler::stepsFor( const QueueEntry & entry) const
 1	src/queue/QueueScheduler.h	queue::QueueScheduler::budget() const
 1	src/queue/QueueScheduler.h	queue::QueueScheduler::hasLocalFinalization() const

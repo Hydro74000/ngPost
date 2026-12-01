@@ -1685,6 +1685,13 @@ void NgPost::_runtimeTools(const PersistedQueueOptions &recipe, PostingJobOption
         job.par2Path = here.par2Path;
         job.par2Tool = here.par2Tool;
     }
+    // The engine it runs is the one its frozen family names, whichever path
+    // it was admitted with (review 69.4): found here, or none.
+    if (job.doPar2 && job.par2Tool != par2::Tool::Auto && !job.par2Path.isEmpty()
+        && par2::detectTool(job.par2Path) != job.par2Tool)
+        job.par2Path = here.par2Path.isEmpty() || par2::detectTool(here.par2Path) != job.par2Tool
+            ? externaltool::resolve(par2::toolName(job.par2Tool)).path
+            : here.par2Path;
 }
 
 bool NgPost::_toolsMissing(const QueueEntry &entry) const

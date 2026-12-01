@@ -327,6 +327,8 @@ private slots:
         QTest::newRow("intent gone") << QStringLiteral("gone");
         // About another run than the one interrupted: not this switch's (66c.5).
         QTest::newRow("intent of another run") << QStringLiteral("other run");
+        // Set aside behind the queue: never sent from the session (69.2).
+        QTest::newRow("target set aside behind the queue") << QStringLiteral("deferred");
     }
 
     //! A "post now" switch is checked again in its own transaction (lot
@@ -352,6 +354,10 @@ private slots:
                      { c });
         else if (change == QLatin1String("gone"))
             f.scalar(QStringLiteral("DELETE FROM post_queue_intents"));
+        else if (change == QLatin1String("deferred"))
+            f.scalar(QStringLiteral("UPDATE post_queue SET restore_state='deferred' WHERE "
+                                    "post_id=?"),
+                     { c });
         else if (change == QLatin1String("other run"))
             f.scalar(QStringLiteral("UPDATE post_queue_intents SET active_run_id=(SELECT run_id "
                                     "FROM post_queue WHERE post_id=?)"),
@@ -368,6 +374,13 @@ private slots:
             return;
         }
         QVERIFY(committed);
+        if (change == QLatin1String("deferred")) {
+            QCOMPARE(f.queue->find(c)->domain, Domain::Deferred);
+            QVERIFY(!f.queue->order().contains(c));
+            QCOMPARE(f.queue->order(Domain::Deferred), QList<qint64>{ c });
+            QVERIFY(f.queue->headEntry() && f.queue->headEntry()->postId != c);
+            return;
+        }
         const QList<qint64> expected = change.isEmpty() ? QList<qint64>{ c, a, b }
                                                         : QList<qint64>{ a, c, b };
         QCOMPARE(f.queue->order(), expected);

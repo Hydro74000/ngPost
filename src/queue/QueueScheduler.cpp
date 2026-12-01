@@ -486,6 +486,17 @@ void QueueScheduler::startPreparation()
     if (!candidate || (!required && preparedCount() >= _budget.preparedMax))
         return;
     const qint64 postId = candidate->postId;
+    // Never archived with the archiver's defaults in place of arguments its
+    // recipe could not keep, whatever brought it here (a restoration, a
+    // duplicate): entered again first (reviews 66b.2, 69.1).
+    if (candidate->options.job.doCompress
+        && candidate->options.omittedFields.contains(QLatin1String("rarArgs"))) {
+        if (!_queue->engineBlock(postId,
+                                 { QStringLiteral("options_reentry"), {} },
+                                 Lifecycle::Queued))
+            enterTechnicalPause(QStringLiteral("store_failed"));
+        return;
+    }
     // Never a deletion to make room: it waits for it (lot C6.8). Only the
     // required one says so, blocked until it fits; anticipation just waits.
     const SpacePlan plan = planSpace(*candidate);
@@ -580,8 +591,12 @@ bool QueueScheduler::recordStep(qint64 postId,
     std::optional<BlockReason> shortOfSpace;
     if (!ok && settled && stepErrorIs(error, kStepOutOfSpace)) {
         const qint64 wrote = qMax<qint64>(0, error.section(QStringLiteral(": "), 1).toLongLong());
-        const qint64 floor = QueueResourceGuard::saturatedAdd(wrote, wrote / 10 + 1);
-        _spaceFloors.insert(postId, qMax(_spaceFloors.value(postId), floor));
+        // Twice what it last waited for if it ran out again: never the same
+        // attempt over and over (review 69.3).
+        const qint64 floor = qMax(QueueResourceGuard::saturatedAdd(wrote, wrote / 10 + 1),
+                                  QueueResourceGuard::saturatedAdd(_spaceFloors.value(postId),
+                                                                   _spaceFloors.value(postId)));
+        _spaceFloors.insert(postId, floor);
         _spaceShort = true;
         shortOfSpace = resourcesBlock(planSpace(*_queue->find(postId)));
     } else if (!ok && settled && step != PrepStep::Collect) {
