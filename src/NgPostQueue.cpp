@@ -1590,8 +1590,12 @@ bool NgPost::_queueCanProgress() const
     if (!_postQueue || _queueRestorePaused
         || (_queueScheduler && _queueScheduler->isTechnicallyPaused()))
         return false;
+    // A recovery that waits for a tool's stop to be proven goes nowhere on
+    // its own: a one-shot --auto ends rather than waits for it (66a.3).
     for (const QueueEntry &entry : _postQueue->snapshot(Domain::Session))
-        if (entry.hasRuntime() || (!entry.blocked.isBlocked() && !entry.held))
+        if (entry.hasRuntime()
+            || (!entry.blocked.isBlocked() && !entry.held
+                && entry.lifecycle != Lifecycle::Recovering))
             return true;
     return false;
 }

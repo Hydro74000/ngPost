@@ -860,6 +860,17 @@ bool NgPost::_isHistoryCommand(QCommandLineParser &parser) const
     return false;
 }
 
+bool NgPost::_historyCommandQueuesPosts(const QCommandLineParser &parser) const
+{
+    const bool dryRun = parser.isSet(sOptionNames[Opt::DRY_RUN])
+        || parser.isSet(QStringLiteral("dry-run"));
+    const bool resume = parser.isSet(sOptionNames[Opt::RESUME_ALL])
+        || parser.isSet(QStringLiteral("resume-all"))
+        || parser.isSet(sOptionNames[Opt::RESUME_POST])
+        || parser.isSet(QStringLiteral("resume-post"));
+    return resume && !dryRun;
+}
+
 bool NgPost::_handleHistoryCommand(QCommandLineParser &parser, bool *startEventLoop)
 {
     if (startEventLoop)
@@ -936,8 +947,9 @@ bool NgPost::_handleHistoryCommand(QCommandLineParser &parser, bool *startEventL
 
     if (parser.isSet(sOptionNames[Opt::RESUME_ALL])
         || parser.isSet(QStringLiteral("resume-all"))) {
-        // A real resume: what nobody holds normalized first, then selected.
-        if (!dryRun)
+        // A real resume, confirmed: what nobody holds normalized first, then
+        // selected; nothing changed for one refused (review 66a.8).
+        if (!dryRun && yes)
             _normalizeLegacyPosts();
         QString err;
         const QList<PostHistoryStore::PostSummary> posts = _historyService->resumeCandidates(&err);
@@ -951,7 +963,13 @@ bool NgPost::_handleHistoryCommand(QCommandLineParser &parser, bool *startEventL
         for (const PostHistoryStore::PostSummary &post : posts) {
             PostHistoryService::ResumeRow decision;
             QString checkErr;
-            _historyService->checkResume(post.id, &decision, &checkErr);
+            if (!_historyService->checkResume(post.id, &decision, &checkErr)
+                && !checkErr.isEmpty()) {
+                // Unread is not ineligible: said, and the command fails (66a.6).
+                _error(tr("Post %1 could not be checked: %2").arg(post.id).arg(checkErr),
+                       ERROR_CODE::ERR_HISTORY);
+                continue;
+            }
             const bool finalizationOnly = decision.state == QLatin1String("finalization_only");
             if (decision.state == QLatin1String("resumable")
                 || decision.state == QLatin1String("partial_resumable")
@@ -972,7 +990,7 @@ bool NgPost::_handleHistoryCommand(QCommandLineParser &parser, bool *startEventL
 
     if (parser.isSet(sOptionNames[Opt::RESUME_POST])
         || parser.isSet(QStringLiteral("resume-post"))) {
-        if (!dryRun)
+        if (!dryRun && yes)
             _normalizeLegacyPosts();
         const bool started = _resumePostFromHistory(parser.value(sOptionNames[Opt::RESUME_POST]), dryRun, yes);
         if (startEventLoop)
@@ -3118,6 +3136,14 @@ bool NgPost::parseCommandLine(int argc, char *argv[])
 
     if (!_parseCliSingleServer(parser))
         return false;
+
+    // A history command that queues nothing answers first: an inspection
+    // changes nothing, not even what an earlier session left (review 66a.2).
+    if (!_historyCommandQueuesPosts(parser)) {
+        bool startEventLoopFromHistory = false;
+        if (_handleHistoryCommand(parser, &startEventLoopFromHistory))
+            return startEventLoopFromHistory;
+    }
 
     // A daemon of the queue engine: what an earlier session left is restored,
     // as QUEUE_RESTORE says, before its first scan or watch; a classic command

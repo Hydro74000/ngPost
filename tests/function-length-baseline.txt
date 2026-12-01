@@ -57,7 +57,8 @@
 60	src/NgPost.cpp	NgPost::_exportPostInfo( qint64 postId , const QString & templatePath , const QString & outPath , bool includePassword)
 14	src/NgPost.cpp	NgPost::_exportProtectedPaths( const PostHistoryStore :: PostInfoRecord & record , const QString & templatePath) const
 25	src/NgPost.cpp	NgPost::_finishPosting()
-154	src/NgPost.cpp	NgPost::_handleHistoryCommand( QCommandLineParser & parser , bool * startEventLoop)
+161	src/NgPost.cpp	NgPost::_handleHistoryCommand( QCommandLineParser & parser , bool * startEventLoop)
+10	src/NgPost.cpp	NgPost::_historyCommandQueuesPosts( const QCommandLineParser & parser) const
 6	src/NgPost.cpp	NgPost::_historyDbPath() const
 5	src/NgPost.cpp	NgPost::_historyGroups( const PostHistoryStore :: PostDetails & details) const
 10	src/NgPost.cpp	NgPost::_historyNzbPath( const PostHistoryStore :: PostDetails & details) const
@@ -189,7 +190,7 @@
 13	src/NgPost.cpp	NgPost::onShutdownProcFinished( int exitCode , QProcess :: ExitStatus exitStatus)
 6	src/NgPost.cpp	NgPost::onShutdownProcReadyReadStandardError()
 6	src/NgPost.cpp	NgPost::onShutdownProcReadyReadStandardOutput()
-140	src/NgPost.cpp	NgPost::parseCommandLine( int argc , char * argv [ ])
+148	src/NgPost.cpp	NgPost::parseCommandLine( int argc , char * argv [ ])
 127	src/NgPost.cpp	NgPost::parseDefaultConfig()
 13	src/NgPost.cpp	NgPost::pause()
 14	src/NgPost.cpp	NgPost::postInfoTemplatePath() const
@@ -351,7 +352,7 @@
 15	src/NgPostQueue.cpp	NgPost::_publishedThere( qint64 postId , const QString & nzbPath) const
 20	src/NgPostQueue.cpp	NgPost::_queueAdmissionConfirmed( QueueAdmission * admission)
 43	src/NgPostQueue.cpp	NgPost::_queueAdmitted( const QueueCommandResult & result , PostingWidget * view)
-11	src/NgPostQueue.cpp	NgPost::_queueCanProgress() const
+15	src/NgPostQueue.cpp	NgPost::_queueCanProgress() const
 12	src/NgPostQueue.cpp	NgPost::_queueHasRuntimes() const
 4	src/NgPostQueue.cpp	NgPost::_queueHasWork() const
 36	src/NgPostQueue.cpp	NgPost::_queueRecipe( const PostingJobOptions & options) const

@@ -1195,6 +1195,67 @@ private slots:
         QVERIFY(!QFileInfo::exists(env.root + QStringLiteral("/c1.nzb")));
     }
 
+    //! An inspection of the history with --auto changes nothing of what an
+    //! earlier session left: it answers before any restoration (66a.2).
+    void anInspectionWithAutoClaimsNothing()
+    {
+        Env env;
+        QString error;
+        QVERIFY2(env.start(&error), qPrintable(error));
+        QList<qint64> ids;
+        queuedThenGone(env, { QStringLiteral("i1") }, &ids);
+        if (QTest::currentTestFailed())
+            return;
+        const QString sql = QStringLiteral("SELECT queue_id || '/' || COALESCE(owner_id, '') FROM "
+                                           "post_queue q JOIN posts p ON p.id=q.post_id WHERE "
+                                           "q.post_id=%1")
+                                .arg(ids.first());
+        const QString before = env.scalar(sql).toString();
+        QVERIFY2(env.reboot(&error), qPrintable(error));
+        const QString watched = env.root + QStringLiteral("/watched");
+        QVERIFY(QDir().mkpath(watched));
+        for (const QStringList &command :
+             { QStringList{ QStringLiteral("--resume-list") },
+               QStringList{ QStringLiteral("--resume-all"), QStringLiteral("--dry-run") } }) {
+            QList<QByteArray> args{ QByteArrayLiteral("tst_NgPostQueue") };
+            for (const QString &arg : command)
+                args << arg.toUtf8();
+            args << QByteArrayLiteral("--auto") << watched.toUtf8();
+            QList<char *> argv;
+            for (QByteArray &arg : args)
+                argv << arg.data();
+            argv << nullptr;
+            QVERIFY(!env.ngPost->parseCommandLine(static_cast<int>(args.size()), argv.data()));
+            QCOMPARE(env.scalar(sql).toString(), before);
+            QVERIFY(!env.ngPost->postQueue());
+        }
+    }
+
+    //! A resume refused for want of --yes changes nothing in the history: an
+    //! earlier build's post stays as it was (66a.8).
+    void aResumeRefusedForWantOfYesNormalizesNothing()
+    {
+        Env env;
+        QString error;
+        QVERIFY2(env.start(&error), qPrintable(error));
+        const NgPost::QueueAdmission legacy = env.ngPost->admitPost(env.post(QStringLiteral("y1")),
+                                                                    Origin::Cli);
+        QVERIFY2(legacy.accepted, qPrintable(legacy.error));
+        queue::PostQueue *queue = env.ngPost->postQueue();
+        QVERIFY(queue->remove({ legacy.postId }, RemovePolicy::Default, queue->view()).ok());
+        QVERIFY(env.sql(QStringLiteral("UPDATE posts SET status='posting', owner_id=NULL WHERE "
+                                       "id=%1")
+                            .arg(legacy.postId)));
+        QVERIFY2(env.reboot(&error), qPrintable(error));
+        QByteArray arg0("tst_NgPostQueue"), arg1("--resume-all");
+        char *argv[] = { arg0.data(), arg1.data(), nullptr };
+        QVERIFY(!env.ngPost->parseCommandLine(2, argv));
+        QCOMPARE(env.scalar(
+                        QStringLiteral("SELECT status FROM posts WHERE id=%1").arg(legacy.postId))
+                     .toString(),
+                 QStringLiteral("posting"));
+    }
+
     //! Restarted twice without ever resuming: the same posts, once each; a
     //! post nobody holds, cut while posting, normalized only by a start that
     //! acquires it, never by a read of the history.

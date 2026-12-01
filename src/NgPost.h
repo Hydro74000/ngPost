@@ -1441,6 +1441,9 @@ private:
 
     void _showVersionASCII() const;
     bool _ensureHistoryStore();
+    //! --resume-all or --resume-post for real: posts are queued, after the
+    //! restoration of what an earlier session left.
+    bool _historyCommandQueuesPosts(const QCommandLineParser &parser) const;
     bool _handleHistoryCommand(QCommandLineParser &parser, bool *startEventLoop = nullptr);
     void _printHistory(bool jsonOutput = false);
     void _printHistoryShow(qint64 postId, bool includePassword);
