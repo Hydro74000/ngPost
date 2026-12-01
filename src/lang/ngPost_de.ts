@@ -5001,6 +5001,14 @@ Ihre aktive Konfigurationsdatei ist:
         <source>A &quot;post now&quot; asked before ngPost stopped is not replayed: the posts it concerned keep their place.</source>
         <translation>Ein vor dem Beenden von ngPost angefordertes „Jetzt posten“ wird nicht wiederholt: die betroffenen Posts behalten ihren Platz.</translation>
     </message>
+    <message>
+        <source>%1 changed while ngPost was asking: it is not queued</source>
+        <translation>%1 hat sich geändert, während ngPost nachfragte: es wird nicht in die Warteschlange gestellt</translation>
+    </message>
+    <message>
+        <source>%1 changed while it waited to be queued: drop it again to post it</source>
+        <translation>%1 hat sich geändert, während es auf die Warteschlange wartete: legen Sie es erneut ab, um es zu posten</translation>
+    </message>
 </context>
 <context>
     <name>NntpCheckCon</name>

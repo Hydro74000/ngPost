@@ -5005,6 +5005,14 @@ Eén ding verandert wel voor zo&apos;n script: het oude configuratiebestand heef
         <source>A &quot;post now&quot; asked before ngPost stopped is not replayed: the posts it concerned keep their place.</source>
         <translation>Een „Nu posten” dat vóór het stoppen van ngPost werd gevraagd, wordt niet herhaald: de betrokken posts behouden hun plaats.</translation>
     </message>
+    <message>
+        <source>%1 changed while ngPost was asking: it is not queued</source>
+        <translation>%1 is gewijzigd terwijl ngPost het vroeg: het wordt niet in de wachtrij gezet</translation>
+    </message>
+    <message>
+        <source>%1 changed while it waited to be queued: drop it again to post it</source>
+        <translation>%1 is gewijzigd terwijl het wachtte om in de wachtrij te komen: zet het opnieuw neer om het te posten</translation>
+    </message>
 </context>
 <context>
     <name>NntpCheckCon</name>

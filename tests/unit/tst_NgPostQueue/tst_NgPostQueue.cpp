@@ -283,6 +283,27 @@ QByteArray contentsOf(const QString &path)
     return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray("<missing>");
 }
 
+//! Puts another file at @p path, as a rename over it would: same size, same
+//! modification time, but its own identity (review 73.1).
+static bool replaceKeepingSizeAndTime(const QString &path)
+{
+    const QFileInfo before(path);
+    const qint64 size = before.size();
+    const QDateTime modified = before.lastModified();
+    const QString other = path + QStringLiteral(".other");
+    QFile file(other);
+    if (!file.open(QIODevice::WriteOnly))
+        return false;
+    file.write(QByteArray(size, 'z'));
+    file.flush(); // written before its time is set, not after
+    const bool timed = file.setFileTime(modified, QFileDevice::FileModificationTime);
+    file.close();
+    if (!timed || !QFile::remove(path) || !QFile::rename(other, path))
+        return false;
+    const QFileInfo now(path);
+    return now.size() == size && now.lastModified() == modified;
+}
+
 } // namespace
 
 class tst_NgPostQueue : public QObject
@@ -326,6 +347,27 @@ private slots:
                                   20000);
         QCOMPARE(env.ngPost->pendingAdmissionRetriesForTest(), 0);
         QCOMPARE(env.scalar(QStringLiteral("SELECT COUNT(*) FROM posts")).toInt(), 1);
+    }
+
+    //! A monitored file replaced while it waited for another attempt, even by
+    //! one of the same size and time, is not what its line stands for: never
+    //! posted for it (review 73.1).
+    void aMonitoredFileReplacedBeforeItsRetryIsNotPostedForIt()
+    {
+        Env env;
+        QString error;
+        QVERIFY2(env.start(&error), qPrintable(error));
+        QVERIFY(env.sql(QStringLiteral("CREATE TRIGGER refuse_posts BEFORE INSERT ON posts "
+                                       "BEGIN SELECT RAISE(ABORT, 'injected'); END")));
+        env.ngPost->setAdmissionRetryBaseMsForTest(100);
+        const QFileInfo file = env.source(QStringLiteral("swapped"));
+        env.ngPost->postMonitoredForTest(file);
+        QCOMPARE(env.ngPost->pendingAdmissionRetriesForTest(), 1);
+        QVERIFY(replaceKeepingSizeAndTime(file.absoluteFilePath()));
+        QVERIFY(env.sql(QStringLiteral("DROP TRIGGER refuse_posts")));
+        // Given up: an attempt made would have written its post by then.
+        QTRY_COMPARE_WITH_TIMEOUT(env.ngPost->pendingAdmissionRetriesForTest(), 0, 5000);
+        QCOMPARE(env.scalar(QStringLiteral("SELECT COUNT(*) FROM posts")).toInt(), 0);
     }
 
     void aCancelThatCannotBeWrittenStartsNothing()
@@ -1219,15 +1261,15 @@ private slots:
         for (const QStringList &command :
              { QStringList{ QStringLiteral("--resume-list") },
                QStringList{ QStringLiteral("--resume-all"), QStringLiteral("--dry-run") } }) {
-            QList<QByteArray> args{ QByteArrayLiteral("tst_NgPostQueue") };
-            for (const QString &arg : command)
-                args << arg.toUtf8();
-            args << QByteArrayLiteral("--auto") << watched.toUtf8();
-            QList<char *> argv;
-            for (QByteArray &arg : args)
-                argv << arg.data();
-            argv << nullptr;
-            QVERIFY(!env.ngPost->parseCommandLine(static_cast<int>(args.size()), argv.data()));
+            // A valid --auto run otherwise: the inspection is what answers.
+            const QStringList args = QStringList{ QStringLiteral("tst_NgPostQueue") } + command
+                + QStringList{ QStringLiteral("--auto"),
+                               watched,
+                               QStringLiteral("--gen_par2"),
+                               QStringLiteral("--par2_pct"),
+                               QStringLiteral("10") };
+            QVERIFY(!env.ngPost->parseCommandLineForTest(args));
+            QCOMPARE(env.ngPost->errCode(), 0);
             QCOMPARE(env.scalar(sql).toString(), before);
             QVERIFY(!env.ngPost->postQueue());
         }
@@ -1252,10 +1294,15 @@ private slots:
         // With --auto too: refused before any restoration (review 68.2).
         const QString watched = env.root + QStringLiteral("/watched-yes");
         QVERIFY(QDir().mkpath(watched));
-        QByteArray arg0("tst_NgPostQueue"), arg1("--resume-all"), arg2("--auto"),
-            arg3(watched.toUtf8());
-        char *argv[] = { arg0.data(), arg1.data(), arg2.data(), arg3.data(), nullptr };
-        QVERIFY(!env.ngPost->parseCommandLine(4, argv));
+        QVERIFY(!env.ngPost->parseCommandLineForTest({ QStringLiteral("tst_NgPostQueue"),
+                                                       QStringLiteral("--resume-all"),
+                                                       QStringLiteral("--auto"),
+                                                       watched,
+                                                       QStringLiteral("--gen_par2"),
+                                                       QStringLiteral("--par2_pct"),
+                                                       QStringLiteral("10") }));
+        constexpr int kErrHistory = 18; // refused for want of --yes, nothing else
+        QCOMPARE(env.ngPost->errCode(), kErrHistory);
         QCOMPARE(env.scalar(
                         QStringLiteral("SELECT status FROM posts WHERE id=%1").arg(legacy.postId))
                      .toString(),
@@ -1507,11 +1554,57 @@ private slots:
         QVERIFY(other.par2Path != parpar);
     }
 
-    //! End to end, as the configuration names it: a wrapper with a neutral
-    //! name configured for ParPar is what a queued post runs, with ParPar's
-    //! arguments (review 72.2).
+    void aFileReplacedWhileAskedIsNotQueuedForIt_data()
+    {
+        QTest::addColumn<bool>("sameSizeAndTime");
+        QTest::newRow("rewritten") << false;
+        QTest::newRow("renamed over, same size and time") << true;
+    }
+
+    //! A file replaced while its admission asked is another post, even one of
+    //! the same size and time: never queued in its place (review 73.1).
+    void aFileReplacedWhileAskedIsNotQueuedForIt()
+    {
+        QFETCH(bool, sameSizeAndTime);
+        Env env;
+        QString error;
+        QVERIFY2(env.start(&error), qPrintable(error));
+        PostingJobOptions options = env.post(QStringLiteral("replaced"));
+        const QString path = options.files.first().absoluteFilePath();
+        bool replaced = false;
+        env.ngPost->setDuringAdmissionQuestionForTest([&path, &replaced, sameSizeAndTime] {
+            if (sameSizeAndTime) {
+                replaced = replaceKeepingSizeAndTime(path);
+                return;
+            }
+            QFile again(path);
+            if (again.open(QIODevice::WriteOnly)) {
+                replaced = again.write(QByteArray(12345, 'b')) == 12345; // another size
+                again.close();
+            }
+        });
+        const NgPost::QueueAdmission admission = env.ngPost->admitPost(options, Origin::Cli);
+        env.ngPost->setDuringAdmissionQuestionForTest({});
+        QVERIFY(replaced);
+        QVERIFY(!admission.accepted);
+        QVERIFY2(admission.error.contains(QStringLiteral("changed while")),
+                 qPrintable(admission.error));
+        QVERIFY(!env.ngPost->postQueue() || env.ngPost->postQueue()->order().isEmpty());
+    }
+
+    void aConfiguredPar2WrapperRunsWithItsEngineArguments_data()
+    {
+        QTest::addColumn<bool>("throughCli");
+        QTest::newRow("PAR2_PATH") << false;
+        QTest::newRow("--par2_path") << true; // review 73.3
+    }
+
+    //! End to end, from the configuration or from --par2_path: a wrapper with
+    //! a neutral name chosen for ParPar is what a queued post runs, with
+    //! ParPar's arguments (reviews 72.2, 73.3).
     void aConfiguredPar2WrapperRunsWithItsEngineArguments()
     {
+        QFETCH(bool, throughCli);
         Env env;
         const QString root = env.sandbox.rootPath();
 #ifdef Q_OS_WIN
@@ -1530,27 +1623,44 @@ private slots:
         });
         QVERIFY(QDir().mkpath(root + QStringLiteral("/tmp")));
         QString error;
+        const QString tmp = QStringLiteral("TMP_DIR = %1\n").arg(root + QStringLiteral("/tmp"));
         QVERIFY2(env.start(&error,
                            {},
-                           QStringLiteral(
-                               "PAR2_TOOL = parpar\nPAR2_SOURCE = custom\nPAR2_PATH = %1\n"
-                               "TMP_DIR = %2\n")
-                               .arg(wrapper, root + QStringLiteral("/tmp"))),
+                           throughCli ? QStringLiteral("PAR2_TOOL = parpar\n") + tmp
+                                      : QStringLiteral("PAR2_TOOL = parpar\nPAR2_SOURCE = custom\n"
+                                                       "PAR2_PATH = %1\n")
+                                            .arg(wrapper)
+                                   + tmp),
                  qPrintable(error));
         const QFileInfo file = env.source(QStringLiteral("wrapped"));
-        PostingJobOptions options = env.ngPost->monitoredPostOptionsForTest(file);
-        options.doCompress = false;
-        options.doPar2 = true;
-        options.files = { file };
-        options.inputPaths = { file.absoluteFilePath() };
-        options.nzbFilePath = root + QStringLiteral("/wrapped.nzb");
-        QCOMPARE(options.par2Path, wrapper);
-        const NgPost::QueueAdmission admission = env.ngPost->admitPost(options, Origin::Cli);
-        QVERIFY2(admission.accepted, qPrintable(admission.error));
-        QTRY_VERIFY_WITH_TIMEOUT(QFileInfo::exists(root + QStringLiteral("/wrapped.nzb")), 30000);
-        QFile args(argsFile);
-        QVERIFY(args.open(QIODevice::ReadOnly));
-        const QStringList lines = QString::fromLocal8Bit(args.readAll())
+        const QString nzb = root + QStringLiteral("/wrapped.nzb");
+        if (throughCli) {
+            // A command line run, the wrapper given by its option only.
+            QVERIFY(env.ngPost->parseCommandLineForTest({ QStringLiteral("tst_NgPostQueue"),
+                                                          QStringLiteral("--input"),
+                                                          file.absoluteFilePath(),
+                                                          QStringLiteral("--output"),
+                                                          nzb,
+                                                          QStringLiteral("--gen_par2"),
+                                                          QStringLiteral("--par2_pct"),
+                                                          QStringLiteral("10"),
+                                                          QStringLiteral("--par2_path"),
+                                                          wrapper }));
+        } else {
+            PostingJobOptions options = env.ngPost->monitoredPostOptionsForTest(file);
+            options.doCompress = false;
+            options.doPar2 = true;
+            options.files = { file };
+            options.inputPaths = { file.absoluteFilePath() };
+            options.nzbFilePath = nzb;
+            QCOMPARE(options.par2Path, wrapper);
+            const NgPost::QueueAdmission admission = env.ngPost->admitPost(options, Origin::Cli);
+            QVERIFY2(admission.accepted, qPrintable(admission.error));
+        }
+        QTRY_VERIFY_WITH_TIMEOUT(QFileInfo::exists(nzb), 30000);
+        QFile recorded(argsFile);
+        QVERIFY(recorded.open(QIODevice::ReadOnly | QIODevice::Text)); // \r\n on Windows (73.2)
+        const QStringList lines = QString::fromLocal8Bit(recorded.readAll())
                                       .split(QLatin1Char('\n'), Qt::SkipEmptyParts);
         // ParPar's "-r<n>%" and "-o", never par2cmdline's "c" verb.
         QVERIFY2(!lines.filter(QRegularExpression(QStringLiteral("^-r\\d+%$"))).isEmpty()

@@ -4991,6 +4991,14 @@ Votre fichier de configuration actif est :
         <source>A &quot;post now&quot; asked before ngPost stopped is not replayed: the posts it concerned keep their place.</source>
         <translation>Un « Poster maintenant » demandé avant l&apos;arrêt de ngPost n&apos;est pas rejoué : les posts concernés gardent leur place.</translation>
     </message>
+    <message>
+        <source>%1 changed while ngPost was asking: it is not queued</source>
+        <translation>%1 a changé pendant que ngPost posait la question : il n’est pas mis en file</translation>
+    </message>
+    <message>
+        <source>%1 changed while it waited to be queued: drop it again to post it</source>
+        <translation>%1 a changé pendant son attente avant la mise en file : déposez-le à nouveau pour le poster</translation>
+    </message>
 </context>
 <context>
     <name>NntpCheckCon</name>

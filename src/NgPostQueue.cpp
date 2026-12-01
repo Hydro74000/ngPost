@@ -940,6 +940,14 @@ void NgPost::_freezePostInfo(PostingJobOptions &job) const
     job.postInfoFrozen = true;
 }
 
+//! @p path still names the file @p before recorded, not written since; a
+//! path that could not be read then must not be readable now either.
+static bool stillNames(const QString &path, const std::optional<NativeFileIdentity> &before)
+{
+    const auto now = NativeFileIdentity::of(path);
+    return before ? now && now->unchanged(*before) : !now;
+}
+
 NgPost::QueueAdmission NgPost::admitPost(const PostingJobOptions &options,
                                          Origin origin,
                                          int tabNumber,
@@ -949,8 +957,22 @@ NgPost::QueueAdmission NgPost::admitPost(const PostingJobOptions &options,
     // A confirmation may run a nested event loop: no shutdown in that gap.
     const auto hold = holdShutdown();
     QueueAdmission admission;
+    // What it posts, as it was before any question: a file replaced while it
+    // was asked, even by one of the same size and time, is another post,
+    // never this one (review 73.1).
+    QList<QPair<QString, std::optional<NativeFileIdentity>>> seen;
+    for (const QFileInfo &file : options.files)
+        seen.append({ file.absoluteFilePath(), NativeFileIdentity::of(file.absoluteFilePath()) });
     if (!_queueAdmissionConfirmed(&admission))
         return admission;
+    for (const auto &[path, before] : std::as_const(seen)) {
+        if (!stillNames(path, before)) {
+            admission.outcome = QueueAdmission::Outcome::Refused;
+            admission.error = tr("%1 changed while ngPost was asking: it is not queued").arg(path);
+            _error(admission.error);
+            return admission;
+        }
+    }
     const QueueCommandResult result = _postQueue->submit(_queueRecipe(options), origin, tabNumber);
     admission = _queueAdmitted(result, view);
 #ifdef __USE_HMI__
@@ -1090,6 +1112,10 @@ bool NgPost::_queueAdmissionConfirmed(QueueAdmission *admission)
         admission->error = tr("Posting canceled by user.");
         return false;
     }
+#ifdef NGPOST_TESTING
+    if (_duringAdmissionQuestionForTest)
+        _duringAdmissionQuestionForTest(); // what a dialog's event loop may let happen
+#endif
     return true;
 }
 
@@ -1453,7 +1479,8 @@ void NgPost::_onQueueRuntimeEnded(qint64 postId, PostingJob *job)
 
 void NgPost::_retryMonitoredAdmission(const QFileInfo &fileInfo,
                                       const QString &monitorFolder,
-                                      quint64 arrival)
+                                      quint64 arrival,
+                                      const std::optional<NativeFileIdentity> &arrived)
 {
     const QString path = fileInfo.absoluteFilePath();
     const int attempt = ++_admissionRetries[path];
@@ -1467,10 +1494,23 @@ void NgPost::_retryMonitoredAdmission(const QFileInfo &fileInfo,
     }
     const int delayMs = std::min(_admissionRetryBaseMs << (attempt - 1), 30000);
     const quint64 generation = _monitorGeneration;
-    QTimer::singleShot(delayMs, this, [this, fileInfo, monitorFolder, generation, arrival] {
-        if (generation != _monitorGeneration || !QFileInfo::exists(fileInfo.absoluteFilePath())) {
+    QTimer::singleShot(delayMs,
+                       this,
+                       [this, fileInfo, monitorFolder, generation, arrival, arrived] {
+        const QString where = fileInfo.absoluteFilePath();
+        if (generation != _monitorGeneration || !QFileInfo::exists(where)) {
             // Monitoring stopped, or the file left.
-            _admissionRetries.remove(fileInfo.absoluteFilePath());
+            _admissionRetries.remove(where);
+            maybeFinishApplication();
+            return;
+        }
+        if (!stillNames(where, arrived)) {
+            // Replaced or written since it arrived: what is there now is not
+            // what this line stands for, and the watcher knows its name
+            // already (review 73.1).
+            _admissionRetries.remove(where);
+            _error(
+                tr("%1 changed while it waited to be queued: drop it again to post it").arg(where));
             maybeFinishApplication();
             return;
         }

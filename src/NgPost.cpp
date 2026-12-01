@@ -2165,6 +2165,8 @@ qint64 NgPost::recursiveSize(const QFileInfo &fi)
 
 void NgPost::_post(const QFileInfo &fileInfo, const QString &monitorFolder, quint64 arrival)
 {
+    // What arrived, before any question: another file put at this path since is not it.
+    const auto arrived = NativeFileIdentity::of(fileInfo.absoluteFilePath());
     // AUTO_INCLUDE_NFO: a .nfo that belongs to a sibling file is not posted on its
     // own, it is bundled with that sibling (see the QFileInfoList built below).
     if (_autoIsBundledNfo(fileInfo))
@@ -2208,7 +2210,7 @@ void NgPost::_post(const QFileInfo &fileInfo, const QString &monitorFolder, quin
     case QueueAdmission::Outcome::RetryableFailure:
         if (!_lastPostingStartCanceled) {
             // The watcher will not report it again; its line goes on with it.
-            _retryMonitoredAdmission(fileInfo, monitorFolder, arrival);
+            _retryMonitoredAdmission(fileInfo, monitorFolder, arrival, arrived);
             return;
         }
         break;
@@ -3038,6 +3040,15 @@ bool NgPost::hasMonitoringPostingJobs() const
 }
 
 
+QStringList NgPost::_commandLineArguments() const
+{
+#ifdef NGPOST_TESTING
+    if (!_argumentsForTest.isEmpty())
+        return _argumentsForTest;
+#endif
+    return QCoreApplication::arguments();
+}
+
 bool NgPost::parseCommandLine(int argc, char *argv[])
 {
     Q_UNUSED(argc)
@@ -3056,7 +3067,7 @@ bool NgPost::parseCommandLine(int argc, char *argv[])
 
 
     // Process the actual command line arguments given by the user
-    QStringList args = QCoreApplication::arguments();
+    QStringList args = _commandLineArguments();
     if (!parser.parse(args))
     {
 #ifdef __DEBUG__

@@ -5001,6 +5001,14 @@ Your active configuration file is:
         <source>A &quot;post now&quot; asked before ngPost stopped is not replayed: the posts it concerned keep their place.</source>
         <translation>ngPost 停止前请求的“立即发布”不会重放：相关发布保持原有位置。</translation>
     </message>
+    <message>
+        <source>%1 changed while ngPost was asking: it is not queued</source>
+        <translation>%1 在 ngPost 询问期间发生了变化：未加入队列</translation>
+    </message>
+    <message>
+        <source>%1 changed while it waited to be queued: drop it again to post it</source>
+        <translation>%1 在等待加入队列期间发生了变化：请重新放入以发布</translation>
+    </message>
 </context>
 <context>
     <name>NntpCheckCon</name>

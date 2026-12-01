@@ -5001,6 +5001,14 @@ Su archivo de configuración activo es:
         <source>A &quot;post now&quot; asked before ngPost stopped is not replayed: the posts it concerned keep their place.</source>
         <translation>Un «Publicar ahora» pedido antes de que ngPost se detuviera no se repite: las publicaciones afectadas conservan su lugar.</translation>
     </message>
+    <message>
+        <source>%1 changed while ngPost was asking: it is not queued</source>
+        <translation>%1 cambió mientras ngPost preguntaba: no se pone en cola</translation>
+    </message>
+    <message>
+        <source>%1 changed while it waited to be queued: drop it again to post it</source>
+        <translation>%1 cambió mientras esperaba entrar en la cola: vuelva a dejarlo para publicarlo</translation>
+    </message>
 </context>
 <context>
     <name>NntpCheckCon</name>

@@ -4979,6 +4979,14 @@ One thing does change for such a script: the old configuration file has no POST_
         <source>A &quot;post now&quot; asked before ngPost stopped is not replayed: the posts it concerned keep their place.</source>
         <translation>A &quot;post now&quot; asked before ngPost stopped is not replayed: the posts it concerned keep their place.</translation>
     </message>
+    <message>
+        <source>%1 changed while ngPost was asking: it is not queued</source>
+        <translation>%1 changed while ngPost was asking: it is not queued</translation>
+    </message>
+    <message>
+        <source>%1 changed while it waited to be queued: drop it again to post it</source>
+        <translation>%1 changed while it waited to be queued: drop it again to post it</translation>
+    </message>
 </context>
 <context>
     <name>NntpCheckCon</name>

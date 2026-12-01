@@ -18,6 +18,7 @@
 #include "utils/PathHelper.h"
 #include "utils/CmdOrGuiApp.h"
 #include "utils/Macros.h"
+#include "utils/NativeFileIdentity.h"
 #include "utils/RandomToken.h"
 
 #include <QCommandLineOption>
@@ -76,6 +77,7 @@ struct Result;
 #include "history/QueueReconstruction.h"
 
 #include <QTimer>
+#include <functional>
 #include <optional>
 #include <random>
 #include <string>
@@ -652,14 +654,21 @@ private:
     int _admissionRetryBaseMs = 1000; //!< doubled at each retry, 30 s at most
     //! A monitored file the queue refused: asked again later, the watcher
     //! having already counted it as seen.
+    //! @p seenSize, @p seenModified: the file as it arrived; another one in
+    //! its place is never posted for it.
     void _retryMonitoredAdmission(const QFileInfo &fileInfo,
                                   const QString &monitorFolder,
-                                  quint64 arrival = 0);
+                                  quint64 arrival,
+                                  const std::optional<NativeFileIdentity> &arrived);
     //! Something will still happen without the user: not only blocked or held.
     bool _queueCanProgress() const;
+    //! The arguments parseCommandLine() reads: the process's own.
+    QStringList _commandLineArguments() const;
 #ifdef NGPOST_TESTING
+    QStringList _argumentsForTest; //!< parseCommandLineForTest()'s, while it parses
     bool _queueEngineUnavailableForTest = false;
     bool _failQueueLoadForTest = false;
+    std::function<void()> _duringAdmissionQuestionForTest;
     int _shutdownStartCount = 0;
     int _exitRequestCount = 0; //!< QCoreApplication::exit() asked by a fatal error
     int _shutdownRecheckCount = 0;
@@ -884,6 +893,16 @@ public:
         return true;
     }
     int shutdownStartCountForTest() const { return _shutdownStartCount; }
+    //! parseCommandLine() on these arguments rather than the test binary's own.
+    bool parseCommandLineForTest(const QStringList &args)
+    {
+        _argumentsForTest = args;
+        QByteArray name = args.value(0).toLocal8Bit();
+        char *argv[] = { name.data(), nullptr };
+        const bool parsed = parseCommandLine(1, argv);
+        _argumentsForTest.clear();
+        return parsed;
+    }
     bool ensureHistoryStoreForTest() { return _ensureHistoryStore(); }
     void restorePersistedQueueForTest(bool gui) { _restorePersistedQueue(gui); }
     bool queueRestorePausedForTest() const { return _queueRestorePaused; }
@@ -906,6 +925,11 @@ public:
     }
     //! The next read of the queue fails, after what it claimed was written.
     void failNextQueueLoadForTest() { _failQueueLoadForTest = true; }
+    //! Run while an admission asks its questions, as their event loop would.
+    void setDuringAdmissionQuestionForTest(std::function<void()> work)
+    {
+        _duringAdmissionQuestionForTest = std::move(work);
+    }
     void runtimeToolsForTest(const PersistedQueueOptions &recipe, PostingJobOptions &job) const
     {
         _runtimeTools(recipe, job);
