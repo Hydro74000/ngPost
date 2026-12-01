@@ -2309,6 +2309,30 @@ The log tells why; resuming the posts tries again.</source>
         <source>%1 could not be tried again (%2).</source>
         <translation>无法重试 %1（%2）。</translation>
     </message>
+    <message>
+        <source>Restored posts</source>
+        <translation>已恢复的帖子</translation>
+    </message>
+    <message>
+        <source>The restored posts could not be set aside (%1).</source>
+        <translation>无法搁置已恢复的帖子（%1）。</translation>
+    </message>
+    <message>
+        <source>Take the %1 restored posts out of the queue?</source>
+        <translation>要将 %1 个已恢复的帖子移出队列吗？</translation>
+    </message>
+    <message>
+        <source>Their source files are never touched; what they already sent stays in the history.</source>
+        <translation>其源文件永远不会被改动；已发送的内容仍保留在历史记录中。</translation>
+    </message>
+    <message>
+        <source>Also delete their prepared archives</source>
+        <translation>同时删除其已准备的压缩包</translation>
+    </message>
+    <message>
+        <source>The restored posts could not be taken out (%1).</source>
+        <translation>无法移除已恢复的帖子（%1）。</translation>
+    </message>
 </context>
 <context>
     <name>NgPost</name>
@@ -4858,6 +4882,10 @@ Your active configuration file is:
     <message>
         <source>%1 is not posted now, the post being sent goes on: %2</source>
         <translation>%1 现在不发送，正在发送的帖子继续：%2</translation>
+    </message>
+    <message>
+        <source>The %1 restored posts are set aside: kept, they run only once taken up again.</source>
+        <translation>%1 个已恢复的帖子已被搁置：它们会被保留，只有重新启用后才会运行。</translation>
     </message>
 </context>
 <context>
@@ -9032,6 +9060,34 @@ Its config file under &lt;configDir&gt;/vpn/ and its credentials in the keychain
     <message>
         <source>Refused (%1).</source>
         <translation>已拒绝（%1）。</translation>
+    </message>
+    <message>
+        <source>Resume the queue</source>
+        <translation>恢复队列</translation>
+    </message>
+    <message>
+        <source>Check</source>
+        <translation>检查</translation>
+    </message>
+    <message>
+        <source>Defer</source>
+        <translation>搁置</translation>
+    </message>
+    <message>
+        <source>Clear…</source>
+        <translation>清空…</translation>
+    </message>
+    <message>
+        <source>Hide: the queue stays paused</source>
+        <translation>隐藏：队列保持暂停</translation>
+    </message>
+    <message>
+        <source>%1 posts restored from an earlier session — the queue is paused.</source>
+        <translation>已从之前的会话恢复 %1 个帖子——队列已暂停。</translation>
+    </message>
+    <message>
+        <source>%1 to check before resuming.</source>
+        <translation>恢复前需检查 %1 个。</translation>
     </message>
 </context>
 <context>

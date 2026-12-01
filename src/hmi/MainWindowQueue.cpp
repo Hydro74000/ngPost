@@ -20,6 +20,7 @@
 #include "queue/PostQueue.h"
 #include "queue/QueuePreview.h"
 
+#include <QCheckBox>
 #include <QEvent>
 #include <QFileDialog>
 #include <QHBoxLayout>
@@ -86,6 +87,7 @@ void MainWindow::_initEngineQueuePanel()
         const int total = static_cast<int>(_ngPost->postQueue()->snapshot().size());
         _onQueueCounts(total, 0);
         _setQueuePanelShown(total > 0); // folded while it is empty
+        _connectRestoreBanner();
     };
     attach();
     if (!_queuePanel)
@@ -150,6 +152,82 @@ void MainWindow::_attachQueuePanel(queue::PostQueue *queue, queue::QueueExecutor
         }
         _queuePreview->addPaths(paths);
     });
+}
+
+void MainWindow::_connectRestoreBanner()
+{
+    connect(_ngPost, &NgPost::postingStateChanged, this, &MainWindow::_updateRestoreBanner);
+    connect(_ngPost->postQueue(),
+            &queue::PostQueue::changed,
+            this,
+            &MainWindow::_updateRestoreBanner);
+    connect(_queuePanel, &QueuePanel::restoreResumeRequested, _ngPost, &NgPost::resume);
+    connect(_queuePanel, &QueuePanel::restoreBannerClosed, _ngPost, &NgPost::dismissRestoreBanner);
+    connect(_queuePanel, &QueuePanel::restoreCheckRequested, this, [this] {
+        QList<qint64> blocked;
+        for (qint64 id : _ngPost->restoredLot())
+            if (const queue::QueueEntry *entry = _ngPost->postQueue()->find(id);
+                entry && entry->blocked.isBlocked())
+                blocked << id;
+        _setQueuePanelShown(true);
+        _queuePanel->selectPosts(blocked);
+    });
+    connect(_queuePanel, &QueuePanel::restoreDeferRequested, this, [this] {
+        QString why;
+        if (!_ngPost->deferRestoredLot(&why))
+            QMessageBox::warning(this,
+                                 tr("Restored posts"),
+                                 tr("The restored posts could not be set aside (%1).").arg(why));
+    });
+    connect(_queuePanel, &QueuePanel::restoreClearRequested, this, &MainWindow::_clearRestoredLot);
+    _updateRestoreBanner();
+}
+
+void MainWindow::_updateRestoreBanner()
+{
+    if (!_queuePanel || !_ngPost || !_ngPost->restoreBannerWanted()) {
+        if (_queuePanel)
+            _queuePanel->setRestoreBanner(0, 0);
+        return;
+    }
+    const QList<qint64> lot = _ngPost->restoredLot();
+    int blocked = 0;
+    for (qint64 id : lot)
+        if (const queue::QueueEntry *entry = _ngPost->postQueue()->find(id);
+            entry && entry->blocked.isBlocked())
+            ++blocked;
+    _queuePanel->setRestoreBanner(static_cast<int>(lot.size()), blocked);
+    // A decision waits: the drawer opens for it, once.
+    if (!_restoreBannerOpened) {
+        _restoreBannerOpened = true;
+        _setQueuePanelShown(true);
+    }
+}
+
+void MainWindow::_clearRestoredLot()
+{
+    const QList<qint64> lot = _ngPost->restoredLot();
+    const auto hold = std::make_optional(_ngPost->holdShutdown());
+    QMessageBox box(QMessageBox::Question,
+                    tr("Restored posts"),
+                    tr("Take the %1 restored posts out of the queue?").arg(lot.size()),
+                    QMessageBox::Cancel,
+                    this);
+    box.setObjectName(QStringLiteral("queueClearRestoredBox"));
+    box.setInformativeText(tr("Their source files are never touched; what they already sent stays "
+                              "in the history."));
+    auto *discard = new QCheckBox(tr("Also delete their prepared archives"), &box);
+    discard->setObjectName(QStringLiteral("discardArchives"));
+    box.setCheckBox(discard);
+    QPushButton *clear = box.addButton(tr("Clear"), QMessageBox::DestructiveRole);
+    box.exec();
+    if (box.clickedButton() != clear)
+        return;
+    QString why;
+    if (!_ngPost->clearRestoredLot(discard->isChecked(), &why))
+        QMessageBox::warning(this,
+                             tr("Restored posts"),
+                             tr("The restored posts could not be taken out (%1).").arg(why));
 }
 
 void MainWindow::_resolveQueuePost(qint64 postId)

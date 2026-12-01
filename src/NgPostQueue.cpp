@@ -354,12 +354,85 @@ void NgPost::_restorePersistedQueue(bool gui)
         _queueRestorePaused = true;
         _queuePaused = true;
         _postQueue->setPaused(true);
+        _restoredLot = _postQueue->order(Domain::Session);
+        _restoreBanner = restored && policy == QueueRestore::Ask;
         if (restored)
             _log(tr("Posts left by an earlier session are back in the queue (%1), paused: resume "
                     "the queue to send them.")
                      .arg(_postQueue->order(Domain::Session).size()));
     }
     QMetaObject::invokeMethod(_queueScheduler, &QueueScheduler::reevaluate, Qt::QueuedConnection);
+    emit postingStateChanged(); // a window shows what waits for its answer (lot C7a.3)
+}
+
+QList<qint64> NgPost::restoredLot() const
+{
+    QList<qint64> lot;
+    if (!_postQueue)
+        return lot;
+    for (qint64 id : _restoredLot)
+        if (const QueueEntry *entry = _postQueue->find(id);
+            entry && entry->domain == Domain::Session)
+            lot << id;
+    return lot;
+}
+
+bool NgPost::restoreBannerWanted() const
+{
+    return _restoreBanner && _queueRestorePaused && !restoredLot().isEmpty();
+}
+
+void NgPost::dismissRestoreBanner()
+{
+    // The queue stays paused: the bottom bar's Resume takes it up.
+    _restoreBanner = false;
+    emit postingStateChanged();
+}
+
+bool NgPost::deferRestoredLot(QString *why)
+{
+    // A post whose settings cannot be read cannot be written again either: it
+    // stays, blocked, to be taken out.
+    QList<qint64> lot;
+    for (qint64 id : restoredLot())
+        if (_postQueue->find(id)->blocked.code != QLatin1String("options_unreadable"))
+            lot << id;
+    if (!lot.isEmpty()) {
+        const QueueCommandResult result = _postQueue->deferEntries(lot);
+        if (!result.ok()) {
+            if (why)
+                *why = result.message.isEmpty()
+                    ? result.errorCode
+                    : result.errorCode + QStringLiteral(": ") + result.message;
+            return false;
+        }
+        _log(tr("The %1 restored posts are set aside: kept, they run only once taken up again.")
+                 .arg(lot.size()));
+    }
+    _restoreBanner = false;
+    resume(); // the restoration pause ends
+    return true;
+}
+
+bool NgPost::clearRestoredLot(bool discardArchives, QString *why)
+{
+    const QList<qint64> lot = restoredLot();
+    if (!lot.isEmpty()) {
+        const QueueCommandResult result = _postQueue->remove(
+            lot,
+            discardArchives ? RemovePolicy::DiscardPreparedArchives : RemovePolicy::Default,
+            _postQueue->view());
+        if (!result.ok()) {
+            if (why)
+                *why = result.message.isEmpty()
+                    ? result.errorCode
+                    : result.errorCode + QStringLiteral(": ") + result.message;
+            return false;
+        }
+    }
+    _restoreBanner = false;
+    resume();
+    return true;
 }
 
 bool NgPost::_rebuildRestoredQueue()

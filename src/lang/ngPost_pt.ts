@@ -2308,6 +2308,30 @@ O registo indica o motivo; retomar os envios tenta de novo.</translation>
         <source>%1 could not be tried again (%2).</source>
         <translation>Não foi possível tentar novamente %1 (%2).</translation>
     </message>
+    <message>
+        <source>Restored posts</source>
+        <translation>Publicações restauradas</translation>
+    </message>
+    <message>
+        <source>The restored posts could not be set aside (%1).</source>
+        <translation>Não foi possível pôr de parte as publicações restauradas (%1).</translation>
+    </message>
+    <message>
+        <source>Take the %1 restored posts out of the queue?</source>
+        <translation>Retirar da fila as %1 publicações restauradas?</translation>
+    </message>
+    <message>
+        <source>Their source files are never touched; what they already sent stays in the history.</source>
+        <translation>Os seus ficheiros de origem nunca são tocados; o que já enviaram permanece no histórico.</translation>
+    </message>
+    <message>
+        <source>Also delete their prepared archives</source>
+        <translation>Eliminar também os seus arquivos preparados</translation>
+    </message>
+    <message>
+        <source>The restored posts could not be taken out (%1).</source>
+        <translation>Não foi possível retirar as publicações restauradas (%1).</translation>
+    </message>
 </context>
 <context>
     <name>NgPost</name>
@@ -4857,6 +4881,10 @@ O seu ficheiro de configuração activo é:
     <message>
         <source>%1 is not posted now, the post being sent goes on: %2</source>
         <translation>%1 não é publicado agora, a publicação em envio continua: %2</translation>
+    </message>
+    <message>
+        <source>The %1 restored posts are set aside: kept, they run only once taken up again.</source>
+        <translation>As %1 publicações restauradas ficam de parte: conservadas, só correm quando forem retomadas.</translation>
     </message>
 </context>
 <context>
@@ -9031,6 +9059,34 @@ O seu ficheiro de configuração em &lt;configDir&gt;/vpn/ e as suas credenciais
     <message>
         <source>Refused (%1).</source>
         <translation>Recusado (%1).</translation>
+    </message>
+    <message>
+        <source>Resume the queue</source>
+        <translation>Retomar a fila</translation>
+    </message>
+    <message>
+        <source>Check</source>
+        <translation>Verificar</translation>
+    </message>
+    <message>
+        <source>Defer</source>
+        <translation>Adiar</translation>
+    </message>
+    <message>
+        <source>Clear…</source>
+        <translation>Esvaziar…</translation>
+    </message>
+    <message>
+        <source>Hide: the queue stays paused</source>
+        <translation>Ocultar: a fila continua em pausa</translation>
+    </message>
+    <message>
+        <source>%1 posts restored from an earlier session — the queue is paused.</source>
+        <translation>%1 publicações restauradas de uma sessão anterior — a fila está em pausa.</translation>
+    </message>
+    <message>
+        <source>%1 to check before resuming.</source>
+        <translation>%1 a verificar antes de retomar.</translation>
     </message>
 </context>
 <context>

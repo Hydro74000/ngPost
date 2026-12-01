@@ -2308,6 +2308,30 @@ El registro indica el motivo; reanudar los envíos lo vuelve a intentar.</transl
         <source>%1 could not be tried again (%2).</source>
         <translation>No se pudo reintentar %1 (%2).</translation>
     </message>
+    <message>
+        <source>Restored posts</source>
+        <translation>Publicaciones restauradas</translation>
+    </message>
+    <message>
+        <source>The restored posts could not be set aside (%1).</source>
+        <translation>No se pudieron apartar las publicaciones restauradas (%1).</translation>
+    </message>
+    <message>
+        <source>Take the %1 restored posts out of the queue?</source>
+        <translation>¿Quitar de la cola las %1 publicaciones restauradas?</translation>
+    </message>
+    <message>
+        <source>Their source files are never touched; what they already sent stays in the history.</source>
+        <translation>Sus archivos de origen nunca se tocan; lo que ya enviaron permanece en el historial.</translation>
+    </message>
+    <message>
+        <source>Also delete their prepared archives</source>
+        <translation>Eliminar también sus archivos preparados</translation>
+    </message>
+    <message>
+        <source>The restored posts could not be taken out (%1).</source>
+        <translation>No se pudieron quitar las publicaciones restauradas (%1).</translation>
+    </message>
 </context>
 <context>
     <name>NgPost</name>
@@ -4858,6 +4882,10 @@ Su archivo de configuración activo es:
     <message>
         <source>%1 is not posted now, the post being sent goes on: %2</source>
         <translation>%1 no se publica ahora, la publicación en curso continúa: %2</translation>
+    </message>
+    <message>
+        <source>The %1 restored posts are set aside: kept, they run only once taken up again.</source>
+        <translation>Las %1 publicaciones restauradas quedan apartadas: se conservan y solo se ejecutan cuando se retoman.</translation>
     </message>
 </context>
 <context>
@@ -9032,6 +9060,34 @@ Se eliminarán su archivo de configuración bajo &lt;configDir&gt;/vpn/ y sus cr
     <message>
         <source>Refused (%1).</source>
         <translation>Rechazado (%1).</translation>
+    </message>
+    <message>
+        <source>Resume the queue</source>
+        <translation>Reanudar la cola</translation>
+    </message>
+    <message>
+        <source>Check</source>
+        <translation>Revisar</translation>
+    </message>
+    <message>
+        <source>Defer</source>
+        <translation>Aplazar</translation>
+    </message>
+    <message>
+        <source>Clear…</source>
+        <translation>Vaciar…</translation>
+    </message>
+    <message>
+        <source>Hide: the queue stays paused</source>
+        <translation>Ocultar: la cola sigue en pausa</translation>
+    </message>
+    <message>
+        <source>%1 posts restored from an earlier session — the queue is paused.</source>
+        <translation>%1 publicaciones restauradas de una sesión anterior: la cola está en pausa.</translation>
+    </message>
+    <message>
+        <source>%1 to check before resuming.</source>
+        <translation>%1 por revisar antes de reanudar.</translation>
     </message>
 </context>
 <context>

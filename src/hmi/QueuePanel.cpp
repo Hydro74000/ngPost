@@ -15,6 +15,7 @@
 #include <QLabel>
 #include <QMenu>
 #include <QMessageBox>
+#include <QPushButton>
 #include <QSettings>
 #include <QTableView>
 #include <QToolButton>
@@ -81,6 +82,7 @@ QueuePanel::QueuePanel(PostQueue *queue, QueueExecutor *executor, QWidget *paren
     box->setContentsMargins(8, 6, 8, 6);
     box->setSpacing(6);
     buildHeader();
+    buildRestoreBanner();
     buildToolbar();
     buildTable();
     _footer = new QLabel(this);
@@ -186,6 +188,66 @@ void QueuePanel::buildHeader()
     addButton(Glyph::PopOut, ink, tr("Detach into a window"), &QueuePanel::detachRequested);
     addButton(Glyph::Chevron, ink, tr("Fold the queue"), &QueuePanel::collapseRequested);
     static_cast<QVBoxLayout *>(layout())->addLayout(header);
+}
+
+void QueuePanel::buildRestoreBanner()
+{
+    _restoreBanner = new QFrame(this);
+    _restoreBanner->setObjectName(QStringLiteral("queueRestoreBanner"));
+    _restoreBanner->setFrameShape(QFrame::StyledPanel);
+    _restoreBanner->setAutoFillBackground(true);
+    QPalette tint = _restoreBanner->palette();
+    tint.setColor(QPalette::Window, tint.color(QPalette::AlternateBase));
+    _restoreBanner->setPalette(tint);
+    auto *row = new QHBoxLayout(_restoreBanner);
+    row->setContentsMargins(8, 4, 4, 4);
+    _restoreText = new QLabel(_restoreBanner);
+    _restoreText->setWordWrap(true);
+    row->addWidget(_restoreText, 1);
+    const auto add = [this,
+                      row](const QString &name, const QString &text, void (QueuePanel::*signal)()) {
+        auto *button = new QPushButton(text, _restoreBanner);
+        button->setObjectName(name);
+        connect(button, &QPushButton::clicked, this, signal);
+        row->addWidget(button);
+        return button;
+    };
+    _restoreResume = add(QStringLiteral("restoreResume"),
+                         tr("Resume the queue"),
+                         &QueuePanel::restoreResumeRequested);
+    _restoreCheck = add(QStringLiteral("restoreCheck"),
+                        tr("Check"),
+                        &QueuePanel::restoreCheckRequested);
+    add(QStringLiteral("restoreDefer"), tr("Defer"), &QueuePanel::restoreDeferRequested);
+    add(QStringLiteral("restoreClear"), tr("Clear…"), &QueuePanel::restoreClearRequested);
+    auto *close = new QToolButton(_restoreBanner);
+    close->setObjectName(QStringLiteral("restoreClose"));
+    close->setText(QStringLiteral("×"));
+    close->setAutoRaise(true);
+    close->setToolTip(tr("Hide: the queue stays paused"));
+    close->setAccessibleName(close->toolTip());
+    connect(close, &QToolButton::clicked, this, &QueuePanel::restoreBannerClosed);
+    row->addWidget(close);
+    _restoreBanner->hide();
+    static_cast<QVBoxLayout *>(layout())->addWidget(_restoreBanner);
+}
+
+void QueuePanel::setRestoreBanner(int restored, int blocked)
+{
+    if (restored <= 0) {
+        _restoreBanner->hide();
+        return;
+    }
+    QString text = tr("%1 posts restored from an earlier session — the queue is paused.")
+                       .arg(restored);
+    if (blocked > 0)
+        text += QLatin1Char(' ') + tr("%1 to check before resuming.").arg(blocked);
+    _restoreText->setText(text);
+    // "Check" leads when something is blocked, "Resume" otherwise.
+    _restoreCheck->setVisible(blocked > 0);
+    _restoreCheck->setDefault(blocked > 0);
+    _restoreResume->setDefault(blocked == 0);
+    _restoreBanner->show();
 }
 
 void QueuePanel::buildToolbar()

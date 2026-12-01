@@ -358,22 +358,27 @@
 21	src/NgPostQueue.cpp	NgPost::_releaseQueuedPost( qint64 postId , int attempt)
 23	src/NgPostQueue.cpp	NgPost::_removeQueuedPosts( bool monitoredOnly)
 19	src/NgPostQueue.cpp	NgPost::_restoreHooks() const
-41	src/NgPostQueue.cpp	NgPost::_restorePersistedQueue( bool gui)
+44	src/NgPostQueue.cpp	NgPost::_restorePersistedQueue( bool gui)
 24	src/NgPostQueue.cpp	NgPost::_retryMonitoredAdmission( const QFileInfo & fileInfo , const QString & monitorFolder)
 21	src/NgPostQueue.cpp	NgPost::_sayResourcesBlock( const QueueEntry & entry)
 23	src/NgPostQueue.cpp	NgPost::_secretFiles( qint64 postId , bool * unread) const
-47	src/NgPostQueue.cpp	NgPost::_startQueue()
+45	src/NgPostQueue.cpp	NgPost::_startQueue()
 13	src/NgPostQueue.cpp	NgPost::_stopQueueRuntimes()
 8	src/NgPostQueue.cpp	NgPost::_storeAccess() const
 38	src/NgPostQueue.cpp	NgPost::admitFinalizationOnly( qint64 postId , const PostHistoryStore :: PostDetails & details , const QString & nzbPath , const QList<QString> & groups , PostingWidget * view)
 20	src/NgPostQueue.cpp	NgPost::admitPost( const PostingJobOptions & options , Origin origin , int tabNumber , PostingWidget * view)
 36	src/NgPostQueue.cpp	NgPost::admitResume( qint64 postId , const PostingJobOptions & options , Origin origin , PostingWidget * view , const QList<PersistedSource> & recorded , bool finalizationOnly)
+20	src/NgPostQueue.cpp	NgPost::clearRestoredLot( bool discardArchives , QString * why)
 22	src/NgPostQueue.cpp	NgPost::closeQueueKeeping( bool letTransferFinish)
+24	src/NgPostQueue.cpp	NgPost::deferRestoredLot( QString * why)
+6	src/NgPostQueue.cpp	NgPost::dismissRestoreBanner()
 25	src/NgPostQueue.cpp	NgPost::preparationRoot( const QueueEntry & entry , qint64 estimate) const
 4	src/NgPostQueue.cpp	NgPost::preparationRoot( const QueueEntry & entry) const
 4	src/NgPostQueue.cpp	NgPost::queueExecutor() const
 4	src/NgPostQueue.cpp	NgPost::queueHasEntries() const
 12	src/NgPostQueue.cpp	NgPost::requestGracefulExit()
+4	src/NgPostQueue.cpp	NgPost::restoreBannerWanted() const
+11	src/NgPostQueue.cpp	NgPost::restoredLot() const
 8	src/NgPostQueue.cpp	NgPost::startQueuedWork()
 13	src/NgPostQueue.cpp	capturedSources( const QFileInfoList & files)
 8	src/NgPostQueue.cpp	forgetsSessionSecretsForTest()
@@ -1494,14 +1499,17 @@
 1	src/hmi/MainWindow.h	MainWindow::zoomPopup() const
 1	src/hmi/MainWindow.h	MainWindow::zoomSlider() const
 59	src/hmi/MainWindowQueue.cpp	MainWindow::_attachQueuePanel( queue :: PostQueue * queue , queue :: QueueExecutor * executor)
+25	src/hmi/MainWindowQueue.cpp	MainWindow::_clearRestoredLot()
+28	src/hmi/MainWindowQueue.cpp	MainWindow::_connectRestoreBanner()
 12	src/hmi/MainWindowQueue.cpp	MainWindow::_detachQueuePanel()
-20	src/hmi/MainWindowQueue.cpp	MainWindow::_initEngineQueuePanel()
+21	src/hmi/MainWindowQueue.cpp	MainWindow::_initEngineQueuePanel()
 9	src/hmi/MainWindowQueue.cpp	MainWindow::_initQueuePanel()
 8	src/hmi/MainWindowQueue.cpp	MainWindow::_onQueueCounts( int total , int blocked)
 12	src/hmi/MainWindowQueue.cpp	MainWindow::_redockQueuePanel()
 35	src/hmi/MainWindowQueue.cpp	MainWindow::_resolveQueuePost( qint64 postId)
 13	src/hmi/MainWindowQueue.cpp	MainWindow::_setQueuePanelShown( bool shown)
 15	src/hmi/MainWindowQueue.cpp	MainWindow::_toggleQueueExpanded()
+20	src/hmi/MainWindowQueue.cpp	MainWindow::_updateRestoreBanner()
 5	src/hmi/MainWindowQueue.cpp	RedockOnClose::RedockOnClose( QObject * parent , std :: function<void()> redock)
 9	src/hmi/MainWindowQueue.cpp	RedockOnClose::eventFilter( QObject * watched , QEvent * event)
 77	src/hmi/Par2SettingsDialog.cpp	Par2SettingsDialog::Par2SettingsDialog( NgPost * ngPost , const QFileInfoList & files , bool beforeCompression , bool percentageOverride , QWidget * parent)
@@ -1683,8 +1691,9 @@
 21	src/hmi/QueueItemDelegate.cpp	paintChip( QPainter * p , const QRect & cell , const QueueEntry & e , const QStyleOptionViewItem & opt)
 28	src/hmi/QueueItemDelegate.cpp	paintRank( QPainter * p , const QRect & cell , const QueueEntry & e , int rank , const QColor & fg , bool selected)
 8	src/hmi/QueueItemDelegate.cpp	toneOf( const QueueEntry & e , const QPalette & palette)
-31	src/hmi/QueuePanel.cpp	QueuePanel::QueuePanel( PostQueue * queue , QueueExecutor * executor , QWidget * parent)
+32	src/hmi/QueuePanel.cpp	QueuePanel::QueuePanel( PostQueue * queue , QueueExecutor * executor , QWidget * parent)
 31	src/hmi/QueuePanel.cpp	QueuePanel::buildHeader()
+41	src/hmi/QueuePanel.cpp	QueuePanel::buildRestoreBanner()
 41	src/hmi/QueuePanel.cpp	QueuePanel::buildTable()
 14	src/hmi/QueuePanel.cpp	QueuePanel::buildToolbar()
 10	src/hmi/QueuePanel.cpp	QueuePanel::confirm( const QString & title , const QString & text) const
@@ -1698,6 +1707,7 @@
 4	src/hmi/QueuePanel.cpp	QueuePanel::report( const QueueCommandResult & result)
 11	src/hmi/QueuePanel.cpp	QueuePanel::selectPosts( const QList<qint64> & postIds)
 12	src/hmi/QueuePanel.cpp	QueuePanel::selectedPostIds() const
+17	src/hmi/QueuePanel.cpp	QueuePanel::setRestoreBanner( int restored , int blocked)
 13	src/hmi/QueuePanel.cpp	QueuePanel::setUnavailable( const QList<Command> & commands)
 22	src/hmi/QueuePanel.cpp	QueuePanel::showContextMenu( const QPoint & pos)
 8	src/hmi/QueuePanel.cpp	QueuePanel::toggleHold()
@@ -1709,6 +1719,7 @@
 1	src/hmi/QueuePanel.h	QueuePanel::action( Command command) const
 1	src/hmi/QueuePanel.h	QueuePanel::model() const
 1	src/hmi/QueuePanel.h	QueuePanel::queue() const
+1	src/hmi/QueuePanel.h	QueuePanel::restoreBanner() const
 1	src/hmi/QueuePanel.h	QueuePanel::setDialogGuard( std :: function<std::shared_ptr<void>()> guard)
 1	src/hmi/QueuePanel.h	QueuePanel::table() const
 4	src/hmi/QueuePanel.h	qHash( QueuePanel :: Command command , size_t seed = 0)
@@ -2038,6 +2049,7 @@
 9	src/queue/PostQueue.cpp	queue::PostQueue::checkAction( Action action , const QList<qint64> & ids) const
 19	src/queue/PostQueue.cpp	queue::PostQueue::checkView( const QList<qint64> & ids , const QueueView & seen , bool checkOrder) const
 16	src/queue/PostQueue.cpp	queue::PostQueue::commitOrder( const OrderRef & ref , const QList<qint64> & ids , bool dropsIntent)
+32	src/queue/PostQueue.cpp	queue::PostQueue::deferEntries( const QList<qint64> & ids)
 19	src/queue/PostQueue.cpp	queue::PostQueue::duplicate( qint64 postId , const QueueView & seen)
 13	src/queue/PostQueue.cpp	queue::PostQueue::duplicateNzbPath( const QString & path) const
 62	src/queue/PostQueue.cpp	queue::PostQueue::edit( qint64 postId , const PersistedQueueOptions & options , const QueueView & seen)

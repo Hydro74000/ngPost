@@ -2309,6 +2309,30 @@ Das Protokoll nennt den Grund; das Fortsetzen der Posts versucht es erneut.</tra
         <source>%1 could not be tried again (%2).</source>
         <translation>%1 konnte nicht erneut versucht werden (%2).</translation>
     </message>
+    <message>
+        <source>Restored posts</source>
+        <translation>Wiederhergestellte Posts</translation>
+    </message>
+    <message>
+        <source>The restored posts could not be set aside (%1).</source>
+        <translation>Die wiederhergestellten Posts konnten nicht zurückgestellt werden (%1).</translation>
+    </message>
+    <message>
+        <source>Take the %1 restored posts out of the queue?</source>
+        <translation>Die %1 wiederhergestellten Posts aus der Warteschlange nehmen?</translation>
+    </message>
+    <message>
+        <source>Their source files are never touched; what they already sent stays in the history.</source>
+        <translation>Ihre Quelldateien werden nie angetastet; was sie bereits gesendet haben, bleibt im Verlauf.</translation>
+    </message>
+    <message>
+        <source>Also delete their prepared archives</source>
+        <translation>Auch ihre vorbereiteten Archive löschen</translation>
+    </message>
+    <message>
+        <source>The restored posts could not be taken out (%1).</source>
+        <translation>Die wiederhergestellten Posts konnten nicht entfernt werden (%1).</translation>
+    </message>
 </context>
 <context>
     <name>NgPost</name>
@@ -4858,6 +4882,10 @@ Ihre aktive Konfigurationsdatei ist:
     <message>
         <source>%1 is not posted now, the post being sent goes on: %2</source>
         <translation>%1 wird nicht jetzt gesendet, der gerade gesendete Post läuft weiter: %2</translation>
+    </message>
+    <message>
+        <source>The %1 restored posts are set aside: kept, they run only once taken up again.</source>
+        <translation>Die %1 wiederhergestellten Posts sind zurückgestellt: Sie bleiben erhalten und laufen erst, wenn sie wieder aufgenommen werden.</translation>
     </message>
 </context>
 <context>
@@ -9031,6 +9059,34 @@ Seine Konfigurationsdatei unter &lt;configDir&gt;/vpn/ und seine Zugangsdaten im
     <message>
         <source>Refused (%1).</source>
         <translation>Abgelehnt (%1).</translation>
+    </message>
+    <message>
+        <source>Resume the queue</source>
+        <translation>Warteschlange fortsetzen</translation>
+    </message>
+    <message>
+        <source>Check</source>
+        <translation>Prüfen</translation>
+    </message>
+    <message>
+        <source>Defer</source>
+        <translation>Zurückstellen</translation>
+    </message>
+    <message>
+        <source>Clear…</source>
+        <translation>Leeren…</translation>
+    </message>
+    <message>
+        <source>Hide: the queue stays paused</source>
+        <translation>Ausblenden: Die Warteschlange bleibt pausiert</translation>
+    </message>
+    <message>
+        <source>%1 posts restored from an earlier session — the queue is paused.</source>
+        <translation>%1 Posts aus einer früheren Sitzung wiederhergestellt – die Warteschlange ist pausiert.</translation>
+    </message>
+    <message>
+        <source>%1 to check before resuming.</source>
+        <translation>%1 vor dem Fortsetzen zu prüfen.</translation>
     </message>
 </context>
 <context>

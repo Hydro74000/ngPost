@@ -798,6 +798,39 @@ QueueCommandResult PostQueue::revalidate(qint64 postId, const QueueView &seen)
     return QueueCommandResult::done({ postId });
 }
 
+QueueCommandResult PostQueue::deferEntries(const QList<qint64> &ids)
+{
+    if (ids.isEmpty())
+        return QueueCommandResult::rejected(QStringLiteral("empty_selection"));
+    QList<qint64> session = order(Domain::Session);
+    QList<qint64> deferred = order(Domain::Deferred);
+    QueueTransaction tx;
+    for (qint64 id : ids) {
+        const QueueEntry *entry = find(id);
+        if (!entry || entry->domain != Domain::Session)
+            return QueueCommandResult::rejected(QStringLiteral("not_in_session"));
+        if (entry->hasRuntime())
+            return QueueCommandResult::rejected(QStringLiteral("running"));
+        QueueEntry moved = *entry;
+        moved.domain = Domain::Deferred;
+        tx.upserts << moved;
+        session.removeOne(id);
+        deferred << id;
+    }
+    tx.orders << orderUpdate(resolve(Domain::Session, {}), session)
+              << orderUpdate(resolve(Domain::Deferred, {}), deferred);
+    const bool dropsIntent = intentTouches(ids);
+    const qint64 target = _intent.targetPostId;
+    if (dropsIntent)
+        tx.dropIntentId = _intent.intentId;
+    QueueCommit commit;
+    if (!apply(tx, &commit))
+        return QueueCommandResult::rejected(QStringLiteral("store_failed"), commit.error);
+    if (dropsIntent)
+        emit intentDropped(target, QStringLiteral("target_deferred"));
+    return QueueCommandResult::done(ids);
+}
+
 QueueCommandResult PostQueue::retryFinalization(qint64 postId, const QueueView &seen)
 {
     QString error = checkView({ postId }, seen, false);

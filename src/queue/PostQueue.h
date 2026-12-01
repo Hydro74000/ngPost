@@ -101,6 +101,10 @@ public:
     QueueCommandResult duplicate(qint64 postId, const QueueView &seen);
     QueueCommandResult remove(const QList<qint64> &ids, RemovePolicy policy, const QueueView &seen);
     QueueCommandResult revalidate(qint64 postId, const QueueView &seen);
+    //! A restored lot set aside (lot C7a.3): these session entries, none
+    //! running, go to the end of the "not restored" domain of this queue in
+    //! one transaction; kept, never run until taken up again.
+    QueueCommandResult deferEntries(const QList<qint64> &ids);
     QueueCommandResult retryFinalization(qint64 postId, const QueueView &seen);
     QueueCommandResult abandonPlanning(qint64 postId, const QueueView &seen);
     void setPaused(bool paused);

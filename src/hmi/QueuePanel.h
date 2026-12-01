@@ -23,6 +23,7 @@
 
 class QAction;
 class QLabel;
+class QPushButton;
 class QTableView;
 class QToolButton;
 class QueueTableModel;
@@ -61,6 +62,11 @@ public:
     void selectPosts(const QList<qint64> &postIds);
     QList<qint64> selectedPostIds() const;
     QString lastMessage() const;
+    //! The restoration banner (lot C7a.3): @p restored posts back from an
+    //! earlier session, the queue paused, @p blocked of them to check first;
+    //! hidden when @p restored is 0.
+    void setRestoreBanner(int restored, int blocked);
+    QFrame *restoreBanner() const { return _restoreBanner; }
 
 public slots:
     void trigger(QueuePanel::Command command);
@@ -74,9 +80,16 @@ signals:
     void detachRequested();
     void collapseRequested();
     void countsChanged(int total, int blocked);
+    //! The restoration banner's answers.
+    void restoreResumeRequested();
+    void restoreCheckRequested();
+    void restoreDeferRequested();
+    void restoreClearRequested();
+    void restoreBannerClosed();
 
 private:
     void buildHeader();
+    void buildRestoreBanner();
     void buildToolbar();
     void buildTable();
     void createActions();
@@ -99,6 +112,10 @@ private:
     QLabel *_title = nullptr;
     QLabel *_footer = nullptr;
     QLabel *_message = nullptr;
+    QFrame *_restoreBanner = nullptr;
+    QLabel *_restoreText = nullptr;
+    QPushButton *_restoreCheck = nullptr;
+    QPushButton *_restoreResume = nullptr;
     QHash<Command, QAction *> _actions;
     QSet<Command> _unavailable;
     std::function<std::shared_ptr<void>()> _guard;

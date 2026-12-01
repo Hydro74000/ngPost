@@ -380,6 +380,26 @@ private slots:
         QVERIFY(f.queue->find(a)->transferManifestEngaged);
     }
 
+    //! Entries set aside are read back aside (lot C7a.3): the session keeps
+    //! the others in their order.
+    void deferredEntriesAreReadBackAside()
+    {
+        Fixture f;
+        const qint64 a = f.add(QStringLiteral("a"));
+        const qint64 b = f.add(QStringLiteral("b"));
+        const qint64 c = f.add(QStringLiteral("c"));
+        QVERIFY(f.queue->deferEntries({ b }).ok());
+        PostQueue reloaded(f.adapter.get(), QStringLiteral("queue-A"));
+        QVERIFY(reloaded.load());
+        QCOMPARE(reloaded.order(), (QList<qint64>{ a, c }));
+        QCOMPARE(reloaded.order(Domain::Deferred), QList<qint64>{ b });
+        QCOMPARE(reloaded.find(b)->domain, Domain::Deferred);
+        QCOMPARE(f.scalar(QStringLiteral("SELECT restore_state FROM post_queue WHERE post_id=?"),
+                          { b })
+                     .toString(),
+                 QStringLiteral("deferred"));
+    }
+
     void anInterruptionRenewsTheRunOnce()
     {
         Fixture f;

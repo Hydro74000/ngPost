@@ -227,6 +227,30 @@ private slots:
         QCOMPARE(dropped.count(), 1);
     }
 
+    //! A restored lot set aside (lot C7a.3): its entries, none running, go to
+    //! the end of the "not restored" domain in one commit; a "post now"
+    //! towards one of them goes too.
+    void deferredEntriesLeaveTheSession()
+    {
+        Fixture f;
+        const qint64 a = f.add(QStringLiteral("a"));
+        const qint64 b = f.add(QStringLiteral("b"));
+        const qint64 c = f.add(QStringLiteral("c"));
+        QVERIFY(f.queue.engineActivate(a));
+        QVERIFY(f.queue.postNow(c, f.v()).ok());
+        QCOMPARE(f.queue.deferEntries({ a }).errorCode, QStringLiteral("running"));
+        QSignalSpy dropped(&f.queue, &PostQueue::intentDropped);
+        const int commits = f.store.commitCount();
+        QVERIFY(f.queue.deferEntries({ b, c }).ok());
+        QCOMPARE(f.store.commitCount(), commits + 1);
+        QCOMPARE(f.queue.order(), QList<qint64>{ a });
+        QCOMPARE(f.queue.order(Domain::Deferred), (QList<qint64>{ b, c })); // as asked
+        QCOMPARE(f.queue.find(b)->domain, Domain::Deferred);
+        QVERIFY(f.queue.intent().isNull());
+        QCOMPARE(dropped.size(), 1);
+        QCOMPARE(f.queue.deferEntries({ b }).errorCode, QStringLiteral("not_in_session"));
+    }
+
     void intentIsDroppedByHoldEditRemoveAndCancel()
     {
         Fixture f;

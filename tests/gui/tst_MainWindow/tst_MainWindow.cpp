@@ -272,6 +272,8 @@ private slots:
     void closing_keeps_the_queue_before_the_window_goes();
     void the_queue_drawer_shows_the_queue_that_posts();
     void a_blocked_post_says_why_and_is_tried_again();
+    void a_restored_queue_asks_in_the_drawer_data();
+    void a_restored_queue_asks_in_the_drawer();
     //! A stop signal or the end of the session: Qt then closes the windows,
     //! which must not ask whether to quit while a post is being sent.
     void stop_request_closes_a_posting_window_without_asking();
@@ -5702,6 +5704,119 @@ void TestMainWindow::a_blocked_post_says_why_and_is_tried_again()
                                  && ngPost.postQueue()->find(id)->recipeRevision > revision + 1,
                              20000);
     QCOMPARE(mock.receivedArticles().size(), 0);
+}
+
+void TestMainWindow::a_restored_queue_asks_in_the_drawer_data()
+{
+    QTest::addColumn<QString>("answer");
+    QTest::newRow("resume") << QString("restoreResume");
+    QTest::newRow("defer") << QString("restoreDefer");
+    QTest::newRow("clear") << QString("restoreClear");
+    QTest::newRow("hide") << QString("restoreClose");
+}
+
+// What an earlier session left comes back paused, and the drawer asks (lot
+// C7a.3): resume the queue, set the lot aside, take it out, or hide the
+// question and keep the queue paused.
+void TestMainWindow::a_restored_queue_asks_in_the_drawer()
+{
+    if (qEnvironmentVariable("NGPOST_QUEUE_ENGINE") != QLatin1String("1"))
+        QSKIP("only the queue engine restores what an earlier session left");
+    QFETCH(QString, answer);
+    HomeSandbox sandbox;
+    ngpost::tests::MockNntpServer mock;
+    QVERIFY(mock.start({ "--slow-mode-ms", "150" }));
+    const auto root = sandbox.rootPath();
+    const QString conf = QString("GROUPS = alt.binaries.test\nthread = 1\nnzbPath = %1\n"
+                                 "[server]\nhost = 127.0.0.1\nport = %2\nssl = false\n"
+                                 "connection = 1\n")
+                             .arg(root)
+                             .arg(mock.port());
+    int argc = 1;
+    QByteArray arg0("tst_MainWindow");
+    char *argv[] = { arg0.data(), nullptr };
+    {
+        // An earlier session: two posts queued, the queue paused, then gone
+        // without closing anything.
+        QFile file(PathHelper::configFilePath());
+        QVERIFY(file.open(QIODevice::WriteOnly | QIODevice::Text));
+        file.write(conf.toUtf8());
+        file.close();
+        auto earlier = std::make_unique<NgPost>(argc, argv);
+        QVERIFY(earlier->parseDefaultConfig().isEmpty());
+        for (int i = 0; i < 2; ++i) {
+            const QString path = root + QString("/restored-%1.bin").arg(i);
+            QFile source(path);
+            QVERIFY(source.open(QIODevice::WriteOnly));
+            source.write(QByteArray(64000, char('r' + i)));
+            source.close();
+            PostingJobOptions options;
+            options.files = { QFileInfo(path) };
+            options.inputPaths = { path };
+            options.nzbFilePath = root + QString("/restored-%1.nzb").arg(i);
+            options.grpList = { "alt.binaries.test" };
+            options.from = "poster@example.invalid";
+            options.articleSizeBytes = 16384;
+            QVERIFY(earlier->admitPost(options, queue::Origin::Cli).accepted);
+            earlier->postQueue()->setPaused(true); // before anything starts
+        }
+    }
+    NgPost ngPost(argc, argv);
+    QString error;
+    auto *window = bootWindow(ngPost, conf, &error);
+    QVERIFY2(window, qPrintable(error));
+    window->show();
+    ngPost.restorePersistedQueueForTest(true);
+    QTRY_VERIFY_WITH_TIMEOUT(window->queuePanel() != nullptr, 10000);
+    QueuePanel *panel = window->queuePanel();
+    QTRY_VERIFY_WITH_TIMEOUT(panel->restoreBanner()->isVisible(), 5000);
+    QVERIFY(panel->isVisible()); // opened for the question
+    bool said = false;
+    for (QLabel *label : panel->restoreBanner()->findChildren<QLabel *>())
+        said = said || label->text().contains("2 posts restored");
+    QVERIFY(said);
+    QVERIFY(ngPost.postQueue()->isPaused());
+    QCOMPARE(ngPost.restoredLot().size(), 2);
+
+    QTimer confirm;
+    QString refused; // any warning instead of the answer
+    connect(&confirm, &QTimer::timeout, window, [&] {
+        for (auto *widget : QApplication::topLevelWidgets()) {
+            auto *box = qobject_cast<QMessageBox *>(widget);
+            if (!box || !box->isVisible())
+                continue;
+            if (box->objectName() == QLatin1String("queueClearRestoredBox")) {
+                for (QAbstractButton *button : box->buttons())
+                    if (button->text() == QLatin1String("Clear"))
+                        button->click();
+            } else {
+                refused = box->text();
+                box->done(QMessageBox::Ok);
+            }
+        }
+    });
+    confirm.start(5);
+    auto *button = panel->restoreBanner()->findChild<QAbstractButton *>(answer);
+    QVERIFY(button);
+    button->click();
+    confirm.stop();
+    QVERIFY2(refused.isEmpty(), qPrintable(refused));
+    QTRY_VERIFY_WITH_TIMEOUT(!panel->restoreBanner()->isVisible(), 5000);
+    queue::PostQueue *queue = ngPost.postQueue();
+    if (answer == QLatin1String("restoreClose")) {
+        QVERIFY(queue->isPaused()); // hidden, still paused
+        QCOMPARE(queue->order().size(), 2);
+    } else {
+        QVERIFY(!queue->isPaused());
+        if (answer == QLatin1String("restoreDefer")) {
+            QVERIFY(queue->order().isEmpty());
+            QCOMPARE(queue->order(queue::Domain::Deferred).size(), 2);
+        } else if (answer == QLatin1String("restoreClear")) {
+            QVERIFY(queue->order().isEmpty());
+            QVERIFY(queue->order(queue::Domain::Deferred).isEmpty());
+        }
+    }
+    queue->setPaused(true); // nothing more is sent before the end
 }
 
 void TestMainWindow::stop_request_closes_a_posting_window_without_asking()

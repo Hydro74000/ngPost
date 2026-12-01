@@ -455,6 +455,8 @@ private:
     bool _queuePaused = false;
     const bool _queueEngine = qEnvironmentVariable("NGPOST_QUEUE_ENGINE") == QLatin1String("1");
     bool _queueLeftBlocked = false; //!< the command line run said it once
+    QList<qint64> _restoredLot;     //!< restored at start-up (lot C7a.3)
+    bool _restoreBanner = false;    //!< its banner not answered yet
     int _queuePreparedMax = -1;     //!< QUEUE_PREPARED_MAX, -1 not set: 2 (lot C6.8)
     qint64 _queueTmpMarginMb = 1024; //!< QUEUE_TMP_MARGIN, in MB
     QSet<qint64> _resourcesSaid;     //!< posts whose wait for room was said
@@ -1158,6 +1160,19 @@ public:
                                const QList<PersistedSource> &recorded = {},
                                bool finalizationOnly = false);
     queue::PostQueue *postQueue() const { return _postQueue; }
+    //! The posts an earlier session left, restored into this one and still
+    //! there (lot C7a.3).
+    QList<qint64> restoredLot() const;
+    //! The restoration banner: a lot restored paused, as QUEUE_RESTORE = ask
+    //! does with a window, not answered yet.
+    bool restoreBannerWanted() const;
+    void dismissRestoreBanner();
+    //! The restored lot set aside ("not restored", kept, never run), then the
+    //! queue goes on; false and @p why when it could not be written.
+    bool deferRestoredLot(QString *why = nullptr);
+    //! The restored lot taken out of the queue (its sources never touched; its
+    //! prepared archives as keepRar says, or discarded), then the queue goes on.
+    bool clearRestoredLot(bool discardArchives, QString *why = nullptr);
     //! The executor of the running queue, null until it starts.
     queue::QueueExecutor *queueExecutor() const;
     //! Queue engine: closes the session keeping its queue (plan_queue.md §6.2):

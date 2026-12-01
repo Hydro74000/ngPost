@@ -2310,6 +2310,30 @@ Het logboek vermeldt de reden; de posts hervatten probeert het opnieuw.</transla
         <source>%1 could not be tried again (%2).</source>
         <translation>%1 kon niet opnieuw worden geprobeerd (%2).</translation>
     </message>
+    <message>
+        <source>Restored posts</source>
+        <translation>Herstelde posts</translation>
+    </message>
+    <message>
+        <source>The restored posts could not be set aside (%1).</source>
+        <translation>De herstelde posts konden niet apart worden gezet (%1).</translation>
+    </message>
+    <message>
+        <source>Take the %1 restored posts out of the queue?</source>
+        <translation>De %1 herstelde posts uit de wachtrij halen?</translation>
+    </message>
+    <message>
+        <source>Their source files are never touched; what they already sent stays in the history.</source>
+        <translation>Hun bronbestanden worden nooit aangeraakt; wat ze al verzonden hebben, blijft in de geschiedenis.</translation>
+    </message>
+    <message>
+        <source>Also delete their prepared archives</source>
+        <translation>Ook hun voorbereide archieven verwijderen</translation>
+    </message>
+    <message>
+        <source>The restored posts could not be taken out (%1).</source>
+        <translation>De herstelde posts konden niet worden verwijderd (%1).</translation>
+    </message>
 </context>
 <context>
     <name>NgPost</name>
@@ -4862,6 +4886,10 @@ Eén ding verandert wel voor zo&apos;n script: het oude configuratiebestand heef
     <message>
         <source>%1 is not posted now, the post being sent goes on: %2</source>
         <translation>%1 wordt nu niet verzonden, de post die wordt verzonden gaat door: %2</translation>
+    </message>
+    <message>
+        <source>The %1 restored posts are set aside: kept, they run only once taken up again.</source>
+        <translation>De %1 herstelde posts zijn apart gezet: bewaard, ze lopen pas zodra ze weer worden opgepakt.</translation>
     </message>
 </context>
 <context>
@@ -9036,6 +9064,34 @@ Zijn configuratiebestand onder &lt;configDir&gt;/vpn/ en zijn inloggegevens in d
     <message>
         <source>Refused (%1).</source>
         <translation>Geweigerd (%1).</translation>
+    </message>
+    <message>
+        <source>Resume the queue</source>
+        <translation>Wachtrij hervatten</translation>
+    </message>
+    <message>
+        <source>Check</source>
+        <translation>Controleren</translation>
+    </message>
+    <message>
+        <source>Defer</source>
+        <translation>Uitstellen</translation>
+    </message>
+    <message>
+        <source>Clear…</source>
+        <translation>Leegmaken…</translation>
+    </message>
+    <message>
+        <source>Hide: the queue stays paused</source>
+        <translation>Verbergen: de wachtrij blijft gepauzeerd</translation>
+    </message>
+    <message>
+        <source>%1 posts restored from an earlier session — the queue is paused.</source>
+        <translation>%1 posts hersteld uit een eerdere sessie — de wachtrij is gepauzeerd.</translation>
+    </message>
+    <message>
+        <source>%1 to check before resuming.</source>
+        <translation>%1 te controleren voor het hervatten.</translation>
     </message>
 </context>
 <context>

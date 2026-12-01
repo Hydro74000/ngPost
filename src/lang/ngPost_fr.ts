@@ -2299,6 +2299,30 @@ Le journal en donne la raison ; reprendre les envois réessaie.</translation>
         <source>%1 could not be tried again (%2).</source>
         <translation>%1 n&apos;a pas pu être réessayé (%2).</translation>
     </message>
+    <message>
+        <source>Restored posts</source>
+        <translation>Posts restaurés</translation>
+    </message>
+    <message>
+        <source>The restored posts could not be set aside (%1).</source>
+        <translation>Les posts restaurés n&apos;ont pas pu être mis de côté (%1).</translation>
+    </message>
+    <message>
+        <source>Take the %1 restored posts out of the queue?</source>
+        <translation>Retirer de la file les %1 posts restaurés ?</translation>
+    </message>
+    <message>
+        <source>Their source files are never touched; what they already sent stays in the history.</source>
+        <translation>Leurs fichiers sources ne sont jamais touchés ; ce qu&apos;ils ont déjà envoyé reste dans l&apos;historique.</translation>
+    </message>
+    <message>
+        <source>Also delete their prepared archives</source>
+        <translation>Supprimer aussi leurs archives préparées</translation>
+    </message>
+    <message>
+        <source>The restored posts could not be taken out (%1).</source>
+        <translation>Les posts restaurés n&apos;ont pas pu être retirés (%1).</translation>
+    </message>
 </context>
 <context>
     <name>NgPost</name>
@@ -4848,6 +4872,10 @@ Votre fichier de configuration actif est :
     <message>
         <source>%1 is not posted now, the post being sent goes on: %2</source>
         <translation>%1 n&apos;est pas envoyé maintenant, le post en cours d&apos;envoi continue : %2</translation>
+    </message>
+    <message>
+        <source>The %1 restored posts are set aside: kept, they run only once taken up again.</source>
+        <translation>Les %1 posts restaurés sont mis de côté : conservés, ils ne partiront qu&apos;une fois repris.</translation>
     </message>
 </context>
 <context>
@@ -9021,6 +9049,34 @@ Son fichier de configuration sous &lt;configDir&gt;/vpn/ et ses identifiants dan
     <message>
         <source>Refused (%1).</source>
         <translation>Refusé (%1).</translation>
+    </message>
+    <message>
+        <source>Resume the queue</source>
+        <translation>Reprendre la file</translation>
+    </message>
+    <message>
+        <source>Check</source>
+        <translation>Vérifier</translation>
+    </message>
+    <message>
+        <source>Defer</source>
+        <translation>Différer</translation>
+    </message>
+    <message>
+        <source>Clear…</source>
+        <translation>Vider…</translation>
+    </message>
+    <message>
+        <source>Hide: the queue stays paused</source>
+        <translation>Masquer : la file reste en pause</translation>
+    </message>
+    <message>
+        <source>%1 posts restored from an earlier session — the queue is paused.</source>
+        <translation>%1 posts restaurés d&apos;une session précédente — la file est en pause.</translation>
+    </message>
+    <message>
+        <source>%1 to check before resuming.</source>
+        <translation>%1 à vérifier avant de reprendre.</translation>
     </message>
 </context>
 <context>

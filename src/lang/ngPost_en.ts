@@ -2297,6 +2297,30 @@ The log tells why; resuming the posts tries again.</translation>
         <source>%1 could not be tried again (%2).</source>
         <translation>%1 could not be tried again (%2).</translation>
     </message>
+    <message>
+        <source>Restored posts</source>
+        <translation>Restored posts</translation>
+    </message>
+    <message>
+        <source>The restored posts could not be set aside (%1).</source>
+        <translation>The restored posts could not be set aside (%1).</translation>
+    </message>
+    <message>
+        <source>Take the %1 restored posts out of the queue?</source>
+        <translation>Take the %1 restored posts out of the queue?</translation>
+    </message>
+    <message>
+        <source>Their source files are never touched; what they already sent stays in the history.</source>
+        <translation>Their source files are never touched; what they already sent stays in the history.</translation>
+    </message>
+    <message>
+        <source>Also delete their prepared archives</source>
+        <translation>Also delete their prepared archives</translation>
+    </message>
+    <message>
+        <source>The restored posts could not be taken out (%1).</source>
+        <translation>The restored posts could not be taken out (%1).</translation>
+    </message>
 </context>
 <context>
     <name>NgPost</name>
@@ -4836,6 +4860,10 @@ One thing does change for such a script: the old configuration file has no POST_
     <message>
         <source>%1 is not posted now, the post being sent goes on: %2</source>
         <translation>%1 is not posted now, the post being sent goes on: %2</translation>
+    </message>
+    <message>
+        <source>The %1 restored posts are set aside: kept, they run only once taken up again.</source>
+        <translation>The %1 restored posts are set aside: kept, they run only once taken up again.</translation>
     </message>
 </context>
 <context>
@@ -8998,6 +9026,34 @@ Its config file under &lt;configDir&gt;/vpn/ and its credentials in the keychain
     <message>
         <source>Refused (%1).</source>
         <translation>Refused (%1).</translation>
+    </message>
+    <message>
+        <source>Resume the queue</source>
+        <translation>Resume the queue</translation>
+    </message>
+    <message>
+        <source>Check</source>
+        <translation>Check</translation>
+    </message>
+    <message>
+        <source>Defer</source>
+        <translation>Defer</translation>
+    </message>
+    <message>
+        <source>Clear…</source>
+        <translation>Clear…</translation>
+    </message>
+    <message>
+        <source>Hide: the queue stays paused</source>
+        <translation>Hide: the queue stays paused</translation>
+    </message>
+    <message>
+        <source>%1 posts restored from an earlier session — the queue is paused.</source>
+        <translation>%1 posts restored from an earlier session — the queue is paused.</translation>
+    </message>
+    <message>
+        <source>%1 to check before resuming.</source>
+        <translation>%1 to check before resuming.</translation>
     </message>
 </context>
 <context>
