@@ -1058,6 +1058,7 @@ bool PostQueue::engineCommitSwitch(bool manifestEngaged, qint64 activeMs)
     SwitchGuard guard;
     guard.intentId = _intent.intentId;
     guard.queueId = _sessionQueueId;
+    guard.activeRunId = old.runId;
     const QueueEntry *target = find(_intent.targetPostId);
     if (intentTargetValid() && target->isReady()) {
         QList<qint64> newOrder = order(Domain::Session);
@@ -1071,7 +1072,42 @@ bool PostQueue::engineCommitSwitch(bool manifestEngaged, qint64 activeMs)
         guard.targetLifecycle = target->lifecycle;
     }
     tx.switchGuard = guard;
-    return apply(tx);
+    QueueCommit commit;
+    if (!apply(tx, &commit))
+        return false;
+    // The history found the target otherwise than memory holds it (held,
+    // blocked, gone): read again as it is there, so that a stale copy is
+    // never sent nor written back (review 66c.3).
+    if (guard.targetPostId && !commit.switchReordered)
+        rereadEntry(guard.targetPostId);
+    return true;
+}
+
+void PostQueue::rereadEntry(qint64 postId)
+{
+    QString error;
+    const std::optional<QueueSnapshot> snapshot = _store->loadSnapshot(_sessionQueueId, &error);
+    if (!snapshot)
+        return; // unread: the next command touching it is checked by the history anyway
+    const QueueEntry *known = find(postId);
+    for (QueueEntry entry : snapshot->entries) {
+        if (entry.postId != postId)
+            continue;
+        if (known && entry.options.job.rarPass.isEmpty())
+            entry.options.job.rarPass = known->options.job.rarPass;
+        if (known && entry.options.job.declaredPassword.isEmpty())
+            entry.options.job.declaredPassword = known->options.job.declaredPassword;
+        _entries.insert(postId, entry);
+        emit entryChanged(postId);
+        emit changed();
+        return;
+    }
+    if (_entries.remove(postId) > 0) {
+        for (QList<qint64> &ids : _orders)
+            ids.removeOne(postId);
+        emit entryRemoved(postId);
+        emit changed();
+    }
 }
 
 bool PostQueue::engineDropIntent(const QString &reason)

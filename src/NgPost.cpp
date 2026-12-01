@@ -566,6 +566,12 @@ void NgPost::_initVpnManager()
                 if (_activeJob->resumeIfPausedFor(PostingJob::PauseReason::VpnRecovery)) {
                     _progressbarTimer.start(_refreshRate);
                 }
+                // A "post now" that waited for its target's tunnel goes on
+                // beside the active post (review 66c.1).
+                if (_queueScheduler)
+                    QMetaObject::invokeMethod(_queueScheduler,
+                                              &queue::QueueScheduler::reevaluate,
+                                              Qt::QueuedConnection);
                 return;
             }
             if (_queueScheduler)

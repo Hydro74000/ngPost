@@ -75,6 +75,8 @@ struct SwitchGuard
 {
     QString intentId;
     QString queueId;
+    //! The run the intent interrupts: the active one's, or nothing is written.
+    QString activeRunId;
     qint64 targetPostId = 0; //!< 0: the switch found its target gone already
     quint64 targetRevision = 0;
     Lifecycle targetLifecycle = Lifecycle::Prepared; //!< ready, as the switch saw it

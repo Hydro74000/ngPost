@@ -62,7 +62,7 @@
 6	src/NgPost.cpp	NgPost::_historyDbPath() const
 5	src/NgPost.cpp	NgPost::_historyGroups( const PostHistoryStore :: PostDetails & details) const
 10	src/NgPost.cpp	NgPost::_historyNzbPath( const PostHistoryStore :: PostDetails & details) const
-54	src/NgPost.cpp	NgPost::_initVpnManager()
+60	src/NgPost.cpp	NgPost::_initVpnManager()
 17	src/NgPost.cpp	NgPost::_isHistoryCommand( QCommandLineParser & parser) const
 13	src/NgPost.cpp	NgPost::_isVpnOverrideOption( QCommandLineOption const & option)
 45	src/NgPost.cpp	NgPost::_loadCliConfig( const QCommandLineParser & parser)
@@ -1172,7 +1172,7 @@
 33	src/history/PostHistoryStoreQueue.cpp	PostHistoryStore::_checkPreconditions( QSqlDatabase & db , const QueueTransaction & transaction , QString * error)
 26	src/history/PostHistoryStoreQueue.cpp	PostHistoryStore::_checkQueuedRun( QSqlDatabase & db , qint64 postId , const QString & runId , QString * error)
 17	src/history/PostHistoryStoreQueue.cpp	PostHistoryStore::_checkRestoreGuards( QSqlDatabase & db , const QueueTransaction & transaction , QString * error)
-43	src/history/PostHistoryStoreQueue.cpp	PostHistoryStore::_checkSwitch( QSqlDatabase & db , const SwitchGuard & guard , bool * reorder , QString * error)
+46	src/history/PostHistoryStoreQueue.cpp	PostHistoryStore::_checkSwitch( QSqlDatabase & db , const SwitchGuard & guard , bool * reorder , QString * error)
 37	src/history/PostHistoryStoreQueue.cpp	PostHistoryStore::_engageFinalizationOnly( QSqlDatabase & db , qint64 postId , QString * error)
 39	src/history/PostHistoryStoreQueue.cpp	PostHistoryStore::_finishQueuedRun( QSqlDatabase & db , const FinalizationStep & step , QString * error)
 91	src/history/PostHistoryStoreQueue.cpp	PostHistoryStore::_migrateToV6( QSqlDatabase & db , QString * error)
@@ -2048,7 +2048,7 @@
 1	src/queue/FakeQueueExecutor.h	queue::FakeQueueExecutor::commands() const
 1	src/queue/FakeQueueExecutor.h	queue::FakeQueueExecutor::holdsUnsettledWork( qint64 postId) const
 7	src/queue/FakeQueueExecutor.h	queue::FakeQueueExecutor::setUnsettled( qint64 postId , bool unsettled = true)
-16	src/queue/InMemoryQueueStore.cpp	queue::InMemoryQueueStore::checkSwitch( const SwitchGuard & guard , bool * reorder) const
+17	src/queue/InMemoryQueueStore.cpp	queue::InMemoryQueueStore::checkSwitch( const SwitchGuard & guard , bool * reorder) const
 83	src/queue/InMemoryQueueStore.cpp	queue::InMemoryQueueStore::commit( const QueueTransaction & transaction)
 5	src/queue/InMemoryQueueStore.cpp	queue::InMemoryQueueStore::failNextCommits( int count , const QString & error)
 23	src/queue/InMemoryQueueStore.cpp	queue::InMemoryQueueStore::loadSnapshot( const QString & queueId , QString * error) const
@@ -2092,7 +2092,7 @@
 16	src/queue/PostQueue.cpp	queue::PostQueue::engineActivate( qint64 postId)
 13	src/queue/PostQueue.cpp	queue::PostQueue::engineBeginPreparation( qint64 postId , const ArtifactSetRef & set)
 22	src/queue/PostQueue.cpp	queue::PostQueue::engineBlock( qint64 postId , const BlockReason & reason , Lifecycle lifecycle)
-39	src/queue/PostQueue.cpp	queue::PostQueue::engineCommitSwitch( bool manifestEngaged , qint64 activeMs)
+48	src/queue/PostQueue.cpp	queue::PostQueue::engineCommitSwitch( bool manifestEngaged , qint64 activeMs)
 12	src/queue/PostQueue.cpp	queue::PostQueue::engineDropIntent( const QString & reason)
 15	src/queue/PostQueue.cpp	queue::PostQueue::engineFailPreparation( qint64 postId , PrepStep step , const QString & error)
 17	src/queue/PostQueue.cpp	queue::PostQueue::engineFinishFinalization( qint64 postId , const QString & runId , FinalizationStep :: Kind kind)
@@ -2131,6 +2131,7 @@
 8	src/queue/PostQueue.cpp	queue::PostQueue::releaseArtifacts( QueueEntry & entry , bool keepCurrent) const
 30	src/queue/PostQueue.cpp	queue::PostQueue::remove( const QList<qint64> & ids , RemovePolicy policy , const QueueView & seen)
 17	src/queue/PostQueue.cpp	queue::PostQueue::removeData( const QList<qint64> & ids , RemovePolicy policy , const QHash<qint64,RunOutcome> & outcomes)
+26	src/queue/PostQueue.cpp	queue::PostQueue::rereadEntry( qint64 postId)
 4	src/queue/PostQueue.cpp	queue::PostQueue::resolve( Domain domain , const QString & queueId) const
 10	src/queue/PostQueue.cpp	queue::PostQueue::retryFinalization( qint64 postId , const QueueView & seen)
 33	src/queue/PostQueue.cpp	queue::PostQueue::revalidate( qint64 postId , const QueueView & seen)
@@ -2629,7 +2630,7 @@
 7	src/vpn/VpnManager.cpp	VpnManager::onBackendRestartReady( quint64 attemptId , QString const & iface , QHostAddress const & ip , QHostAddress const & dns)
 9	src/vpn/VpnManager.cpp	VpnManager::onBackendStopPending( QString const & detail)
 35	src/vpn/VpnManager.cpp	VpnManager::onBackendTerminated( BackendTermination const & termination)
-24	src/vpn/VpnManager.cpp	VpnManager::preflightJob( bool needsVpn , bool * startsTunnel , QString * detail) const
+36	src/vpn/VpnManager.cpp	VpnManager::preflightJob( bool needsVpn , bool * startsTunnel , QString * detail) const
 44	src/vpn/VpnManager.cpp	VpnManager::registerWindowsWireGuardTunnel( QString const & confAbsPath)
 36	src/vpn/VpnManager.cpp	VpnManager::releaseForJob()
 34	src/vpn/VpnManager.cpp	VpnManager::removeProfile( QString const & name)

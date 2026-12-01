@@ -611,11 +611,14 @@ bool PostHistoryStore::_checkSwitch(QSqlDatabase &db,
 {
     *reorder = false;
     QSqlQuery intent(db);
+    // The intent of this queue, switching, about the run being interrupted
+    // (review 66c.5): anything else is not this switch's.
     intent.prepare(QStringLiteral("SELECT target_post_id, target_recipe_revision FROM "
                                   "post_queue_intents WHERE intent_id=? AND queue_id=? AND "
-                                  "state='switching'"));
+                                  "state='switching' AND active_run_id=?"));
     intent.addBindValue(guard.intentId);
     intent.addBindValue(guard.queueId);
+    intent.addBindValue(guard.activeRunId);
     if (!intent.exec()) {
         _setQueryError(error, intent);
         return false;

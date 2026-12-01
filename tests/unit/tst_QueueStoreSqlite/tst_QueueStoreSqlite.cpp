@@ -325,6 +325,8 @@ private slots:
         QTest::newRow("target held behind the queue") << QStringLiteral("held");
         QTest::newRow("target blocked behind the queue") << QStringLiteral("blocked");
         QTest::newRow("intent gone") << QStringLiteral("gone");
+        // About another run than the one interrupted: not this switch's (66c.5).
+        QTest::newRow("intent of another run") << QStringLiteral("other run");
     }
 
     //! A "post now" switch is checked again in its own transaction (lot
@@ -350,8 +352,12 @@ private slots:
                      { c });
         else if (change == QLatin1String("gone"))
             f.scalar(QStringLiteral("DELETE FROM post_queue_intents"));
+        else if (change == QLatin1String("other run"))
+            f.scalar(QStringLiteral("UPDATE post_queue_intents SET active_run_id=(SELECT run_id "
+                                    "FROM post_queue WHERE post_id=?)"),
+                     { b });
         const bool committed = f.queue->engineCommitSwitch(true, 4200);
-        if (change == QLatin1String("gone")) {
+        if (change == QLatin1String("gone") || change == QLatin1String("other run")) {
             QVERIFY(!committed);
             QCOMPARE(f.queue->find(a)->runId, oldRun);
             QCOMPARE(f.queue->find(a)->lifecycle, Lifecycle::Posting);
@@ -378,6 +384,12 @@ private slots:
                  qint64(4200));
         QVERIFY(f.queue->find(a)->runId != oldRun);
         QVERIFY(f.queue->find(a)->transferManifestEngaged);
+        // The target as the history holds it, in memory too: never sent, nor
+        // written back, from a copy that is no longer true (review 66c.3).
+        if (change == QLatin1String("held"))
+            QVERIFY(f.queue->find(c)->held);
+        else if (change == QLatin1String("blocked"))
+            QCOMPARE(f.queue->find(c)->blocked.code, QStringLiteral("sources_missing"));
     }
 
     //! Entries set aside are read back aside (lot C7a.3): the session keeps

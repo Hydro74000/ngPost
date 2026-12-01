@@ -98,7 +98,8 @@ QString InMemoryQueueStore::checkSwitch(const SwitchGuard &guard, bool *reorder)
     *reorder = false;
     const auto intent = _intents.constFind(guard.queueId);
     if (intent == _intents.cend() || intent->intentId != guard.intentId
-        || intent->state != PostNowIntent::State::Switching)
+        || intent->state != PostNowIntent::State::Switching
+        || intent->activeRunId != guard.activeRunId)
         return QStringLiteral("intent_gone: %1").arg(guard.intentId);
     if (guard.targetPostId == 0 || intent->targetPostId != guard.targetPostId
         || intent->targetRecipeRevision != guard.targetRevision)

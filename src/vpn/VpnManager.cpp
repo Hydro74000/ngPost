@@ -2373,6 +2373,18 @@ VpnManager::Admission VpnManager::preflightJob(bool needsVpn,
         return Admission::Proceed;
     // Down: the admission after the switch starts it, as admitJob() would.
     if (_state == State::Disabled) {
+#ifdef Q_OS_LINUX
+        // What start() refuses is refused here, before the active post is
+        // interrupted for it (review 66c.2).
+        if (!helperPathDeclaresProtocol2(helperScriptPath())) {
+            if (detail)
+                *detail = tr("The installed VPN helper needs security revision 4. Open VPN "
+                             "settings and reinstall it with administrator authentication before "
+                             "connecting. An old helper's passwordless authorization remains "
+                             "unsafe until this migration succeeds.");
+            return Admission::Blocked;
+        }
+#endif
         if (startsTunnel)
             *startsTunnel = true;
         return Admission::Proceed;
