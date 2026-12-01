@@ -2366,6 +2366,50 @@ The log tells why; resuming the posts tries again.</source>
         <translation>Não foi possível esvaziar a fila, por isso o ngPost fica aberto.
 O registo indica o motivo; retomar as publicações tenta novamente.</translation>
     </message>
+    <message>
+        <source>Stop</source>
+        <translation>Parar</translation>
+    </message>
+    <message>
+        <source>What should stop?</source>
+        <translation>O que deve parar?</translation>
+    </message>
+    <message>
+        <source>Pausing keeps every post where it is; the queue goes on when resumed.</source>
+        <translation>A pausa mantém cada publicação no seu lugar; a fila continua ao retomar.</translation>
+    </message>
+    <message>
+        <source>Pause the queue</source>
+        <translation>Pausar a fila</translation>
+    </message>
+    <message>
+        <source>Stop the post being sent</source>
+        <translation>Parar a publicação em envio</translation>
+    </message>
+    <message>
+        <source>%1 stops; it stays resumable from the history.</source>
+        <translation>%1 para; continua a poder ser retomada a partir do histórico.</translation>
+    </message>
+    <message>
+        <source>Clear the queue…</source>
+        <translation>Esvaziar a fila…</translation>
+    </message>
+    <message>
+        <source>The post being sent could not be stopped (%1).</source>
+        <translation>Não foi possível parar a publicação em envio (%1).</translation>
+    </message>
+    <message>
+        <source>Clear the queue</source>
+        <translation>Esvaziar a fila</translation>
+    </message>
+    <message>
+        <source>Take the %1 posts out of the queue?</source>
+        <translation>Retirar as %1 publicações da fila?</translation>
+    </message>
+    <message>
+        <source>The post being sent stops; whatever was already sent stays resumable from the history. Prepared archives go as each post&apos;s &quot;Keep Archives&quot; says.</source>
+        <translation>A publicação em envio para; o que já foi enviado continua a poder ser retomado a partir do histórico. Os arquivos preparados seguem a opção «Manter arquivos» de cada publicação.</translation>
+    </message>
 </context>
 <context>
     <name>NgPost</name>

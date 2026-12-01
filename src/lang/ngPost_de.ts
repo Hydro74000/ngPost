@@ -2367,6 +2367,50 @@ The log tells why; resuming the posts tries again.</source>
         <translation>Die Warteschlange konnte nicht geleert werden, daher bleibt ngPost geöffnet.
 Das Protokoll nennt den Grund; das Fortsetzen der Posts versucht es erneut.</translation>
     </message>
+    <message>
+        <source>Stop</source>
+        <translation>Anhalten</translation>
+    </message>
+    <message>
+        <source>What should stop?</source>
+        <translation>Was soll angehalten werden?</translation>
+    </message>
+    <message>
+        <source>Pausing keeps every post where it is; the queue goes on when resumed.</source>
+        <translation>Die Pause lässt jeden Post an seinem Platz; die Warteschlange läuft beim Fortsetzen weiter.</translation>
+    </message>
+    <message>
+        <source>Pause the queue</source>
+        <translation>Warteschlange pausieren</translation>
+    </message>
+    <message>
+        <source>Stop the post being sent</source>
+        <translation>Den gerade gesendeten Post anhalten</translation>
+    </message>
+    <message>
+        <source>%1 stops; it stays resumable from the history.</source>
+        <translation>%1 hält an; es bleibt aus dem Verlauf fortsetzbar.</translation>
+    </message>
+    <message>
+        <source>Clear the queue…</source>
+        <translation>Warteschlange leeren…</translation>
+    </message>
+    <message>
+        <source>The post being sent could not be stopped (%1).</source>
+        <translation>Der gerade gesendete Post konnte nicht angehalten werden (%1).</translation>
+    </message>
+    <message>
+        <source>Clear the queue</source>
+        <translation>Warteschlange leeren</translation>
+    </message>
+    <message>
+        <source>Take the %1 posts out of the queue?</source>
+        <translation>Die %1 Posts aus der Warteschlange nehmen?</translation>
+    </message>
+    <message>
+        <source>The post being sent stops; whatever was already sent stays resumable from the history. Prepared archives go as each post&apos;s &quot;Keep Archives&quot; says.</source>
+        <translation>Der gerade gesendete Post hält an; was bereits gesendet wurde, bleibt aus dem Verlauf fortsetzbar. Vorbereitete Archive folgen der Einstellung „Archive behalten“ jedes Posts.</translation>
+    </message>
 </context>
 <context>
     <name>NgPost</name>

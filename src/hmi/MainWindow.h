@@ -130,6 +130,10 @@ private:
     //! to stay open (lot C7a.4).
     QString _askHowToCloseWithQueue();
     void _clearQueueThenClose();
+    //! The stop of every post: with the queue engine, pause it, stop the post
+    //! being sent, or clear the queue, said explicitly (D11, lot C7a.5).
+    void _onStopAll();
+    void _confirmClearQueue();
     //! NZB destination path the prepared tabs were last offered to follow.
     QString _offeredNzbPath;
     void _offerNzbPathToTabs();

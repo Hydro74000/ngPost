@@ -2355,6 +2355,50 @@ The log tells why; resuming the posts tries again.</source>
         <translation>The queue could not be cleared, so ngPost stays open.
 The log tells why; resuming the posts tries again.</translation>
     </message>
+    <message>
+        <source>Stop</source>
+        <translation>Stop</translation>
+    </message>
+    <message>
+        <source>What should stop?</source>
+        <translation>What should stop?</translation>
+    </message>
+    <message>
+        <source>Pausing keeps every post where it is; the queue goes on when resumed.</source>
+        <translation>Pausing keeps every post where it is; the queue goes on when resumed.</translation>
+    </message>
+    <message>
+        <source>Pause the queue</source>
+        <translation>Pause the queue</translation>
+    </message>
+    <message>
+        <source>Stop the post being sent</source>
+        <translation>Stop the post being sent</translation>
+    </message>
+    <message>
+        <source>%1 stops; it stays resumable from the history.</source>
+        <translation>%1 stops; it stays resumable from the history.</translation>
+    </message>
+    <message>
+        <source>Clear the queue…</source>
+        <translation>Clear the queue…</translation>
+    </message>
+    <message>
+        <source>The post being sent could not be stopped (%1).</source>
+        <translation>The post being sent could not be stopped (%1).</translation>
+    </message>
+    <message>
+        <source>Clear the queue</source>
+        <translation>Clear the queue</translation>
+    </message>
+    <message>
+        <source>Take the %1 posts out of the queue?</source>
+        <translation>Take the %1 posts out of the queue?</translation>
+    </message>
+    <message>
+        <source>The post being sent stops; whatever was already sent stays resumable from the history. Prepared archives go as each post&apos;s &quot;Keep Archives&quot; says.</source>
+        <translation>The post being sent stops; whatever was already sent stays resumable from the history. Prepared archives go as each post&apos;s &quot;Keep Archives&quot; says.</translation>
+    </message>
 </context>
 <context>
     <name>NgPost</name>

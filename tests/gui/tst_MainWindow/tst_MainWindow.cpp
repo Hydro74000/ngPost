@@ -271,6 +271,8 @@ private slots:
     //! Queue engine: closing keeps the queue; the window goes only once it is kept.
     void closing_keeps_the_queue_before_the_window_goes();
     void closing_follows_queue_keep_on_close_data();
+    void the_stop_button_says_what_stops_data();
+    void the_stop_button_says_what_stops();
     void closing_follows_queue_keep_on_close();
     void the_queue_drawer_shows_the_queue_that_posts();
     void a_blocked_post_says_why_and_is_tried_again();
@@ -1582,6 +1584,31 @@ namespace
 
 //! Boots an NgPost on a sandboxed HOME with the given configuration and returns
 //! its initialised MainWindow. Every test below needs the same six lines.
+//! Clicks the stop of every post. With the queue engine it asks what to
+//! stop (D11, lot C7a.5): answered "clear the queue", confirmed, which is what
+//! it always did. A no-op wrapper otherwise.
+void clickStopAll(QPushButton *stop)
+{
+    QTimer answer;
+    QObject::connect(&answer, &QTimer::timeout, stop, [] {
+        for (QWidget *widget : QApplication::topLevelWidgets()) {
+            auto *box = qobject_cast<QMessageBox *>(widget);
+            if (!box || !box->isVisible()
+                || (box->objectName() != QLatin1String("queueStopBox")
+                    && box->objectName() != QLatin1String("queueStopClearBox")))
+                continue;
+            for (QAbstractButton *button : box->buttons())
+                if (button->objectName() == QLatin1String("clear")) {
+                    button->click();
+                    return;
+                }
+        }
+    });
+    answer.start(5);
+    stop->click();
+    answer.stop();
+}
+
 MainWindow *bootWindow(NgPost &ngPost, const QString &confBody, QString *error)
 {
     const QString confPath = PathHelper::configFilePath();
@@ -5911,6 +5938,102 @@ void TestMainWindow::closing_follows_queue_keep_on_close()
     }
 }
 
+void TestMainWindow::the_stop_button_says_what_stops_data()
+{
+    QTest::addColumn<QString>("answer");
+    QTest::newRow("pause") << QString("pause");
+    QTest::newRow("stop the post being sent") << QString("stopActive");
+    QTest::newRow("clear") << QString("clear");
+    QTest::newRow("cancel") << QString();
+}
+
+// With the queue engine, the stop of every post says what it stops (D11, lot
+// C7a.5): pausing first, the post being sent alone, or the whole queue.
+void TestMainWindow::the_stop_button_says_what_stops()
+{
+    if (qEnvironmentVariable("NGPOST_QUEUE_ENGINE") != QLatin1String("1"))
+        QSKIP("the historical engine cancels every post at once");
+    QFETCH(QString, answer);
+    HomeSandbox sandbox;
+    ngpost::tests::MockNntpServer mock;
+    QVERIFY(mock.start({ "--slow-mode-ms", "150" }));
+    int argc = 1;
+    QByteArray arg0("tst_MainWindow");
+    char *argv[] = { arg0.data(), nullptr };
+    NgPost ngPost(argc, argv);
+    const auto root = sandbox.rootPath();
+    QString error;
+    auto *window = bootWindow(ngPost,
+                              QString("GROUPS = alt.binaries.test\nthread = 1\nnzbPath = %1\n"
+                                      "[server]\nhost = 127.0.0.1\nport = %2\nssl = false\n"
+                                      "connection = 1\n")
+                                  .arg(root)
+                                  .arg(mock.port()),
+                              &error);
+    QVERIFY2(window, qPrintable(error));
+    window->show();
+    auto *tabs = window->findChild<QTabWidget *>("postTabWidget");
+    QList<QPointer<PostingWidget>> posts{ qobject_cast<PostingWidget *>(tabs->widget(2)),
+                                          window->addNewQuickTab() };
+    for (int i = 0; i < posts.size(); ++i) {
+        QFile file(root + QString("/stopped-%1.bin").arg(i));
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        file.write(QByteArray(i == 0 ? 20 * 1024 * 1024 : 64000, char('s' + i)));
+        file.close();
+        posts[i]->addPath(file.fileName(), 0);
+        posts[i]->postFiles(true);
+    }
+    QTRY_VERIFY_WITH_TIMEOUT(mock.receivedArticles().size() > 1, 20000);
+    queue::PostQueue *queue = ngPost.postQueue();
+    const QList<qint64> order = queue->order();
+    QCOMPARE(order.size(), 2);
+
+    bool asked = false;
+    QTimer reply;
+    connect(&reply, &QTimer::timeout, window, [&] {
+        for (auto *widget : QApplication::topLevelWidgets()) {
+            auto *box = qobject_cast<QMessageBox *>(widget);
+            if (!box || !box->isVisible())
+                continue;
+            if (box->objectName() == QLatin1String("queueStopBox")) {
+                asked = true;
+                if (answer.isEmpty()) {
+                    box->button(QMessageBox::Cancel)->click();
+                    return;
+                }
+                for (QAbstractButton *button : box->buttons())
+                    if (button->objectName() == answer) {
+                        button->click();
+                        return;
+                    }
+            } else if (box->objectName() == QLatin1String("queueStopClearBox")) {
+                for (QAbstractButton *button : box->buttons())
+                    if (button->objectName() == QLatin1String("clear")) {
+                        button->click();
+                        return;
+                    }
+            }
+        }
+    });
+    reply.start(5);
+    window->findChild<QPushButton *>("stopAllTabsButton")->click();
+    reply.stop();
+    QVERIFY(asked);
+    if (answer == QLatin1String("pause")) {
+        QVERIFY(ngPost.isPaused());
+        QCOMPARE(queue->order(), order); // every post where it is
+    } else if (answer == QLatin1String("stopActive")) {
+        QTRY_VERIFY_WITH_TIMEOUT(!queue->find(order.first()), 20000);
+        QVERIFY(queue->find(order.last())); // the next one stays
+    } else if (answer == QLatin1String("clear")) {
+        QTRY_VERIFY_WITH_TIMEOUT(queue->order().isEmpty(), 20000);
+    } else {
+        QVERIFY(!ngPost.isPaused());
+        QCOMPARE(queue->order(), order);
+    }
+    queue->setPaused(true); // nothing more is sent before the end
+}
+
 void TestMainWindow::stop_request_closes_a_posting_window_without_asking()
 {
     HomeSandbox sandbox;
@@ -7019,7 +7142,7 @@ void TestMainWindow::global_post_controls_pause_resume_and_cancel()
     QTRY_VERIFY_WITH_TIMEOUT(!mock.receivedArticles().isEmpty(), 10000);
     pause->click();
     QVERIFY(ngPost.isPaused());
-    stop->click();
+    clickStopAll(stop);
     QVERIFY(!stop->isEnabled());
     QTRY_VERIFY_WITH_TIMEOUT(!ngPost.hasPostingJobs(), 10000);
     QTRY_VERIFY(second->isPostingFinished() && third->isPostingFinished());
@@ -7038,7 +7161,7 @@ void TestMainWindow::global_post_controls_pause_resume_and_cancel()
     empty->findChild<QLineEdit *>("nzbFileEdit")->setText(sandbox.rootPath() + "/again.nzb");
     empty->onPostFiles();
     QVERIFY(pause->isEnabled());
-    stop->click();
+    clickStopAll(stop);
     QTRY_VERIFY_WITH_TIMEOUT(!ngPost.hasPostingJobs() && empty->isPostingFinished(), 10000);
 }
 
@@ -7180,7 +7303,7 @@ void TestMainWindow::global_cancel_during_confirmation()
             if (!box || !box->text().contains("already exists"))
                 continue;
             if (!canceled) {
-                window->findChild<QPushButton *>("stopAllTabsButton")->click();
+                clickStopAll(window->findChild<QPushButton *>("stopAllTabsButton"));
                 canceled = true;
             }
             // The global stop has already finished before the user answers Yes.
@@ -7274,7 +7397,7 @@ void TestMainWindow::global_cancel_external_tool()
     }
     QElapsedTimer elapsed;
     elapsed.start();
-    window->findChild<QPushButton *>("stopAllTabsButton")->click();
+    clickStopAll(window->findChild<QPushButton *>("stopAllTabsButton"));
     int heartbeats = 0;
     QTimer heartbeat;
     connect(&heartbeat, &QTimer::timeout, window, [&] { ++heartbeats; });
@@ -7413,7 +7536,7 @@ void TestMainWindow::global_pause_holds_pending_and_new_posts()
     QVERIFY(!ngPost.isPosting());
     QVERIFY(pause->isEnabled() && stop->isEnabled());
     if (cancelPending)
-        stop->click();
+        clickStopAll(stop);
     else
         pause->click();
     QTRY_VERIFY_WITH_TIMEOUT(second->isPostingFinished() && third->isPostingFinished(), 10000);
@@ -8046,7 +8169,7 @@ void TestMainWindow::stop_then_post_all_restarts_stopped_tabs()
     all->click();
     QVERIFY(!stop->isHidden() && close->isHidden());
     QTRY_VERIFY_WITH_TIMEOUT(!mock.receivedArticles().isEmpty(), 10000);
-    stop->click();
+    clickStopAll(stop);
     QTRY_VERIFY_WITH_TIMEOUT(!ngPost.hasPostingJobs(), 10000);
     QVERIFY(stop->isHidden() && !close->isHidden() && close->isEnabled());
     QVERIFY(all->isEnabled());

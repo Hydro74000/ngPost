@@ -2368,6 +2368,50 @@ The log tells why; resuming the posts tries again.</source>
         <translation>De wachtrij kon niet worden leeggemaakt, dus ngPost blijft open.
 Het logboek vertelt waarom; het hervatten van de posts probeert het opnieuw.</translation>
     </message>
+    <message>
+        <source>Stop</source>
+        <translation>Stoppen</translation>
+    </message>
+    <message>
+        <source>What should stop?</source>
+        <translation>Wat moet er stoppen?</translation>
+    </message>
+    <message>
+        <source>Pausing keeps every post where it is; the queue goes on when resumed.</source>
+        <translation>Pauzeren houdt elke post op zijn plaats; de wachtrij gaat verder bij het hervatten.</translation>
+    </message>
+    <message>
+        <source>Pause the queue</source>
+        <translation>Wachtrij pauzeren</translation>
+    </message>
+    <message>
+        <source>Stop the post being sent</source>
+        <translation>De post die wordt verzonden stoppen</translation>
+    </message>
+    <message>
+        <source>%1 stops; it stays resumable from the history.</source>
+        <translation>%1 stopt; het blijft hervatbaar vanuit de geschiedenis.</translation>
+    </message>
+    <message>
+        <source>Clear the queue…</source>
+        <translation>Wachtrij leegmaken…</translation>
+    </message>
+    <message>
+        <source>The post being sent could not be stopped (%1).</source>
+        <translation>De post die wordt verzonden kon niet worden gestopt (%1).</translation>
+    </message>
+    <message>
+        <source>Clear the queue</source>
+        <translation>Wachtrij leegmaken</translation>
+    </message>
+    <message>
+        <source>Take the %1 posts out of the queue?</source>
+        <translation>De %1 posts uit de wachtrij halen?</translation>
+    </message>
+    <message>
+        <source>The post being sent stops; whatever was already sent stays resumable from the history. Prepared archives go as each post&apos;s &quot;Keep Archives&quot; says.</source>
+        <translation>De post die wordt verzonden stopt; wat al verzonden is, blijft hervatbaar vanuit de geschiedenis. Voorbereide archieven volgen de instelling &quot;Archieven bewaren&quot; van elke post.</translation>
+    </message>
 </context>
 <context>
     <name>NgPost</name>

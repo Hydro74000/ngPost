@@ -2366,6 +2366,50 @@ The log tells why; resuming the posts tries again.</source>
         <translation>No se pudo vaciar la cola, así que ngPost sigue abierto.
 El registro indica el motivo; reanudar las publicaciones lo reintenta.</translation>
     </message>
+    <message>
+        <source>Stop</source>
+        <translation>Detener</translation>
+    </message>
+    <message>
+        <source>What should stop?</source>
+        <translation>¿Qué hay que detener?</translation>
+    </message>
+    <message>
+        <source>Pausing keeps every post where it is; the queue goes on when resumed.</source>
+        <translation>La pausa deja cada publicación en su sitio; la cola continúa al reanudar.</translation>
+    </message>
+    <message>
+        <source>Pause the queue</source>
+        <translation>Pausar la cola</translation>
+    </message>
+    <message>
+        <source>Stop the post being sent</source>
+        <translation>Detener la publicación en curso</translation>
+    </message>
+    <message>
+        <source>%1 stops; it stays resumable from the history.</source>
+        <translation>%1 se detiene; sigue pudiéndose reanudar desde el historial.</translation>
+    </message>
+    <message>
+        <source>Clear the queue…</source>
+        <translation>Vaciar la cola…</translation>
+    </message>
+    <message>
+        <source>The post being sent could not be stopped (%1).</source>
+        <translation>No se pudo detener la publicación en curso (%1).</translation>
+    </message>
+    <message>
+        <source>Clear the queue</source>
+        <translation>Vaciar la cola</translation>
+    </message>
+    <message>
+        <source>Take the %1 posts out of the queue?</source>
+        <translation>¿Quitar las %1 publicaciones de la cola?</translation>
+    </message>
+    <message>
+        <source>The post being sent stops; whatever was already sent stays resumable from the history. Prepared archives go as each post&apos;s &quot;Keep Archives&quot; says.</source>
+        <translation>La publicación en curso se detiene; lo ya enviado sigue pudiéndose reanudar desde el historial. Los archivos preparados siguen el ajuste «Conservar archivos» de cada publicación.</translation>
+    </message>
 </context>
 <context>
     <name>NgPost</name>

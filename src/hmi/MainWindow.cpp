@@ -869,6 +869,71 @@ void MainWindow::closeEvent(QCloseEvent *event)
     }
 }
 
+void MainWindow::_onStopAll()
+{
+    queue::PostQueue *queue = _ngPost->postQueue();
+    if (!queue || !_ngPost->queueHasEntries()) {
+        _ngPost->cancelAllPostingJobs(); // as it always did
+        return;
+    }
+    // The queue engine's: what to stop is said, pausing first (D11, lot C7a.5).
+    const auto hold = std::make_optional(_ngPost->holdShutdown());
+    const queue::QueueEntry *active = queue->activeEntry();
+    QMessageBox box(QMessageBox::Question,
+                    tr("Stop"),
+                    tr("What should stop?"),
+                    QMessageBox::Cancel,
+                    this);
+    box.setObjectName(QStringLiteral("queueStopBox"));
+    box.setInformativeText(tr("Pausing keeps every post where it is; the queue goes on when "
+                              "resumed."));
+    QPushButton *pause = box.addButton(tr("Pause the queue"), QMessageBox::AcceptRole);
+    pause->setObjectName(QStringLiteral("pause"));
+    QPushButton *stopActive = nullptr;
+    if (active) {
+        stopActive = box.addButton(tr("Stop the post being sent"), QMessageBox::ActionRole);
+        stopActive->setObjectName(QStringLiteral("stopActive"));
+        stopActive->setToolTip(
+            tr("%1 stops; it stays resumable from the history.").arg(active->name));
+    }
+    QPushButton *clear = box.addButton(tr("Clear the queue…"), QMessageBox::DestructiveRole);
+    clear->setObjectName(QStringLiteral("clear"));
+    box.setDefaultButton(pause);
+    box.exec();
+    if (box.clickedButton() == pause)
+        _ngPost->pause();
+    else if (stopActive && box.clickedButton() == stopActive) {
+        const queue::QueueCommandResult result = queue->remove({ active->postId },
+                                                               queue::RemovePolicy::Default,
+                                                               queue->view());
+        if (!result.ok())
+            QMessageBox::warning(
+                this,
+                tr("Stop"),
+                tr("The post being sent could not be stopped (%1).").arg(result.errorCode));
+    } else if (box.clickedButton() == clear)
+        _confirmClearQueue();
+}
+
+void MainWindow::_confirmClearQueue()
+{
+    const int total = static_cast<int>(_ngPost->postQueue()->snapshot().size());
+    QMessageBox box(QMessageBox::Warning,
+                    tr("Clear the queue"),
+                    tr("Take the %1 posts out of the queue?").arg(total),
+                    QMessageBox::Cancel,
+                    this);
+    box.setObjectName(QStringLiteral("queueStopClearBox"));
+    box.setInformativeText(tr("The post being sent stops; whatever was already sent stays "
+                              "resumable from the history. Prepared archives go as each post's "
+                              "\"Keep Archives\" says."));
+    QPushButton *clear = box.addButton(tr("Clear"), QMessageBox::DestructiveRole);
+    clear->setObjectName(QStringLiteral("clear"));
+    box.exec();
+    if (box.clickedButton() == clear)
+        _ngPost->cancelAllPostingJobs();
+}
+
 QString MainWindow::_askHowToCloseWithQueue()
 {
     const QString policy = _ngPost->queueKeepOnClose();
@@ -2870,7 +2935,7 @@ void MainWindow::_buildPostingControls()
                                          QIcon(QStringLiteral(":/icons/closeAll.png")));
 
     _ui->postTabWidget->setCornerWidget(controls, Qt::TopRightCorner);
-    connect(_stopAllButton, &QPushButton::clicked, _ngPost, &NgPost::cancelAllPostingJobs);
+    connect(_stopAllButton, &QPushButton::clicked, this, &MainWindow::_onStopAll);
     connect(_closeAllButton, &QPushButton::clicked, this, &MainWindow::onCloseAllTabs);
     connect(_ngPost, &NgPost::postingStateChanged, this, &MainWindow::updatePostAllButton);
     connect(_ngPost, &NgPost::postingStateChanged, this, &MainWindow::refreshJobLabel);

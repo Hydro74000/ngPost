@@ -2357,6 +2357,50 @@ The log tells why; resuming the posts tries again.</source>
         <translation>La file n&apos;a pas pu être vidée, ngPost reste donc ouvert.
 Le journal en donne la raison ; reprendre les posts réessaie.</translation>
     </message>
+    <message>
+        <source>Stop</source>
+        <translation>Arrêter</translation>
+    </message>
+    <message>
+        <source>What should stop?</source>
+        <translation>Que faut-il arrêter ?</translation>
+    </message>
+    <message>
+        <source>Pausing keeps every post where it is; the queue goes on when resumed.</source>
+        <translation>La pause garde chaque post à sa place ; la file repart à la reprise.</translation>
+    </message>
+    <message>
+        <source>Pause the queue</source>
+        <translation>Mettre la file en pause</translation>
+    </message>
+    <message>
+        <source>Stop the post being sent</source>
+        <translation>Arrêter le post en cours d&apos;envoi</translation>
+    </message>
+    <message>
+        <source>%1 stops; it stays resumable from the history.</source>
+        <translation>%1 s&apos;arrête ; il reste reprenable depuis l&apos;historique.</translation>
+    </message>
+    <message>
+        <source>Clear the queue…</source>
+        <translation>Vider la file…</translation>
+    </message>
+    <message>
+        <source>The post being sent could not be stopped (%1).</source>
+        <translation>Le post en cours d&apos;envoi n&apos;a pas pu être arrêté (%1).</translation>
+    </message>
+    <message>
+        <source>Clear the queue</source>
+        <translation>Vider la file</translation>
+    </message>
+    <message>
+        <source>Take the %1 posts out of the queue?</source>
+        <translation>Retirer les %1 posts de la file ?</translation>
+    </message>
+    <message>
+        <source>The post being sent stops; whatever was already sent stays resumable from the history. Prepared archives go as each post&apos;s &quot;Keep Archives&quot; says.</source>
+        <translation>Le post en cours d&apos;envoi s&apos;arrête ; ce qui a déjà été envoyé reste reprenable depuis l&apos;historique. Les archives préparées suivent le réglage « Conserver les archives » de chaque post.</translation>
+    </message>
 </context>
 <context>
     <name>NgPost</name>

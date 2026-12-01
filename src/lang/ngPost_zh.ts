@@ -2367,6 +2367,50 @@ The log tells why; resuming the posts tries again.</source>
         <translation>无法清空队列，因此 ngPost 保持打开。
 日志说明了原因；恢复帖子会再次尝试。</translation>
     </message>
+    <message>
+        <source>Stop</source>
+        <translation>停止</translation>
+    </message>
+    <message>
+        <source>What should stop?</source>
+        <translation>要停止什么？</translation>
+    </message>
+    <message>
+        <source>Pausing keeps every post where it is; the queue goes on when resumed.</source>
+        <translation>暂停会让每个帖子保持原位；恢复后队列将继续。</translation>
+    </message>
+    <message>
+        <source>Pause the queue</source>
+        <translation>暂停队列</translation>
+    </message>
+    <message>
+        <source>Stop the post being sent</source>
+        <translation>停止正在发送的帖子</translation>
+    </message>
+    <message>
+        <source>%1 stops; it stays resumable from the history.</source>
+        <translation>%1 将停止；仍可从历史记录中恢复。</translation>
+    </message>
+    <message>
+        <source>Clear the queue…</source>
+        <translation>清空队列…</translation>
+    </message>
+    <message>
+        <source>The post being sent could not be stopped (%1).</source>
+        <translation>无法停止正在发送的帖子（%1）。</translation>
+    </message>
+    <message>
+        <source>Clear the queue</source>
+        <translation>清空队列</translation>
+    </message>
+    <message>
+        <source>Take the %1 posts out of the queue?</source>
+        <translation>要将这 %1 个帖子移出队列吗？</translation>
+    </message>
+    <message>
+        <source>The post being sent stops; whatever was already sent stays resumable from the history. Prepared archives go as each post&apos;s &quot;Keep Archives&quot; says.</source>
+        <translation>正在发送的帖子将停止；已发送的内容仍可从历史记录中恢复。已准备的压缩包按各帖子的“保留压缩包”设置处理。</translation>
+    </message>
 </context>
 <context>
     <name>NgPost</name>
