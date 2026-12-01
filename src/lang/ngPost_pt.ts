@@ -2422,6 +2422,10 @@ O registo indica o motivo; retomar as publicações tenta novamente.</translatio
         <source>Show the queue (Ctrl+Shift+Q)</source>
         <translation>Mostrar a fila (Ctrl+Shift+Q)</translation>
     </message>
+    <message>
+        <source>%1 is no longer the post being sent: nothing was stopped.</source>
+        <translation>%1 já não é a publicação a ser enviada: nada foi parado.</translation>
+    </message>
 </context>
 <context>
     <name>NgPost</name>
@@ -4983,6 +4987,18 @@ O seu ficheiro de configuração activo é:
     <message>
         <source>## Queue: closing the window with posts queued: ask, keep them for the next start, or clear them</source>
         <translation>## Fila: fechar a janela com publicações na fila: perguntar (ask), mantê-las para o próximo arranque (keep) ou retirá-las (clear)</translation>
+    </message>
+    <message>
+        <source>%1 of them have settings that cannot be read: clear them first</source>
+        <translation>%1 delas têm definições que não podem ser lidas: retire-as primeiro</translation>
+    </message>
+    <message>
+        <source>Post %1 could not be checked: %2</source>
+        <translation>Não foi possível verificar a publicação %1: %2</translation>
+    </message>
+    <message>
+        <source>A &quot;post now&quot; asked before ngPost stopped is not replayed: the posts it concerned keep their place.</source>
+        <translation>Um «Publicar agora» pedido antes de o ngPost parar não é repetido: as publicações em causa mantêm o seu lugar.</translation>
     </message>
 </context>
 <context>
@@ -9189,6 +9205,10 @@ O seu ficheiro de configuração em &lt;configDir&gt;/vpn/ e as suas credenciais
     <message>
         <source>Open</source>
         <translation>Abrir</translation>
+    </message>
+    <message>
+        <source>The &quot;Post now&quot; asked before ngPost stopped is not replayed.</source>
+        <translation>O «Publicar agora» pedido antes de o ngPost parar não é repetido.</translation>
     </message>
 </context>
 <context>

@@ -36,6 +36,8 @@ struct Result
     //! Sets left by nobody's posts or ours, no entry standing on them, whose
     //! keepRar choice an earlier build did not record: kept for good, said.
     int retentionUnknown = 0;
+    //! "Post now" requests their queues held: never replayed, said (66c.7).
+    int abandonedIntents = 0;
     QStringList alive;     //!< owners still running: their lots are theirs
     QStringList uncertain; //!< owners whose state cannot be told: left as they are
     QString error;         //!< a claim or a read the history refused

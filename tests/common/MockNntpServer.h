@@ -57,6 +57,10 @@ public:
     //! Convenience: full content of `<dumpDir>/<basename>.eml`.
     QByteArray readArticle(const QString &basename) const;
 
+    //! Of @p messageIds, those received more than once: the server appends a
+    //! "=== RESEND ===" to a Message-ID it already holds.
+    QStringList resent(const QStringList &messageIds) const;
+
 private:
     QTemporaryDir _root;
     QProcess      _proc;

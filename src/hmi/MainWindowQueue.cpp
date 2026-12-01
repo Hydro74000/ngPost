@@ -341,7 +341,9 @@ void MainWindow::_updateRestoreBanner()
         if (const queue::QueueEntry *entry = _ngPost->postQueue()->find(id);
             entry && entry->blocked.isBlocked())
             ++blocked;
-    _queuePanel->setRestoreBanner(static_cast<int>(lot.size()), blocked);
+    _queuePanel->setRestoreBanner(static_cast<int>(lot.size()),
+                                  blocked,
+                                  _ngPost->restoreIntentDropped());
     // A decision waits: the drawer opens for it, once.
     if (!_restoreBannerOpened) {
         _restoreBannerOpened = true;

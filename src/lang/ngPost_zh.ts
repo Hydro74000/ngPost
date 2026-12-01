@@ -2423,6 +2423,10 @@ The log tells why; resuming the posts tries again.</source>
         <source>Show the queue (Ctrl+Shift+Q)</source>
         <translation>显示队列 (Ctrl+Shift+Q)</translation>
     </message>
+    <message>
+        <source>%1 is no longer the post being sent: nothing was stopped.</source>
+        <translation>%1 已不再是正在发送的发布：未停止任何内容。</translation>
+    </message>
 </context>
 <context>
     <name>NgPost</name>
@@ -4984,6 +4988,18 @@ Your active configuration file is:
     <message>
         <source>## Queue: closing the window with posts queued: ask, keep them for the next start, or clear them</source>
         <translation>## 队列：在有帖子排队时关闭窗口：询问（ask）、保留到下次启动（keep）或清除（clear）</translation>
+    </message>
+    <message>
+        <source>%1 of them have settings that cannot be read: clear them first</source>
+        <translation>其中 %1 个的设置无法读取：请先将其移除</translation>
+    </message>
+    <message>
+        <source>Post %1 could not be checked: %2</source>
+        <translation>无法检查发布 %1：%2</translation>
+    </message>
+    <message>
+        <source>A &quot;post now&quot; asked before ngPost stopped is not replayed: the posts it concerned keep their place.</source>
+        <translation>ngPost 停止前请求的“立即发布”不会重放：相关发布保持原有位置。</translation>
     </message>
 </context>
 <context>
@@ -9190,6 +9206,10 @@ Its config file under &lt;configDir&gt;/vpn/ and its credentials in the keychain
     <message>
         <source>Open</source>
         <translation>打开</translation>
+    </message>
+    <message>
+        <source>The &quot;Post now&quot; asked before ngPost stopped is not replayed.</source>
+        <translation>ngPost 停止前请求的“立即发布”不会重放。</translation>
     </message>
 </context>
 <context>

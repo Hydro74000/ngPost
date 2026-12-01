@@ -489,7 +489,8 @@ public:
                    const QString &toQueueId,
                    const QString &toOwnerId,
                    queue::Domain sessionDomain,
-                   QString *error = nullptr);
+                   QString *error = nullptr,
+                   int *abandonedIntents = nullptr);
     //! What a dead owner left out of any queue (lot C6.2): a post with
     //! something still to recover (needsRecovery()) becomes @p toOwnerId's;
     //! its other posts become nobody's, their places let go with them.

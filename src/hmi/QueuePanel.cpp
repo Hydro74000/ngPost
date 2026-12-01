@@ -241,7 +241,7 @@ void QueuePanel::setTabbed()
         button->hide();
 }
 
-void QueuePanel::setRestoreBanner(int restored, int blocked)
+void QueuePanel::setRestoreBanner(int restored, int blocked, bool intentDropped)
 {
     if (restored <= 0) {
         _restoreBanner->hide();
@@ -251,6 +251,9 @@ void QueuePanel::setRestoreBanner(int restored, int blocked)
                        .arg(restored);
     if (blocked > 0)
         text += QLatin1Char(' ') + tr("%1 to check before resuming.").arg(blocked);
+    if (intentDropped)
+        text += QLatin1Char(' ')
+            + tr("The \"Post now\" asked before ngPost stopped is not replayed.");
     _restoreText->setText(text);
     // "Check" leads when something is blocked, "Resume" otherwise.
     _restoreCheck->setVisible(blocked > 0);

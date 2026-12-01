@@ -2413,6 +2413,10 @@ Le journal en donne la raison ; reprendre les posts réessaie.</translation>
         <source>Show the queue (Ctrl+Shift+Q)</source>
         <translation>Afficher la file (Ctrl+Maj+Q)</translation>
     </message>
+    <message>
+        <source>%1 is no longer the post being sent: nothing was stopped.</source>
+        <translation>%1 n&apos;est plus le post en cours d&apos;envoi : rien n&apos;a été arrêté.</translation>
+    </message>
 </context>
 <context>
     <name>NgPost</name>
@@ -4974,6 +4978,18 @@ Votre fichier de configuration actif est :
     <message>
         <source>## Queue: closing the window with posts queued: ask, keep them for the next start, or clear them</source>
         <translation>## File : fermer la fenêtre avec des posts en file : demander (ask), les garder pour le prochain démarrage (keep) ou les retirer (clear)</translation>
+    </message>
+    <message>
+        <source>%1 of them have settings that cannot be read: clear them first</source>
+        <translation>%1 d&apos;entre eux ont des réglages illisibles : retirez-les d&apos;abord</translation>
+    </message>
+    <message>
+        <source>Post %1 could not be checked: %2</source>
+        <translation>Le post %1 n&apos;a pas pu être vérifié : %2</translation>
+    </message>
+    <message>
+        <source>A &quot;post now&quot; asked before ngPost stopped is not replayed: the posts it concerned keep their place.</source>
+        <translation>Un « Poster maintenant » demandé avant l&apos;arrêt de ngPost n&apos;est pas rejoué : les posts concernés gardent leur place.</translation>
     </message>
 </context>
 <context>
@@ -9179,6 +9195,10 @@ Son fichier de configuration sous &lt;configDir&gt;/vpn/ et ses identifiants dan
     <message>
         <source>Open</source>
         <translation>Ouvrir</translation>
+    </message>
+    <message>
+        <source>The &quot;Post now&quot; asked before ngPost stopped is not replayed.</source>
+        <translation>Le « Poster maintenant » demandé avant l&apos;arrêt de ngPost n&apos;est pas rejoué.</translation>
     </message>
 </context>
 <context>

@@ -2162,7 +2162,8 @@ int PostHistoryStore::claimQueue(const QString &fromQueueId,
                                  const QString &toQueueId,
                                  const QString &toOwnerId,
                                  Domain sessionDomain,
-                                 QString *error)
+                                 QString *error,
+                                 int *abandonedIntents)
 {
     // For this store's own session only, from an owner that is not it.
     if (toOwnerId != _ownerId || fromOwnerId.isEmpty() || fromOwnerId == toOwnerId) {
@@ -2237,16 +2238,20 @@ int PostHistoryStore::claimQueue(const QString &fromQueueId,
                 return false;
             }
         }
+        int intents = 0;
         if (!run(db,
                  QStringLiteral("DELETE FROM post_queue_intents WHERE queue_id=?"),
                  { fromQueueId },
-                 err)
+                 err,
+                 &intents)
             || !run(db,
                     QStringLiteral("DELETE FROM post_queue_orders WHERE queue_id=?"),
                     { fromQueueId },
                     err))
             return false;
         claimed = static_cast<int>(session.size() + deferred.size());
+        if (abandonedIntents)
+            *abandonedIntents = intents; // said by the start that took the lot over
         return true;
     }, error);
     return ok ? claimed : -1;

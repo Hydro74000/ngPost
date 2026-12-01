@@ -81,18 +81,21 @@ bool claimLots(PostHistoryStore &store,
         return a.first != b.first ? a.first < b.first : a.queueId < b.queueId;
     });
     for (const Lot &lot : std::as_const(lots)) {
+        int intents = 0;
         const int entries = store.claimQueue(lot.queueId,
                                              lot.owner,
                                              toQueueId,
                                              store.ownerId(),
                                              sessionDomain,
-                                             &error);
+                                             &error,
+                                             &intents);
         if (entries < 0) {
             result.error = error;
             return false;
         }
         ++result.queues;
         result.entries += entries;
+        result.abandonedIntents += intents;
     }
     return true;
 }

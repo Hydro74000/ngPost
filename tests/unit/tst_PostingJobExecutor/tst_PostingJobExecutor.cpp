@@ -46,6 +46,7 @@
 #include <QJsonObject>
 #include <QtTest>
 
+#include <algorithm>
 #include <cerrno>
 #include <chrono>
 #include <cstdlib>
@@ -563,6 +564,18 @@ bool crashFactsReady(const Env &env,
                .toString()
         == QLatin1String("running")
         && readPid(facts + QStringLiteral("/descendant.pid")) > 0;
+}
+
+//! The Message-IDs of the articles of @p post the history holds as posted.
+QStringList confirmedMessageIds(const QString &db, qint64 post)
+{
+    return sqlValue(db,
+                    QStringLiteral("SELECT group_concat(a.msg_id, ' ') FROM post_articles a JOIN "
+                                   "post_files f ON f.id=a.file_id WHERE f.post_id=%1 AND "
+                                   "a.status='posted'")
+                        .arg(post))
+        .toString()
+        .split(QLatin1Char(' '), Qt::SkipEmptyParts);
 }
 
 //! Counts the articles of @p post the history holds as posted.
@@ -3019,14 +3032,16 @@ private slots:
                      QStringLiteral("SELECT end_cause FROM post_runs WHERE run_id='%1'").arg(cut))
                 .toString(),
             QStringLiteral("technical"));
-        // Only what was not confirmed is posted again.
+        // Only what was not confirmed is posted again, none of those twice.
         const qsizetype before = mock.receivedArticles().size();
+        const QStringList confirmedIds = confirmedMessageIds(db, post);
         QVERIFY(env.queue->engineActivate(post));
         QSignalSpy finished(env.executor.get(), &QueueExecutor::transferFinished);
         env.executor->activate(post, e->runId, e->artifacts.id);
         QTRY_COMPARE_WITH_TIMEOUT(finished.size(), 1, 30000);
         QCOMPARE(mock.receivedArticles().size() - before,
                  static_cast<qsizetype>(total - confirmed));
+        QCOMPARE(mock.resent(confirmedIds), QStringList());
 #endif
     }
 
@@ -3903,15 +3918,24 @@ private slots:
                  qPrintable(error));
         QueueScheduler scheduler(env.queue.get(), env.executor.get(), realBudget(env));
         QSignalSpy started(env.executor.get(), &QueueExecutor::transferStarted);
+        QSignalSpy steps(env.executor.get(), &QueueExecutor::stepFinished);
+        const auto stepsOf = [&steps](qint64 id) {
+            return std::count_if(steps.cbegin(), steps.cend(), [id](const QList<QVariant> &step) {
+                return step.at(0).toLongLong() == id;
+            });
+        };
         const qint64 a = env.submit(env.post(QStringLiteral("first"), false, false, 1500000));
         const qint64 b = env.submit(env.post(QStringLiteral("overtaken"), true));
         const qint64 c = env.submit(env.post(QStringLiteral("overtaking"), true));
         QTRY_COMPARE_WITH_TIMEOUT(env.queue->find(b)->lifecycle, Lifecycle::Preparing, 10000);
+        // Overtaken while its tool runs (review 66c.6): no step of it over yet.
+        QCOMPARE(stepsOf(b), 0);
         QVERIFY(env.queue->postNext({ c }, env.queue->view()).ok());
         QCOMPARE(env.queue->order(), (QList<qint64>{ a, c, b }));
         QTRY_VERIFY_WITH_TIMEOUT(!env.queue->find(a) && !env.queue->find(b) && !env.queue->find(c),
                                  60000);
         QCOMPARE(startOrder(started), (QList<qint64>{ a, c, b }));
+        QVERIFY(stepsOf(b) > 0);     // its tool went on to its end
         QCOMPARE(runsOf(env, b), 1); // never interrupted
         for (qint64 id : { a, b, c })
             QCOMPARE(env.historyStatus(id), QStringLiteral("success"));
@@ -4007,6 +4031,7 @@ private slots:
         QCOMPARE(runsOf(env, id), 2);
         QTest::qWait(500); // what was on its way has landed
         const qsizetype atHold = env.mock.receivedArticles().size();
+        const QStringList confirmedIds = confirmedMessageIds(env.dbPath(), id);
         const int confirmed = sqlValue(env.dbPath(),
                                        QStringLiteral("SELECT COUNT(*) FROM post_articles a JOIN "
                                                       "post_files f ON f.id=a.file_id WHERE "
@@ -4026,9 +4051,10 @@ private slots:
                                 .arg(progress.first().at(1).toInt())
                                 .arg(confirmed)
                                 .arg(articles)));
-        // Only what was not confirmed is sent again.
+        // Only what was not confirmed is sent again, never one of those twice.
         QCOMPARE(env.mock.receivedArticles().size() - atHold,
                  static_cast<qsizetype>(articles - confirmed));
+        QCOMPARE(env.mock.resent(confirmedIds), QStringList());
     }
 
     //! The global pause falls between two steps: the one under way ends, the
@@ -4234,6 +4260,8 @@ private slots:
         const int total = (2000000 + 16383) / 16384 + (600000 + 16383) / 16384;
         const int confirmed = postedArticles(db, active) + postedArticles(db, target);
         const qsizetype before = mock.receivedArticles().size();
+        const QStringList confirmedIds = confirmedMessageIds(db, active)
+            + confirmedMessageIds(db, target);
         QueueScheduler scheduler(env.queue.get(), env.executor.get(), realBudget(env));
         QSignalSpy started(env.executor.get(), &QueueExecutor::transferStarted);
         scheduler.reevaluate(); // a queue taken up, as NgPost starts it
@@ -4241,6 +4269,7 @@ private slots:
         QCOMPARE(startOrder(started), order);
         QCOMPARE(mock.receivedArticles().size() - before,
                  static_cast<qsizetype>(total - confirmed));
+        QCOMPARE(mock.resent(confirmedIds), QStringList()); // none of them twice
         QCOMPARE(env.historyStatus(active), QStringLiteral("success"));
         QCOMPARE(env.historyStatus(target), QStringLiteral("success"));
     }

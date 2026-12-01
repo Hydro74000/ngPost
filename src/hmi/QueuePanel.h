@@ -67,7 +67,7 @@ public:
     //! The restoration banner (lot C7a.3): @p restored posts back from an
     //! earlier session, the queue paused, @p blocked of them to check first;
     //! hidden when @p restored is 0.
-    void setRestoreBanner(int restored, int blocked);
+    void setRestoreBanner(int restored, int blocked, bool intentDropped = false);
     //! Emits countsChanged() now, for whoever connected after its construction.
     void announceCounts() { updateFooter(); }
     QFrame *restoreBanner() const { return _restoreBanner; }

@@ -1388,6 +1388,34 @@ private slots:
         QVERIFY(QFileInfo::exists(env.root + QStringLiteral("/l1.nzb")));
     }
 
+    //! A "post now" an earlier session asked is never replayed as its lot
+    //! comes back, and the restoration says so (66c.7).
+    void aPostNowOfAnEarlierSessionIsSaidNotReplayed()
+    {
+        Env env;
+        QString error;
+        QVERIFY2(env.start(&error), qPrintable(error));
+        QList<qint64> ids;
+        queuedThenGone(env, { QStringLiteral("p1"), QStringLiteral("p2") }, &ids);
+        if (QTest::currentTestFailed())
+            return;
+        QVERIFY(env.sql(QStringLiteral("INSERT INTO post_queue_intents(intent_id, queue_id, "
+                                       "target_post_id, target_recipe_revision, active_run_id, "
+                                       "state, created_at) SELECT 'gone-intent', queue_id, %2, 0, "
+                                       "run_id, 'pending', '2026-12-01T00:00:00' FROM post_queue "
+                                       "WHERE post_id=%1")
+                            .arg(ids.first())
+                            .arg(ids.last())));
+        QVERIFY2(env.reboot(&error), qPrintable(error));
+        env.ngPost->restorePersistedQueueForTest(true);
+        QVERIFY(env.ngPost->restoreIntentDropped());
+        QCOMPARE(orderOf(env, Domain::Session), ids); // their order, not the intent's
+        QVERIFY(env.ngPost->postQueue()->intent().isNull());
+        QCOMPARE(env.scalar(QStringLiteral("SELECT COUNT(*) FROM post_queue_intents")).toInt(), 0);
+        env.ngPost->dismissRestoreBanner();
+        QVERIFY(!env.ngPost->restoreIntentDropped());
+    }
+
     //! A restored lot is set aside whole or not at all: one post whose
     //! settings cannot be read keeps it in the queue, paused, said (66d.6).
     void aRestoredLotIsSetAsideWholeOrNotAtAll()

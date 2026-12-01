@@ -458,6 +458,7 @@ private:
     bool _queueLeftBlocked = false; //!< the command line run said it once
     QList<qint64> _restoredLot;     //!< restored at start-up (lot C7a.3)
     bool _restoreBanner = false;    //!< its banner not answered yet
+    bool _restoreIntentDropped = false; //!< a "post now" of that lot not replayed
     int _queuePreparedMax = -1;     //!< QUEUE_PREPARED_MAX, -1 not set: 2 (lot C6.8)
     qint64 _queueTmpMarginMb = 1024; //!< QUEUE_TMP_MARGIN, in MB
     QString _queueKeepOnClose = QStringLiteral("ask"); //!< QUEUE_KEEP_ON_CLOSE (lot C7a.4)
@@ -1182,6 +1183,9 @@ public:
     //! The restoration banner: a lot restored paused, as QUEUE_RESTORE = ask
     //! does with a window, not answered yet.
     bool restoreBannerWanted() const;
+    //! A "post now" an earlier session asked was dropped as its lot came
+    //! back: the banner says so (review 66c.7).
+    bool restoreIntentDropped() const { return _restoreIntentDropped; }
     void dismissRestoreBanner();
     //! The restored lot set aside ("not restored", kept, never run), then the
     //! queue goes on; false and @p why when it could not be written.

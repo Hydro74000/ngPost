@@ -2424,6 +2424,10 @@ Het logboek vertelt waarom; het hervatten van de posts probeert het opnieuw.</tr
         <source>Show the queue (Ctrl+Shift+Q)</source>
         <translation>Wachtrij tonen (Ctrl+Shift+Q)</translation>
     </message>
+    <message>
+        <source>%1 is no longer the post being sent: nothing was stopped.</source>
+        <translation>%1 is niet langer de post die wordt verzonden: er is niets gestopt.</translation>
+    </message>
 </context>
 <context>
     <name>NgPost</name>
@@ -4988,6 +4992,18 @@ Eén ding verandert wel voor zo&apos;n script: het oude configuratiebestand heef
     <message>
         <source>## Queue: closing the window with posts queued: ask, keep them for the next start, or clear them</source>
         <translation>## Wachtrij: het venster sluiten met posts in de wachtrij: vragen (ask), bewaren voor de volgende start (keep) of verwijderen (clear)</translation>
+    </message>
+    <message>
+        <source>%1 of them have settings that cannot be read: clear them first</source>
+        <translation>%1 ervan hebben instellingen die niet gelezen kunnen worden: verwijder ze eerst</translation>
+    </message>
+    <message>
+        <source>Post %1 could not be checked: %2</source>
+        <translation>Post %1 kon niet worden gecontroleerd: %2</translation>
+    </message>
+    <message>
+        <source>A &quot;post now&quot; asked before ngPost stopped is not replayed: the posts it concerned keep their place.</source>
+        <translation>Een „Nu posten” dat vóór het stoppen van ngPost werd gevraagd, wordt niet herhaald: de betrokken posts behouden hun plaats.</translation>
     </message>
 </context>
 <context>
@@ -9194,6 +9210,10 @@ Zijn configuratiebestand onder &lt;configDir&gt;/vpn/ en zijn inloggegevens in d
     <message>
         <source>Open</source>
         <translation>Openen</translation>
+    </message>
+    <message>
+        <source>The &quot;Post now&quot; asked before ngPost stopped is not replayed.</source>
+        <translation>Het „Nu posten” dat vóór het stoppen van ngPost werd gevraagd, wordt niet herhaald.</translation>
     </message>
 </context>
 <context>

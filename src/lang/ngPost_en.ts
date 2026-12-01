@@ -2411,6 +2411,10 @@ The log tells why; resuming the posts tries again.</translation>
         <source>Show the queue (Ctrl+Shift+Q)</source>
         <translation>Show the queue (Ctrl+Shift+Q)</translation>
     </message>
+    <message>
+        <source>%1 is no longer the post being sent: nothing was stopped.</source>
+        <translation>%1 is no longer the post being sent: nothing was stopped.</translation>
+    </message>
 </context>
 <context>
     <name>NgPost</name>
@@ -4962,6 +4966,18 @@ One thing does change for such a script: the old configuration file has no POST_
     <message>
         <source>## Queue: closing the window with posts queued: ask, keep them for the next start, or clear them</source>
         <translation>## Queue: closing the window with posts queued: ask, keep them for the next start, or clear them</translation>
+    </message>
+    <message>
+        <source>%1 of them have settings that cannot be read: clear them first</source>
+        <translation>%1 of them have settings that cannot be read: clear them first</translation>
+    </message>
+    <message>
+        <source>Post %1 could not be checked: %2</source>
+        <translation>Post %1 could not be checked: %2</translation>
+    </message>
+    <message>
+        <source>A &quot;post now&quot; asked before ngPost stopped is not replayed: the posts it concerned keep their place.</source>
+        <translation>A &quot;post now&quot; asked before ngPost stopped is not replayed: the posts it concerned keep their place.</translation>
     </message>
 </context>
 <context>
@@ -9156,6 +9172,10 @@ Its config file under &lt;configDir&gt;/vpn/ and its credentials in the keychain
     <message>
         <source>Open</source>
         <translation>Open</translation>
+    </message>
+    <message>
+        <source>The &quot;Post now&quot; asked before ngPost stopped is not replayed.</source>
+        <translation>The &quot;Post now&quot; asked before ngPost stopped is not replayed.</translation>
     </message>
 </context>
 <context>

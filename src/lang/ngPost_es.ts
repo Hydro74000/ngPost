@@ -2422,6 +2422,10 @@ El registro indica el motivo; reanudar las publicaciones lo reintenta.</translat
         <source>Show the queue (Ctrl+Shift+Q)</source>
         <translation>Mostrar la cola (Ctrl+Mayús+Q)</translation>
     </message>
+    <message>
+        <source>%1 is no longer the post being sent: nothing was stopped.</source>
+        <translation>%1 ya no es la publicación que se está enviando: no se detuvo nada.</translation>
+    </message>
 </context>
 <context>
     <name>NgPost</name>
@@ -4984,6 +4988,18 @@ Su archivo de configuración activo es:
     <message>
         <source>## Queue: closing the window with posts queued: ask, keep them for the next start, or clear them</source>
         <translation>## Cola: cerrar la ventana con publicaciones en cola: preguntar (ask), conservarlas para el próximo inicio (keep) o quitarlas (clear)</translation>
+    </message>
+    <message>
+        <source>%1 of them have settings that cannot be read: clear them first</source>
+        <translation>%1 de ellas tienen ajustes que no se pueden leer: quítelas primero</translation>
+    </message>
+    <message>
+        <source>Post %1 could not be checked: %2</source>
+        <translation>No se pudo comprobar la publicación %1: %2</translation>
+    </message>
+    <message>
+        <source>A &quot;post now&quot; asked before ngPost stopped is not replayed: the posts it concerned keep their place.</source>
+        <translation>Un «Publicar ahora» pedido antes de que ngPost se detuviera no se repite: las publicaciones afectadas conservan su lugar.</translation>
     </message>
 </context>
 <context>
@@ -9190,6 +9206,10 @@ Se eliminarán su archivo de configuración bajo &lt;configDir&gt;/vpn/ y sus cr
     <message>
         <source>Open</source>
         <translation>Abrir</translation>
+    </message>
+    <message>
+        <source>The &quot;Post now&quot; asked before ngPost stopped is not replayed.</source>
+        <translation>El «Publicar ahora» pedido antes de que ngPost se detuviera no se repite.</translation>
     </message>
 </context>
 <context>

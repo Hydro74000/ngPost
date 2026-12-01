@@ -408,6 +408,11 @@ void NgPost::_claimAtStart(Domain into, orphanclaims::Result *claimed)
     });
     if (!ran && claimed->error.isEmpty())
         claimed->error = QStringLiteral("history store is not available");
+    if (claimed->abandonedIntents > 0) {
+        _restoreIntentDropped = true;
+        _log(tr("A \"post now\" asked before ngPost stopped is not replayed: the posts "
+                "it concerned keep their place."));
+    }
 }
 
 NgPost::QueueRestore NgPost::_effectiveQueueRestore(bool gui)
@@ -500,6 +505,7 @@ void NgPost::dismissRestoreBanner()
 {
     // The queue stays paused: the bottom bar's Resume takes it up.
     _restoreBanner = false;
+    _restoreIntentDropped = false;
     emit postingStateChanged();
 }
 

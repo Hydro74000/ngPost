@@ -2423,6 +2423,10 @@ Das Protokoll nennt den Grund; das Fortsetzen der Posts versucht es erneut.</tra
         <source>Show the queue (Ctrl+Shift+Q)</source>
         <translation>Warteschlange anzeigen (Strg+Umschalt+Q)</translation>
     </message>
+    <message>
+        <source>%1 is no longer the post being sent: nothing was stopped.</source>
+        <translation>%1 ist nicht mehr der gerade gesendete Post: nichts wurde angehalten.</translation>
+    </message>
 </context>
 <context>
     <name>NgPost</name>
@@ -4984,6 +4988,18 @@ Ihre aktive Konfigurationsdatei ist:
     <message>
         <source>## Queue: closing the window with posts queued: ask, keep them for the next start, or clear them</source>
         <translation>## Warteschlange: Schließen des Fensters mit Posts in der Warteschlange: fragen (ask), für den nächsten Start behalten (keep) oder entfernen (clear)</translation>
+    </message>
+    <message>
+        <source>%1 of them have settings that cannot be read: clear them first</source>
+        <translation>%1 davon haben Einstellungen, die nicht gelesen werden können: entfernen Sie sie zuerst</translation>
+    </message>
+    <message>
+        <source>Post %1 could not be checked: %2</source>
+        <translation>Post %1 konnte nicht geprüft werden: %2</translation>
+    </message>
+    <message>
+        <source>A &quot;post now&quot; asked before ngPost stopped is not replayed: the posts it concerned keep their place.</source>
+        <translation>Ein vor dem Beenden von ngPost angefordertes „Jetzt posten“ wird nicht wiederholt: die betroffenen Posts behalten ihren Platz.</translation>
     </message>
 </context>
 <context>
@@ -9189,6 +9205,10 @@ Seine Konfigurationsdatei unter &lt;configDir&gt;/vpn/ und seine Zugangsdaten im
     <message>
         <source>Open</source>
         <translation>Öffnen</translation>
+    </message>
+    <message>
+        <source>The &quot;Post now&quot; asked before ngPost stopped is not replayed.</source>
+        <translation>Das vor dem Beenden von ngPost angeforderte „Jetzt posten“ wird nicht wiederholt.</translation>
     </message>
 </context>
 <context>

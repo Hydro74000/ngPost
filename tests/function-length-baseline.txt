@@ -304,6 +304,7 @@
 4	src/NgPost.h	NgPost::requestExitForTest( bool waitForActiveJob)
 1	src/NgPost.h	NgPost::resourcesSaidForTest( qint64 postId) const
 1	src/NgPost.h	NgPost::restorationIncomplete() const
+1	src/NgPost.h	NgPost::restoreIntentDropped() const
 1	src/NgPost.h	NgPost::restorePersistedQueueForTest( bool gui)
 1	src/NgPost.h	NgPost::sessionPostInfoTemplates() const
 1	src/NgPost.h	NgPost::setAdmissionRetryBaseMsForTest( int ms)
@@ -328,7 +329,7 @@
 4	src/NgPost.h	NgPost::waitDurationBeforeAutoResume() const
 10	src/NgPostQueue.cpp	NgPost::_abandonFinalizationsForCancel()
 38	src/NgPostQueue.cpp	NgPost::_checkQueueClosed()
-15	src/NgPostQueue.cpp	NgPost::_claimAtStart( Domain into , orphanclaims :: Result * claimed)
+20	src/NgPostQueue.cpp	NgPost::_claimAtStart( Domain into , orphanclaims :: Result * claimed)
 27	src/NgPostQueue.cpp	NgPost::_completeRestoration()
 95	src/NgPostQueue.cpp	NgPost::_connectQueueEvents()
 30	src/NgPostQueue.cpp	NgPost::_connectQueueExecutor()
@@ -376,7 +377,7 @@
 20	src/NgPostQueue.cpp	NgPost::clearRestoredLot( bool discardArchives , QString * why)
 22	src/NgPostQueue.cpp	NgPost::closeQueueKeeping( bool letTransferFinish)
 33	src/NgPostQueue.cpp	NgPost::deferRestoredLot( QString * why)
-6	src/NgPostQueue.cpp	NgPost::dismissRestoreBanner()
+7	src/NgPostQueue.cpp	NgPost::dismissRestoreBanner()
 21	src/NgPostQueue.cpp	NgPost::followQueuedPost( qint64 postId , PostingWidget * view)
 25	src/NgPostQueue.cpp	NgPost::preparationRoot( const QueueEntry & entry , qint64 estimate) const
 4	src/NgPostQueue.cpp	NgPost::preparationRoot( const QueueEntry & entry) const
@@ -868,7 +869,7 @@
 43	src/history/NzbSecret.cpp	nzbsecret::readHead( QIODevice & device , QString * password)
 16	src/history/NzbSecret.cpp	nzbsecret::rewriteForTest( const QString & path)
 55	src/history/OrphanClaims.cpp	orphanclaims::claim( PostHistoryStore & store , const QString & lockSpace , const QString & toQueueId , queue :: Domain sessionDomain)
-42	src/history/OrphanClaims.cpp	orphanclaims::claimLots( PostHistoryStore & store , const QStringList & gone , const QString & toQueueId , queue :: Domain sessionDomain , Result & result)
+45	src/history/OrphanClaims.cpp	orphanclaims::claimLots( PostHistoryStore & store , const QStringList & gone , const QString & toQueueId , queue :: Domain sessionDomain , Result & result)
 24	src/history/OrphanClaims.cpp	orphanclaims::probeOwners( const QStringList & owners , const QString & self , const QString & lockSpace , Result & result , std :: vector<std::unique_ptr<QLockFile>> & guards , QStringList & gone)
 13	src/history/PostHistoryService.cpp	PostHistoryService::PostHistoryService( const QString & dbPath , bool storePasswords , QObject * parent)
 20	src/history/PostHistoryService.cpp	PostHistoryService::_enqueueArticleEvent( ArticleKind kind , qint64 fileId , int part , const QString & msgId , const QString & reason , qint64 pos , qint64 bytes , qint64 bodyBytes)
@@ -1203,7 +1204,7 @@
 13	src/history/PostHistoryStoreQueue.cpp	PostHistoryStore::_writeQueueOrders( QSqlDatabase & db , const QueueTransaction & transaction , QueueCommit & result)
 44	src/history/PostHistoryStoreQueue.cpp	PostHistoryStore::claimOrphanPosts( const QString & fromOwnerId , const QString & toOwnerId , QString * error)
 26	src/history/PostHistoryStoreQueue.cpp	PostHistoryStore::claimOwnerlessPosts( const QString & toOwnerId , QString * error)
-94	src/history/PostHistoryStoreQueue.cpp	PostHistoryStore::claimQueue( const QString & fromQueueId , const QString & fromOwnerId , const QString & toQueueId , const QString & toOwnerId , Domain sessionDomain , QString * error)
+99	src/history/PostHistoryStoreQueue.cpp	PostHistoryStore::claimQueue( const QString & fromQueueId , const QString & fromOwnerId , const QString & toQueueId , const QString & toOwnerId , Domain sessionDomain , QString * error , int * abandonedIntents)
 20	src/history/PostHistoryStoreQueue.cpp	PostHistoryStore::cleanableSets( qint64 postId , QString * error)
 18	src/history/PostHistoryStoreQueue.cpp	PostHistoryStore::cleanupInvalidResumePosts( const QStringList & liveOwners , QString * error)
 24	src/history/PostHistoryStoreQueue.cpp	PostHistoryStore::commitQueueTransaction( const QueueTransaction & transaction)
@@ -1539,7 +1540,7 @@
 6	src/hmi/MainWindowQueue.cpp	MainWindow::_setQueuePanelShown( bool shown)
 17	src/hmi/MainWindowQueue.cpp	MainWindow::_settleTabOutOfBar( qint64 postId)
 5	src/hmi/MainWindowQueue.cpp	MainWindow::_showQueueTab()
-20	src/hmi/MainWindowQueue.cpp	MainWindow::_updateRestoreBanner()
+22	src/hmi/MainWindowQueue.cpp	MainWindow::_updateRestoreBanner()
 11	src/hmi/MainWindowQueue.cpp	MainWindow::detachQueuedTab( PostingWidget * post , qint64 postId)
 77	src/hmi/Par2SettingsDialog.cpp	Par2SettingsDialog::Par2SettingsDialog( NgPost * ngPost , const QFileInfoList & files , bool beforeCompression , bool percentageOverride , QWidget * parent)
 9	src/hmi/Par2SettingsDialog.cpp	Par2SettingsDialog::_allowToolChoices( par2 :: Tool tool , par2 :: Volumes volumes)
@@ -1741,7 +1742,7 @@
 4	src/hmi/QueuePanel.cpp	QueuePanel::report( const QueueCommandResult & result)
 11	src/hmi/QueuePanel.cpp	QueuePanel::selectPosts( const QList<qint64> & postIds)
 12	src/hmi/QueuePanel.cpp	QueuePanel::selectedPostIds() const
-17	src/hmi/QueuePanel.cpp	QueuePanel::setRestoreBanner( int restored , int blocked)
+20	src/hmi/QueuePanel.cpp	QueuePanel::setRestoreBanner( int restored , int blocked , bool intentDropped)
 5	src/hmi/QueuePanel.cpp	QueuePanel::setTabbed()
 13	src/hmi/QueuePanel.cpp	QueuePanel::setUnavailable( const QList<Command> & commands)
 22	src/hmi/QueuePanel.cpp	QueuePanel::showContextMenu( const QPoint & pos)
