@@ -117,6 +117,9 @@ public:
     bool engineBlock(qint64 postId, const BlockReason &reason, Lifecycle lifecycle);
     //! A stop the runtime could not prove: blocked, but lifecycle and slot stay.
     bool engineMarkStuck(qint64 postId, const BlockReason &reason);
+    //! Lifts a block of @p code the scheduler itself checked again (resources,
+    //! lot C6.8); any other block stays. True when nothing had to be written.
+    bool engineUnblock(qint64 postId, const QString &code);
     //! Interruption kept: interrupted run recorded, successor run attached.
     bool engineInterrupt(qint64 postId, bool manifestEngaged, bool hold, bool keepArtifacts);
     bool engineSetIntentSwitching();

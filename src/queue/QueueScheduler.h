@@ -19,6 +19,7 @@
 
 #include "queue/PostQueue.h"
 #include "queue/QueueExecutor.h"
+#include "queue/QueueResourceGuard.h"
 
 #include <QHash>
 #include <QList>
@@ -26,6 +27,9 @@
 #include <QSet>
 
 #include <functional>
+#include <optional>
+
+class QTimer;
 
 namespace queue
 {
@@ -50,14 +54,24 @@ public:
         Retire
     };
 
+    //! The temporary space (lot C6.8, see QueueResourceGuard).
     struct Budget
     {
         int preparedMax = 2;                       //!< QUEUE_PREPARED_MAX
         qint64 marginBytes = 1024LL * 1024 * 1024; //!< QUEUE_TMP_MARGIN
-        //! Free bytes under a temporary root; unset means "unlimited".
+        //! Free bytes under a temporary root, -1 when it cannot be told;
+        //! unset means "unlimited".
         std::function<qint64(const QString &root)> freeBytes;
-        //! Temporary root an entry would prepare under (TMP_DIR or TMP_RAM).
-        std::function<QString(const QueueEntry &entry)> rootFor;
+        //! The file system holding a root; unset: each root its own.
+        QueueResourceGuard::StorageOf storageOf;
+        //! Temporary root a preparation of an entry would write @p estimate
+        //! bytes under (TMP_DIR or TMP_RAM).
+        std::function<QString(const QueueEntry &entry, qint64 estimate)> rootFor;
+        //! The size of an entry's sources now, -1 unknown; unset: the size
+        //! recorded at its admission.
+        std::function<qint64(const QueueEntry &entry)> measureSources;
+        //! How often, while space is short, a preparation is looked at again.
+        int recheckMs = 60 * 1000;
     };
 
     QueueScheduler(PostQueue *queue,
@@ -65,14 +79,12 @@ public:
                    Budget budget,
                    QObject *parent = nullptr);
 
+    const Budget &budget() const { return _budget; }
     void setAdmission(std::function<Admission(const QueueEntry &)> admission);
     void setPreparationFailurePolicy(PreparationFailure policy) { _preparationFailure = policy; }
     //! Side-effect free VPN check of a "post now" switch; Blocked drops the intent.
     void setSwitchPreflight(
         std::function<Admission(const QueueEntry &target, const QueueEntry &active)> preflight);
-
-    //! Estimated temporary bytes a preparation of @p entry needs, margin excluded.
-    static qint64 estimatedPreparationBytes(const QueueEntry &entry);
 
     //! A queue write failed: nothing new starts until retryAfterTechnicalPause()
     //! has applied every acknowledgement left waiting. Distinct from the user's
@@ -159,10 +171,30 @@ private:
     void dropStaleLocalFinalization(qint64 postId, const QString &runId);
     const QueueEntry *requiredPreparation() const;
     const QueueEntry *speculativePreparation() const;
-    bool spaceAllows(const QueueEntry &entry) const;
+    //! Where a preparation of @p entry would write, how much, and whether it
+    //! fits there, the preparation of @p leaving (about to stop) left out.
+    struct SpacePlan
+    {
+        qint64 estimate = -1;
+        QString root;
+        QueueResourceGuard::Fit fit;
+    };
+    SpacePlan planSpace(const QueueEntry &entry, qint64 leaving = 0) const;
+    SpacePlan planSpaceAt(const QueueEntry &entry,
+                          qint64 estimate,
+                          const QString &root,
+                          qint64 leaving = 0) const;
+    static BlockReason resourcesBlock(const SpacePlan &plan);
+    //! Blocks for resources lifted where the preparation fits now (lot C6.8);
+    //! false on a store failure.
+    bool liftResourceBlocks();
+    //! The block of a preparation that failed where it no longer fits: it
+    //! waits for room (lot C6.8) instead of failing. None: another failure.
+    std::optional<BlockReason> shortOfSpaceAfterFailure(const QueueEntry &entry);
+    void recheckSpaceLater();
     int preparedCount() const;
     QList<PrepStep> stepsFor(const QueueEntry &entry) const;
-    ArtifactSetRef newArtifactSet(const QueueEntry &entry) const;
+    ArtifactSetRef newArtifactSet(const QueueEntry &entry, const QString &root) const;
     bool requestStop(const QueueEntry &entry, PendingStop why, Disposition disposition);
     bool isCurrent(qint64 postId, const QString &runId) const;
     bool recordStep(qint64 postId, PrepStep step, bool ok, const QString &error, qint64 bytes);
@@ -191,6 +223,9 @@ private:
 
     QHash<qint64, QList<PrepStep>> _remainingSteps; //!< preparation slot: steps left
     QHash<qint64, qint64> _preparedBytes;           //!< bytes produced so far
+    QHash<qint64, qint64> _preparationEstimates;    //!< what it writes in all, -1 unknown
+    QTimer *_spaceRecheck = nullptr;                //!< space short: looked at again on its own
+    bool _spaceShort = false;                       //!< this evaluation found a preparation too big
     qint64 _stepRunning = 0;                        //!< post id whose step is running
     QHash<qint64, PendingStop> _pendingStops;
     qint64 _pausedTransfer = 0;

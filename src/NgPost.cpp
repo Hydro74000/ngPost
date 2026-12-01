@@ -56,6 +56,7 @@
 #include <QDir>
 #include <QNetworkProxy>
 #include <QStandardPaths>
+#include <limits>
 #include <optional>
 #include <utility>
 
@@ -124,6 +125,8 @@ const QMap<NgPost::Opt, QString> NgPost::sOptionNames =
     {Opt::SOCK_TIMEOUT,    "sock_timeout"},
     {Opt::PREPARE_PACKING, "prepare_packing"},
     {Opt::QUEUE_RESTORE,   "queue_restore"},
+    {Opt::QUEUE_PREPARED_MAX, "queue_prepared_max"},
+    {Opt::QUEUE_TMP_MARGIN, "queue_tmp_margin"},
     {Opt::CHECK,           "check"},
     {Opt::CHECK_JSON,      "check_json"},
     {Opt::CHECK_FULL,      "check_full"},
@@ -4684,6 +4687,18 @@ bool NgPost::_parseConfigTransferKey(const QString &opt, QString val, QString &e
             _queueRestore = policies.value(policy);
         else
             _error(tr("QUEUE_RESTORE must be ask, paused, auto or never."));
+    } else if (opt == sOptionNames[Opt::QUEUE_PREPARED_MAX]) {
+        const int count = val.trimmed().toInt(&ok);
+        if (ok && count >= 0)
+            _queuePreparedMax = count;
+        else
+            _error(tr("QUEUE_PREPARED_MAX must be a whole number, 0 or more."));
+    } else if (opt == sOptionNames[Opt::QUEUE_TMP_MARGIN]) {
+        const qint64 mb = val.trimmed().toLongLong(&ok);
+        if (ok && mb >= 0 && mb <= (std::numeric_limits<qint64>::max() >> 20))
+            _queueTmpMarginMb = mb;
+        else
+            _error(tr("QUEUE_TMP_MARGIN must be a number of MB, 0 or more."));
     } else if (opt == sOptionNames[Opt::SOCK_TIMEOUT]) {
         int nb = val.toInt(&ok);
         if (ok) {
@@ -6520,6 +6535,12 @@ void NgPost::_writeConfigTransfer(QTextStream &stream)
            << tr("## What a start does with the posts an earlier session left queued: ask, paused, auto or never") << "\n"
            << tr("## (with a window: ask by default, restored and paused; without one: never, kept apart and not run)") << "\n"
            << _queueRestoreLine() << "\n"
+           << "\n"
+           << tr("## Queue: with PREPARE_PACKING, how many posts are prepared ahead while another one is posted (default: 2)") << "\n"
+           << (_queuePreparedMax >= 0 ? "" : "#") << "QUEUE_PREPARED_MAX = "
+           << (_queuePreparedMax >= 0 ? _queuePreparedMax : 2) << "\n"
+           << tr("## Queue: free space (MB) kept on the temporary folder; a post that would take it waits") << "\n"
+           << (_queueTmpMarginMb == 1024 ? "#" : "") << "QUEUE_TMP_MARGIN = " << _queueTmpMarginMb << "\n"
            << "\n"
            << tr("## For GUI ONLY, save the logs in a file (to debug potential crashes)") << "\n"
            << tr("## ngPost.log is written in the ngPost configuration folder") << "\n"

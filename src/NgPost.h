@@ -130,6 +130,8 @@ public:
         SOCK_TIMEOUT,
         PREPARE_PACKING,
         QUEUE_RESTORE,
+        QUEUE_PREPARED_MAX,
+        QUEUE_TMP_MARGIN,
         INPUT,
         OUTPUT,
         NZB_PATH,
@@ -452,6 +454,9 @@ private:
     bool _queuePaused = false;
     const bool _queueEngine = qEnvironmentVariable("NGPOST_QUEUE_ENGINE") == QLatin1String("1");
     bool _queueLeftBlocked = false; //!< the command line run said it once
+    int _queuePreparedMax = -1;     //!< QUEUE_PREPARED_MAX, -1 not set: 2 (lot C6.8)
+    qint64 _queueTmpMarginMb = 1024; //!< QUEUE_TMP_MARGIN, in MB
+    QSet<qint64> _resourcesSaid;     //!< posts whose wait for room was said
     bool _queueClosing = false;     //!< closeQueueKeeping() under way
     QString _queueLockSpace;        //!< the database's real path, kept once the queue runs
     QString _historyDbPath() const;
@@ -531,6 +536,10 @@ private:
                     orphanclaims::Result *claimed = nullptr);
     //! The executor and the scheduler of the queue opened.
     bool _startQueue();
+    //! What the sources of @p entry weigh now, 0 when none is there.
+    static qint64 _measureSources(const queue::QueueEntry &entry);
+    //! A post waiting for room, said once until it goes on.
+    void _sayResourcesBlock(const queue::QueueEntry &entry);
 
     //! What a start does with the posts an earlier session left queued
     //! (QUEUE_RESTORE, plan_queue.md §7, lot C6.6b).
@@ -862,6 +871,7 @@ public:
         _queueEngineUnavailableForTest = unavailable;
     }
     queue::QueueScheduler *queueSchedulerForTest() const { return _queueScheduler; }
+    bool resourcesSaidForTest(qint64 postId) const { return _resourcesSaid.contains(postId); }
     //! The runtime that would repair @p entry's finalization (lot C6.5).
     PostingJob *createRepairRuntimeForTest(const queue::QueueEntry &entry,
                                            const JobExecutionContext &context,
@@ -1060,7 +1070,10 @@ public:
 #ifdef __USE_TMP_RAM__
     inline bool useTmpRam() const;
     //! Queue engine (lot C5.8): where a preparation of @p entry writes, TMP_RAM
-    //! when it fits, TMP_DIR otherwise; canonical. Its set records it.
+    //! when it fits, TMP_DIR otherwise; canonical. Its set records it. Fits:
+    //! @p estimate bytes, TMP_RAM_RATIO applied, and the margin (lot C6.8).
+    QString preparationRoot(const queue::QueueEntry &entry, qint64 estimate) const;
+    //! Same, its sources measured now.
     QString preparationRoot(const queue::QueueEntry &entry) const;
     inline double ramRatio() const;
     qint64 ramAvailable() const;

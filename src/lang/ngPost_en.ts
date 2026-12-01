@@ -4781,6 +4781,30 @@ One thing does change for such a script: the old configuration file has no POST_
         <source>## (with a window: ask by default, restored and paused; without one: never, kept apart and not run)</source>
         <translation>## (with a window: ask by default, restored and paused; without one: never, kept apart and not run)</translation>
     </message>
+    <message>
+        <source>%1 waits: the free space of %2 cannot be read. It goes on by itself once it can.</source>
+        <translation>%1 waits: the free space of %2 cannot be read. It goes on by itself once it can.</translation>
+    </message>
+    <message>
+        <source>%1 waits for room in %2: %3 needed with the margin of QUEUE_TMP_MARGIN, %4 free. It goes on by itself once there is room.</source>
+        <translation>%1 waits for room in %2: %3 needed with the margin of QUEUE_TMP_MARGIN, %4 free. It goes on by itself once there is room.</translation>
+    </message>
+    <message>
+        <source>QUEUE_PREPARED_MAX must be a whole number, 0 or more.</source>
+        <translation>QUEUE_PREPARED_MAX must be a whole number, 0 or more.</translation>
+    </message>
+    <message>
+        <source>QUEUE_TMP_MARGIN must be a number of MB, 0 or more.</source>
+        <translation>QUEUE_TMP_MARGIN must be a number of MB, 0 or more.</translation>
+    </message>
+    <message>
+        <source>## Queue: with PREPARE_PACKING, how many posts are prepared ahead while another one is posted (default: 2)</source>
+        <translation>## Queue: with PREPARE_PACKING, how many posts are prepared ahead while another one is posted (default: 2)</translation>
+    </message>
+    <message>
+        <source>## Queue: free space (MB) kept on the temporary folder; a post that would take it waits</source>
+        <translation>## Queue: free space (MB) kept on the temporary folder; a post that would take it waits</translation>
+    </message>
 </context>
 <context>
     <name>NntpCheckCon</name>

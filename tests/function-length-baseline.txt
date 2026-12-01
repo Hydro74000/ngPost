@@ -99,7 +99,7 @@
 42	src/NgPost.cpp	NgPost::_parseConfigPar2Key( const QString & opt , const QString & val , ConfigParseState & state , QString & err)
 39	src/NgPost.cpp	NgPost::_parseConfigPostInfoKey( const QString & opt , const QString & val , QString & err)
 42	src/NgPost.cpp	NgPost::_parseConfigRamKey( const QString & opt , const QString & val , QString & err)
-62	src/NgPost.cpp	NgPost::_parseConfigTransferKey( const QString & opt , QString val , QString & err)
+74	src/NgPost.cpp	NgPost::_parseConfigTransferKey( const QString & opt , QString val , QString & err)
 34	src/NgPost.cpp	NgPost::_parseConfigVpnKey( const QString & opt , QString val , ConfigParseState & state)
 54	src/NgPost.cpp	NgPost::_parseServerKey( const QString & opt , QString val , ConfigParseState & state)
 20	src/NgPost.cpp	NgPost::_parseVpnProfileKey( const QString & opt , QString val , ConfigParseState & state)
@@ -149,7 +149,7 @@
 41	src/NgPost.cpp	NgPost::_writeConfigPostInfo( QTextStream & stream)
 62	src/NgPost.cpp	NgPost::_writeConfigPosting( QTextStream & stream)
 30	src/NgPost.cpp	NgPost::_writeConfigServers( QTextStream & stream)
-45	src/NgPost.cpp	NgPost::_writeConfigTransfer( QTextStream & stream)
+51	src/NgPost.cpp	NgPost::_writeConfigTransfer( QTextStream & stream)
 14	src/NgPost.cpp	NgPost::_writeConfigVpn( QTextStream & stream)
 18	src/NgPost.cpp	NgPost::_writeConfigVpnProfiles( QTextStream & stream)
 5	src/NgPost.cpp	NgPost::addMonitoringFolder( const QString & dirPath)
@@ -297,6 +297,7 @@
 4	src/NgPost.h	NgPost::removeNntpServer( NntpServerParams * server)
 4	src/NgPost.h	NgPost::removeRarRootFolder() const
 4	src/NgPost.h	NgPost::requestExitForTest( bool waitForActiveJob)
+1	src/NgPost.h	NgPost::resourcesSaidForTest( qint64 postId) const
 1	src/NgPost.h	NgPost::restorePersistedQueueForTest( bool gui)
 1	src/NgPost.h	NgPost::sessionPostInfoTemplates() const
 1	src/NgPost.h	NgPost::setAdmissionRetryBaseMsForTest( int ms)
@@ -323,7 +324,7 @@
 38	src/NgPostQueue.cpp	NgPost::_checkQueueClosed()
 15	src/NgPostQueue.cpp	NgPost::_claimAtStart( Domain into , orphanclaims :: Result * claimed)
 27	src/NgPostQueue.cpp	NgPost::_completeRestoration()
-74	src/NgPostQueue.cpp	NgPost::_connectQueueEvents()
+79	src/NgPostQueue.cpp	NgPost::_connectQueueEvents()
 30	src/NgPostQueue.cpp	NgPost::_connectQueueExecutor()
 32	src/NgPostQueue.cpp	NgPost::_createQueueRuntime( const QueueEntry & entry , const JobExecutionContext & context)
 15	src/NgPostQueue.cpp	NgPost::_createRepairRuntime( const QueueEntry & entry , const JobExecutionContext & context , QString * error)
@@ -331,6 +332,7 @@
 4	src/NgPostQueue.cpp	NgPost::_ensureQueueEngine()
 31	src/NgPostQueue.cpp	NgPost::_finalizeIfNothingLeft( const QueueEntry & entry)
 12	src/NgPostQueue.cpp	NgPost::_freezePostInfo( PostingJobOptions & job) const
+19	src/NgPostQueue.cpp	NgPost::_measureSources( const QueueEntry & entry)
 13	src/NgPostQueue.cpp	NgPost::_normalizeLegacyPosts()
 17	src/NgPostQueue.cpp	NgPost::_onQueueLocalWorkQueued( qint64 postId , bool postActionsQueued)
 33	src/NgPostQueue.cpp	NgPost::_onQueueRuntimeActivated( qint64 postId , PostingJob * job)
@@ -355,20 +357,24 @@
 19	src/NgPostQueue.cpp	NgPost::_restoreHooks() const
 41	src/NgPostQueue.cpp	NgPost::_restorePersistedQueue( bool gui)
 24	src/NgPostQueue.cpp	NgPost::_retryMonitoredAdmission( const QFileInfo & fileInfo , const QString & monitorFolder)
+21	src/NgPostQueue.cpp	NgPost::_sayResourcesBlock( const QueueEntry & entry)
 23	src/NgPostQueue.cpp	NgPost::_secretFiles( qint64 postId , bool * unread) const
-44	src/NgPostQueue.cpp	NgPost::_startQueue()
+52	src/NgPostQueue.cpp	NgPost::_startQueue()
 13	src/NgPostQueue.cpp	NgPost::_stopQueueRuntimes()
 8	src/NgPostQueue.cpp	NgPost::_storeAccess() const
 38	src/NgPostQueue.cpp	NgPost::admitFinalizationOnly( qint64 postId , const PostHistoryStore :: PostDetails & details , const QString & nzbPath , const QList<QString> & groups , PostingWidget * view)
 20	src/NgPostQueue.cpp	NgPost::admitPost( const PostingJobOptions & options , Origin origin , int tabNumber , PostingWidget * view)
 36	src/NgPostQueue.cpp	NgPost::admitResume( qint64 postId , const PostingJobOptions & options , Origin origin , PostingWidget * view , const QList<PersistedSource> & recorded , bool finalizationOnly)
 22	src/NgPostQueue.cpp	NgPost::closeQueueKeeping( bool letTransferFinish)
-23	src/NgPostQueue.cpp	NgPost::preparationRoot( const QueueEntry & entry) const
+22	src/NgPostQueue.cpp	NgPost::preparationRoot( const QueueEntry & entry , qint64 estimate) const
+4	src/NgPostQueue.cpp	NgPost::preparationRoot( const QueueEntry & entry) const
 4	src/NgPostQueue.cpp	NgPost::queueHasEntries() const
 12	src/NgPostQueue.cpp	NgPost::requestGracefulExit()
 8	src/NgPostQueue.cpp	NgPost::startQueuedWork()
 13	src/NgPostQueue.cpp	capturedSources( const QFileInfoList & files)
 8	src/NgPostQueue.cpp	forgetsSessionSecretsForTest()
+5	src/NgPostQueue.cpp	storageFreeBytes( const QString & root)
+7	src/NgPostQueue.cpp	storageKey( const QString & root)
 30	src/NntpCheckCon.cpp	NntpCheckCon::NntpCheckCon( NzbCheck * nzbCheck , int id , const NntpServerParams & srvParams)
 48	src/NntpCheckCon.cpp	NntpCheckCon::_checkNextArticle()
 13	src/NntpCheckCon.cpp	NntpCheckCon::_closeConnection()
@@ -2038,6 +2044,7 @@
 10	src/queue/PostQueue.cpp	queue::PostQueue::engineSetIntentSwitching()
 11	src/queue/PostQueue.cpp	queue::PostQueue::engineSetLifecycle( qint64 postId , Lifecycle lifecycle , Slot slot)
 10	src/queue/PostQueue.cpp	queue::PostQueue::engineSetSourceJournal( qint64 postId , bool unsettled)
+13	src/queue/PostQueue.cpp	queue::PostQueue::engineUnblock( qint64 postId , const QString & code)
 26	src/queue/PostQueue.cpp	queue::PostQueue::enqueueExisting( qint64 postId , const PersistedQueueOptions & options , Origin origin , int tabNumber , bool finalizationOnly)
 7	src/queue/PostQueue.cpp	queue::PostQueue::entryInSlot( Slot slot) const
 8	src/queue/PostQueue.cpp	queue::PostQueue::factsFor( const QueueEntry & entry) const
@@ -2106,7 +2113,7 @@
 1	src/queue/QueuePreview.h	queue::QueuePreview::executor()
 1	src/queue/QueuePreview.h	queue::QueuePreview::queue()
 6	src/queue/QueueResourceGuard.cpp	queue::QueueResourceGuard::QueueResourceGuard( StorageOf storageOf , FreeBytes freeBytes , qint64 marginBytes)
-21	src/queue/QueueResourceGuard.cpp	queue::QueueResourceGuard::estimate( const QueueEntry & entry , qint64 measuredSourceBytes)
+22	src/queue/QueueResourceGuard.cpp	queue::QueueResourceGuard::estimate( const QueueEntry & entry , qint64 measuredSourceBytes)
 13	src/queue/QueueResourceGuard.cpp	queue::QueueResourceGuard::fits( qint64 estimate , const QString & root) const
 9	src/queue/QueueResourceGuard.cpp	queue::QueueResourceGuard::occupied( const QString & root) const
 6	src/queue/QueueResourceGuard.cpp	queue::QueueResourceGuard::saturatedAdd( qint64 a , qint64 b)
@@ -2124,7 +2131,7 @@
 13	src/queue/QueueRestore.cpp	queue::withoutSecret( const QueueEntry & entry , const RestoreFacts & facts)
 1	src/queue/QueueRestore.h	queue::RestoreFacts::operator !=( const RestoreFacts & o) const
 11	src/queue/QueueRestore.h	queue::RestoreFacts::operator ==( const RestoreFacts & o) const
-45	src/queue/QueueScheduler.cpp	queue::QueueScheduler::QueueScheduler( PostQueue * queue , QueueExecutor * executor , Budget budget , QObject * parent)
+50	src/queue/QueueScheduler.cpp	queue::QueueScheduler::QueueScheduler( PostQueue * queue , QueueExecutor * executor , Budget budget , QObject * parent)
 16	src/queue/QueueScheduler.cpp	queue::QueueScheduler::abandonWaitingFinalizations()
 32	src/queue/QueueScheduler.cpp	queue::QueueScheduler::activateHead()
 7	src/queue/QueueScheduler.cpp	queue::QueueScheduler::applyInOrder( std :: function<bool()> write)
@@ -2134,7 +2141,6 @@
 7	src/queue/QueueScheduler.cpp	queue::QueueScheduler::dropStaleLocalFinalization( qint64 postId , const QString & runId)
 5	src/queue/QueueScheduler.cpp	queue::QueueScheduler::endLocalFinalization()
 16	src/queue/QueueScheduler.cpp	queue::QueueScheduler::enterTechnicalPause( const QString & reason)
-10	src/queue/QueueScheduler.cpp	queue::QueueScheduler::estimatedPreparationBytes( const QueueEntry & entry)
 9	src/queue/QueueScheduler.cpp	queue::QueueScheduler::finalizeAgain()
 15	src/queue/QueueScheduler.cpp	queue::QueueScheduler::finalizeWhatHasNothingLeft()
 84	src/queue/QueueScheduler.cpp	queue::QueueScheduler::handleIntent()
@@ -2143,28 +2149,34 @@
 17	src/queue/QueueScheduler.cpp	queue::QueueScheduler::holdsWhatOnlyItsRuntimeSettles( qint64 postId , const QString & runId , const QString & error)
 5	src/queue/QueueScheduler.cpp	queue::QueueScheduler::isCurrent( qint64 postId , const QString & runId) const
 32	src/queue/QueueScheduler.cpp	queue::QueueScheduler::keepRunningForClose( bool letTransferFinish)
-9	src/queue/QueueScheduler.cpp	queue::QueueScheduler::newArtifactSet( const QueueEntry & entry) const
+20	src/queue/QueueScheduler.cpp	queue::QueueScheduler::liftResourceBlocks()
+9	src/queue/QueueScheduler.cpp	queue::QueueScheduler::newArtifactSet( const QueueEntry & entry , const QString & root) const
 38	src/queue/QueueScheduler.cpp	queue::QueueScheduler::onFinalized( qint64 postId , const QString & runId , bool ok , const QString & error)
 13	src/queue/QueueScheduler.cpp	queue::QueueScheduler::onPausedChanged( bool paused)
 35	src/queue/QueueScheduler.cpp	queue::QueueScheduler::onQuiesced( qint64 postId , const QString & runId , bool ok , bool manifestEngaged , qint64 activeMs)
 46	src/queue/QueueScheduler.cpp	queue::QueueScheduler::onRuntimeActionRequested( qint64 postId , RuntimeRequest request)
 36	src/queue/QueueScheduler.cpp	queue::QueueScheduler::onStepFinished( qint64 postId , const QString & runId , const QString & setId , PrepStep step , bool ok , const QString & error , qint64 bytes)
 57	src/queue/QueueScheduler.cpp	queue::QueueScheduler::onTransferFinished( qint64 postId , const QString & runId , const AttemptResult & result)
+8	src/queue/QueueScheduler.cpp	queue::QueueScheduler::planSpace( const QueueEntry & entry , qint64 leaving) const
+32	src/queue/QueueScheduler.cpp	queue::QueueScheduler::planSpaceAt( const QueueEntry & entry , qint64 estimate , const QString & root , qint64 leaving) const
 8	src/queue/QueueScheduler.cpp	queue::QueueScheduler::preparedCount() const
-46	src/queue/QueueScheduler.cpp	queue::QueueScheduler::recordQuiesced( qint64 postId , const QString & runId , PendingStop why , bool manifest , bool wasTransfer , qint64 activeMs)
-36	src/queue/QueueScheduler.cpp	queue::QueueScheduler::recordStep( qint64 postId , PrepStep step , bool ok , const QString & error , qint64 bytes)
-35	src/queue/QueueScheduler.cpp	queue::QueueScheduler::reevaluate()
+5	src/queue/QueueScheduler.cpp	queue::QueueScheduler::recheckSpaceLater()
+47	src/queue/QueueScheduler.cpp	queue::QueueScheduler::recordQuiesced( qint64 postId , const QString & runId , PendingStop why , bool manifest , bool wasTransfer , qint64 activeMs)
+43	src/queue/QueueScheduler.cpp	queue::QueueScheduler::recordStep( qint64 postId , PrepStep step , bool ok , const QString & error , qint64 bytes)
+40	src/queue/QueueScheduler.cpp	queue::QueueScheduler::reevaluate()
 12	src/queue/QueueScheduler.cpp	queue::QueueScheduler::requestStop( const QueueEntry & entry , PendingStop why , Disposition disposition)
 18	src/queue/QueueScheduler.cpp	queue::QueueScheduler::requiredPreparation() const
+8	src/queue/QueueScheduler.cpp	queue::QueueScheduler::resourcesBlock( const SpacePlan & plan)
 14	src/queue/QueueScheduler.cpp	queue::QueueScheduler::retryAfterTechnicalPause()
 7	src/queue/QueueScheduler.cpp	queue::QueueScheduler::scheduleReevaluate()
 4	src/queue/QueueScheduler.cpp	queue::QueueScheduler::setAdmission( std :: function<Admission(const QueueEntry&)> admission)
 5	src/queue/QueueScheduler.cpp	queue::QueueScheduler::setSwitchPreflight( std :: function<Admission(const QueueEntry&,const QueueEntry&)> preflight)
-7	src/queue/QueueScheduler.cpp	queue::QueueScheduler::spaceAllows( const QueueEntry & entry) const
+14	src/queue/QueueScheduler.cpp	queue::QueueScheduler::shortOfSpaceAfterFailure( const QueueEntry & entry)
 14	src/queue/QueueScheduler.cpp	queue::QueueScheduler::speculativePreparation() const
 17	src/queue/QueueScheduler.cpp	queue::QueueScheduler::startLocalFinalization()
-30	src/queue/QueueScheduler.cpp	queue::QueueScheduler::startPreparation()
+29	src/queue/QueueScheduler.cpp	queue::QueueScheduler::startPreparation()
 10	src/queue/QueueScheduler.cpp	queue::QueueScheduler::stepsFor( const QueueEntry & entry) const
+1	src/queue/QueueScheduler.h	queue::QueueScheduler::budget() const
 1	src/queue/QueueScheduler.h	queue::QueueScheduler::hasLocalFinalization() const
 1	src/queue/QueueScheduler.h	queue::QueueScheduler::isClosing() const
 1	src/queue/QueueScheduler.h	queue::QueueScheduler::isTechnicallyPaused() const

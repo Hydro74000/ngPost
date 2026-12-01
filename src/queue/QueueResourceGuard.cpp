@@ -46,10 +46,11 @@ qint64 QueueResourceGuard::estimate(const QueueEntry &entry, qint64 measuredSour
     const bool par2 = entry.options.job.doPar2;
     if (!compress && !par2)
         return 0; // nothing written beside the sources
-    // A source that grows since its admission takes the higher size.
-    const qint64 sources = qMax(entry.sourceBytes, measuredSourceBytes);
-    if (sources <= 0)
+    // A source that grows since its admission takes the higher size. Neither
+    // measured nor recorded, it cannot be told.
+    if (measuredSourceBytes < 0 && entry.sourceBytes <= 0)
         return -1;
+    const qint64 sources = qMax<qint64>(0, qMax(entry.sourceBytes, measuredSourceBytes));
     // Archives about the size of what they hold; PAR2 a percentage of what it
     // protects (the archives, or the sources themselves).
     qint64 total = compress ? sources : 0;

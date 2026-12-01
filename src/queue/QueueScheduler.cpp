@@ -10,8 +10,10 @@
 
 #include "QueueScheduler.h"
 
+#include <QTimer>
 #include <QUuid>
 
+#include <optional>
 #include <utility>
 
 namespace queue
@@ -26,6 +28,11 @@ QueueScheduler::QueueScheduler(PostQueue *queue,
     , _executor(executor)
     , _budget(std::move(budget))
 {
+    // Space comes back without any event of the queue: looked at again.
+    _spaceRecheck = new QTimer(this);
+    _spaceRecheck->setSingleShot(true);
+    _spaceRecheck->setInterval(_budget.recheckMs);
+    connect(_spaceRecheck, &QTimer::timeout, this, &QueueScheduler::scheduleReevaluate);
     connect(_queue, &PostQueue::changed, this, &QueueScheduler::scheduleReevaluate);
     connect(_queue,
             &PostQueue::runtimeActionRequested,
@@ -74,17 +81,6 @@ void QueueScheduler::setSwitchPreflight(
     _preflight = std::move(preflight);
 }
 
-qint64 QueueScheduler::estimatedPreparationBytes(const QueueEntry &entry)
-{
-    const PostingJobOptions &job = entry.options.job;
-    qint64 bytes = 0;
-    if (job.doCompress)
-        bytes += entry.sourceBytes;
-    if (job.doPar2)
-        bytes += entry.sourceBytes * static_cast<qint64>(job.par2Pct) / 100;
-    return bytes;
-}
-
 void QueueScheduler::scheduleReevaluate()
 {
     if (_scheduled)
@@ -96,6 +92,7 @@ void QueueScheduler::scheduleReevaluate()
 void QueueScheduler::reevaluate()
 {
     _scheduled = false;
+    _spaceShort = false;
     if (_technicalPause)
         return; // only the last durable state is known: nothing starts
     handleIntent();
@@ -115,6 +112,9 @@ void QueueScheduler::reevaluate()
     startLocalFinalization();
     if (!_awaitingF2.isEmpty())
         return;
+    // Room come back: what waited for it goes on, in its place (lot C6.8).
+    if (!liftResourceBlocks())
+        return;
     // The head first: anticipation never delays a transfer that can start.
     activateHead();
     // A write just failed, or the admission's handlers closed or paused the
@@ -127,6 +127,7 @@ void QueueScheduler::reevaluate()
         startPreparation();
     if (!_technicalPause)
         activateHead(); // a preparation that could not start may leave the head ready
+    recheckSpaceLater();
 }
 
 bool QueueScheduler::isCurrent(qint64 postId, const QString &runId) const
@@ -256,7 +257,7 @@ bool QueueScheduler::handleIntent()
         // gives way, but only once the target is known to fit.
         const QueueEntry *prep = _queue->entryInSlot(Slot::Preparation);
         if (prep && prep->postId != target->postId && !_pendingStops.contains(prep->postId)
-            && spaceAllows(*target))
+            && planSpace(*target, prep->postId).fit.fits)
             requestStop(*prep, PendingStop::Preempt, Disposition::Keep);
         return false;
     }
@@ -322,12 +323,97 @@ int QueueScheduler::preparedCount() const
     return n;
 }
 
-bool QueueScheduler::spaceAllows(const QueueEntry &entry) const
+QueueScheduler::SpacePlan QueueScheduler::planSpace(const QueueEntry &entry, qint64 leaving) const
 {
-    if (!_budget.freeBytes)
+    // Its sources measured now: one that grew since its admission counts.
+    const qint64 measured = _budget.measureSources ? _budget.measureSources(entry) : -1;
+    const qint64 estimate = QueueResourceGuard::estimate(entry, measured);
+    const QString root = _budget.rootFor ? _budget.rootFor(entry, estimate) : QString();
+    return planSpaceAt(entry, estimate, root, leaving);
+}
+
+QueueScheduler::SpacePlan QueueScheduler::planSpaceAt(const QueueEntry &entry,
+                                                      qint64 estimate,
+                                                      const QString &root,
+                                                      qint64 leaving) const
+{
+    SpacePlan plan;
+    plan.estimate = estimate;
+    plan.root = root;
+    if (!_budget.freeBytes) {
+        plan.fit.fits = true; // unlimited
+        return plan;
+    }
+    QueueResourceGuard guard(_budget.storageOf, _budget.freeBytes, _budget.marginBytes);
+    // What this session's preparation under way has still to write is not
+    // free; what it wrote already is out of the free space. One about to stop
+    // (@p leaving) writes nothing more.
+    const QueueEntry *prep = _queue->entryInSlot(Slot::Preparation);
+    if (prep && prep->postId != entry.postId && prep->postId != leaving
+        && !prep->artifacts.isNull()) {
+        HeldSet running;
+        running.setId = prep->artifacts.id;
+        running.postId = prep->postId;
+        running.root = prep->artifacts.root;
+        running.bytes = _preparedBytes.value(prep->postId);
+        running.preparing = true;
+        running.expected = _preparationEstimates.value(prep->postId,
+                                                       QueueResourceGuard::estimate(*prep));
+        guard.setHeldSets({ running });
+    }
+    plan.fit = guard.fits(estimate, root);
+    return plan;
+}
+
+BlockReason QueueScheduler::resourcesBlock(const SpacePlan &plan)
+{
+    return { QLatin1String(kResourcesBlock),
+             { { QStringLiteral("required"), plan.fit.required },
+               { QStringLiteral("free"), plan.fit.free },
+               { QStringLiteral("upcoming"), plan.fit.upcoming },
+               { QStringLiteral("root"), plan.root } } };
+}
+
+bool QueueScheduler::liftResourceBlocks()
+{
+    for (qint64 id : _queue->order(Domain::Session)) {
+        const QueueEntry *entry = _queue->find(id);
+        if (!entry || entry->blocked.code != QLatin1String(kResourcesBlock)
+            || entry->slot != Slot::None)
+            continue;
+        if (!planSpace(*entry).fit.fits) {
+            _spaceShort = true; // still short: looked at again later
+            continue;
+        }
+        // One at a time: the next one is weighed with this one's room taken.
+        if (!_queue->engineUnblock(id, QLatin1String(kResourcesBlock))) {
+            enterTechnicalPause(QStringLiteral("store_failed"));
+            return false;
+        }
         return true;
-    const QString root = _budget.rootFor ? _budget.rootFor(entry) : QString();
-    return _budget.freeBytes(root) >= estimatedPreparationBytes(entry) + _budget.marginBytes;
+    }
+    return true;
+}
+
+void QueueScheduler::recheckSpaceLater()
+{
+    if (_spaceShort && !_spaceRecheck->isActive())
+        _spaceRecheck->start();
+}
+
+std::optional<BlockReason> QueueScheduler::shortOfSpaceAfterFailure(const QueueEntry &entry)
+{
+    // Its tool proven stopped and what it wrote gone as keepRar says: only a
+    // preparation that would not fit now is short of room, not every failure.
+    if (!_budget.freeBytes || entry.artifacts.isNull())
+        return std::nullopt;
+    const qint64 estimate = _preparationEstimates.value(entry.postId,
+                                                        QueueResourceGuard::estimate(entry));
+    const SpacePlan plan = planSpaceAt(entry, estimate, entry.artifacts.root);
+    if (plan.fit.fits)
+        return std::nullopt;
+    _spaceShort = true;
+    return resourcesBlock(plan);
 }
 
 QList<PrepStep> QueueScheduler::stepsFor(const QueueEntry &entry) const
@@ -341,13 +427,13 @@ QList<PrepStep> QueueScheduler::stepsFor(const QueueEntry &entry) const
     return steps;
 }
 
-ArtifactSetRef QueueScheduler::newArtifactSet(const QueueEntry &entry) const
+ArtifactSetRef QueueScheduler::newArtifactSet(const QueueEntry &entry, const QString &root) const
 {
     ArtifactSetRef set;
     set.id = QUuid::createUuid().toString(QUuid::WithoutBraces);
     set.generation = entry.lastGeneration + 1;
     set.recipeRevision = entry.recipeRevision;
-    set.root = _budget.rootFor ? _budget.rootFor(entry) : QString();
+    set.root = root;
     return set;
 }
 
@@ -394,18 +480,16 @@ void QueueScheduler::startPreparation()
     if (!candidate || (!required && preparedCount() >= _budget.preparedMax))
         return;
     const qint64 postId = candidate->postId;
-    if (!spaceAllows(*candidate)) {
-        if (required) {
-            const qint64 needed = estimatedPreparationBytes(*candidate) + _budget.marginBytes;
-            if (!_queue->engineBlock(postId,
-                                     { QStringLiteral("resources"),
-                                       { { QStringLiteral("needed"), needed } } },
-                                     Lifecycle::Queued))
-                enterTechnicalPause(QStringLiteral("store_failed"));
-        }
+    // Never a deletion to make room: it waits for it (lot C6.8). Only the
+    // required one says so, blocked until it fits; anticipation just waits.
+    const SpacePlan plan = planSpace(*candidate);
+    if (!plan.fit.fits) {
+        _spaceShort = true;
+        if (required && !_queue->engineBlock(postId, resourcesBlock(plan), Lifecycle::Queued))
+            enterTechnicalPause(QStringLiteral("store_failed"));
         return;
     }
-    const ArtifactSetRef set = newArtifactSet(*candidate);
+    const ArtifactSetRef set = newArtifactSet(*candidate, plan.root);
     const QList<PrepStep> steps = stepsFor(*candidate);
     if (!_queue->engineBeginPreparation(postId, set)) {
         enterTechnicalPause(QStringLiteral("store_failed"));
@@ -413,6 +497,7 @@ void QueueScheduler::startPreparation()
     }
     _remainingSteps.insert(postId, steps);
     _preparedBytes.insert(postId, 0);
+    _preparationEstimates.insert(postId, plan.estimate);
     continuePreparation(*_queue->find(postId));
 }
 
@@ -481,8 +566,14 @@ bool QueueScheduler::recordStep(qint64 postId,
         return true;
     }
     bool written = false;
-    if (!ok && _preparationFailure == PreparationFailure::Retire
-        && !_executor->holdsUnsettledWork(postId)) {
+    const bool settled = !_executor->holdsUnsettledWork(postId);
+    // A tool that ran out of room: the post waits for it, never fails (C6.8).
+    const std::optional<BlockReason> shortOfSpace = !ok && settled && step != PrepStep::Collect
+        ? shortOfSpaceAfterFailure(*_queue->find(postId))
+        : std::nullopt;
+    if (shortOfSpace) {
+        written = _queue->engineBlock(postId, *shortOfSpace, Lifecycle::Queued);
+    } else if (!ok && _preparationFailure == PreparationFailure::Retire && settled) {
         written = _queue->engineFailPreparation(postId, step, error);
     } else if (!ok) {
         written = _queue->engineBlock(postId,
@@ -499,6 +590,7 @@ bool QueueScheduler::recordStep(qint64 postId,
         return false;
     _remainingSteps.remove(postId);
     _preparedBytes.remove(postId);
+    _preparationEstimates.remove(postId);
     return true;
 }
 
@@ -766,6 +858,7 @@ bool QueueScheduler::recordQuiesced(qint64 postId,
     _pendingStops.remove(postId);
     _remainingSteps.remove(postId);
     _preparedBytes.remove(postId);
+    _preparationEstimates.remove(postId);
     return true;
 }
 

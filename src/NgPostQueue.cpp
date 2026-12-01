@@ -27,6 +27,7 @@
 #include "history/ResumePlanner.h"
 #include "queue/OwnerLock.h"
 #include "queue/PostQueue.h"
+#include "queue/QueueResourceGuard.h"
 #include "queue/QueueRestore.h"
 #include "queue/QueueScheduler.h"
 #include "tools/ExternalToolProcess.h"
@@ -42,7 +43,10 @@
 #include <QDateTime>
 #include <QDir>
 #include <QScopedValueRollback>
+#include <QStorageInfo>
 #include <QUuid>
+
+#include <limits>
 
 using namespace queue;
 
@@ -61,6 +65,23 @@ QList<PersistedSource> capturedSources(const QFileInfoList &files)
         sources << source;
     }
     return sources;
+}
+
+//! Free bytes of the file system holding @p root, as a new file could take
+//! them; -1 when that cannot be told (lot C6.8).
+qint64 storageFreeBytes(const QString &root)
+{
+    const QStorageInfo storage(root);
+    return storage.isValid() && storage.isReady() ? storage.bytesAvailable() : -1;
+}
+
+//! Its device and mount point: two roots on one file system are one storage.
+QString storageKey(const QString &root)
+{
+    const QStorageInfo storage(root);
+    if (!storage.isValid())
+        return {};
+    return QString::fromLocal8Bit(storage.device()) + QLatin1Char('\n') + storage.rootPath();
 }
 
 } // namespace
@@ -166,12 +187,20 @@ bool NgPost::_startQueue()
     });
     _connectQueueExecutor();
 
+    // The temporary space (lot C6.8): a preparation starts only where it fits
+    // with the margin kept free; the head waits for room, never fails for it.
     QueueScheduler::Budget budget;
-    budget.preparedMax = _preparePacking ? 1 : 0; // lot C3: PREPARE_PACKING only
+    // PREPARE_PACKING allows anticipation, QUEUE_PREPARED_MAX says how far:
+    // 2 posts ahead unless set (arbitrage 43, point 14).
+    budget.preparedMax = !_preparePacking ? 0 : _queuePreparedMax >= 0 ? _queuePreparedMax : 2;
+    budget.marginBytes = _queueTmpMarginMb * 1024 * 1024;
+    budget.freeBytes = storageFreeBytes;
+    budget.storageOf = storageKey;
     // Where a preparation writes, chosen before its set records it (lot C5.8).
-    // The free space budget itself is lot C6: until then a post that does not
-    // fit fails as it always did.
-    budget.rootFor = [this](const QueueEntry &entry) { return preparationRoot(entry); };
+    budget.rootFor = [this](const QueueEntry &entry, qint64 estimate) {
+        return preparationRoot(entry, estimate);
+    };
+    budget.measureSources = &NgPost::_measureSources;
     _queueScheduler = new QueueScheduler(_postQueue, _queueExecutor, budget, this);
     _queueScheduler->setNothingLeftCheck(
         [this](const QueueEntry &entry) { return _finalizeIfNothingLeft(entry); });
@@ -441,6 +470,7 @@ void NgPost::_connectQueueEvents()
     });
     // The end of the last entry is what lets the application finish.
     connect(_postQueue, &PostQueue::entryRemoved, this, [this](qint64 postId) {
+        _resourcesSaid.remove(postId);
 #ifdef __USE_HMI__
         // Still followed by a tab: it left the queue without transferring.
         if (PostingWidget *view = _queueViews.take(postId))
@@ -468,8 +498,12 @@ void NgPost::_connectQueueEvents()
     });
     connect(_postQueue, &PostQueue::entryChanged, this, [this](qint64 postId) {
         const QueueEntry *entry = _postQueue->find(postId);
-        if (!entry || !entry->blocked.isBlocked())
+        if (!entry || !entry->blocked.isBlocked()) {
+            _resourcesSaid.remove(postId); // said again if it waits again
             return;
+        }
+        if (entry->blocked.code == QLatin1String(kResourcesBlock))
+            _sayResourcesBlock(*entry);
         // Cancel all asked while its F2 was under way: that F2 failed, it is
         // abandoned too, so the cancel ends (lot C6.5).
         if (_cancelingAll && entry->lifecycle == Lifecycle::Finalizing)
@@ -1212,28 +1246,74 @@ bool NgPost::queueHasEntries() const
     return _postQueue && !_postQueue->snapshot(Domain::Session).isEmpty();
 }
 
-QString NgPost::preparationRoot(const QueueEntry &entry) const
+QString NgPost::preparationRoot(const QueueEntry &entry, qint64 estimate) const
 {
     const PostingJobOptions &job = entry.options.job;
     QString root = job.tmpPath.isEmpty() ? QDir::tempPath() : job.tmpPath;
 #ifdef __USE_TMP_RAM__
-    // As PostingJob::_chooseTmpPath() did: TMP_RAM when the post fits in it.
-    if (useTmpRam() && (job.doCompress || job.doPar2)) {
-        qint64 size = 0;
-        for (const PersistedSource &source : entry.options.sources)
-            size += source.sizeBytes;
-        if (size <= 0)
-            for (const QFileInfo &file : job.files)
-                size += recursiveSize(file);
-        const bool par2Only = !job.doCompress;
-        const double ratio = par2Only ? ramRatio() - 1 : ramRatio();
-        if (ratio * static_cast<double>(size) < static_cast<double>(ramAvailable()))
+    // TMP_RAM when the post fits in it, its ratio applied and the margin kept
+    // free there too, by the same rule as a start (lot C6.8).
+    if (useTmpRam() && (job.doCompress || job.doPar2) && estimate >= 0) {
+        const QueueResourceGuard ram(storageKey, storageFreeBytes, _queueTmpMarginMb * 1024 * 1024);
+        const double scaled = ramRatio() * static_cast<double>(estimate);
+        const qint64 needed = scaled >= 9.0e18 ? std::numeric_limits<qint64>::max()
+                                               : static_cast<qint64>(scaled);
+        if (ram.fits(needed, _ramPath).fits)
             root = _ramPath;
     }
+#else
+    Q_UNUSED(estimate)
 #endif
     // The set records it once: canonical, so that it never names two places.
     const QString canonical = QFileInfo(root).canonicalFilePath();
     return canonical.isEmpty() ? QDir(root).absolutePath() : canonical;
+}
+
+QString NgPost::preparationRoot(const QueueEntry &entry) const
+{
+    return preparationRoot(entry, QueueResourceGuard::estimate(entry, _measureSources(entry)));
+}
+
+qint64 NgPost::_measureSources(const QueueEntry &entry)
+{
+    qint64 bytes = 0;
+    const auto add = [&bytes](const QString &path) {
+        const QFileInfo file(path); // read now, never a cached size
+        if (file.exists())
+            bytes = QueueResourceGuard::saturatedAdd(bytes,
+                                                     file.isDir() ? recursiveSize(file)
+                                                                  : file.size());
+    };
+    if (!entry.options.sources.isEmpty()) {
+        for (const PersistedSource &source : entry.options.sources)
+            add(source.path);
+    } else {
+        for (const QFileInfo &file : entry.options.job.files)
+            add(file.absoluteFilePath());
+    }
+    return bytes;
+}
+
+void NgPost::_sayResourcesBlock(const QueueEntry &entry)
+{
+    if (_resourcesSaid.contains(entry.postId))
+        return;
+    _resourcesSaid.insert(entry.postId);
+    const QVariantMap &params = entry.blocked.params;
+    const QString root = QDir::toNativeSeparators(params.value(QStringLiteral("root")).toString());
+    const qint64 required = params.value(QStringLiteral("required")).toLongLong();
+    const qint64 free = params.value(QStringLiteral("free"), -1).toLongLong();
+    if (required < 0 || free < 0)
+        _error(tr("%1 waits: the free space of %2 cannot be read. It goes on by itself once it "
+                  "can.")
+                   .arg(entry.name, root));
+    else
+        _error(tr("%1 waits for room in %2: %3 needed with the margin of QUEUE_TMP_MARGIN, %4 "
+                  "free. It goes on by itself once there is room.")
+                   .arg(entry.name,
+                        root,
+                        PostingJob::humanSize(static_cast<double>(required)),
+                        PostingJob::humanSize(static_cast<double>(free))));
 }
 
 bool NgPost::_queueHasRuntimes() const

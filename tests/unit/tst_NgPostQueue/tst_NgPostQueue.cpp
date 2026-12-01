@@ -1677,6 +1677,88 @@ private slots:
         QCOMPARE(env.ngPost->postQueue()->find(second.postId)->lifecycle, Lifecycle::Queued);
     }
 
+    //! QUEUE_PREPARED_MAX and QUEUE_TMP_MARGIN as read, kept by a save. Not
+    //! set, 2 posts are prepared ahead and 1 GiB is kept free; PREPARE_PACKING
+    //! off, none is prepared ahead (lot C6.8, arbitrage 43); a value that
+    //! means nothing is read as absent.
+    void theTemporarySpaceKeysAreReadAndKept()
+    {
+        Env env;
+        QString error;
+        const auto budgetOf = [&env](const QString &name) {
+            const bool admitted = env.ngPost->admitPost(env.post(name), Origin::Cli).accepted;
+            QueueScheduler *scheduler = env.ngPost->queueSchedulerForTest();
+            return admitted && scheduler ? scheduler->budget() : QueueScheduler::Budget{};
+        };
+        QVERIFY2(env.start(&error,
+                           {},
+                           QStringLiteral("PREPARE_PACKING = true\nQUEUE_PREPARED_MAX = 3\n"
+                                          "QUEUE_TMP_MARGIN = 10\n")),
+                 qPrintable(error));
+        QueueScheduler::Budget budget = budgetOf(QStringLiteral("keys"));
+        QCOMPARE(budget.preparedMax, 3);
+        QCOMPARE(budget.marginBytes, qint64(10) * 1024 * 1024);
+        env.ngPost->saveConfig(true);
+        // Written as text: CRLF under Windows.
+        const QByteArray saved = contentsOf(PathHelper::configFilePath()).replace("\r\n", "\n");
+        QVERIFY(saved.contains("\nQUEUE_PREPARED_MAX = 3\n"));
+        QVERIFY(saved.contains("\nQUEUE_TMP_MARGIN = 10\n"));
+        QTRY_VERIFY_WITH_TIMEOUT(orderOf(env, Domain::Session).isEmpty(), 20000);
+
+        QVERIFY2(env.reboot(&error, QStringLiteral("PREPARE_PACKING = true\n")), qPrintable(error));
+        budget = budgetOf(QStringLiteral("defaults"));
+        QCOMPARE(budget.preparedMax, 2);
+        QCOMPARE(budget.marginBytes, qint64(1024) * 1024 * 1024);
+        env.ngPost->saveConfig(true);
+        const QByteArray defaults = contentsOf(PathHelper::configFilePath()).replace("\r\n", "\n");
+        QVERIFY(defaults.contains("\n#QUEUE_PREPARED_MAX = 2\n"));
+        QVERIFY(defaults.contains("\n#QUEUE_TMP_MARGIN = 1024\n"));
+        QTRY_VERIFY_WITH_TIMEOUT(orderOf(env, Domain::Session).isEmpty(), 20000);
+
+        QVERIFY2(env.reboot(&error, QStringLiteral("QUEUE_PREPARED_MAX = 3\n")), qPrintable(error));
+        QCOMPARE(budgetOf(QStringLiteral("unpacked")).preparedMax, 0);
+        QTRY_VERIFY_WITH_TIMEOUT(orderOf(env, Domain::Session).isEmpty(), 20000);
+
+        QVERIFY2(env.reboot(&error,
+                            QStringLiteral("PREPARE_PACKING = true\nQUEUE_PREPARED_MAX = many\n")),
+                 qPrintable(error));
+        QCOMPARE(budgetOf(QStringLiteral("absent")).preparedMax, 2);
+        QTRY_VERIFY_WITH_TIMEOUT(orderOf(env, Domain::Session).isEmpty(), 20000);
+    }
+
+    //! A post short of temporary room waits, said once, nothing written for
+    //! it nor deleted to make room (lot C6.8).
+    void aPostShortOfTemporaryRoomWaits()
+    {
+        Env env;
+        QString error;
+        QVERIFY2(env.start(&error, {}, QStringLiteral("QUEUE_TMP_MARGIN = 1000000000\n")),
+                 qPrintable(error));
+        FakeRar rar(QStringLiteral("write=40000"));
+        PostingJobOptions options = packedPost(env, QStringLiteral("roomless"));
+        options.obfuscateFileName = false;
+        const NgPost::QueueAdmission admission = env.ngPost->admitPost(options, Origin::Cli);
+        QVERIFY(admission.accepted);
+        const qint64 id = admission.postId;
+        queue::PostQueue *queue = env.ngPost->postQueue();
+        QTRY_COMPARE_WITH_TIMEOUT(queue->find(id) ? queue->find(id)->blocked.code : QString(),
+                                  QStringLiteral("resources"),
+                                  10000);
+        QVERIFY(env.ngPost->resourcesSaidForTest(id));
+        const QVariantMap params = queue->find(id)->blocked.params;
+        QCOMPARE(params.value(QStringLiteral("root")).toString(),
+                 QFileInfo(options.tmpPath).canonicalFilePath());
+        QVERIFY(params.value(QStringLiteral("free")).toLongLong() >= 0);
+        QVERIFY(params.value(QStringLiteral("required")).toLongLong()
+                > params.value(QStringLiteral("free")).toLongLong());
+        QVERIFY(QDir(options.tmpPath)
+                    .entryList({ QStringLiteral("ngpost-*") }, QDir::Dirs | QDir::Hidden)
+                    .isEmpty());
+        QVERIFY(QFileInfo::exists(options.files.first().absoluteFilePath()));
+        QCOMPARE(env.mock.receivedArticles().size(), 0);
+        QCOMPARE(queue->find(id)->lifecycle, Lifecycle::Queued);
+    }
+
     void aPreparationRootIsChosenBeforeItsSet()
     {
         Env env;
@@ -1697,8 +1779,10 @@ private slots:
         PersistedSource huge;
         huge.sizeBytes = Q_INT64_C(1) << 60;
         entry.options.sources = { huge };
+        entry.sourceBytes = huge.sizeBytes; // as its admission records it
         QCOMPARE(env.ngPost->preparationRoot(entry), QFileInfo(disk).canonicalFilePath());
         entry.options.sources.clear();
+        entry.sourceBytes = 0;
         entry.options.job.doCompress = false; // nothing prepared: TMP_DIR as before
         QCOMPARE(env.ngPost->preparationRoot(entry), QFileInfo(disk).canonicalFilePath());
     }

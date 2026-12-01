@@ -35,21 +35,29 @@ private:
         PostQueue queue{ &store, QStringLiteral("session") };
         FakeQueueExecutor executor;
         std::unique_ptr<QueueScheduler> scheduler;
-        qint64 freeBytes = -1; //!< < 0: unlimited
+        qint64 freeBytes = -1;    //!< < 0: unlimited
+        bool freeUnknown = false; //!< the free space cannot be told
 
-        explicit Fixture(int preparedMax = 2)
+        explicit Fixture(int preparedMax = 2, int recheckMs = 60 * 1000)
         {
             QueueScheduler::Budget budget;
             budget.preparedMax = preparedMax;
             budget.marginBytes = 100;
-            budget.freeBytes = [this](const QString &) {
+            budget.freeBytes = [this](const QString &) -> qint64 {
+                if (freeUnknown)
+                    return -1;
                 return freeBytes < 0 ? std::numeric_limits<qint64>::max() : freeBytes;
             };
+            budget.recheckMs = recheckMs;
             scheduler = std::make_unique<QueueScheduler>(&queue, &executor, budget);
         }
-        qint64 add(const QString &name, bool compress = false, bool par2 = false)
+        qint64 add(const QString &name,
+                   bool compress = false,
+                   bool par2 = false,
+                   qint64 bytes = 1000)
         {
-            return queue.submit(makeOptions(name, compress, par2), Origin::Auto).postIds.value(0);
+            return queue.submit(makeOptions(name, compress, par2, bytes), Origin::Auto)
+                .postIds.value(0);
         }
         Lifecycle state(qint64 id) const { return queue.find(id)->lifecycle; }
         //! Runs every step of the preparation of @p id to success.
@@ -186,7 +194,7 @@ private slots:
         settle();
         QCOMPARE(f.queue.find(a)->blocked.code, QStringLiteral("resources"));
         QCOMPARE(f.executor.count(Kind::Prepare), 0);
-        f.freeBytes = 10000;
+        f.freeBytes = 1'000'000;
         f.queue.setRevalidateFunction([](const QueueEntry &) { return BlockReason{}; });
         QVERIFY(f.queue.revalidate(a, f.queue.view()).ok());
         settle();
@@ -1349,6 +1357,135 @@ private slots:
         QCOMPARE(f.state(a), Lifecycle::Queued);
     }
 
+    // --- the temporary space (lot C6.8) ------------------------------------------------------
+
+    //! The required one ignores the count of posts prepared ahead, never the
+    //! room; anticipation stops at QUEUE_PREPARED_MAX, 0, 1 or 2.
+    void anticipationStopsAtTheCountOfPreparedPosts()
+    {
+        for (int cap : { 0, 1, 2 }) {
+            Fixture f(cap);
+            const qint64 a = f.add(QStringLiteral("a"));
+            const QList<qint64> next{ f.add(QStringLiteral("b"), true),
+                                      f.add(QStringLiteral("c"), true),
+                                      f.add(QStringLiteral("d"), true) };
+            settle();
+            QVERIFY(f.executor.ackTransferStarted(a));
+            settle();
+            for (qint64 id : next)
+                f.finishPreparation(id);
+            int prepared = 0;
+            for (qint64 id : next)
+                prepared += f.state(id) == Lifecycle::Prepared ? 1 : 0;
+            QCOMPARE(prepared, cap);
+            QCOMPARE(f.state(next.at(cap)), Lifecycle::Queued); // waits, not blocked
+            QVERIFY(!f.queue.find(next.at(cap))->blocked.isBlocked());
+        }
+    }
+
+    //! A head short of room waits, blocked "resources" with what it needs and
+    //! what is free, nothing deleted; room come back with no event of the
+    //! queue, it goes on by itself.
+    void aHeadShortOfRoomGoesOnByItselfOnceThereIsRoom()
+    {
+        Fixture f(2, 20);
+        f.freeBytes = 50'000;
+        const qint64 a = f.add(QStringLiteral("a"), true);
+        settle();
+        const BlockReason blocked = f.queue.find(a)->blocked;
+        QCOMPARE(blocked.code, QStringLiteral("resources"));
+        QCOMPARE(blocked.params.value(QStringLiteral("required")).toLongLong(),
+                 1000 + QueueResourceGuard::kPerFileOverhead + 100);
+        QCOMPARE(blocked.params.value(QStringLiteral("free")).toLongLong(), qint64(50'000));
+        QCOMPARE(f.executor.count(Kind::Prepare), 0);
+        QCOMPARE(f.executor.count(Kind::Interrupt), 0);
+        f.freeBytes = 1'000'000; // freed by someone else: no event of the queue
+        QTRY_COMPARE(f.state(a), Lifecycle::Preparing);
+        QVERIFY(!f.queue.find(a)->blocked.isBlocked());
+    }
+
+    //! A room that cannot be told fits nothing: the head waits for it.
+    void aRoomThatCannotBeToldStartsNothing()
+    {
+        Fixture f;
+        f.freeUnknown = true;
+        const qint64 a = f.add(QStringLiteral("a"), false, true);
+        settle();
+        QCOMPARE(f.queue.find(a)->blocked.code, QStringLiteral("resources"));
+        QCOMPARE(f.queue.find(a)->blocked.params.value(QStringLiteral("free")).toLongLong(),
+                 qint64(-1));
+        QCOMPARE(f.executor.count(Kind::Prepare), 0);
+        f.freeUnknown = false;
+        f.scheduler->reevaluate();
+        settle();
+        QCOMPARE(f.state(a), Lifecycle::Preparing);
+    }
+
+    //! Anticipation short of room just waits, never blocked: it is only ahead.
+    void anticipationShortOfRoomJustWaits()
+    {
+        Fixture f(2, 20);
+        const qint64 a = f.add(QStringLiteral("a"));
+        const qint64 b = f.add(QStringLiteral("b"), true);
+        f.freeBytes = 1000;
+        settle();
+        QVERIFY(f.executor.ackTransferStarted(a));
+        settle();
+        QCOMPARE(f.state(b), Lifecycle::Queued);
+        QVERIFY(!f.queue.find(b)->blocked.isBlocked());
+        f.freeBytes = -1;
+        QTRY_COMPARE(f.state(b), Lifecycle::Preparing);
+    }
+
+    //! "Post now": the preparation under way gives way only to a target that
+    //! fits once it stopped.
+    void aTargetTooBigNeverInterruptsAPreparation()
+    {
+        Fixture f;
+        const qint64 a = f.add(QStringLiteral("a"));
+        const qint64 b = f.add(QStringLiteral("b"), true);
+        const qint64 c = f.add(QStringLiteral("c"), true, false, 5'000'000);
+        settle();
+        QVERIFY(f.executor.ackTransferStarted(a));
+        settle();
+        QCOMPARE(f.state(b), Lifecycle::Preparing);
+        f.freeBytes = 1'000'000; // c's archives would not fit
+        QVERIFY(f.queue.postNow(c, f.queue.view()).ok());
+        settle();
+        QCOMPARE(f.executor.count(Kind::Interrupt, b), 0);
+        QCOMPARE(f.state(b), Lifecycle::Preparing);
+        // What b has still to write is no reason to keep c out: b stops.
+        f.freeBytes = 5'100'000;
+        f.scheduler->reevaluate();
+        settle();
+        QVERIFY(f.executor.last(Kind::Interrupt, b));
+    }
+
+    //! A tool that failed where the post no longer fits: it waits for room,
+    //! and goes on once there is; any other failure stays a failure.
+    void aToolFailureWaitsForRoomOnlyWhenThePostNoLongerFits()
+    {
+        Fixture f;
+        f.scheduler->setPreparationFailurePolicy(QueueScheduler::PreparationFailure::Retire);
+        const qint64 a = f.add(QStringLiteral("a"), true);
+        settle();
+        QCOMPARE(f.state(a), Lifecycle::Preparing);
+        f.freeBytes = 2000; // filled by someone else meanwhile
+        QVERIFY(f.executor.ackStep(a, false, 0, QStringLiteral("rar: disk full")));
+        settle();
+        QVERIFY(f.queue.find(a)); // not failed
+        QCOMPARE(f.state(a), Lifecycle::Queued);
+        QCOMPARE(f.queue.find(a)->blocked.code, QStringLiteral("resources"));
+        f.freeBytes = -1;
+        f.scheduler->reevaluate();
+        settle();
+        QCOMPARE(f.state(a), Lifecycle::Preparing);
+        // Room enough, the tool failed all the same: no wait, a failure.
+        QVERIFY(f.executor.ackStep(a, false, 0, QStringLiteral("rar: bad switch")));
+        settle();
+        QVERIFY(!f.queue.find(a));
+    }
+
     // --- QueueResourceGuard (lot C6.7) -----------------------------------------------------
 
     //! What a preparation writes: archives about the size of their sources,
@@ -1372,7 +1509,8 @@ private slots:
         QCOMPARE(QueueResourceGuard::estimate(entry), 0);
         entry.options.job.doCompress = true;
         entry.sourceBytes = 0;
-        QCOMPARE(QueueResourceGuard::estimate(entry), -1); // cannot be told
+        QCOMPARE(QueueResourceGuard::estimate(entry), -1);     // cannot be told
+        QCOMPARE(QueueResourceGuard::estimate(entry, 0), per); // measured: nothing there
         // Saturated, never negative.
         entry.sourceBytes = std::numeric_limits<qint64>::max() / 2 + 1;
         entry.options.job.doPar2 = true;

@@ -4803,6 +4803,30 @@ Your active configuration file is:
         <source>## (with a window: ask by default, restored and paused; without one: never, kept apart and not run)</source>
         <translation>## （有窗口时：默认 ask，恢复并暂停；无窗口时：never，搁置且不执行）</translation>
     </message>
+    <message>
+        <source>%1 waits: the free space of %2 cannot be read. It goes on by itself once it can.</source>
+        <translation>%1 正在等待：无法读取 %2 的可用空间。一旦可以读取，它会自行继续。</translation>
+    </message>
+    <message>
+        <source>%1 waits for room in %2: %3 needed with the margin of QUEUE_TMP_MARGIN, %4 free. It goes on by itself once there is room.</source>
+        <translation>%1 正在等待 %2 中的空间：含 QUEUE_TMP_MARGIN 余量需要 %3，可用 %4。一旦有空间，它会自行继续。</translation>
+    </message>
+    <message>
+        <source>QUEUE_PREPARED_MAX must be a whole number, 0 or more.</source>
+        <translation>QUEUE_PREPARED_MAX 必须是 0 或更大的整数。</translation>
+    </message>
+    <message>
+        <source>QUEUE_TMP_MARGIN must be a number of MB, 0 or more.</source>
+        <translation>QUEUE_TMP_MARGIN 必须是 0 或更大的 MB 数。</translation>
+    </message>
+    <message>
+        <source>## Queue: with PREPARE_PACKING, how many posts are prepared ahead while another one is posted (default: 2)</source>
+        <translation>## 队列：启用 PREPARE_PACKING 时，在发送一个帖子的同时预先准备多少个帖子（默认：2）</translation>
+    </message>
+    <message>
+        <source>## Queue: free space (MB) kept on the temporary folder; a post that would take it waits</source>
+        <translation>## 队列：临时文件夹中保留的可用空间（MB）；会占用该空间的帖子将等待</translation>
+    </message>
 </context>
 <context>
     <name>NntpCheckCon</name>

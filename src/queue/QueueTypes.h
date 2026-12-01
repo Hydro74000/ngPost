@@ -92,6 +92,9 @@ constexpr const char *kHistoryFlushPending = "history_flush_pending";
 constexpr const char *kStepSourcesPending = "sources_pending";
 //! The prepared files are no longer the ones recorded (lot C5.8): never posted.
 constexpr const char *kPreparedFilesChanged = "prepared_files_changed";
+//! Block code of a preparation the temporary space cannot hold (lot C6.8):
+//! lifted by the scheduler itself once it fits.
+constexpr const char *kResourcesBlock = "resources";
 QString stepError(const char *code, const QString &text);
 bool stepErrorIs(const QString &error, const char *code);
 

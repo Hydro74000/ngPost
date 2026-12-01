@@ -4802,6 +4802,30 @@ O seu ficheiro de configuração activo é:
         <source>## (with a window: ask by default, restored and paused; without one: never, kept apart and not run)</source>
         <translation>## (com janela: ask por omissão, restauradas e em pausa; sem janela: never, postas à parte e não executadas)</translation>
     </message>
+    <message>
+        <source>%1 waits: the free space of %2 cannot be read. It goes on by itself once it can.</source>
+        <translation>%1 aguarda: não é possível ler o espaço livre de %2. Continua por si só assim que for possível.</translation>
+    </message>
+    <message>
+        <source>%1 waits for room in %2: %3 needed with the margin of QUEUE_TMP_MARGIN, %4 free. It goes on by itself once there is room.</source>
+        <translation>%1 aguarda espaço em %2: são necessários %3 com a margem de QUEUE_TMP_MARGIN, %4 livres. Continua por si só assim que houver espaço.</translation>
+    </message>
+    <message>
+        <source>QUEUE_PREPARED_MAX must be a whole number, 0 or more.</source>
+        <translation>QUEUE_PREPARED_MAX deve ser um número inteiro, 0 ou mais.</translation>
+    </message>
+    <message>
+        <source>QUEUE_TMP_MARGIN must be a number of MB, 0 or more.</source>
+        <translation>QUEUE_TMP_MARGIN deve ser um número de MB, 0 ou mais.</translation>
+    </message>
+    <message>
+        <source>## Queue: with PREPARE_PACKING, how many posts are prepared ahead while another one is posted (default: 2)</source>
+        <translation>## Fila: com PREPARE_PACKING, quantas publicações são preparadas antecipadamente enquanto outra é enviada (por omissão: 2)</translation>
+    </message>
+    <message>
+        <source>## Queue: free space (MB) kept on the temporary folder; a post that would take it waits</source>
+        <translation>## Fila: espaço livre (MB) mantido na pasta temporária; uma publicação que o ocuparia aguarda</translation>
+    </message>
 </context>
 <context>
     <name>NntpCheckCon</name>

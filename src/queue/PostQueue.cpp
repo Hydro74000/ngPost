@@ -905,6 +905,20 @@ bool PostQueue::engineBlock(qint64 postId, const BlockReason &reason, Lifecycle 
     return true;
 }
 
+bool PostQueue::engineUnblock(qint64 postId, const QString &code)
+{
+    if (!_entries.contains(postId))
+        return true;
+    QueueEntry entry = _entries.value(postId);
+    if (entry.blocked.code != code)
+        return true;
+    entry.blocked = {};
+    ++entry.recipeRevision;
+    QueueTransaction tx;
+    tx.upserts << entry;
+    return apply(tx);
+}
+
 bool PostQueue::engineMarkStuck(qint64 postId, const BlockReason &reason)
 {
     if (!_entries.contains(postId))

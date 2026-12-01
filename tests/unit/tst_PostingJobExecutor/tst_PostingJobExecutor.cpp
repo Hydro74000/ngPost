@@ -1119,7 +1119,7 @@ private slots:
         QVERIFY2(env.start(&error), qPrintable(error));
         QVERIFY(refuseToolStates(env.dbPath(), QStringLiteral("stopped_verified")));
         QueueScheduler::Budget budget;
-        budget.rootFor = [&env](const QueueEntry &) { return env.tmpRoot(); };
+        budget.rootFor = [&env](const QueueEntry &, qint64) { return env.tmpRoot(); };
         QueueScheduler scheduler(env.queue.get(), env.executor.get(), budget);
         const qint64 id = env.submit(env.post(QStringLiteral("unended"), true, false, 64000, true));
         QTRY_VERIFY_WITH_TIMEOUT(scheduler.isTechnicallyPaused(), 15000);
@@ -1162,7 +1162,7 @@ private slots:
         QVERIFY2(env.start(&error, QStringLiteral("pid=%1;sleep=30000").arg(pidFile)),
                  qPrintable(error));
         QueueScheduler::Budget budget;
-        budget.rootFor = [&env](const QueueEntry &) { return env.tmpRoot(); };
+        budget.rootFor = [&env](const QueueEntry &, qint64) { return env.tmpRoot(); };
         QueueScheduler scheduler(env.queue.get(), env.executor.get(), budget);
         const qint64 id = env.submit(env.post(QStringLiteral("lost"), true, false, 64000, true));
         QTRY_VERIFY_WITH_TIMEOUT(!env.queue->find(id)->artifacts.isNull(), 10000);
@@ -1533,7 +1533,7 @@ private slots:
         QString error;
         QVERIFY2(env.start(&error, rar), qPrintable(error));
         QueueScheduler::Budget budget;
-        budget.rootFor = [&env](const QueueEntry &) { return env.tmpRoot(); };
+        budget.rootFor = [&env](const QueueEntry &, qint64) { return env.tmpRoot(); };
         QueueScheduler scheduler(env.queue.get(), env.executor.get(), budget);
         // Even where a failed preparation retires its post (the command line).
         scheduler.setPreparationFailurePolicy(QueueScheduler::PreparationFailure::Retire);

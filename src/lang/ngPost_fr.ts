@@ -4793,6 +4793,30 @@ Votre fichier de configuration actif est :
         <source>## (with a window: ask by default, restored and paused; without one: never, kept apart and not run)</source>
         <translation>## (avec une fenêtre : ask par défaut, restaurés et en pause ; sans fenêtre : never, mis de côté et non exécutés)</translation>
     </message>
+    <message>
+        <source>%1 waits: the free space of %2 cannot be read. It goes on by itself once it can.</source>
+        <translation>%1 attend : l&apos;espace libre de %2 ne peut pas être lu. Il reprend de lui-même dès qu&apos;il peut l&apos;être.</translation>
+    </message>
+    <message>
+        <source>%1 waits for room in %2: %3 needed with the margin of QUEUE_TMP_MARGIN, %4 free. It goes on by itself once there is room.</source>
+        <translation>%1 attend de la place dans %2 : %3 nécessaires avec la marge de QUEUE_TMP_MARGIN, %4 libres. Il reprend de lui-même dès qu&apos;il y a la place.</translation>
+    </message>
+    <message>
+        <source>QUEUE_PREPARED_MAX must be a whole number, 0 or more.</source>
+        <translation>QUEUE_PREPARED_MAX doit être un nombre entier, 0 ou plus.</translation>
+    </message>
+    <message>
+        <source>QUEUE_TMP_MARGIN must be a number of MB, 0 or more.</source>
+        <translation>QUEUE_TMP_MARGIN doit être un nombre de Mo, 0 ou plus.</translation>
+    </message>
+    <message>
+        <source>## Queue: with PREPARE_PACKING, how many posts are prepared ahead while another one is posted (default: 2)</source>
+        <translation>## File : avec PREPARE_PACKING, combien de posts sont préparés d&apos;avance pendant qu&apos;un autre est envoyé (par défaut : 2)</translation>
+    </message>
+    <message>
+        <source>## Queue: free space (MB) kept on the temporary folder; a post that would take it waits</source>
+        <translation>## File : espace libre (Mo) gardé sur le dossier temporaire ; un post qui l&apos;entamerait attend</translation>
+    </message>
 </context>
 <context>
     <name>NntpCheckCon</name>

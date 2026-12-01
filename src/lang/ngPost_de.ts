@@ -4803,6 +4803,30 @@ Ihre aktive Konfigurationsdatei ist:
         <source>## (with a window: ask by default, restored and paused; without one: never, kept apart and not run)</source>
         <translation>## (mit Fenster: standardmäßig ask, wiederhergestellt und pausiert; ohne Fenster: never, beiseitegelegt und nicht ausgeführt)</translation>
     </message>
+    <message>
+        <source>%1 waits: the free space of %2 cannot be read. It goes on by itself once it can.</source>
+        <translation>%1 wartet: Der freie Speicherplatz von %2 kann nicht gelesen werden. Es geht von selbst weiter, sobald er gelesen werden kann.</translation>
+    </message>
+    <message>
+        <source>%1 waits for room in %2: %3 needed with the margin of QUEUE_TMP_MARGIN, %4 free. It goes on by itself once there is room.</source>
+        <translation>%1 wartet auf Platz in %2: %3 benötigt mit der Reserve von QUEUE_TMP_MARGIN, %4 frei. Es geht von selbst weiter, sobald Platz da ist.</translation>
+    </message>
+    <message>
+        <source>QUEUE_PREPARED_MAX must be a whole number, 0 or more.</source>
+        <translation>QUEUE_PREPARED_MAX muss eine ganze Zahl sein, 0 oder mehr.</translation>
+    </message>
+    <message>
+        <source>QUEUE_TMP_MARGIN must be a number of MB, 0 or more.</source>
+        <translation>QUEUE_TMP_MARGIN muss eine Anzahl MB sein, 0 oder mehr.</translation>
+    </message>
+    <message>
+        <source>## Queue: with PREPARE_PACKING, how many posts are prepared ahead while another one is posted (default: 2)</source>
+        <translation>## Warteschlange: mit PREPARE_PACKING, wie viele Posts im Voraus vorbereitet werden, während ein anderer gesendet wird (Standard: 2)</translation>
+    </message>
+    <message>
+        <source>## Queue: free space (MB) kept on the temporary folder; a post that would take it waits</source>
+        <translation>## Warteschlange: freier Speicherplatz (MB), der im temporären Ordner frei bleibt; ein Post, der ihn belegen würde, wartet</translation>
+    </message>
 </context>
 <context>
     <name>NntpCheckCon</name>

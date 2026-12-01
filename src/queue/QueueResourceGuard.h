@@ -8,7 +8,8 @@
 //     sources (the higher of the one recorded at its admission and the one
 //     measured now: a source that grows takes the higher), its archives and
 //     its PAR2 percentage, plus a fixed margin per file; every sum saturates.
-//     Unknown sources give an unknown estimate: nothing is started on it.
+//     Sources neither measured nor recorded give an unknown estimate: nothing
+//     is started on it.
 //   - occupied(): the bytes every set not discarded holds, of any session,
 //     on a storage. Said, never taken off the free space: that space already
 //     reflects them.
