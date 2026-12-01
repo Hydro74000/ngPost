@@ -71,7 +71,7 @@ tst_SourceMoves               24  Linux
 tst_PathKey                   11  Linux
 tst_AtomicPublish             11  Linux
 tst_ExternalToolProcess       18  Linux
-tst_NgPostQueue               90  Linux
+tst_NgPostQueue               91  Linux
 tst_RandomToken                3  Linux
 tst_SecretMasker              22  Linux
 tst_UpdateChecker             46  Linux
@@ -117,7 +117,7 @@ tst_SourceMoves               24  Darwin
 tst_PathKey                   11  Darwin
 tst_AtomicPublish             11  Darwin
 tst_ExternalToolProcess       10  Darwin
-tst_NgPostQueue               87  Darwin
+tst_NgPostQueue               88  Darwin
 tst_RandomToken                3  Darwin
 tst_SecretMasker              22  Darwin
 tst_UpdateChecker             46  Darwin

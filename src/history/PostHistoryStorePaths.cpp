@@ -509,11 +509,12 @@ bool PostHistoryStore::recordOutputIdentity(qint64 postId,
 bool PostHistoryStore::_sourcesAsAdmitted(const PersistedQueueOptions &options, QString *error)
 {
     for (const PersistedSource &source : options.sources) {
-        const auto admitted = options.admittedTargets.constFind(source.path);
-        if (admitted == options.admittedTargets.cend())
+        const auto admitted = options.admittedSources.constFind(source.path);
+        if (admitted == options.admittedSources.cend())
             continue;
-        const auto now = resourceIdentity(source.path);
-        if (!now || !now->sameEntry(*admitted)) {
+        // The entry itself too: a folder moved over the link that led to it
+        // is the same folder, not the same source (review 77.1).
+        if (!PathIdentity::of(source.path).unchanged(*admitted)) {
             _refused = queue::CommitRefusal::SourceChanged;
             if (error)
                 *error = QStringLiteral("source_changed: %1").arg(source.path);

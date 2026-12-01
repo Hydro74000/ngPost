@@ -1127,7 +1127,7 @@
 63	src/history/PostHistoryStorePaths.cpp	PostHistoryStore::_reservePathsIn( QSqlDatabase & db , qint64 postId , const QString & runId , const QList<PathRef> & refs , QString * error , bool * contention)
 72	src/history/PostHistoryStorePaths.cpp	PostHistoryStore::_settleDestination( QSqlDatabase & db , queue :: QueueEntry & entry , QList<PathRef> * refs , bool * chosen , QString * error)
 40	src/history/PostHistoryStorePaths.cpp	PostHistoryStore::_sourceRefs( const PersistedQueueOptions & options , QList<PathRef> * refs , QString * error)
-16	src/history/PostHistoryStorePaths.cpp	PostHistoryStore::_sourcesAsAdmitted( const PersistedQueueOptions & options , QString * error)
+17	src/history/PostHistoryStorePaths.cpp	PostHistoryStore::_sourcesAsAdmitted( const PersistedQueueOptions & options , QString * error)
 31	src/history/PostHistoryStorePaths.cpp	PostHistoryStore::_writeNzbPublication( qint64 postId , const NzbPublication & publication , QString * error)
 10	src/history/PostHistoryStorePaths.cpp	PostHistoryStore::confirmNzbPublication( qint64 postId , const QString & path , const QString & identityJson , QString * error)
 30	src/history/PostHistoryStorePaths.cpp	PostHistoryStore::livePathRefs( qint64 postId , QString * error)

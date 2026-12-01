@@ -1714,16 +1714,40 @@ private slots:
         QVERIFY(!env.ngPost->postQueue() || env.ngPost->postQueue()->order().isEmpty());
     }
 
-    //! A file replaced while its admission waited for the history, another
-    //! process holding it, after every check ngPost makes itself: never
-    //! recorded for this post (reviews 75.1, 76.5).
-    void aFileReplacedWhileTheHistoryIsBusyIsNotRecordedForIt()
+    void aSourceReplacedWhileTheHistoryIsBusyIsNotRecordedForIt_data()
     {
+        QTest::addColumn<bool>("folderOverItsLink");
+        QTest::newRow("a file, same size and time") << false;
+        QTest::newRow("a folder moved over the link to it") << true; // 77.1
+    }
+
+    //! A source replaced while its admission waited for the history, another
+    //! process holding it, after every check ngPost makes itself: never
+    //! recorded for this post, even the very folder a link led to, moved over
+    //! that link (reviews 75.1, 76.5, 77.1).
+    void aSourceReplacedWhileTheHistoryIsBusyIsNotRecordedForIt()
+    {
+        QFETCH(bool, folderOverItsLink);
         Env env;
         QString error;
         QVERIFY2(env.start(&error), qPrintable(error));
-        const PostingJobOptions options = env.post(QStringLiteral("busy"));
+        PostingJobOptions options = env.post(QStringLiteral("busy"));
         const QString path = options.files.first().absoluteFilePath();
+        const QString folder = env.root + QStringLiteral("/real-folder");
+        const QString link = env.root + QStringLiteral("/linked-folder");
+        std::function<bool()> replace = [path] { return replaceKeepingSizeAndTime(path); };
+        if (folderOverItsLink) {
+#ifdef Q_OS_WIN
+            QSKIP("a symbolic link needs a privilege Windows rarely grants");
+#else
+            QVERIFY(QDir().mkpath(folder));
+            QVERIFY(QFile::copy(path, folder + QStringLiteral("/inside.bin")));
+            QVERIFY(QFile::link(folder, link));
+            options.files = { QFileInfo(link) };
+            options.inputPaths = { link };
+            replace = [folder, link] { return QFile::remove(link) && QDir().rename(folder, link); };
+#endif
+        }
         const QString database = env.dbPath();
         std::atomic<int> held{ 0 };         // 1 held, -1 could not
         std::atomic<bool> checked{ false }; // the admission made its own checks
@@ -1740,7 +1764,7 @@ private slots:
                     held = 1;
                     for (int waited = 0; !checked && waited < 3000; waited += 5)
                         QThread::msleep(5);
-                    replaced = checked && replaceKeepingSizeAndTime(path);
+                    replaced = checked && replace();
                     q.exec(QStringLiteral("COMMIT"));
                 }
             }

@@ -78,9 +78,10 @@ struct PersistedQueueOptions
     //! before this post runs after a restoration (e.g. "rarArgs").
     QStringList omittedFields;
 
-    //! Never stored: what each source path led to when its admission checked
-    //! it, checked again once the history is held (review 75.1).
-    QHash<QString, NativeFileIdentity> admittedTargets;
+    //! Never stored: what each source path named, and led to, when its
+    //! admission checked it; checked again once the history is held (reviews
+    //! 75.1, 77.1).
+    QHash<QString, PathIdentity> admittedSources;
 };
 
 namespace optionscodec

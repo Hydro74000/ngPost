@@ -977,7 +977,7 @@ NgPost::QueueAdmission NgPost::admitPost(const PostingJobOptions &options,
     // file while this one waits for it (review 75.1).
     for (const auto &[path, before] : std::as_const(seen))
         if (before.target)
-            recipe.admittedTargets.insert(path, *before.target);
+            recipe.admittedSources.insert(path, before); // the entry and where it leads (77.1)
 #ifdef NGPOST_TESTING
     if (_beforeQueueCommitForTest)
         _beforeQueueCommitForTest(); // what another process may do meanwhile

@@ -464,18 +464,18 @@ private slots:
 
     //! What an admission checked is for it only: never kept with its entry,
     //! so a duplicate is checked as itself (review 76.3).
-    void admittedTargetsAreNotKeptWithTheEntry()
+    void admittedSourcesAreNotKeptWithTheEntry()
     {
         Fixture f;
         PersistedQueueOptions options = makeOptions(QStringLiteral("a"), false);
-        options.admittedTargets.insert(QStringLiteral("/somewhere/a.bin"), NativeFileIdentity{});
+        options.admittedSources.insert(QStringLiteral("/somewhere/a.bin"), PathIdentity{});
         const QueueCommandResult r = f.queue.submit(options, Origin::Quick);
         QVERIFY(r.ok());
         const qint64 a = r.postIds.value(0);
-        QVERIFY(f.queue.find(a)->options.admittedTargets.isEmpty());
+        QVERIFY(f.queue.find(a)->options.admittedSources.isEmpty());
         const QueueCommandResult copy = f.queue.duplicate(a, f.v());
         QVERIFY(copy.ok());
-        QVERIFY(f.queue.find(copy.postIds.value(0))->options.admittedTargets.isEmpty());
+        QVERIFY(f.queue.find(copy.postIds.value(0))->options.admittedSources.isEmpty());
     }
 
     void duplicateWaitsForSourcesStillRenamed()

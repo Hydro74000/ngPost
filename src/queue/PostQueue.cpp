@@ -293,7 +293,7 @@ bool PostQueue::apply(const QueueTransaction &transaction, QueueCommit *result)
             entry.postId = commit.assignedIds.value(entry.postId);
         // What its admission checked is for that admission only: a duplicate
         // or any later write is checked as itself (review 76.3).
-        entry.options.admittedTargets.clear();
+        entry.options.admittedSources.clear();
         _entries.insert(entry.postId, entry);
         changedIds << entry.postId;
     }
