@@ -1673,8 +1673,8 @@ void NgPost::onRefreshprogressbarBar()
 #endif
     if (_activeJob)
     {
-        nbArticlesTotal    = _activeJob->nbArticlesTotal();
-        nbArticlesUploaded = _activeJob->nbArticlesUploaded();
+        nbArticlesTotal = _activeJob->nbArticlesOfPost();
+        nbArticlesUploaded = _activeJob->nbArticlesDone();
         avgSpeed           = _activeJob->avgSpeed();
 #ifdef __COMPUTE_IMMEDIATE_SPEED__
         immediateSpeed     = _activeJob->immediateSpeed();
@@ -2558,7 +2558,7 @@ qDebug() << "[MB_TRACE][Issue#82][NgPost::onPostingJobFinished] job: " << job
 void NgPost::_recordFinishedJob(PostingJob *job)
 {
 #ifdef __USE_HMI__
-    if (_hmi && !job->widget())
+    if (_hmi && job->reportsToAutoTab())
         _hmi->autoWidget()->updateFinishedJob(job->getFirstOriginalFile(),
                                               job->nbArticlesTotal(),
                                               job->nbArticlesUploaded(),

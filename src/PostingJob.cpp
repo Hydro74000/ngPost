@@ -296,6 +296,7 @@ PostingJob::PostingJob(NgPost *ngPost,
                             : (options.resumeHistoryPostId == 0 ? ngPost->articleSize() : 0))
     , _files(options.files)
     , _postWidget(postWidget)
+    , _reportsToAutoTab(postWidget == nullptr)
     ,
 
     _extProc(nullptr)
@@ -472,10 +473,25 @@ void PostingJob::_connectJobSignals()
             Qt::QueuedConnection);
 }
 
+void PostingJob::attachWidget(PostingWidget *postWidget)
+{
+#ifdef __USE_HMI__
+    if (_postWidget || !postWidget)
+        return;
+    _postWidget = postWidget;
+    _connectWidgetSignals();
+#else
+    Q_UNUSED(postWidget)
+#endif
+}
+
 #ifdef __USE_HMI__
 void PostingJob::_connectWidgetSignals()
 {
     if (_postWidget) {
+        // A tab out of the bar goes with its post (lot C7a.6): never followed
+        // once it is gone.
+        connect(_postWidget, &QObject::destroyed, this, [this] { _postWidget = nullptr; });
         connect(this,
                 &PostingJob::filePosted,
                 _postWidget,
@@ -2418,8 +2434,24 @@ bool PostingJob::_initPosting()
         _filesToUpload.enqueue(nntpFile);
         _nbArticlesTotal += nntpFile->nbArticles();
     }
-    emit articlesNumber(_nbArticlesTotal);
+    _countArticlesPostedBefore();
+    emit articlesNumber(nbArticlesOfPost()); // the range of its progress bar
     return true;
+}
+
+void PostingJob::_countArticlesPostedBefore()
+{
+    if (!_resumeFromHistory)
+        return;
+    // Its progress is the whole post's: a resume does not start from 0 %.
+    for (const NntpFile *nntpFile : std::as_const(_filesToUpload)) {
+        const ResumeFileState state = _resumeFileStatesByPath.value(nntpFile->path());
+        if (state.historyFileId)
+            _nbArticlesConfirmedBefore += static_cast<uint>(state.postedParts.size());
+    }
+    for (const uint nbArticles : std::as_const(_options.resumeCompletedFiles))
+        _nbArticlesOfCompletedFiles += nbArticles;
+    _nbArticlesConfirmedBefore += _nbArticlesOfCompletedFiles;
 }
 
 void PostingJob::_abortBeforeTransfer(bool keepResumeResumable)

@@ -37,11 +37,11 @@ void PostingJobExecutor::reportProgress()
         if (!job || it->phase != Phase::Transferring)
             continue;
         transferring = true;
-        const uint total = job->nbArticlesTotal();
+        // Over the whole post: a resume does not start again from 0 %.
+        const uint total = job->nbArticlesOfPost();
         const int percent = total == 0
             ? 0
-            : static_cast<int>(
-                  qMin<quint64>(100, quint64(job->nbArticlesUploaded()) * 100 / total));
+            : static_cast<int>(qMin<quint64>(100, quint64(job->nbArticlesDone()) * 100 / total));
         emit progress(it.key(), percent, job->bytesPerSecond());
     }
     if (!transferring)

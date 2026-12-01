@@ -1,12 +1,13 @@
 // Copyright (C) 2026 Hydro74000 <acymap@gmail.com>
 //========================================================================
 //
-// MainWindow side of the queue manager drawer (plan_queue.md §4.1, §4.2):
-// a third pane of the vertical splitter, a "Queue (N)" button and a blocked
-// badge at the left of the progress bar, enlarge / detach / fold.
+// MainWindow side of the queue manager (plan_queue.md §4.1, §4.2, D1 and
+// D12 as revised on 2026-12-01): a "Queue" tab pinned at the right of the
+// post tabs, a "Queue (N)" button and a blocked badge at the left of the
+// progress bar. The post tabs prepare: a post the queue runs leaves the bar,
+// and "Open" brings its tab back.
 //
-// J0: until the engine is wired (lot C3), the drawer exists only with the
-// development variable NGPOST_QUEUE_PREVIEW and runs on a simulation.
+// NGPOST_QUEUE_PREVIEW shows the same tab on a simulation.
 //
 //========================================================================
 
@@ -14,79 +15,65 @@
 #include "ui_MainWindow.h"
 
 #include "NgPost.h"
+#include "PostingWidget.h"
 #include "QueueIcons.h"
 #include "QueuePanel.h"
 #include "QueueTableModel.h"
+#include "history/PostHistoryService.h"
 #include "queue/PostQueue.h"
 #include "queue/QueuePreview.h"
 
 #include <QCheckBox>
-#include <QEvent>
 #include <QFileDialog>
 #include <QHBoxLayout>
-#include <QPushButton>
+#include <QLabel>
 #include <QMessageBox>
+#include <QPushButton>
+#include <QTabBar>
 #include <QToolButton>
+#include <QVBoxLayout>
 
 #include <memory>
-#include <numeric>
 #include <optional>
 
-namespace
-{
-
-//! Re-docks the detached drawer when its window is closed.
-class RedockOnClose : public QObject
-{
-public:
-    RedockOnClose(QObject *parent, std::function<void()> redock)
-        : QObject(parent)
-        , _redock(std::move(redock))
-    {
-    }
-
-protected:
-    bool eventFilter(QObject *watched, QEvent *event) override
-    {
-        if (event->type() == QEvent::Close) {
-            event->ignore();
-            _redock();
-            return true;
-        }
-        return QObject::eventFilter(watched, event);
-    }
-
-private:
-    std::function<void()> _redock;
-};
-
-} // namespace
 
 void MainWindow::_initQueuePanel()
 {
-    if (!queue::QueuePreview::requested())
-        return; // the queue engine's own, once ngPost is known: _initEngineQueuePanel()
-    _queuePreview = new queue::QueuePreview(this);
-    _attachQueuePanel(_queuePreview->queue(), _queuePreview->executor());
-    _queuePreview->addDemoPosts();
-    _onQueueCounts(static_cast<int>(_queuePreview->queue()->snapshot().size()), 0);
+    // Its tab comes in init(), after the fixed tabs.
+    if (queue::QueuePreview::requested())
+        _queuePreview = new queue::QueuePreview(this);
 }
 
 void MainWindow::_initEngineQueuePanel()
 {
+    if (_queuePreview) {
+        _ensureQueueTab();
+        _attachQueuePanel(_queuePreview->queue(), _queuePreview->executor());
+        _queuePreview->addDemoPosts();
+        _queuePanel->announceCounts();
+        return;
+    }
     if (_queuePanel || !_ngPost || !_ngPost->queueEngineEnabled())
         return;
-    // The queue that posts: shown as soon as it runs, at start-up or at the
-    // first post (lot C7a.1).
+    // The tab from the start; the queue in it as soon as it runs, at start-up
+    // or at the first post (lots C7a.1, C7a.6).
+    _ensureQueueTab();
     const auto attach = [this] {
         if (_queuePanel || !_ngPost->postQueue() || !_ngPost->queueExecutor())
             return;
         _attachQueuePanel(_ngPost->postQueue(), _ngPost->queueExecutor());
-        // Until their own steps: posts made from files, and their editor.
-        _queuePanel->setUnavailable({ QueuePanel::Command::AddFiles, QueuePanel::Command::Edit });
-        const int total = static_cast<int>(_ngPost->postQueue()->snapshot().size());
-        _onQueueCounts(total, 0);
-        _setQueuePanelShown(total > 0); // folded while it is empty
+        // Until its step: posts made from files dropped on the queue.
+        _queuePanel->setUnavailable({ QueuePanel::Command::AddFiles });
+        connect(_queuePanel, &QueuePanel::editRequested, this, &MainWindow::_openQueuedPost);
+        // A post that leaves the queue: its tab out of the bar comes back as
+        // a draft, or goes with it once sent.
+        connect(_ngPost->postQueue(), &queue::PostQueue::entryRemoved, this, [this](qint64 postId) {
+            if (!_tabsOutOfBar.contains(postId))
+                return;
+            _tabsLeftQueue.insert(postId);
+            _settleTabOutOfBar(postId);
+        });
+        _queuePanel->announceCounts(); // its blocked posts too, restored ones first
         _connectRestoreBanner();
     };
     attach();
@@ -94,31 +81,192 @@ void MainWindow::_initEngineQueuePanel()
         connect(_ngPost, &NgPost::queueStarted, this, attach);
 }
 
+void MainWindow::_ensureQueueTab()
+{
+    if (_queueTab)
+        return;
+    _queueTab = new QWidget(this);
+    _queueTab->setObjectName(QStringLiteral("queueTab"));
+    auto *box = new QVBoxLayout(_queueTab);
+    box->setContentsMargins(0, 0, 0, 0);
+    auto *waiting = new QLabel(_queueTab);
+    waiting->setObjectName(QStringLiteral("queueTabWaiting"));
+    waiting->setAlignment(Qt::AlignCenter);
+    box->addWidget(waiting);
+    QTabBar *bar = _ui->postTabWidget->tabBar();
+    const int index = _ui->postTabWidget->addTab(
+        _queueTab,
+        queueicons::icon(queueicons::Glyph::List, palette().color(QPalette::ButtonText)),
+        QString());
+    // Pinned: it never closes.
+    bar->setTabButton(index, QTabBar::LeftSide, nullptr);
+    bar->setTabButton(index, QTabBar::RightSide, nullptr);
+    _retranslateQueueTab();
+}
+
+void MainWindow::_retranslateQueueTab()
+{
+    if (!_queueTab)
+        return;
+    const int index = _ui->postTabWidget->indexOf(_queueTab);
+    _ui->postTabWidget->tabBar()
+        ->setTabToolTip(index, tr("The queue: every post sent, and in which order"));
+    if (auto *waiting = _queueTab->findChild<QLabel *>(QStringLiteral("queueTabWaiting")))
+        waiting->setText(tr("The queue starts with the first post."));
+    if (_queueToggle)
+        _queueToggle->setToolTip(tr("Show the queue (Ctrl+Shift+Q)"));
+    if (_queueBlockedBadge)
+        _queueBlockedBadge->setToolTip(tr("Blocked posts: show the queue"));
+    if (_queuePanel)
+        _queuePanel->announceCounts(); // "Queue (N)" in the tab and the bar
+    else
+        _ui->postTabWidget->setTabText(index, tr("Queue (%1)").arg(0));
+}
+
+void MainWindow::_showQueueTab()
+{
+    if (_queueTab)
+        _ui->postTabWidget->setCurrentWidget(_queueTab);
+}
+
+void MainWindow::_insertQuickTab(PostingWidget *post)
+{
+    const QString title = QString("%1 #%2").arg(_ngPost->quickJobName()).arg(post->displayNumber());
+    // A tab back in the bar shows its post as it is: its icon, its colour.
+    const QIcon kept = post->property(kTabIconProperty).value<QIcon>();
+    const QIcon icon = kept.isNull() ? QIcon(":/icons/quick.svg") : kept;
+    const QString tip = post->property(kTabToolTipProperty).toString();
+    // Before the queue tab, which stays pinned at the right (lot C7a.6).
+    const int queueAt = _queueTab ? _ui->postTabWidget->indexOf(_queueTab) : -1;
+    const int index = queueAt >= 0 ? _ui->postTabWidget->insertTab(queueAt, post, icon, title)
+                                   : _ui->postTabWidget->addTab(post, icon, title);
+    _ui->postTabWidget->setTabToolTip(index, tip.isEmpty() ? title : tip);
+    if (!kept.isNull())
+        _ui->postTabWidget->tabBar()->setTabTextColor(index, post->postingTextColor());
+}
+
+void MainWindow::detachQueuedTab(PostingWidget *post, qint64 postId)
+{
+    if (!_queueTab || !post || _ui->postTabWidget->indexOf(post) < 0)
+        return; // the historical engine: the tab follows its post, as always
+    // Always a tab to prepare the next post.
+    if (post == _quickJobTab)
+        _replaceDefaultQuickTab();
+    _ui->postTabWidget->removeTab(_ui->postTabWidget->indexOf(post));
+    _keepTabOutOfBar(postId, post);
+    _showQueueTab();
+}
+
+void MainWindow::_keepTabOutOfBar(qint64 postId, PostingWidget *post)
+{
+    post->hide();
+    _tabsOutOfBar.insert(postId, post);
+    // Its post may end after it left the queue: settled then. Under the post
+    // it holds now: a tab posted again leaves the bar under a new one.
+    if (!post->property("followedOutOfBar").toBool()) {
+        post->setProperty("followedOutOfBar", true);
+        connect(post, &PostingWidget::submissionEligibilityChanged, this, [this, post] {
+            _settleTabOutOfBar(_tabsOutOfBar.key(post));
+        });
+    }
+}
+
+void MainWindow::_settleTabOutOfBar(qint64 postId)
+{
+    PostingWidget *post = _tabsOutOfBar.value(postId);
+    if (!post || !_tabsLeftQueue.contains(postId))
+        return;
+    if (post->postSent()) {
+        _tabsOutOfBar.remove(postId);
+        _tabsLeftQueue.remove(postId);
+        post->deleteLater(); // sent: the History holds it
+    } else if (post->canSubmit() || post->isPostingFinished()) {
+        // Stopped, removed or failed: back in the bar, to post it again or
+        // see what happened.
+        _tabsOutOfBar.remove(postId);
+        _tabsLeftQueue.remove(postId);
+        _insertQuickTab(post);
+    }
+}
+
+void MainWindow::_replaceDefaultQuickTab()
+{
+    // A new draft takes the default place, numbered after every post queued.
+    auto *fresh = new PostingWidget(_ngPost, this, _nextQuickJobNumber());
+    fresh->init();
+    if (_ngPost->uiZoom() != 100)
+        _scaleWidgetChildren(fresh, _ngPost->uiZoom() / 100.0);
+    _connectPostingWidget(fresh);
+    // In the default one's place, before it leaves the bar.
+    const int defaultAt = _ui->postTabWidget->indexOf(_quickJobTab);
+    _ui->postTabWidget->insertTab(
+        defaultAt,
+        fresh,
+        QIcon(":/icons/quick.svg"),
+        QString("%1 #%2").arg(_ngPost->quickJobName()).arg(fresh->displayNumber()));
+    _ui->postTabWidget->tabBar()->setTabToolTip(defaultAt,
+                                                tr("Default %1").arg(_ngPost->quickJobName()));
+    _quickJobTab = fresh;
+}
+
+void MainWindow::_openQueuedPost(qint64 postId)
+{
+    queue::PostQueue *queue = _ngPost->postQueue();
+    const queue::QueueEntry *entry = queue ? queue->find(postId) : nullptr;
+    if (!entry)
+        return;
+    // Its own tab, out of the bar: back in, as it was, following its post.
+    PostingWidget *view = _tabsOutOfBar.take(postId);
+    if (!view)
+        view = _ngPost->queueViewOf(postId);
+    if (view && _ui->postTabWidget->indexOf(view) < 0)
+        _insertQuickTab(view);
+    if (!view) {
+        // A post with no tab (Auto, command line, restored): one is made
+        // from it, and follows its progress from now on.
+        view = addNewQuickTab();
+        view->showQueuedPost(postId, entry->options.job.nzbFilePath, entry->options.job.files);
+        // Prepared: what it posts is its set's list (archives, PAR2), not its
+        // sources. Being prepared, the list comes when its preparation ends.
+        if (!entry->artifacts.isNull() && _ngPost->historyService()) {
+            QStringList posted;
+            if (const auto set = _ngPost->historyService()->artifactSet(entry->artifacts.id))
+                for (const PostHistoryStore::ArtifactRecord &artifact : set->artifacts)
+                    if (artifact.publish)
+                        posted << artifact.path;
+            if (!posted.isEmpty())
+                view->onArchiveFileNames(posted);
+        }
+        _ngPost->followQueuedPost(postId, view);
+    }
+    _ui->postTabWidget->setCurrentWidget(view);
+}
+
 void MainWindow::_attachQueuePanel(queue::PostQueue *queue, queue::QueueExecutor *executor)
 {
-    _queuePanel = new QueuePanel(queue, executor, this);
+    _queuePanel = new QueuePanel(queue, executor, _queueTab);
+    _queuePanel->setTabbed();
     _queuePanel->setDialogGuard([this]() -> std::shared_ptr<void> {
         if (!_ngPost)
             return nullptr;
         using Hold = decltype(std::declval<NgPost &>().holdShutdown());
         return std::make_shared<Hold>(_ngPost->holdShutdown());
     });
-    _ui->vSplitter->addWidget(_queuePanel);
-    _ui->vSplitter->setStretchFactor(2, 2);
+    if (auto *waiting = _queueTab->findChild<QLabel *>(QStringLiteral("queueTabWaiting")))
+        waiting->deleteLater();
+    _queueTab->layout()->addWidget(_queuePanel);
 
     _queueToggle = new QToolButton(this);
     _queueToggle->setObjectName(QStringLiteral("queueToggle"));
     _queueToggle->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
     _queueToggle->setIcon(
-        queueicons::icon(queueicons::Glyph::Chevron, palette().color(QPalette::ButtonText), 12));
-    _queueToggle->setToolTip(tr("Show or fold the queue (Ctrl+Shift+Q)"));
+        queueicons::icon(queueicons::Glyph::List, palette().color(QPalette::ButtonText), 12));
+    _queueToggle->setToolTip(tr("Show the queue (Ctrl+Shift+Q)"));
     _queueToggle->setShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_Q));
     QFont bold = _queueToggle->font();
     bold.setBold(true);
     _queueToggle->setFont(bold);
-    connect(_queueToggle, &QToolButton::clicked, this, [this] {
-        _setQueuePanelShown(!_queuePanel->isVisible());
-    });
+    connect(_queueToggle, &QToolButton::clicked, this, &MainWindow::_showQueueTab);
 
     _queueBlockedBadge = new QToolButton(this);
     _queueBlockedBadge->setObjectName(QStringLiteral("queueBlockedBadge"));
@@ -128,7 +276,7 @@ void MainWindow::_attachQueuePanel(queue::PostQueue *queue, queue::QueueExecutor
         queueicons::icon(queueicons::Glyph::Warn, QColor(0xc2, 0x41, 0x0c), 14));
     _queueBlockedBadge->setToolTip(tr("Blocked posts: show the queue"));
     _queueBlockedBadge->hide();
-    connect(_queueBlockedBadge, &QToolButton::clicked, this, [this] { _setQueuePanelShown(true); });
+    connect(_queueBlockedBadge, &QToolButton::clicked, this, &MainWindow::_showQueueTab);
     if (auto *bar = qobject_cast<QHBoxLayout *>(_ui->uploadFrame->layout())) {
         bar->insertWidget(0, _queueBlockedBadge);
         bar->insertWidget(0, _queueToggle);
@@ -136,11 +284,6 @@ void MainWindow::_attachQueuePanel(queue::PostQueue *queue, queue::QueueExecutor
     _queueToggle->show(); // the window may be shown already (a queue started later)
 
     connect(_queuePanel, &QueuePanel::countsChanged, this, &MainWindow::_onQueueCounts);
-    connect(_queuePanel, &QueuePanel::collapseRequested, this, [this] {
-        _setQueuePanelShown(false);
-    });
-    connect(_queuePanel, &QueuePanel::expandToggled, this, &MainWindow::_toggleQueueExpanded);
-    connect(_queuePanel, &QueuePanel::detachRequested, this, &MainWindow::_detachQueuePanel);
     connect(_queuePanel, &QueuePanel::resolveRequested, this, &MainWindow::_resolveQueuePost);
     connect(_queuePanel, &QueuePanel::addFilesRequested, this, [this](const QStringList &dropped) {
         if (!_queuePreview)
@@ -271,62 +414,16 @@ void MainWindow::_onQueueCounts(int total, int blocked)
     if (!_queueToggle)
         return;
     _queueToggle->setText(tr("Queue (%1)").arg(total));
+    if (_queueTab)
+        _ui->postTabWidget->setTabText(_ui->postTabWidget->indexOf(_queueTab),
+                                       tr("Queue (%1)").arg(total));
     _queueBlockedBadge->setText(QString::number(blocked));
     _queueBlockedBadge->setVisible(blocked > 0);
 }
 
 void MainWindow::_setQueuePanelShown(bool shown)
 {
-    if (!_queuePanel)
-        return;
-    if (_queuePanel->isWindow()) {
-        _queuePanel->raise();
-        _queuePanel->activateWindow();
-        return;
-    }
-    _queuePanel->setVisible(shown);
-    _queueToggle->setIcon(
-        queueicons::icon(queueicons::Glyph::Chevron, palette().color(QPalette::ButtonText), 12));
-}
-
-void MainWindow::_toggleQueueExpanded()
-{
-    if (!_queuePanel || _queuePanel->isWindow())
-        return;
-    if (_queueSizesBeforeExpand.isEmpty()) {
-        _queueSizesBeforeExpand = _ui->vSplitter->sizes();
-        const int total = std::accumulate(_queueSizesBeforeExpand.cbegin(),
-                                          _queueSizesBeforeExpand.cend(),
-                                          0);
-        _ui->vSplitter->setSizes({ 0, total / 6, total - total / 6 });
-    } else {
-        _ui->vSplitter->setSizes(_queueSizesBeforeExpand);
-        _queueSizesBeforeExpand.clear();
-    }
-}
-
-void MainWindow::_detachQueuePanel()
-{
-    if (!_queuePanel || _queuePanel->isWindow())
-        return;
-    _queueSizesBeforeExpand.clear();
-    _queuePanel->setParent(nullptr, Qt::Window);
-    _queuePanel->setWindowTitle(tr("ngPost queue"));
-    _queuePanel->installEventFilter(
-        new RedockOnClose(_queuePanel, [this] { _redockQueuePanel(); }));
-    _queuePanel->resize(width() * 3 / 4, height() / 2);
-    _queuePanel->show();
-}
-
-void MainWindow::_redockQueuePanel()
-{
-    if (!_queuePanel || !_queuePanel->isWindow())
-        return;
-    for (QObject *child : _queuePanel->children())
-        if (dynamic_cast<RedockOnClose *>(child)) {
-            _queuePanel->removeEventFilter(child);
-            child->deleteLater();
-        }
-    _ui->vSplitter->addWidget(_queuePanel); // reparents and turns it back into a child widget
-    _queuePanel->show();
+    // The queue tab is always there: shown means brought to the front.
+    if (shown)
+        _showQueueTab();
 }

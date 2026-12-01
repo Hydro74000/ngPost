@@ -54,6 +54,8 @@ public:
     void setDialogGuard(std::function<std::shared_ptr<void>()> guard) { _guard = std::move(guard); }
     QueueTableModel *model() const { return _model; }
     queue::PostQueue *queue() const { return _queue; }
+    //! In the queue tab (lot C7a.6): no enlarge, detach or fold.
+    void setTabbed();
     QTableView *table() const { return _table; }
     QAction *action(Command command) const { return _actions.value(command); }
     //! Commands not offered here (yet): hidden, never enabled.
@@ -66,6 +68,8 @@ public:
     //! earlier session, the queue paused, @p blocked of them to check first;
     //! hidden when @p restored is 0.
     void setRestoreBanner(int restored, int blocked);
+    //! Emits countsChanged() now, for whoever connected after its construction.
+    void announceCounts() { updateFooter(); }
     QFrame *restoreBanner() const { return _restoreBanner; }
 
 public slots:
@@ -113,6 +117,7 @@ private:
     QLabel *_footer = nullptr;
     QLabel *_message = nullptr;
     QFrame *_restoreBanner = nullptr;
+    QList<QToolButton *> _drawerButtons; //!< enlarge, detach, fold
     QLabel *_restoreText = nullptr;
     QPushButton *_restoreCheck = nullptr;
     QPushButton *_restoreResume = nullptr;

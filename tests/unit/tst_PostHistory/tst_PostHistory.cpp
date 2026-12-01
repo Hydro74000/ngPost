@@ -159,6 +159,7 @@ private slots:
     //! A source is checked again right before being read, not only when the
     //! resume plan was built: a job can wait a long time in the queue.
     void resume_file_state_detects_a_source_that_changed();
+    void resume_plan_keeps_the_files_posted_whole();
 
     //! A resume must not carry the metadata or the password of the run that
     //! happens to be going on: they belong to another post.
@@ -2024,6 +2025,57 @@ void TestPostHistory::resume_describes_the_original_par2_percentage()
                                   ResumePlanner::JobPlan(),
                                   std::string("me@x.y"));
     QCOMPARE(noPar2.describedPar2Pct(), -1);
+}
+
+void TestPostHistory::resume_plan_keeps_the_files_posted_whole()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    PostHistoryStore::PostDetails details;
+    details.post.id = 21;
+    // Two files: the first posted whole by an earlier run, the second half.
+    for (int ordinal = 1; ordinal <= 2; ++ordinal) {
+        const QString path = dir.filePath(QStringLiteral("part%1.rar").arg(ordinal));
+        QFile f(path);
+        QVERIFY(f.open(QIODevice::WriteOnly));
+        f.write(QByteArray(100, 'a'));
+        f.close();
+        const QFileInfo info(path);
+        PostHistoryStore::FileSummary file;
+        file.id = ordinal;
+        file.ordinal = ordinal;
+        file.originalPath = info.absoluteFilePath();
+        file.postedName = info.fileName();
+        file.sizeBytes = info.size();
+        file.mtimeEpoch = info.lastModified().toSecsSinceEpoch();
+        file.totalArticles = 2;
+        details.files << file;
+        for (int part = 1; part <= 2; ++part) {
+            PostHistoryStore::ArticleSummary article;
+            article.fileId = ordinal;
+            article.part = part;
+            article.status = ordinal == 1 || part == 1 ? QStringLiteral("posted")
+                                                       : QStringLiteral("pending");
+            details.articlesByFile[ordinal] << article;
+        }
+    }
+
+    const ResumePlanner::JobPlan plan = ResumePlanner::buildJobPlan(details);
+    // Only the second is posted again, from its second part...
+    QCOMPARE(plan.files.size(), 1);
+    QCOMPARE(plan.files.first().absoluteFilePath(), details.files.at(1).originalPath);
+    QCOMPARE(plan.statesByPath.value(details.files.at(1).originalPath).postedParts,
+             QSet<uint>{ 1 });
+    // ...the first stays known, with its articles, for the progress and the tab.
+    QCOMPARE(plan.completedFiles,
+             (QMap<QString, uint>{ { details.files.at(0).originalPath, 2u } }));
+    const PostingJobOptions resumed = ResumePlanner::jobOptions(PostingJobOptions(),
+                                                                details,
+                                                                dir.filePath("out.nzb"),
+                                                                QList<QString>(),
+                                                                plan,
+                                                                std::string("me@x.y"));
+    QCOMPARE(resumed.resumeCompletedFiles, plan.completedFiles);
 }
 
 void TestPostHistory::resume_file_state_detects_a_source_that_changed()

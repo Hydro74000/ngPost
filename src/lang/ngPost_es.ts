@@ -2410,6 +2410,18 @@ El registro indica el motivo; reanudar las publicaciones lo reintenta.</translat
         <source>The post being sent stops; whatever was already sent stays resumable from the history. Prepared archives go as each post&apos;s &quot;Keep Archives&quot; says.</source>
         <translation>La publicación en curso se detiene; lo ya enviado sigue pudiéndose reanudar desde el historial. Los archivos preparados siguen el ajuste «Conservar archivos» de cada publicación.</translation>
     </message>
+    <message>
+        <source>The queue starts with the first post.</source>
+        <translation>La cola empieza con la primera publicación.</translation>
+    </message>
+    <message>
+        <source>The queue: every post sent, and in which order</source>
+        <translation>La cola: cada publicación enviada y en qué orden</translation>
+    </message>
+    <message>
+        <source>Show the queue (Ctrl+Shift+Q)</source>
+        <translation>Mostrar la cola (Ctrl+Mayús+Q)</translation>
+    </message>
 </context>
 <context>
     <name>NgPost</name>
@@ -9174,6 +9186,10 @@ Se eliminarán su archivo de configuración bajo &lt;configDir&gt;/vpn/ y sus cr
     <message>
         <source>%1 to check before resuming.</source>
         <translation>%1 por revisar antes de reanudar.</translation>
+    </message>
+    <message>
+        <source>Open</source>
+        <translation>Abrir</translation>
     </message>
 </context>
 <context>

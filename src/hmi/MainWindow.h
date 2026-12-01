@@ -29,6 +29,8 @@
 #include <QMainWindow>
 #include <QFileInfoList>
 #include <QFont>
+#include <QHash>
+#include <QPointer>
 #include <QSet>
 #include <QUrl>
 class NgPost;
@@ -291,6 +293,12 @@ public:
     PostingWidget *addNewQuickTab(const QFileInfoList &files = QFileInfoList());
 
     void setTab(QWidget *postWidget);
+    //! A tab whose post the queue now runs leaves the bar (D12, lot C7a.6):
+    //! kept as that post's view until it leaves the queue, the default tab
+    //! replaced by a new draft. Nothing without the queue engine.
+    void detachQueuedTab(PostingWidget *post, qint64 postId);
+    //! The queue tab, null without the queue engine (tests).
+    QWidget *queueTab() const { return _queueTab; }
     void clearJobTab(QWidget *postWidget);
     void updateJobTab(QWidget *postWidget, const QColor &color, const QIcon &icon, const QString &tooltip = "");
 
@@ -528,16 +536,31 @@ private:
     void _clearRestoredLot();
     bool _restoreBannerOpened = false; //!< the drawer opened once for it
     void _setQueuePanelShown(bool shown);
-    void _toggleQueueExpanded();
-    void _detachQueuePanel();
+    //! The "Queue" tab, pinned at the right of the post tabs (D1, lot C7a.6).
+    void _ensureQueueTab();
+    void _showQueueTab();
+    void _retranslateQueueTab();
+    //! What updateJobTab() last showed of a post tab, kept on its widget.
+    static constexpr const char *kTabIconProperty = "ngpostTabIcon";
+    static constexpr const char *kTabToolTipProperty = "ngpostTabToolTip";
+    //! "Open" from the queue: the post's tab back in the bar, or a new one
+    //! made from the post, following its progress (lot C7a.6).
+    void _openQueuedPost(qint64 postId);
+    void _replaceDefaultQuickTab();
+    void _insertQuickTab(PostingWidget *post);
+    QWidget *_queueTab = nullptr;
+    QHash<qint64, QPointer<PostingWidget>> _tabsOutOfBar; //!< queued posts' views
+    QSet<qint64> _tabsLeftQueue; //!< of those, posts already out of the queue
+    //! A tab out of the bar whose post left the queue: back as a draft when it
+    //! can be posted again (stopped, removed), gone once its post was sent.
+    void _settleTabOutOfBar(qint64 postId);
+    void _keepTabOutOfBar(qint64 postId, PostingWidget *post);
     void _onQueueCounts(int total, int blocked);
-    void _redockQueuePanel();
 
     QueuePanel *_queuePanel = nullptr;
     queue::QueuePreview *_queuePreview = nullptr;
     QToolButton *_queueToggle = nullptr;
     QToolButton *_queueBlockedBadge = nullptr;
-    QList<int> _queueSizesBeforeExpand;
 
     QToolButton *_zoomBtn = nullptr;
     QFrame *_zoomPopup = nullptr;

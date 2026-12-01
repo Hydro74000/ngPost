@@ -2401,6 +2401,18 @@ Le journal en donne la raison ; reprendre les posts réessaie.</translation>
         <source>The post being sent stops; whatever was already sent stays resumable from the history. Prepared archives go as each post&apos;s &quot;Keep Archives&quot; says.</source>
         <translation>Le post en cours d&apos;envoi s&apos;arrête ; ce qui a déjà été envoyé reste reprenable depuis l&apos;historique. Les archives préparées suivent le réglage « Conserver les archives » de chaque post.</translation>
     </message>
+    <message>
+        <source>The queue starts with the first post.</source>
+        <translation>La file démarre avec le premier post.</translation>
+    </message>
+    <message>
+        <source>The queue: every post sent, and in which order</source>
+        <translation>La file : chaque post envoyé, et dans quel ordre</translation>
+    </message>
+    <message>
+        <source>Show the queue (Ctrl+Shift+Q)</source>
+        <translation>Afficher la file (Ctrl+Maj+Q)</translation>
+    </message>
 </context>
 <context>
     <name>NgPost</name>
@@ -9163,6 +9175,10 @@ Son fichier de configuration sous &lt;configDir&gt;/vpn/ et ses identifiants dan
     <message>
         <source>%1 to check before resuming.</source>
         <translation>%1 à vérifier avant de reprendre.</translation>
+    </message>
+    <message>
+        <source>Open</source>
+        <translation>Ouvrir</translation>
     </message>
 </context>
 <context>

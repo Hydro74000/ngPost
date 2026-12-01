@@ -2410,6 +2410,18 @@ O registo indica o motivo; retomar as publicações tenta novamente.</translatio
         <source>The post being sent stops; whatever was already sent stays resumable from the history. Prepared archives go as each post&apos;s &quot;Keep Archives&quot; says.</source>
         <translation>A publicação em envio para; o que já foi enviado continua a poder ser retomado a partir do histórico. Os arquivos preparados seguem a opção «Manter arquivos» de cada publicação.</translation>
     </message>
+    <message>
+        <source>The queue starts with the first post.</source>
+        <translation>A fila começa com a primeira publicação.</translation>
+    </message>
+    <message>
+        <source>The queue: every post sent, and in which order</source>
+        <translation>A fila: cada publicação enviada e em que ordem</translation>
+    </message>
+    <message>
+        <source>Show the queue (Ctrl+Shift+Q)</source>
+        <translation>Mostrar a fila (Ctrl+Shift+Q)</translation>
+    </message>
 </context>
 <context>
     <name>NgPost</name>
@@ -9173,6 +9185,10 @@ O seu ficheiro de configuração em &lt;configDir&gt;/vpn/ e as suas credenciais
     <message>
         <source>%1 to check before resuming.</source>
         <translation>%1 a verificar antes de retomar.</translation>
+    </message>
+    <message>
+        <source>Open</source>
+        <translation>Abrir</translation>
     </message>
 </context>
 <context>

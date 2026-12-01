@@ -163,6 +163,9 @@ struct PostingJobOptions
     //! from the consolidated NZB, so the job must fail closed.
     bool                                         resumePasswordUnavailable = false;
     QMap<QString, PostingJobResumeFileState>      resumeFileStatesByPath;
+    //! Files an earlier run posted whole (path, number of articles): not posted
+    //! again, but still part of the post its progress and its tab show.
+    QMap<QString, uint> resumeCompletedFiles;
 
     //! Facts about the ORIGINAL post, for a resume. They describe what was done
     //! back then; they must never be fed back into doCompress/doPar2, which

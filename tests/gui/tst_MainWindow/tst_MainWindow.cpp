@@ -26,6 +26,7 @@
 #include <QApplication>
 #include <QClipboard>
 #include <QCheckBox>
+#include <QDeadlineTimer>
 #include <QDragEnterEvent>
 #include <QDropEvent>
 #include <QMimeData>
@@ -275,6 +276,7 @@ private slots:
     void the_stop_button_says_what_stops();
     void closing_follows_queue_keep_on_close();
     void the_queue_drawer_shows_the_queue_that_posts();
+    void a_queued_post_leaves_its_tab_and_opens_again();
     void a_blocked_post_says_why_and_is_tried_again();
     void a_restored_queue_asks_in_the_drawer_data();
     void a_restored_queue_asks_in_the_drawer();
@@ -3395,6 +3397,20 @@ void TestMainWindow::post_all_tabs_submits_only_prepared_posts()
     tabs->tabBar()->moveTab(tabs->indexOf(third), tabs->indexOf(second));
     QVERIFY(button->isEnabled());
     button->click();
+    if (ngPost.queueEngineEnabled()) {
+        // D12 (lot C7a.6): the prepared tabs leave the bar for the queue, in
+        // their visual order; the one with a missing file stays a draft.
+        for (PostingWidget *sent : { first, second, third })
+            QCOMPARE(tabs->indexOf(sent), -1);
+        QVERIFY(tabs->indexOf(missing) >= 0 && !missing->isPosting());
+        QStringList names;
+        for (const queue::QueueEntry &entry : ngPost.postQueue()->snapshot())
+            names << entry.name;
+        QCOMPARE(names, QStringList({ "input0", "input2", "input1" }));
+        QTRY_VERIFY_WITH_TIMEOUT(!ngPost.hasPostingJobs() && mock.receivedArticles().size() == 3,
+                                 20000);
+        return;
+    }
     QVERIFY(first->isPosting());
     QVERIFY(second->isPosting());
     QVERIFY(third->isPosting());
@@ -5636,11 +5652,15 @@ void TestMainWindow::the_queue_drawer_shows_the_queue_that_posts()
     QVERIFY(toggle && toggle->isVisible());
     QTRY_COMPARE_WITH_TIMEOUT(panel->model()->rowCount(), 2, 10000);
     QTRY_VERIFY_WITH_TIMEOUT(toggle->text().contains("2"), 5000);
-    // Not offered yet: posts made from files, and the editor.
+    // Not offered yet: posts made from files dropped on it. "Open" is.
     QVERIFY(!panel->action(QueuePanel::Command::AddFiles)->isVisible());
-    QVERIFY(!panel->action(QueuePanel::Command::Edit)->isVisible());
-    if (!panel->isVisible())
-        toggle->click();
+    QVERIFY(panel->action(QueuePanel::Command::Edit)->isVisible());
+    // The queue is a tab, pinned after the post tabs (D1, lot C7a.6).
+    QVERIFY(window->queueTab());
+    QCOMPARE(tabs->indexOf(window->queueTab()), tabs->count() - 1);
+    tabs->setCurrentIndex(0);
+    toggle->click();
+    QCOMPARE(tabs->currentWidget(), window->queueTab());
     QVERIFY(panel->isVisible());
     // The transfer, as it goes.
     const QModelIndex first = panel->model()->index(0, 0);
@@ -6034,6 +6054,108 @@ void TestMainWindow::the_stop_button_says_what_stops()
     queue->setPaused(true); // nothing more is sent before the end
 }
 
+// The tabs prepare, the queue runs (D12, lot C7a.6): a post the queue takes
+// leaves the bar, a new draft taking the default place; "Open" brings its tab
+// back, following its progress, and closing it again leaves the post alone;
+// a post with no tab gets one; sent, its tab goes; stopped, it comes back.
+void TestMainWindow::a_queued_post_leaves_its_tab_and_opens_again()
+{
+    if (qEnvironmentVariable("NGPOST_QUEUE_ENGINE") != QLatin1String("1"))
+        QSKIP("the historical engine keeps a tab for every post");
+    HomeSandbox sandbox;
+    ngpost::tests::MockNntpServer mock;
+    QVERIFY(mock.start({ "--slow-mode-ms", "150" }));
+    int argc = 1;
+    QByteArray arg0("tst_MainWindow");
+    char *argv[] = { arg0.data(), nullptr };
+    NgPost ngPost(argc, argv);
+    const auto root = sandbox.rootPath();
+    QString error;
+    auto *window = bootWindow(ngPost,
+                              QString("GROUPS = alt.binaries.test\nthread = 1\nnzbPath = %1\n"
+                                      "[server]\nhost = 127.0.0.1\nport = %2\nssl = false\n"
+                                      "connection = 1\n")
+                                  .arg(root)
+                                  .arg(mock.port()),
+                              &error);
+    QVERIFY2(window, qPrintable(error));
+    window->show();
+    auto *tabs = window->findChild<QTabWidget *>("postTabWidget");
+    QVERIFY(window->queueTab());
+    QPointer<PostingWidget> first = qobject_cast<PostingWidget *>(tabs->widget(2));
+    QPointer<PostingWidget> second = window->addNewQuickTab();
+    QCOMPARE(tabs->indexOf(window->queueTab()), tabs->count() - 1); // new tabs before it
+    for (int i = 0; i < 2; ++i) {
+        QFile file(root + QString("/tabbed-%1.bin").arg(i));
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        file.write(QByteArray(i == 0 ? 20 * 1024 * 1024 : 64000, char('t' + i)));
+        file.close();
+        (i == 0 ? first : second)->addPath(file.fileName(), 0);
+    }
+    first->postFiles(true);
+    // Out of the bar, its post queued; a new draft in the default place.
+    QCOMPARE(tabs->indexOf(first), -1);
+    QCOMPARE(tabs->currentWidget(), window->queueTab());
+    auto *draft = qobject_cast<PostingWidget *>(tabs->widget(2));
+    QVERIFY(draft && draft != first);
+    QVERIFY(draft->jobNumber() > second->jobNumber());
+    second->postFiles(true);
+    QCOMPARE(tabs->indexOf(second), -1);
+    const QList<qint64> order = ngPost.postQueue()->order();
+    QCOMPARE(order.size(), 2);
+    QTRY_VERIFY_WITH_TIMEOUT(mock.receivedArticles().size() > 1, 20000);
+
+    // "Open": its own tab back, following its transfer.
+    QueuePanel *panel = window->queuePanel();
+    panel->selectPosts({ order.first() });
+    panel->trigger(QueuePanel::Command::Edit);
+    QVERIFY(tabs->indexOf(first) >= 0);
+    QCOMPARE(tabs->currentWidget(), first.data());
+    QVERIFY(first->isPosting());
+    // Closed again: out of the bar, the post goes on, no question.
+    emit tabs->tabBar()->tabCloseRequested(tabs->indexOf(first)); // its cross
+    QCOMPARE(tabs->indexOf(first), -1);
+    QVERIFY(ngPost.postQueue()->find(order.first()));
+
+    // A post with no tab (command line) gets one when opened.
+    const QString path = root + "/cli.bin";
+    QFile cli(path);
+    QVERIFY(cli.open(QIODevice::WriteOnly));
+    cli.write(QByteArray(32000, 'c'));
+    cli.close();
+    PostingJobOptions options;
+    options.files = { QFileInfo(path) };
+    options.inputPaths = { path };
+    options.nzbFilePath = root + "/cli.nzb";
+    options.grpList = { "alt.binaries.test" };
+    options.from = "poster@example.invalid";
+    options.articleSizeBytes = 16384;
+    const NgPost::QueueAdmission admitted = ngPost.admitPost(options, queue::Origin::Cli);
+    QVERIFY(admitted.accepted);
+    const int before = tabs->count();
+    QTRY_COMPARE_WITH_TIMEOUT(panel->model()->rowCount(), 3, 5000); // its line, a moment later
+    panel->selectPosts({ admitted.postId });
+    panel->trigger(QueuePanel::Command::Edit);
+    QCOMPARE(tabs->count(), before + 1);
+    auto *opened = qobject_cast<PostingWidget *>(tabs->currentWidget());
+    QVERIFY(opened && opened->queuedPostId() == admitted.postId);
+    QCOMPARE(tabs->indexOf(window->queueTab()), tabs->count() - 1);
+
+    // Stopped: the first one's tab comes back, a draft to post again; the
+    // second, sent, has no tab left.
+    QTRY_VERIFY_WITH_TIMEOUT(ngPost.postQueue()->activeEntry()
+                                 && ngPost.postQueue()->activeEntry()->postId == order.first(),
+                             10000);
+    QVERIFY(
+        ngPost.postQueue()
+            ->remove({ order.first() }, queue::RemovePolicy::Default, ngPost.postQueue()->view())
+            .ok());
+    QTRY_VERIFY_WITH_TIMEOUT(first && tabs->indexOf(first) >= 0 && first->canSubmit(), 20000);
+    QTRY_VERIFY_WITH_TIMEOUT(!ngPost.postQueue()->find(order.last()), 30000);
+    QTRY_VERIFY_WITH_TIMEOUT(second.isNull(), 5000);
+    ngPost.postQueue()->setPaused(true); // nothing more is sent before the end
+}
+
 void TestMainWindow::stop_request_closes_a_posting_window_without_asking()
 {
     HomeSandbox sandbox;
@@ -6266,6 +6388,33 @@ bool addShutdownTestFile(PostingWidget *post, const QString &path)
     post->addPath(path, 0);
     return true;
 }
+
+//! The queue engine adds its pinned "Queue" tab to the bar (lot C7a.6).
+int queueTabs()
+{
+    return qEnvironmentVariable("NGPOST_QUEUE_ENGINE") == QLatin1String("1") ? 1 : 0;
+}
+
+//! The queue engine: a queued post's tab back in the bar, as "Open" does.
+//! True when there is nothing to open (the historical engine keeps it there).
+bool openQueuedTab(MainWindow *window, PostingWidget *post)
+{
+    QueuePanel *panel = window->queuePanel();
+    if (!panel || !post || !post->queuedPostId())
+        return true;
+    // The table follows the queue a moment later.
+    const QList<qint64> wanted{ post->queuedPostId() };
+    QDeadlineTimer deadline(5000);
+    do {
+        panel->selectPosts(wanted);
+        if (panel->selectedPostIds() == wanted)
+            break;
+        QTest::qWait(20);
+    } while (!deadline.hasExpired());
+    panel->trigger(QueuePanel::Command::Edit);
+    auto *tabs = window->findChild<QTabWidget *>("postTabWidget");
+    return tabs->indexOf(post) >= 0;
+}
 }
 
 void TestMainWindow::shutdown_requires_new_completed_post_data()
@@ -6296,10 +6445,10 @@ void TestMainWindow::shutdown_requires_new_completed_post()
     auto *window = bootWindow(ngPost, shutdownTestConfig(root, mock.port()), &error);
     QVERIFY2(window, qPrintable(error));
     auto *tabs = window->findChild<QTabWidget *>("postTabWidget");
-    auto *defaultPost = qobject_cast<PostingWidget *>(tabs->widget(2));
+    QPointer<PostingWidget> defaultPost = qobject_cast<PostingWidget *>(tabs->widget(2));
     QPointer<PostingWidget> other = window->addNewQuickTab();
-    auto *completed = startDefault ? defaultPost : other.data();
-    auto *blocker = startDefault ? other.data() : defaultPost;
+    QPointer<PostingWidget> completed = startDefault ? defaultPost : other;
+    QPointer<PostingWidget> blocker = startDefault ? other : defaultPost;
     if (withHistory) {
         QVERIFY(addShutdownTestFile(completed, root + "/old.bin"));
         if (rearm) {
@@ -6307,7 +6456,8 @@ void TestMainWindow::shutdown_requires_new_completed_post()
             QVERIFY(armTestShutdown(window));
         }
         completed->postFiles(true);
-        QTRY_VERIFY_WITH_TIMEOUT(completed->isPostingFinished(), 15000);
+        // The queue engine: a post sent goes with its tab (lot C7a.6).
+        QTRY_VERIFY_WITH_TIMEOUT(completed.isNull() || completed->isPostingFinished(), 15000);
         QCOMPARE(mock.receivedArticles().size(), 1);
         if (rearm) {
             QTRY_VERIFY(window->findChild<QTextBrowser *>("logBrowser")
@@ -6317,9 +6467,12 @@ void TestMainWindow::shutdown_requires_new_completed_post()
         }
     }
     QVERIFY(armTestShutdown(window));
+    // The queue engine put a new draft in the place of a default tab sent.
+    defaultPost = qobject_cast<PostingWidget *>(tabs->widget(2));
     // Finish-check signals from old tabs must never grant shutdown eligibility.
     defaultPost->findChild<QPushButton *>("clearFilesButton")->click();
-    emit tabs->tabBar()->tabCloseRequested(tabs->indexOf(other));
+    if (other)
+        emit tabs->tabBar()->tabCloseRequested(tabs->indexOf(other));
     QVERIFY(other.isNull());
     QVERIFY(addShutdownTestFile(defaultPost, root + "/temporary.bin"));
     defaultPost->findChild<QPushButton *>("clearFilesButton")->click();
@@ -7097,11 +7250,15 @@ void TestMainWindow::global_post_controls_pause_resume_and_cancel()
     all->click();
     QVERIFY(pause->isEnabled());
     QVERIFY(stop->isEnabled());
-    QCOMPARE(tabs->tabBar()->tabTextColor(2),
-             dark ? QColor(0x4c, 0xff, 0x4c) : QColor(Qt::darkGreen));
-    const auto textIsRendered = [tabs](QColor color) {
+    for (auto *post : posts)
+        QVERIFY(openQueuedTab(window, post)); // the queue engine: their tabs left the bar
+    tabs->setCurrentWidget(first);            // in sight in a fuller bar
+    // The queue engine starts the transfer at the next turn of the event loop.
+    QTRY_COMPARE(tabs->tabBar()->tabTextColor(tabs->indexOf(first)),
+                 dark ? QColor(0x4c, 0xff, 0x4c) : QColor(Qt::darkGreen));
+    const auto textIsRendered = [tabs, first](QColor color) {
         const QImage image = tabs->tabBar()->grab().toImage();
-        const QRect area = tabs->tabBar()->tabRect(2).intersected(image.rect());
+        const QRect area = tabs->tabBar()->tabRect(tabs->indexOf(first)).intersected(image.rect());
         for (int y = area.top(); y <= area.bottom(); ++y)
             for (int x = area.left(); x <= area.right(); ++x)
                 if (image.pixelColor(x, y) == color)
@@ -7255,6 +7412,7 @@ void TestMainWindow::stopped_post_tab_icon()
     }
     QTRY_VERIFY_WITH_TIMEOUT(!mock.receivedArticles().isEmpty(), 10000);
     const auto iconImage = [](const QIcon &icon) { return icon.pixmap(16, 16).toImage(); };
+    QVERIFY(openQueuedTab(window, first)); // the queue engine: its tab left the bar
     const int idx = tabs->indexOf(first);
     QCOMPARE(iconImage(tabs->tabIcon(idx)), iconImage(QIcon(MainWindow::sPostingIcon)));
     first->findChild<QPushButton *>("postButton")->click();
@@ -7731,7 +7889,7 @@ void TestMainWindow::quick_post_numbering_lifecycle_and_reset()
     window->closeTab(third);
     window->closeTab(fourth);
     window->closeTab(sixth);
-    QCOMPARE(window->findChild<QTabWidget *>("postTabWidget")->count(), 3);
+    QCOMPARE(window->findChild<QTabWidget *>("postTabWidget")->count(), 3 + queueTabs());
 
     // Adding a tab while the queue is running must NOT go backwards or reset to 2
     auto *seventh = window->addNewQuickTab();
@@ -7748,7 +7906,7 @@ void TestMainWindow::quick_post_numbering_lifecycle_and_reset()
     // 6. Close all extra tabs now that everything is idle: reset occurs
     window->closeTab(seventh);
     window->closeTab(eighth);
-    QCOMPARE(window->findChild<QTabWidget *>("postTabWidget")->count(), 3);
+    QCOMPARE(window->findChild<QTabWidget *>("postTabWidget")->count(), 3 + queueTabs());
 
     // Now tout est terminé ET fermé: next tab resets cleanly to #2
     auto *resetTab = window->addNewQuickTab();
@@ -7849,7 +8007,7 @@ void TestMainWindow::quick_post_numbering_from_new_and_auto_tabs()
         files->addItem(file.fileName());
     }
     QVERIFY(QMetaObject::invokeMethod(automatic, "onGenQuickPosts"));
-    QCOMPARE(tabs->count(), 6);
+    QCOMPARE(tabs->count(), 6 + queueTabs());
     for (int index = 4; index <= 5; ++index) {
         auto *post = qobject_cast<PostingWidget *>(tabs->widget(index));
         QVERIFY(post);
@@ -8071,13 +8229,22 @@ void TestMainWindow::global_cancel_preserves_history_and_resume()
             question->done(QMessageBox::Yes);
     });
     QVERIFY(window->resumePostForTest(activeId));
-    auto *resumed = qobject_cast<PostingWidget *>(tabs->currentWidget());
-    QVERIFY(resumed);
-    QCOMPARE(resumed->jobNumber(), retry->jobNumber() + 1);
-    QVERIFY(
-        tabs->tabText(tabs->indexOf(resumed)).endsWith(QString("#%1").arg(resumed->jobNumber())));
-    // A real retry completes the same historical post and consolidates its NZB.
-    QTRY_VERIFY_WITH_TIMEOUT(resumed->isPostingFinished() && !ngPost.hasPostingJobs(), 15000);
+    if (ngPost.queueEngineEnabled()) {
+        // D12 (lot C7a.6): its tab left the bar for the queue, shown instead.
+        QCOMPARE(tabs->currentWidget(), window->queueTab());
+        PostingWidget *view = ngPost.queueViewOf(activeId);
+        QVERIFY(view && tabs->indexOf(view) < 0);
+        QCOMPARE(view->jobNumber(), retry->jobNumber() + 1);
+        QTRY_VERIFY_WITH_TIMEOUT(!ngPost.hasPostingJobs(), 15000);
+    } else {
+        auto *resumed = qobject_cast<PostingWidget *>(tabs->currentWidget());
+        QVERIFY(resumed);
+        QCOMPARE(resumed->jobNumber(), retry->jobNumber() + 1);
+        QVERIFY(tabs->tabText(tabs->indexOf(resumed))
+                    .endsWith(QString("#%1").arg(resumed->jobNumber())));
+        // A real retry completes the same historical post and consolidates its NZB.
+        QTRY_VERIFY_WITH_TIMEOUT(resumed->isPostingFinished() && !ngPost.hasPostingJobs(), 15000);
+    }
     PostHistoryStore::PostDetails done;
     QVERIFY(history->loadPostDetails(activeId, &done, &error));
     QCOMPARE(done.post.status, QString("success"));
@@ -8266,7 +8433,8 @@ void TestMainWindow::queue_engine_posts_a_par2_only_tab()
     const auto history = ngPost.historyService()->listPosts({}, &error);
     QCOMPARE(history.size(), 1);
     QCOMPARE(history.first().status, QStringLiteral("success"));
-    QFile nzb(post->findChild<QLineEdit *>("nzbFileEdit")->text());
+    // Read from the history: with the queue engine, the tab went with its post.
+    QFile nzb(history.first().nzbPath);
     QVERIFY(nzb.open(QIODevice::ReadOnly));
     const QByteArray content = nzb.readAll();
     QVERIFY2(content.contains("parity-only.bin") && content.contains(".par2"), content.constData());
@@ -8372,13 +8540,16 @@ void TestMainWindow::close_all_tabs_resets_to_quick_post_one()
     QCOMPARE(close->accessibleName(), QString("Close all tabs"));
     QVERIFY(addShutdownTestFile(first, sandbox.rootPath() + "/1.bin"));
     QVERIFY(close->isEnabled());
-    auto *second = window->addNewQuickTab();
+    QPointer<PostingWidget> second = window->addNewQuickTab();
     window->addNewQuickTab();
     QVERIFY(addShutdownTestFile(second, sandbox.rootPath() + "/2.bin"));
     // While a post is in progress, Stop is back and the cross is gone.
     second->onPostFiles();
     QVERIFY(!stop->isHidden() && stop->isEnabled() && close->isHidden());
-    QTRY_VERIFY_WITH_TIMEOUT(!ngPost.hasPostingJobs() && second->isPostingFinished(), 10000);
+    // The queue engine: sent, its tab goes with it (lot C7a.6).
+    QTRY_VERIFY_WITH_TIMEOUT(!ngPost.hasPostingJobs()
+                                 && (second.isNull() || second->isPostingFinished()),
+                             10000);
     QVERIFY(stop->isHidden() && !close->isHidden() && close->isEnabled());
 
     QString asked;
@@ -8398,7 +8569,7 @@ void TestMainWindow::close_all_tabs_resets_to_quick_post_one()
 
     answerWith(QMessageBox::Yes);
     close->click();
-    QCOMPARE(tabs->count(), 3); // History, Auto and Quick Post #1
+    QCOMPARE(tabs->count(), 3 + queueTabs()); // History, Auto and Quick Post #1
     QCOMPARE(tabs->currentWidget(), first);
     QVERIFY(first->isBlank());
     QVERIFY(!close->isEnabled());
@@ -8462,9 +8633,11 @@ void TestMainWindow::auto_posts_can_retry_preparation_failures()
     }
     QVERIFY(QMetaObject::invokeMethod(automatic, "onGenQuickPosts"));
     auto *tabs = window->findChild<QTabWidget *>("postTabWidget");
-    QCOMPARE(tabs->count(), 5);
-    auto *first = qobject_cast<PostingWidget *>(tabs->widget(3));
-    auto *second = qobject_cast<PostingWidget *>(tabs->widget(4));
+    // The queue engine: queued, their tabs left the bar; back in it once
+    // their preparation failed, ready to be posted again (lot C7a.6).
+    QTRY_COMPARE(tabs->count(), 5 + queueTabs());
+    QPointer<PostingWidget> first = qobject_cast<PostingWidget *>(tabs->widget(3));
+    QPointer<PostingWidget> second = qobject_cast<PostingWidget *>(tabs->widget(4));
     QVERIFY(first && second);
     QTRY_VERIFY(!ngPost.hasPostingJobs() && first->isPostingFinished()
                 && second->isPostingFinished());
@@ -8496,13 +8669,16 @@ void TestMainWindow::auto_posts_can_retry_preparation_failures()
     }
     all->click();
     QVERIFY(stop->isEnabled());
-    QTRY_VERIFY_WITH_TIMEOUT(!ngPost.hasPostingJobs() && first->isPostingFinished()
-                                 && second->isPostingFinished(),
+    // Sent, with the queue engine their tabs go with them.
+    const auto finished = [](const QPointer<PostingWidget> &post) {
+        return queueTabs() ? post.isNull() : post->isPostingFinished();
+    };
+    QTRY_VERIFY_WITH_TIMEOUT(!ngPost.hasPostingJobs() && finished(first) && finished(second),
                              10000);
     QVERIFY(!mock.receivedArticles().isEmpty());
-    QVERIFY(!first->canSubmit() && !second->canSubmit());
+    QVERIFY(queueTabs() || (!first->canSubmit() && !second->canSubmit()));
     QVERIFY(!all->isEnabled() && !stop->isEnabled());
-    QCOMPARE(tabs->count(), 5);
+    QCOMPARE(tabs->count(), queueTabs() ? 4 : 5);
     QVERIFY(ngPost.historyService()->flush(&error));
     const auto history = ngPost.historyService()->listPosts({}, &error);
     QCOMPARE(history.size(), 6);
@@ -8637,16 +8813,16 @@ void TestMainWindow::new_quick_tab_button_stays_visible_and_answers_ctrl_t()
 
     tabs->setCurrentIndex(0);
     add->click();
-    QCOMPARE(tabs->count(), 24);
+    QCOMPARE(tabs->count(), 24 + queueTabs());
     auto *clicked = qobject_cast<PostingWidget *>(tabs->currentWidget());
     QVERIFY(clicked);
-    QCOMPARE(tabs->currentIndex(), tabs->count() - 1);
+    QCOMPARE(tabs->currentIndex(), tabs->count() - 1 - queueTabs()); // before the queue tab
     QCOMPARE(clicked->jobNumber(), 22u);
     QTRY_VERIFY(bar->rect().contains(bar->tabRect(bar->currentIndex())));
 
     tabs->setCurrentIndex(0);
     QTest::keySequence(window, ctrlT);
-    QCOMPARE(tabs->count(), 25);
+    QCOMPARE(tabs->count(), 25 + queueTabs());
     auto *typed = qobject_cast<PostingWidget *>(tabs->currentWidget());
     QVERIFY(typed && typed != clicked);
     QCOMPARE(typed->jobNumber(), 23u);
@@ -8854,7 +9030,7 @@ void TestMainWindow::double_click_on_the_empty_tab_strip_opens_a_tab()
 
     // On a tab: nothing new, and that tab is not closed or changed either.
     QTest::mouseDClick(bar, Qt::LeftButton, {}, bar->tabRect(1).center());
-    QCOMPARE(tabs->count(), 3);
+    QCOMPARE(tabs->count(), 3 + queueTabs());
 
     // Beside the three tabs, before the corner widget: the tab widget itself.
     const QRect strip = bar->geometry();
@@ -8862,7 +9038,7 @@ void TestMainWindow::double_click_on_the_empty_tab_strip_opens_a_tab()
     QVERIFY(empty.x() < tabs->cornerWidget(Qt::TopRightCorner)->geometry().left());
     QCOMPARE(tabs->childAt(empty), nullptr);
     QTest::mouseDClick(tabs, Qt::LeftButton, {}, empty);
-    QCOMPARE(tabs->count(), 4);
+    QCOMPARE(tabs->count(), 4 + queueTabs());
     auto *added = qobject_cast<PostingWidget *>(tabs->currentWidget());
     QVERIFY(added);
     QCOMPARE(added->jobNumber(), 2u);
@@ -8870,7 +9046,7 @@ void TestMainWindow::double_click_on_the_empty_tab_strip_opens_a_tab()
     // Not with the right button, and not below the strip.
     QTest::mouseDClick(tabs, Qt::RightButton, {}, empty);
     QTest::mouseDClick(tabs, Qt::LeftButton, {}, QPoint(empty.x(), strip.bottom() + 3));
-    QCOMPARE(tabs->count(), 4);
+    QCOMPARE(tabs->count(), 4 + queueTabs());
 }
 
 void TestMainWindow::startup_tab_bar_reports_double_clicks_off_its_tabs()

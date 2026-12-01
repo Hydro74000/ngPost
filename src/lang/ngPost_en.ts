@@ -2399,6 +2399,18 @@ The log tells why; resuming the posts tries again.</translation>
         <source>The post being sent stops; whatever was already sent stays resumable from the history. Prepared archives go as each post&apos;s &quot;Keep Archives&quot; says.</source>
         <translation>The post being sent stops; whatever was already sent stays resumable from the history. Prepared archives go as each post&apos;s &quot;Keep Archives&quot; says.</translation>
     </message>
+    <message>
+        <source>The queue starts with the first post.</source>
+        <translation>The queue starts with the first post.</translation>
+    </message>
+    <message>
+        <source>The queue: every post sent, and in which order</source>
+        <translation>The queue: every post sent, and in which order</translation>
+    </message>
+    <message>
+        <source>Show the queue (Ctrl+Shift+Q)</source>
+        <translation>Show the queue (Ctrl+Shift+Q)</translation>
+    </message>
 </context>
 <context>
     <name>NgPost</name>
@@ -9140,6 +9152,10 @@ Its config file under &lt;configDir&gt;/vpn/ and its credentials in the keychain
     <message>
         <source>%1 to check before resuming.</source>
         <translation>%1 to check before resuming.</translation>
+    </message>
+    <message>
+        <source>Open</source>
+        <translation>Open</translation>
     </message>
 </context>
 <context>

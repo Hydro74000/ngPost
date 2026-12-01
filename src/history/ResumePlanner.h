@@ -46,6 +46,8 @@ public:
         QFileInfoList files;
         QMap<QString, PostingJobResumeFileState> statesByPath;
         QStringList unavailableSources; //!< sources gone, resized or touched since
+        //! Files an earlier run posted whole: path, number of articles.
+        QMap<QString, uint> completedFiles;
     };
 
     explicit ResumePlanner(PostHistoryStore *store);

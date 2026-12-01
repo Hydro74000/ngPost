@@ -2411,6 +2411,18 @@ Das Protokoll nennt den Grund; das Fortsetzen der Posts versucht es erneut.</tra
         <source>The post being sent stops; whatever was already sent stays resumable from the history. Prepared archives go as each post&apos;s &quot;Keep Archives&quot; says.</source>
         <translation>Der gerade gesendete Post hält an; was bereits gesendet wurde, bleibt aus dem Verlauf fortsetzbar. Vorbereitete Archive folgen der Einstellung „Archive behalten“ jedes Posts.</translation>
     </message>
+    <message>
+        <source>The queue starts with the first post.</source>
+        <translation>Die Warteschlange beginnt mit dem ersten Post.</translation>
+    </message>
+    <message>
+        <source>The queue: every post sent, and in which order</source>
+        <translation>Die Warteschlange: jeder gesendete Post und in welcher Reihenfolge</translation>
+    </message>
+    <message>
+        <source>Show the queue (Ctrl+Shift+Q)</source>
+        <translation>Warteschlange anzeigen (Strg+Umschalt+Q)</translation>
+    </message>
 </context>
 <context>
     <name>NgPost</name>
@@ -9173,6 +9185,10 @@ Seine Konfigurationsdatei unter &lt;configDir&gt;/vpn/ und seine Zugangsdaten im
     <message>
         <source>%1 to check before resuming.</source>
         <translation>%1 vor dem Fortsetzen zu prüfen.</translation>
+    </message>
+    <message>
+        <source>Open</source>
+        <translation>Öffnen</translation>
     </message>
 </context>
 <context>

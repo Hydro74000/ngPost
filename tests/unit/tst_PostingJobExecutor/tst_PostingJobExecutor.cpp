@@ -4013,10 +4013,19 @@ private slots:
                                                       "f.post_id=%1 AND a.status='posted'")
                                            .arg(id))
                                   .toInt();
+        QSignalSpy progress(env.executor.get(), &QueueExecutor::progress);
         QVERIFY(env.queue->setHeld({ id }, false, env.queue->view()).ok());
         QTRY_VERIFY_WITH_TIMEOUT(!env.queue->find(id), 60000);
         QCOMPARE(env.historyStatus(id), QStringLiteral("success"));
         QCOMPARE(runsOf(env, id), 2);
+        // Its progress goes on from what was confirmed, never from 0 %.
+        QVERIFY(!progress.isEmpty());
+        QCOMPARE(progress.first().at(0).toLongLong(), id);
+        QVERIFY2(progress.first().at(1).toInt() >= confirmed * 100 / articles,
+                 qPrintable(QStringLiteral("%1 % shown, %2 of %3 articles confirmed")
+                                .arg(progress.first().at(1).toInt())
+                                .arg(confirmed)
+                                .arg(articles)));
         // Only what was not confirmed is sent again.
         QCOMPARE(env.mock.receivedArticles().size() - atHold,
                  static_cast<qsizetype>(articles - confirmed));

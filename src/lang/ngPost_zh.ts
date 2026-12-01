@@ -2411,6 +2411,18 @@ The log tells why; resuming the posts tries again.</source>
         <source>The post being sent stops; whatever was already sent stays resumable from the history. Prepared archives go as each post&apos;s &quot;Keep Archives&quot; says.</source>
         <translation>正在发送的帖子将停止；已发送的内容仍可从历史记录中恢复。已准备的压缩包按各帖子的“保留压缩包”设置处理。</translation>
     </message>
+    <message>
+        <source>The queue starts with the first post.</source>
+        <translation>队列将从第一个发布开始。</translation>
+    </message>
+    <message>
+        <source>The queue: every post sent, and in which order</source>
+        <translation>队列：每个要发送的发布及其顺序</translation>
+    </message>
+    <message>
+        <source>Show the queue (Ctrl+Shift+Q)</source>
+        <translation>显示队列 (Ctrl+Shift+Q)</translation>
+    </message>
 </context>
 <context>
     <name>NgPost</name>
@@ -9174,6 +9186,10 @@ Its config file under &lt;configDir&gt;/vpn/ and its credentials in the keychain
     <message>
         <source>%1 to check before resuming.</source>
         <translation>恢复前需检查 %1 个。</translation>
+    </message>
+    <message>
+        <source>Open</source>
+        <translation>打开</translation>
     </message>
 </context>
 <context>

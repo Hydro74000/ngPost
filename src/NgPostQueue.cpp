@@ -219,6 +219,38 @@ queue::QueueExecutor *NgPost::queueExecutor() const
     return _queueExecutor;
 }
 
+PostingWidget *NgPost::queueViewOf(qint64 postId) const
+{
+#ifdef __USE_HMI__
+    return _queueViews.value(postId);
+#else
+    Q_UNUSED(postId)
+    return nullptr;
+#endif
+}
+
+void NgPost::followQueuedPost(qint64 postId, PostingWidget *view)
+{
+#ifdef __USE_HMI__
+    if (!view)
+        return;
+    _queueViews.insert(postId, view);
+    PostingJob *job = _queueExecutor ? _queueExecutor->runtime(postId) : nullptr;
+    if (!job)
+        return;
+    job->attachWidget(view);
+    // Sending or finishing its NZB: followed to its end, as its own tab is,
+    // so a post sent never comes back as a draft.
+    const QueueEntry *entry = _postQueue ? _postQueue->find(postId) : nullptr;
+    if (entry
+        && (entry->lifecycle == Lifecycle::Posting || entry->lifecycle == Lifecycle::Finalizing))
+        view->bindQueueRuntime(job); // its progress from now on
+#else
+    Q_UNUSED(postId)
+    Q_UNUSED(view)
+#endif
+}
+
 //! The VPN of the queue: the admission of a transfer, and the side-effect free
 //! check a "post now" switch makes before interrupting the post being sent.
 void NgPost::_connectQueueVpn()
@@ -1016,10 +1048,14 @@ PostingJob *NgPost::_createQueueRuntime(const QueueEntry &entry, const JobExecut
             // ended for it (lot C6.4).
             auto *job = new PostingJob(this, entry.options.job, context, view);
             job->refuseActivation(error);
+            job->setReportsToAutoTab(entry.origin == Origin::Auto);
             return job;
         }
     }
-    return new PostingJob(this, options, context, view);
+    auto *job = new PostingJob(this, options, context, view);
+    // The Auto Posting tab follows its own posts, opened in a tab or not.
+    job->setReportsToAutoTab(entry.origin == Origin::Auto);
+    return job;
 }
 
 //! In tests, a session that knows no secret of its posts, as after a restart
@@ -1140,12 +1176,12 @@ void NgPost::_onQueueRuntimeActivated(qint64 postId, PostingJob *job)
                 _hmi,
                 &MainWindow::onSetProgressBarRange,
                 Qt::QueuedConnection);
-        if (!job->widget())
+        if (job->reportsToAutoTab())
             connect(job,
                     &PostingJob::postingStarted,
                     _hmi->autoWidget(),
                     &AutoPostWidget::onMonitorJobStart);
-        else
+        if (job->widget())
             job->widget()->bindQueueRuntime(job);
         if (!_startingFromView)
             _hmi->setTab(job->widget()); // the queue moved on to this post

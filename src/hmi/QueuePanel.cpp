@@ -143,7 +143,9 @@ void QueuePanel::createActions()
         tr("Move to bottom"),
         QKeySequence(Qt::ALT | Qt::Key_End));
     add(Command::Hold, Glyph::Pause, ink, tr("Hold"), QKeySequence(Qt::Key_Space));
-    add(Command::Edit, Glyph::Edit, ink, tr("Edit…"), QKeySequence(Qt::Key_F2));
+    // Its tab, out of the bar or made for it: to follow it, or edit it while
+    // it can be (D12, lot C7a.6).
+    add(Command::Edit, Glyph::Edit, ink, tr("Open"), QKeySequence(Qt::Key_F2));
     add(Command::Duplicate, Glyph::Plus, ink, tr("Duplicate"), QKeySequence(Qt::CTRL | Qt::Key_D));
     add(Command::Remove,
         Glyph::Trash,
@@ -183,6 +185,7 @@ void QueuePanel::buildHeader()
         button->setAutoRaise(true);
         connect(button, &QToolButton::clicked, this, signal);
         header->addWidget(button);
+        _drawerButtons << button;
     };
     addButton(Glyph::Expand, ink, tr("Enlarge or reduce the queue"), &QueuePanel::expandToggled);
     addButton(Glyph::PopOut, ink, tr("Detach into a window"), &QueuePanel::detachRequested);
@@ -230,6 +233,12 @@ void QueuePanel::buildRestoreBanner()
     row->addWidget(close);
     _restoreBanner->hide();
     static_cast<QVBoxLayout *>(layout())->addWidget(_restoreBanner);
+}
+
+void QueuePanel::setTabbed()
+{
+    for (QToolButton *button : std::as_const(_drawerButtons))
+        button->hide();
 }
 
 void QueuePanel::setRestoreBanner(int restored, int blocked)
@@ -358,7 +367,7 @@ void QueuePanel::updateActions()
         _actions[c]->setEnabled(all(Action::Move));
     _actions[Command::Hold]->setText(held ? tr("Release") : tr("Hold"));
     _actions[Command::Hold]->setEnabled(all(held ? Action::Release : Action::Hold));
-    _actions[Command::Edit]->setEnabled(single && all(Action::Edit));
+    _actions[Command::Edit]->setEnabled(single); // opening is always possible
     _actions[Command::Duplicate]->setEnabled(single && all(Action::Duplicate));
     _actions[Command::Remove]->setEnabled(all(Action::Remove));
     _actions[Command::Resolve]->setEnabled(single && all(Action::Revalidate));

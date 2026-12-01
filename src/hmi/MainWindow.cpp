@@ -338,7 +338,6 @@ MainWindow::~MainWindow()
 void MainWindow::init(NgPost *ngPost)
 {
     _ngPost = ngPost;
-    _initEngineQueuePanel();
     _par2SettingsButton = new QPushButton(tr("PAR2 Settings…"), this);
     _par2SettingsButton->setObjectName(QStringLiteral("par2SettingsButton"));
     _ui->horizontalLayout_keepNfo->insertWidget(2, _par2SettingsButton);
@@ -383,6 +382,8 @@ void MainWindow::init(NgPost *ngPost)
     _ui->postTabWidget->setTabsClosable(true);
     _buildPostingControls();
     _ui->postTabWidget->installEventFilter(this);
+    // The queue tab, pinned after the fixed tabs (lot C7a.6).
+    _initEngineQueuePanel();
 
     refreshJobLabel();
 
@@ -402,6 +403,10 @@ void MainWindow::init(NgPost *ngPost)
     // started.
     _startupTab = readStartupTab();
     _applyStartupTab();
+    // Posts restored from an earlier session wait for a decision: the queue
+    // tab comes first (lot C7a.6).
+    if (_restoreBannerOpened)
+        _showQueueTab();
     if (_ngPost->uiZoom() != 100)
         applyUiZoom(_ngPost->uiZoom(), false);
 
@@ -936,7 +941,7 @@ void MainWindow::_confirmClearQueue()
 
 QString MainWindow::_askHowToCloseWithQueue()
 {
-    const QString policy = _ngPost->queueKeepOnClose();
+    QString policy = _ngPost->queueKeepOnClose();
     if (policy != QLatin1String("ask"))
         return policy;
     const queue::PostQueue *queue = _ngPost->postQueue();
@@ -1059,7 +1064,9 @@ void MainWindow::_retranslate()
     if (_zoomBtn)
         _zoomBtn->setToolTip(tr("UI Zoom: %1% (Click to adjust)").arg(_ngPost->uiZoom()));
 
-    tabBar->setTabText(kQuickPostTab, QString("%1 #1").arg(_ngPost->quickJobName()));
+    tabBar->setTabText(
+        kQuickPostTab,
+        QString("%1 #%2").arg(_ngPost->quickJobName()).arg(_quickJobTab->displayNumber()));
     tabBar->setTabToolTip(kQuickPostTab, tr("Default %1").arg(_ngPost->quickJobName()));
     tabBar->setTabText(kAutoPostTab, _ngPost->folderMonitoringName());
     tabBar->setTabToolTip(kAutoPostTab, _ngPost->folderMonitoringName());
@@ -1084,6 +1091,11 @@ void MainWindow::_retranslate()
     for (int i = kNbFixedTabs; i < _ui->postTabWidget->count(); ++i)
         if (PostingWidget *postWidget = _getPostWidget(i))
             postWidget->retranslate();
+    // Out of the bar, a queued post's tab comes back in today's language.
+    for (const QPointer<PostingWidget> &post : std::as_const(_tabsOutOfBar))
+        if (post)
+            post->retranslate();
+    _retranslateQueueTab();
     _retranslateHistoryTab();
 }
 
@@ -2521,13 +2533,20 @@ bool MainWindow::_isPostingQueueRunning() const
 
 uint MainWindow::_nextQuickJobNumber()
 {
+    // Never a number in use: the tabs in the bar or out of it, and the queue's
+    // posts that show theirs, restored ones included (lot C7a.6). The default
+    // tab a queued post left may already be past 1.
+    uint inUse = 1;
+    for (const auto *post : _postingWidgets())
+        inUse = qMax(inUse, post->jobNumber());
+    for (const PostingWidget *post : std::as_const(_tabsOutOfBar))
+        if (post)
+            inUse = qMax(inUse, post->jobNumber());
+    if (_ngPost && _ngPost->postQueue())
+        for (const queue::QueueEntry &entry : _ngPost->postQueue()->snapshot())
+            inUse = qMax(inUse, static_cast<uint>(qMax(0, entry.tabNumber)));
     const bool canReset = !_isPostingQueueRunning() && _postingWidgets().size() <= 1;
-    if (canReset) {
-        _highestQuickJobNumber = 1;
-    } else {
-        for (const auto *post : _postingWidgets())
-            _highestQuickJobNumber = qMax(_highestQuickJobNumber, post->jobNumber());
-    }
+    _highestQuickJobNumber = canReset ? inUse : qMax(_highestQuickJobNumber, inUse);
     return ++_highestQuickJobNumber;
 }
 
@@ -2538,12 +2557,7 @@ PostingWidget *MainWindow::addNewQuickTab(const QFileInfoList &files)
     if (_ngPost->uiZoom() != 100)
         _scaleWidgetChildren(newPostingWidget, _ngPost->uiZoom() / 100.0);
     _connectPostingWidget(newPostingWidget);
-    QString tabName =
-        QString("%1 #%2").arg(_ngPost->quickJobName()).arg(newPostingWidget->displayNumber());
-    const int index = _ui->postTabWidget->addTab(newPostingWidget,
-                                                 QIcon(":/icons/quick.svg"),
-                                                 tabName);
-    _ui->postTabWidget->setTabToolTip(index, tabName);
+    _insertQuickTab(newPostingWidget);
 
     for (const QFileInfo &file : files)
         newPostingWidget->addPath(file.absoluteFilePath(), 0, file.isDir());
@@ -2583,6 +2597,9 @@ bool MainWindow::_startResumePost(qint64 postId, bool askConfirmation)
         return false;
     }
 
+    // The queue runs it: its tab leaves the bar (D12, lot C7a.6).
+    if (widget->queuedPostId())
+        detachQueuedTab(widget, widget->queuedPostId());
     _refreshHistoryViews();
     return true;
 }
@@ -2602,6 +2619,10 @@ void MainWindow::setTab(QWidget *postWidget)
 
 void MainWindow::clearJobTab(QWidget *postWidget)
 {
+    if (postWidget) {
+        postWidget->setProperty(kTabIconProperty, QVariant());
+        postWidget->setProperty(kTabToolTipProperty, QVariant());
+    }
     const int index = _ui->postTabWidget->indexOf(postWidget);
     if (index < 0)
         return;
@@ -2616,6 +2637,11 @@ void MainWindow::clearJobTab(QWidget *postWidget)
 
 void MainWindow::updateJobTab(QWidget *postWidget, const QColor &color, const QIcon &icon, const QString &tooltip)
 {
+    // Kept on the tab's widget: out of the bar, it comes back as it was (C7a.6).
+    if (postWidget && !icon.isNull())
+        postWidget->setProperty(kTabIconProperty, QVariant::fromValue(icon));
+    if (postWidget && !tooltip.isEmpty())
+        postWidget->setProperty(kTabToolTipProperty, tooltip);
     const int index = _ui->postTabWidget->indexOf(postWidget);
     if (index < 0)
         return;
@@ -3075,6 +3101,13 @@ void MainWindow::onCloseJob(int index)
         PostingWidget *postWidget = _getPostWidget(index);
         if (!postWidget)
             return;
+        // A queued post's tab: it leaves the bar, the post goes on (D12).
+        const qint64 queued = postWidget->queuedPostId();
+        if (_queueTab && queued && _ngPost->postQueue() && _ngPost->postQueue()->find(queued)) {
+            _ui->postTabWidget->removeTab(index);
+            _keepTabOutOfBar(queued, postWidget);
+            return;
+        }
         if (postWidget->isPosting())
         {
             QMessageBox::warning(this,
@@ -3194,6 +3227,9 @@ void MainWindow::_refreshPostingControls()
     _refreshStopOrCloseAll();
     for (auto *post : _postingWidgets())
         post->refreshPostingState();
+    for (const QPointer<PostingWidget> &post : std::as_const(_tabsOutOfBar))
+        if (post)
+            post->refreshPostingState();
 }
 
 void MainWindow::_refreshStopOrCloseAll()

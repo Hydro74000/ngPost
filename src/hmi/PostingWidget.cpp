@@ -48,6 +48,7 @@
 #include <QClipboard>
 #include <QKeyEvent>
 #include <QMimeData>
+#include <QSet>
 #include <QStatusBar>
 #include <QTimer>
 #include <QToolTip>
@@ -60,6 +61,14 @@ namespace
 //! Set on a file once posted: files finish out of order, and a name may well
 //! contain what the "[n ok]" suffix says.
 constexpr int kFilePostedRole = Qt::UserRole;
+//! The path of a row its "[n ok]" suffix annotates.
+constexpr int kFilePathRole = Qt::UserRole + 1;
+
+QString rowPath(const QListWidgetItem *item)
+{
+    const QVariant path = item->data(kFilePathRole);
+    return path.isValid() ? path.toString() : item->text();
+}
 
 //! The switches the PACK keywords ask of a post, all off while PACK is.
 struct PackingChoice
@@ -145,23 +154,67 @@ void PostingWidget::_handleFilePosted(const QString &filePath, uint nbArticles, 
     // Every file above the one in progress is posted already.
     for (int i = qMax(0, _ui->filesList->followedRow()); i < nbFiles; ++i) {
         QListWidgetItem *item = _ui->filesList->item(i);
-        if (item && item->text() == filePath) {
-            QColor color(_hmi->sDoneOKColor);
-            if (nbFailed == 0)
-                item->setText(QString("%1 [%2 ok]").arg(filePath).arg(nbArticles));
-            else {
-                item->setText(QString("%1 [%2 err / %3]").arg(filePath).arg(nbFailed).arg(nbArticles));
-                if (nbFailed == nbArticles)
-                    color = _hmi->sDoneKOColor;
-                else
-                    color = _hmi->sArticlesFailedColor;
-            }
-            item->setForeground(color);
-            item->setData(kFilePostedRole, true);
+        if (item && rowPath(item) == filePath) {
+            _showFilePosted(item, filePath, nbArticles, nbFailed);
             if (!_highlightFirstPendingFile())
                 _ui->filesList->followItem(item);
             break;
         }
+    }
+}
+
+void PostingWidget::_showFilePosted(QListWidgetItem *item,
+                                    const QString &filePath,
+                                    uint nbArticles,
+                                    uint nbFailed)
+{
+    QColor color(_hmi->sDoneOKColor);
+    if (nbFailed == 0)
+        item->setText(QString("%1 [%2 ok]").arg(filePath).arg(nbArticles));
+    else {
+        item->setText(QString("%1 [%2 err / %3]").arg(filePath).arg(nbFailed).arg(nbArticles));
+        if (nbFailed == nbArticles)
+            color = _hmi->sDoneKOColor;
+        else
+            color = _hmi->sArticlesFailedColor;
+    }
+    item->setForeground(color);
+    item->setData(kFilePostedRole, true);
+    item->setData(kFilePathRole, filePath);
+}
+
+void PostingWidget::_showFilesPostedBefore(const PostingJob *job)
+{
+    if (!job->isResumeFromHistory())
+        return;
+    const QMap<QString, uint> &postedBefore = job->filesPostedBefore();
+    QSet<QString> listed;
+    for (int i = 0; i < _ui->filesList->count(); ++i) {
+        QListWidgetItem *item = _ui->filesList->item(i);
+        const QString path = rowPath(item);
+        const QString absolute = QFileInfo(path).absoluteFilePath();
+        listed << path << absolute;
+        auto it = postedBefore.constFind(path);
+        if (it == postedBefore.cend())
+            it = postedBefore.constFind(absolute);
+        if (it != postedBefore.cend()) {
+            _showFilePosted(item, path, it.value(), 0);
+        } else if (item->data(kFilePostedRole).toBool()) {
+            // Posted again by this run: what an earlier one showed is gone.
+            item->setText(path);
+            item->setData(kFilePostedRole, false);
+            item->setForeground(postingTextColor());
+        }
+    }
+    // A resume lists what it posts: the files posted whole come first, done.
+    int row = 0;
+    for (auto it = postedBefore.cbegin(); it != postedBefore.cend(); ++it) {
+        if (listed.contains(it.key()))
+            continue;
+        _ui->filesList->addPath(it.key());
+        QListWidgetItem *item = _ui->filesList->takeItem(_ui->filesList->count() - 1);
+        _ui->filesList->insertItem(row++, item);
+        _showFilePosted(item, it.key(), it.value(), 0);
     }
 }
 
@@ -199,8 +252,8 @@ void PostingWidget::_handlePostingJobDone()
     // every tab, and one still holding a job that is no longer the active one
     // gets the queued icon back. We don't own it, NgPost will delete it.
     PostingJob *job = std::exchange(_postingJob, nullptr);
-    disconnect(job);
     _postingFinished = true;
+    _postSent = job->hasPostFinishedSuccessfully();
     _queuedPostId = 0;
 
     if (job->nbArticlesTotal() > 0) {
@@ -1180,6 +1233,7 @@ void PostingWidget::_submitToQueue(const PostingJobOptions &options,
     _queuedPostId = admission.postId;
     _queuedInputPaths = filled.inputPaths;
     _postingFinished = false;
+    _postSent = false;
     _resubmittable = false;
     _state = STATE::POSTING;
     _ui->postButton->setText(tr("Cancel Posting"));
@@ -1190,11 +1244,21 @@ void PostingWidget::_submitToQueue(const PostingJobOptions &options,
     emit submissionEligibilityChanged();
     // The head starts now, as a click always did; the rest waits its turn.
     _ngPost->startQueuedWork();
+    // Its tab prepared it: the queue runs it now (D12, lot C7a.6).
+    _hmi->detachQueuedTab(this, admission.postId);
 }
 
 void PostingWidget::attachQueuedResume(qint64 postId,
                                        const QString &nzbPath,
                                        const QFileInfoList &files)
+{
+    showQueuedPost(postId, nzbPath, files);
+    _ngPost->startQueuedWork();
+}
+
+void PostingWidget::showQueuedPost(qint64 postId,
+                                   const QString &nzbPath,
+                                   const QFileInfoList &files)
 {
     _ui->filesList->clear2();
     for (const QFileInfo &file : files)
@@ -1210,12 +1274,14 @@ void PostingWidget::attachQueuedResume(qint64 postId,
                        _hmi->pendingIcon(),
                        QFileInfo(nzbPath).fileName());
     emit submissionEligibilityChanged();
-    _ngPost->startQueuedWork();
 }
 
 void PostingWidget::bindQueueRuntime(PostingJob *job)
 {
     _postingJob = job; // the executor's: this tab only follows it
+    // A resume posts what is left: the files an earlier run posted whole are
+    // shown done, and the first one it posts is the one followed.
+    _showFilesPostedBefore(job);
     _activatePosting();
 }
 

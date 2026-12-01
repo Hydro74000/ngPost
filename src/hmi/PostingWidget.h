@@ -36,6 +36,7 @@ class QAction;
 class QCheckBox;
 class QGroupBox;
 class QLineEdit;
+class QListWidgetItem;
 class QPushButton;
 class QSpinBox;
 class QTableWidget;
@@ -67,6 +68,7 @@ private:
     //! A finished post this tab may submit again from scratch: its preparation
     //! failed before any transfer, or the user stopped it.
     bool _resubmittable = false;
+    bool _postSent = false; //!< its last post went through, every article posted
     //! What a stopped post leaves behind until this tab posts again: the NZB
     //! it may have written, its history row and its temporary archives.
     struct StoppedAttempt
@@ -115,6 +117,9 @@ public:
     void attachResumeJob(PostingJob *job, const QFileInfoList &files, bool hasStarted);
     //! Queue engine: a resume of the History tab, queued for this tab.
     void attachQueuedResume(qint64 postId, const QString &nzbPath, const QFileInfoList &files);
+    //! A queued post shown in a tab opened from the queue (lot C7a.6): its
+    //! files and its NZB, nothing started again.
+    void showQueuedPost(qint64 postId, const QString &nzbPath, const QFileInfoList &files);
     //! Queue engine: the runtime of this tab's post is about to transfer.
     void bindQueueRuntime(PostingJob *job);
     //! Queue engine: this tab's post left the queue without transferring.
@@ -122,6 +127,8 @@ public:
     //! Queue engine: the transfer was kept for later; the post waits again.
     void onQueueRuntimeKept();
     qint64 queuedPostId() const { return _queuedPostId; }
+    //! Its last post went through (lot C7a.6): out of the queue, its tab goes.
+    bool postSent() const { return _postSent; }
     bool followsRuntime(const PostingJob *job) const { return job && _postingJob == job; }
 
     void init();
@@ -232,6 +239,11 @@ private:
     void _setupCopyActions();
     void _copyToClipboard(QAction *action, QLineEdit *edit);
     void _handleFilePosted(const QString &filePath, uint nbArticles, uint nbFailed);
+    void _showFilePosted(QListWidgetItem *item,
+                         const QString &filePath,
+                         uint nbArticles,
+                         uint nbFailed);
+    void _showFilesPostedBefore(const PostingJob *job);
     void _setArchiveFilesAndHighlight(const QStringList &paths);
     void _activatePosting();
     void _handlePostingJobDone();

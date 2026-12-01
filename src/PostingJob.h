@@ -97,7 +97,10 @@ private:
 
     QFileInfoList _files;  //!< populated on constuction using a QStringList of paths
 
-    PostingWidget *const _postWidget;
+    //! Its tab: set when it is made, or later for a queue runtime whose tab
+    //! is opened from the queue while it runs (lot C7a.6).
+    PostingWidget *_postWidget;
+    bool _reportsToAutoTab; //!< without a tab of its own, at its creation
 
     QProcess *_extProc;
     //! Queue runtime (lot C5.6): its tool runs under a supervisor that proves
@@ -180,6 +183,11 @@ private:
     uint _nbArticlesFailed;   //!< number of Articles that failed to be uploaded
     quint64 _uploadedSize;    //!< bytes posted (to compute the avg speed)
     uint _nbArticlesTotal;    //!< number of Articles of all the files to post
+    //! A resume: articles earlier runs confirmed, in the files it posts or in
+    //! files they posted whole, which are not in _nbArticlesTotal.
+    uint _nbArticlesConfirmedBefore = 0;
+    uint _nbArticlesOfCompletedFiles = 0;
+    void _countArticlesPostedBefore();
 
     AtomicBool _stopPosting;
     // User/requested cancellation, distinct from normal worker shutdown.
@@ -324,6 +332,20 @@ public:
 
     inline uint nbArticlesTotal() const;
     inline uint nbArticlesUploaded() const;
+    //! The whole post, files earlier runs posted whole included.
+    uint nbArticlesOfPost() const { return _nbArticlesTotal + _nbArticlesOfCompletedFiles; }
+    //! Its progress over the whole post: the articles earlier runs confirmed,
+    //! and those this run dealt with, posted or failed (as nbArticlesUploaded).
+    uint nbArticlesDone() const
+    {
+        return qMin(nbArticlesOfPost(), _nbArticlesConfirmedBefore + _nbArticlesUploaded);
+    }
+    //! Files an earlier run posted whole (path, number of articles).
+    const QMap<QString, uint> &filesPostedBefore() const { return _options.resumeCompletedFiles; }
+    //! Its line in the Auto Posting tab follows it: the tab's own posts, never
+    //! one opened in a tab from the queue (lot C7a.6).
+    bool reportsToAutoTab() const { return _reportsToAutoTab; }
+    void setReportsToAutoTab(bool reports) { _reportsToAutoTab = reports; }
     inline uint nbArticlesFailed() const;
     uint nbArticlesUnknown() const;
     inline bool hasUploaded() const;
@@ -373,6 +395,9 @@ public:
     inline static bool postSucceeded(bool postFinished, uint nbArticlesFailed, bool anyFileFailed);
 
     inline PostingWidget *widget() const;
+    //! A tab opened for it while it runs (lot C7a.6): from now on it follows
+    //! this post's progress, as a tab it started with does. Only once.
+    void attachWidget(PostingWidget *postWidget);
 
     inline QString getFirstOriginalFile() const;
 

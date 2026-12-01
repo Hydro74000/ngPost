@@ -193,8 +193,11 @@ ResumePlanner::JobPlan ResumePlanner::buildJobPlan(const PostHistoryStore::PostD
         }
         if (file.totalArticles > articles.size())
             hasRemaining = true;
-        if (!hasRemaining)
+        if (!hasRemaining) {
+            const QString path = file.originalPath.isEmpty() ? file.postedName : file.originalPath;
+            plan.completedFiles.insert(path, static_cast<uint>(articles.size()));
             continue;
+        }
 
         PostingJobResumeFileState state;
         state.sizeBytes  = file.sizeBytes;
@@ -281,6 +284,7 @@ PostingJobOptions ResumePlanner::_jobOptions(PostingJobOptions base,
 
     base.resumeHistoryPostId    = details.post.id;
     base.resumeFileStatesByPath = plan.statesByPath;
+    base.resumeCompletedFiles = plan.completedFiles;
 
     // The sources of this attempt, so a generated file cannot overwrite one of
     // them: the original input paths were never recorded.

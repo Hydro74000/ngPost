@@ -2412,6 +2412,18 @@ Het logboek vertelt waarom; het hervatten van de posts probeert het opnieuw.</tr
         <source>The post being sent stops; whatever was already sent stays resumable from the history. Prepared archives go as each post&apos;s &quot;Keep Archives&quot; says.</source>
         <translation>De post die wordt verzonden stopt; wat al verzonden is, blijft hervatbaar vanuit de geschiedenis. Voorbereide archieven volgen de instelling &quot;Archieven bewaren&quot; van elke post.</translation>
     </message>
+    <message>
+        <source>The queue starts with the first post.</source>
+        <translation>De wachtrij begint met de eerste post.</translation>
+    </message>
+    <message>
+        <source>The queue: every post sent, and in which order</source>
+        <translation>De wachtrij: elke verzonden post, en in welke volgorde</translation>
+    </message>
+    <message>
+        <source>Show the queue (Ctrl+Shift+Q)</source>
+        <translation>Wachtrij tonen (Ctrl+Shift+Q)</translation>
+    </message>
 </context>
 <context>
     <name>NgPost</name>
@@ -9178,6 +9190,10 @@ Zijn configuratiebestand onder &lt;configDir&gt;/vpn/ en zijn inloggegevens in d
     <message>
         <source>%1 to check before resuming.</source>
         <translation>%1 te controleren voor het hervatten.</translation>
+    </message>
+    <message>
+        <source>Open</source>
+        <translation>Openen</translation>
     </message>
 </context>
 <context>

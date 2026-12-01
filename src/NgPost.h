@@ -1183,6 +1183,11 @@ public:
     bool clearRestoredLot(bool discardArchives, QString *why = nullptr);
     //! The executor of the running queue, null until it starts.
     queue::QueueExecutor *queueExecutor() const;
+    //! The tab that follows a queued post, in the bar or out of it (lot C7a.6).
+    PostingWidget *queueViewOf(qint64 postId) const;
+    //! @p view follows @p postId from now on: its next run, and the one under
+    //! way if any (a tab opened from the queue while the post runs).
+    void followQueuedPost(qint64 postId, PostingWidget *view);
     //! Queue engine: closes the session keeping its queue (plan_queue.md §6.2):
     //! no admission, no new start, running transfers and preparations kept for
     //! a restart, engaged finalizations finished. queueClosed() tells the end.
