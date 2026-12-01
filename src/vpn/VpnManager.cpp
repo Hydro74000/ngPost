@@ -2355,6 +2355,31 @@ VpnManager::admitJob(QList<NntpServerParams *> const &activeServers,
     return _startForAdmittedJob();
 }
 
+VpnManager::Admission VpnManager::preflightJob(bool needsVpn,
+                                               bool *startsTunnel,
+                                               QString *detail) const
+{
+    if (startsTunnel)
+        *startsTunnel = false;
+    if (!needsVpn)
+        return Admission::Proceed;
+    QString why;
+    if (_diagnoseVpnBlock(&why) != JobBlockReason::None) {
+        if (detail)
+            *detail = why;
+        return Admission::Blocked;
+    }
+    if (_state == State::Connected && _health == VpnHealth::Healthy)
+        return Admission::Proceed;
+    // Down: the admission after the switch starts it, as admitJob() would.
+    if (_state == State::Disabled) {
+        if (startsTunnel)
+            *startsTunnel = true;
+        return Admission::Proceed;
+    }
+    return Admission::Wait; // coming up, recovering or stopping
+}
+
 QStringList VpnManager::_vpnServerNames(QList<NntpServerParams *> const &servers) const
 {
     QStringList names;

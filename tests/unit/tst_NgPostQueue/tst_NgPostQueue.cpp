@@ -19,6 +19,7 @@
 #include "TestMain.h"
 #include "history/PostHistoryService.h"
 #include "history/QueueReconstruction.h"
+#include "nntp/NntpServerParams.h"
 #include "queue/PostQueue.h"
 #include "queue/QueueScheduler.h"
 #include "utils/NativeFileIdentity.h"
@@ -1675,6 +1676,48 @@ private slots:
                      .toString(),
                  QStringLiteral("success"));
         QCOMPARE(env.ngPost->postQueue()->find(second.postId)->lifecycle, Lifecycle::Queued);
+    }
+
+    //! "Post now" towards a post whose VPN cannot be had: said, and dropped
+    //! before anything is interrupted; the post being sent goes on, and the
+    //! target is never sent without its VPN (lot C6.10).
+    void aPostNowWhoseVpnCannotBeHadInterruptsNothing()
+    {
+        Env env;
+        QString error;
+        QVERIFY2(env.start(&error, { QStringLiteral("--slow-mode-ms"), QStringLiteral("20") }),
+                 qPrintable(error));
+        const int bytes = 2000000;
+        const NgPost::QueueAdmission sending = env.ngPost->admitPost(
+            env.post(QStringLiteral("sending"), bytes),
+            Origin::Cli);
+        const NgPost::QueueAdmission target = env.ngPost->admitPost(env.post(
+                                                                        QStringLiteral("target")),
+                                                                    Origin::Cli);
+        QVERIFY(sending.accepted && target.accepted);
+        queue::PostQueue *queue = env.ngPost->postQueue();
+        QTRY_VERIFY_WITH_TIMEOUT(env.mock.receivedArticles().size() > 5, 20000);
+        // Its server now asks for a VPN this machine cannot give.
+        QVERIFY(!env.ngPost->nntpServersForTest().isEmpty());
+        env.ngPost->nntpServersForTest().first()->useVpn = true;
+        QSignalSpy dropped(queue, &PostQueue::intentDropped);
+        QVERIFY(queue->postNow(target.postId, queue->view()).ok());
+        QTRY_COMPARE_WITH_TIMEOUT(dropped.size(), 1, 10000);
+        QCOMPARE(dropped.first().at(1).toString(), QStringLiteral("vpn_unavailable"));
+        QCOMPARE(queue->find(sending.postId)->lifecycle, Lifecycle::Posting); // not interrupted
+        QVERIFY(queue->intent().isNull());
+        // At its turn its admission refuses it: nothing sent in the clear.
+        QTRY_VERIFY_WITH_TIMEOUT(!queue->find(sending.postId), 60000);
+        QTRY_COMPARE_WITH_TIMEOUT(queue->find(target.postId)
+                                      ? queue->find(target.postId)->blocked.code
+                                      : QString(),
+                                  QStringLiteral("vpn_unavailable"),
+                                  20000);
+        QCOMPARE(env.scalar(
+                        QStringLiteral("SELECT status FROM posts WHERE id=%1").arg(sending.postId))
+                     .toString(),
+                 QStringLiteral("success"));
+        QCOMPARE(env.settledArticles(), (bytes + 16383) / 16384); // the first post's only
     }
 
     //! QUEUE_PREPARED_MAX and QUEUE_TMP_MARGIN as read, kept by a save. Not

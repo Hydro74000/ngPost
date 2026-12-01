@@ -4827,6 +4827,14 @@ Ihre aktive Konfigurationsdatei ist:
         <source>## Queue: free space (MB) kept on the temporary folder; a post that would take it waits</source>
         <translation>## Warteschlange: freier Speicherplatz (MB), der im temporären Ordner frei bleibt; ein Post, der ihn belegen würde, wartet</translation>
     </message>
+    <message>
+        <source>The post being sent is interrupted for %1, then the VPN it needs is started.</source>
+        <translation>Der gerade gesendete Post wird für %1 unterbrochen, dann wird das VPN gestartet, das er benötigt.</translation>
+    </message>
+    <message>
+        <source>%1 is not posted now, the post being sent goes on: %2</source>
+        <translation>%1 wird nicht jetzt gesendet, der gerade gesendete Post läuft weiter: %2</translation>
+    </message>
 </context>
 <context>
     <name>NntpCheckCon</name>

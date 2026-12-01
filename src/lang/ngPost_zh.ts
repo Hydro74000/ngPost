@@ -4827,6 +4827,14 @@ Your active configuration file is:
         <source>## Queue: free space (MB) kept on the temporary folder; a post that would take it waits</source>
         <translation>## 队列：临时文件夹中保留的可用空间（MB）；会占用该空间的帖子将等待</translation>
     </message>
+    <message>
+        <source>The post being sent is interrupted for %1, then the VPN it needs is started.</source>
+        <translation>正在发送的帖子将为 %1 中断，然后启动它所需的 VPN。</translation>
+    </message>
+    <message>
+        <source>%1 is not posted now, the post being sent goes on: %2</source>
+        <translation>%1 现在不发送，正在发送的帖子继续：%2</translation>
+    </message>
 </context>
 <context>
     <name>NntpCheckCon</name>

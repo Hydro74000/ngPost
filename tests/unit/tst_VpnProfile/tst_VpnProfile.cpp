@@ -185,6 +185,7 @@ private slots:
     //! is selected/configured.
     void master_switch_ignored_without_active_vpn_profile();
     void queued_vpn_requirement_remains_fail_closed();
+    void switch_preflight_starts_nothing_and_says_nothing();
 
     //! Per-server Use VPN remains fail-closed and logs clear guidance when VPN
     //! setup is incomplete.
@@ -415,6 +416,64 @@ void TestVpnProfile::queued_vpn_requirement_remains_fail_closed()
     // not silently acquire a VPN dependency from later configuration edits.
     QCOMPARE(manager.admitJob(changedLiveConfig, false),
              VpnManager::Admission::Proceed);
+}
+
+// A "post now" switch asks the VPN before interrupting the post being sent
+// (lot C6.10): the answer admitJob() would give, with nothing started and
+// nothing emitted -- the admission after the switch does that.
+void TestVpnProfile::switch_preflight_starts_nothing_and_says_nothing()
+{
+    HomeSandbox sandbox;
+    TestVpnHelperFile helper;
+    VpnManager manager;
+    QSignalSpy unavailable(&manager, &VpnManager::vpnRequiredButUnavailable);
+    QSignalSpy status(&manager, &VpnManager::statusLine);
+    QSignalSpy states(&manager, &VpnManager::stateChanged);
+    bool startsTunnel = true;
+    QString why;
+
+    QCOMPARE(manager.preflightJob(false, &startsTunnel), VpnManager::Admission::Proceed);
+    QVERIFY(!startsTunnel);
+    // Needed, no profile: refused, said to the caller only.
+    QCOMPARE(manager.preflightJob(true, &startsTunnel, &why), VpnManager::Admission::Blocked);
+    QVERIFY(!why.isEmpty());
+    QCOMPARE(unavailable.size(), 0);
+    QCOMPARE(status.size(), 0);
+
+    manager.setHelperInstalledForTest(true);
+    if (!manager.vpnFeatureAvailable())
+        QSKIP("No VPN helper/prerequisite available on this platform");
+    QVERIFY(QDir().mkpath(sandbox.rootPath() + QStringLiteral("/vpn")));
+    QFile config(sandbox.rootPath() + QStringLiteral("/vpn/switch.conf"));
+    QVERIFY(config.open(QIODevice::WriteOnly));
+    config.write("[Interface]\n");
+    config.close();
+    VpnProfile profile;
+    profile.name = QStringLiteral("switch");
+    profile.backend = VpnManager::Backend::WireGuard;
+    profile.configFileName = QStringLiteral("switch.conf");
+    profile.configBaseDir = sandbox.rootPath();
+    manager.setProfilesFromConfig({ profile }, profile.name);
+    // Down but startable: the switch may go, the admission after it starts it.
+    QCOMPARE(manager.preflightJob(true, &startsTunnel, &why), VpnManager::Admission::Proceed);
+    QVERIFY(startsTunnel);
+    QCOMPARE(manager.state(), VpnManager::State::Disabled);
+    QVERIFY(!manager.hasBackendForTest());
+    QVERIFY(!manager.isAutoStarted());
+    QCOMPARE(states.size(), 0);
+    // Coming up: wait. Up and healthy: go, nothing to start.
+    auto *backend = new FakeVpnBackend;
+    manager.setBackendForTest(backend, VpnManager::State::Starting);
+    QCOMPARE(manager.preflightJob(true, &startsTunnel), VpnManager::Admission::Wait);
+    QVERIFY(!startsTunnel);
+    manager.setBackendForTest(new FakeVpnBackend, VpnManager::State::Connected);
+    const qsizetype before = states.size();
+    QCOMPARE(manager.preflightJob(true, &startsTunnel), VpnManager::Admission::Proceed);
+    QVERIFY(!startsTunnel);
+    QCOMPARE(manager.state(), VpnManager::State::Connected);
+    QCOMPARE(states.size(), before);
+    QCOMPARE(unavailable.size(), 0);
+    QCOMPARE(status.size(), 0);
 }
 
 void TestVpnProfile::per_server_useVpn_blocks_and_logs_guidance_when_vpn_incomplete()

@@ -207,6 +207,38 @@ bool NgPost::_startQueue()
     // Until the queue view can show a blocked entry (C7a), a failed preparation
     // ends its post as failed, as it always did.
     _queueScheduler->setPreparationFailurePolicy(QueueScheduler::PreparationFailure::Retire);
+    _connectQueueVpn();
+    _connectQueueEvents();
+    return true;
+}
+
+//! The VPN of the queue: the admission of a transfer, and the side-effect free
+//! check a "post now" switch makes before interrupting the post being sent.
+void NgPost::_connectQueueVpn()
+{
+    // "Post now": the target's VPN asked before the post being sent is
+    // interrupted, with no effect on the tunnel (lot C6.10); the admission
+    // after the switch stays the one that starts it.
+    _queueScheduler->setSwitchPreflight([this](const QueueEntry &target, const QueueEntry &) {
+        if (!_vpnManager)
+            return QueueScheduler::Admission::Proceed;
+        bool startsTunnel = false;
+        QString why;
+        switch (_vpnManager->preflightJob(_vpnManager->jobNeedsVpn(_nntpServers),
+                                          &startsTunnel,
+                                          &why)) {
+        case VpnManager::Admission::Proceed:
+            if (startsTunnel)
+                _log(tr("The post being sent is interrupted for %1, then the VPN it needs is "
+                        "started.")
+                         .arg(target.name));
+            return QueueScheduler::Admission::Proceed;
+        case VpnManager::Admission::Wait: return QueueScheduler::Admission::Wait;
+        case VpnManager::Admission::Blocked: break;
+        }
+        _error(tr("%1 is not posted now, the post being sent goes on: %2").arg(target.name, why));
+        return QueueScheduler::Admission::Blocked;
+    });
     _queueScheduler->setAdmission([this](const QueueEntry &) {
         if (!_vpnManager)
             return QueueScheduler::Admission::Proceed;
@@ -217,8 +249,6 @@ bool NgPost::_startQueue()
         }
         return QueueScheduler::Admission::Blocked;
     });
-    _connectQueueEvents();
-    return true;
 }
 
 // --- restoration at start-up (plan_queue.md §6.3, lot C6.6b) ------------------------------------

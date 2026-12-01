@@ -4826,6 +4826,14 @@ O seu ficheiro de configuração activo é:
         <source>## Queue: free space (MB) kept on the temporary folder; a post that would take it waits</source>
         <translation>## Fila: espaço livre (MB) mantido na pasta temporária; uma publicação que o ocuparia aguarda</translation>
     </message>
+    <message>
+        <source>The post being sent is interrupted for %1, then the VPN it needs is started.</source>
+        <translation>A publicação em envio é interrompida para %1 e depois é iniciada a VPN de que precisa.</translation>
+    </message>
+    <message>
+        <source>%1 is not posted now, the post being sent goes on: %2</source>
+        <translation>%1 não é publicado agora, a publicação em envio continua: %2</translation>
+    </message>
 </context>
 <context>
     <name>NntpCheckCon</name>

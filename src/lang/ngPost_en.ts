@@ -4805,6 +4805,14 @@ One thing does change for such a script: the old configuration file has no POST_
         <source>## Queue: free space (MB) kept on the temporary folder; a post that would take it waits</source>
         <translation>## Queue: free space (MB) kept on the temporary folder; a post that would take it waits</translation>
     </message>
+    <message>
+        <source>The post being sent is interrupted for %1, then the VPN it needs is started.</source>
+        <translation>The post being sent is interrupted for %1, then the VPN it needs is started.</translation>
+    </message>
+    <message>
+        <source>%1 is not posted now, the post being sent goes on: %2</source>
+        <translation>%1 is not posted now, the post being sent goes on: %2</translation>
+    </message>
 </context>
 <context>
     <name>NntpCheckCon</name>

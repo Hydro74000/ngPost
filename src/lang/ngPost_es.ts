@@ -4827,6 +4827,14 @@ Su archivo de configuración activo es:
         <source>## Queue: free space (MB) kept on the temporary folder; a post that would take it waits</source>
         <translation>## Cola: espacio libre (MB) que se reserva en la carpeta temporal; una publicación que lo ocuparía espera</translation>
     </message>
+    <message>
+        <source>The post being sent is interrupted for %1, then the VPN it needs is started.</source>
+        <translation>La publicación en curso se interrumpe para %1 y luego se inicia la VPN que necesita.</translation>
+    </message>
+    <message>
+        <source>%1 is not posted now, the post being sent goes on: %2</source>
+        <translation>%1 no se publica ahora, la publicación en curso continúa: %2</translation>
+    </message>
 </context>
 <context>
     <name>NntpCheckCon</name>

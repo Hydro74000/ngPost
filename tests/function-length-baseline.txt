@@ -263,6 +263,7 @@
 4	src/NgPost.h	NgPost::mainWindowForTest() const
 4	src/NgPost.h	NgPost::nbThreads() const
 8	src/NgPost.h	NgPost::needsPostInfoData( const PostingJobOptions & options) const
+1	src/NgPost.h	NgPost::nntpServersForTest() const
 4	src/NgPost.h	NgPost::nzbCheck() const
 11	src/NgPost.h	NgPost::nzbPath() const
 1	src/NgPost.h	NgPost::nzbUploadTimeoutSecForTest() const
@@ -326,6 +327,7 @@
 27	src/NgPostQueue.cpp	NgPost::_completeRestoration()
 79	src/NgPostQueue.cpp	NgPost::_connectQueueEvents()
 30	src/NgPostQueue.cpp	NgPost::_connectQueueExecutor()
+36	src/NgPostQueue.cpp	NgPost::_connectQueueVpn()
 33	src/NgPostQueue.cpp	NgPost::_createQueueRuntime( const QueueEntry & entry , const JobExecutionContext & context)
 15	src/NgPostQueue.cpp	NgPost::_createRepairRuntime( const QueueEntry & entry , const JobExecutionContext & context , QString * error)
 14	src/NgPostQueue.cpp	NgPost::_effectiveQueueRestore( bool gui)
@@ -360,7 +362,7 @@
 24	src/NgPostQueue.cpp	NgPost::_retryMonitoredAdmission( const QFileInfo & fileInfo , const QString & monitorFolder)
 21	src/NgPostQueue.cpp	NgPost::_sayResourcesBlock( const QueueEntry & entry)
 23	src/NgPostQueue.cpp	NgPost::_secretFiles( qint64 postId , bool * unread) const
-52	src/NgPostQueue.cpp	NgPost::_startQueue()
+43	src/NgPostQueue.cpp	NgPost::_startQueue()
 13	src/NgPostQueue.cpp	NgPost::_stopQueueRuntimes()
 8	src/NgPostQueue.cpp	NgPost::_storeAccess() const
 38	src/NgPostQueue.cpp	NgPost::admitFinalizationOnly( qint64 postId , const PostHistoryStore :: PostDetails & details , const QString & nzbPath , const QList<QString> & groups , PostingWidget * view)
@@ -2565,6 +2567,7 @@
 7	src/vpn/VpnManager.cpp	VpnManager::onBackendRestartReady( quint64 attemptId , QString const & iface , QHostAddress const & ip , QHostAddress const & dns)
 9	src/vpn/VpnManager.cpp	VpnManager::onBackendStopPending( QString const & detail)
 35	src/vpn/VpnManager.cpp	VpnManager::onBackendTerminated( BackendTermination const & termination)
+24	src/vpn/VpnManager.cpp	VpnManager::preflightJob( bool needsVpn , bool * startsTunnel , QString * detail) const
 44	src/vpn/VpnManager.cpp	VpnManager::registerWindowsWireGuardTunnel( QString const & confAbsPath)
 36	src/vpn/VpnManager.cpp	VpnManager::releaseForJob()
 34	src/vpn/VpnManager.cpp	VpnManager::removeProfile( QString const & name)

@@ -536,6 +536,7 @@ private:
                     orphanclaims::Result *claimed = nullptr);
     //! The executor and the scheduler of the queue opened.
     bool _startQueue();
+    void _connectQueueVpn();
     //! What the sources of @p entry weigh now, 0 when none is there.
     static qint64 _measureSources(const queue::QueueEntry &entry);
     //! The paths of this machine a queued post never records (lot C6.6c):
@@ -876,6 +877,7 @@ public:
     }
     queue::QueueScheduler *queueSchedulerForTest() const { return _queueScheduler; }
     bool resourcesSaidForTest(qint64 postId) const { return _resourcesSaid.contains(postId); }
+    const QList<NntpServerParams *> &nntpServersForTest() const { return _nntpServers; }
     //! The runtime that would repair @p entry's finalization (lot C6.5).
     PostingJob *createRepairRuntimeForTest(const queue::QueueEntry &entry,
                                            const JobExecutionContext &context,

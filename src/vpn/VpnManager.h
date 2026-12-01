@@ -269,6 +269,15 @@ public:
     Admission admitJob(QList<NntpServerParams *> const &activeServers);
     Admission admitJob(QList<NntpServerParams *> const &activeServers,
                        bool vpnRequirementFrozen);
+    //! What admitJob() would answer for a job needing the VPN or not, with no
+    //! effect: nothing started, nothing emitted (a "post now" switch asks it
+    //! before interrupting the post being sent, lot C6.10). Proceed where the
+    //! tunnel is up and healthy, or down but startable (@p startsTunnel: the
+    //! admission after the switch starts it); Wait while it comes or recovers;
+    //! Blocked where it cannot be had, @p detail saying why.
+    Admission preflightJob(bool needsVpn,
+                           bool *startsTunnel = nullptr,
+                           QString *detail = nullptr) const;
 
     //! Track that a job holds the tunnel open. Cancels any pending auto-
     //! disconnect timer.

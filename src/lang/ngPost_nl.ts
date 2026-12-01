@@ -4831,6 +4831,14 @@ Eén ding verandert wel voor zo&apos;n script: het oude configuratiebestand heef
         <source>## Queue: free space (MB) kept on the temporary folder; a post that would take it waits</source>
         <translation>## Wachtrij: vrije ruimte (MB) die in de tijdelijke map vrij blijft; een post die die zou innemen wacht</translation>
     </message>
+    <message>
+        <source>The post being sent is interrupted for %1, then the VPN it needs is started.</source>
+        <translation>De post die wordt verzonden, wordt onderbroken voor %1; daarna wordt de VPN gestart die hij nodig heeft.</translation>
+    </message>
+    <message>
+        <source>%1 is not posted now, the post being sent goes on: %2</source>
+        <translation>%1 wordt nu niet verzonden, de post die wordt verzonden gaat door: %2</translation>
+    </message>
 </context>
 <context>
     <name>NntpCheckCon</name>
