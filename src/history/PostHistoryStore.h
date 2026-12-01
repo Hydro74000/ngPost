@@ -940,6 +940,8 @@ private:
                                           QString *error);
     //! SQL condition: something of a post is still to recover (lot C6.2).
     static QString needsRecovery();
+    //! SQL condition on a set s of a post p whose files may go (lot C6.3).
+    static QString cleanableSet();
     std::optional<queue::QueueSnapshot> _readQueueSnapshot(QSqlDatabase &db,
                                                            const QString &queueId,
                                                            QString *error);
@@ -990,7 +992,10 @@ private:
                         int *runNo,
                         QString *error,
                         bool technical = false);
-    bool _retireQueueEntry(QSqlDatabase &db, qint64 postId, QString *error);
+    bool _retireQueueEntry(QSqlDatabase &db,
+                           qint64 postId,
+                           QString *error,
+                           bool discardRetained = false);
     bool _readRestoreFacts(QSqlDatabase &db,
                            qint64 postId,
                            queue::RestoreFacts *facts,

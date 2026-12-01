@@ -169,6 +169,9 @@ public:
 signals:
     void entryChanged(qint64 postId);
     void entryRemoved(qint64 postId);
+    //! Entries taken out with no runtime of theirs: what they prepared is
+    //! cleaned now (review 66d.5).
+    void retired(const QList<qint64> &postIds);
     void orderChanged(const QString &queueId, queue::Domain domain);
     void intentChanged();
     void intentDropped(qint64 targetPostId, const QString &reason);

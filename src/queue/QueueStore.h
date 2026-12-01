@@ -105,6 +105,9 @@ struct QueueTransaction
     QSet<qint64> finalizationOnly;
     //! Entries leaving the queue (the post itself stays in the history).
     QList<qint64> removals;
+    //! Of the removals, those whose prepared archives go though keepRar kept
+    //! them (RemovePolicy::DiscardPreparedArchives, review 66d.5).
+    QSet<qint64> discardRetained;
     //! For some of the removals: the outcome their current run ends with. A
     //! post that never transferred takes it as its status (a resume keeps its own).
     QHash<qint64, RunOutcome> outcomes;

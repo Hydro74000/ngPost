@@ -1455,6 +1455,65 @@ private slots:
         QCOMPARE(orderOf(env, Domain::Deferred), QList<qint64>{ ids.first() });
     }
 
+    //! Prepared, then taken out before any transfer: its archives go at once,
+    //! proven its own, and the post is let go (review 66d.5).
+    void aPreparedPostTakenOutLeavesNothingBehind()
+    {
+#ifdef Q_OS_WIN
+        QSKIP("the fake archiver here is a shell script");
+#else
+        Env env;
+        QString error;
+        QVERIFY2(env.start(&error,
+                           { QStringLiteral("--slow-mode-ms"), QStringLiteral("40") },
+                           QStringLiteral("PREPARE_PACKING = true\n")),
+                 qPrintable(error));
+        const QString rar = env.root + QStringLiteral("/fakerar");
+        {
+            QFile script(rar);
+            QVERIFY(script.open(QIODevice::WriteOnly));
+            script.write("#!/bin/sh\nfor a in \"$@\"; do case \"$a\" in *.rar) t=\"$a\";; esac; "
+                         "done\nhead -c 200000 /dev/zero > \"$t\"\n");
+            script.close();
+            QVERIFY(script.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner
+                                          | QFileDevice::ExeOwner));
+        }
+        QVERIFY(QDir().mkpath(env.root + QStringLiteral("/tmp")));
+        // A long post sent first, the second prepared ahead meanwhile.
+        QVERIFY(
+            env.ngPost->admitPost(env.post(QStringLiteral("long"), 2000000), Origin::Cli).accepted);
+        PostingJobOptions options = env.post(QStringLiteral("dropped"));
+        options.doCompress = true;
+        options.rarPath = rar;
+        options.rarTool = QStringLiteral("rar");
+        options.rarName = QStringLiteral("dropped-arch");
+        options.tmpPath = env.root + QStringLiteral("/tmp");
+        const NgPost::QueueAdmission admission = env.ngPost->admitPost(options, Origin::Cli);
+        QVERIFY2(admission.accepted, qPrintable(admission.error));
+        const qint64 id = admission.postId;
+        queue::PostQueue *queue = env.ngPost->postQueue();
+        QTRY_VERIFY_WITH_TIMEOUT(queue->find(id)
+                                     && queue->find(id)->lifecycle == Lifecycle::Prepared,
+                                 30000);
+        const QString setDir = QFileInfo(env.root + QStringLiteral("/tmp")).canonicalFilePath()
+            + QStringLiteral("/ngpost-%1-g1").arg(id);
+        QVERIFY(QFileInfo::exists(setDir));
+        QVERIFY(queue->remove({ id }, RemovePolicy::Default, queue->view()).ok());
+        QTRY_VERIFY_WITH_TIMEOUT(!QFileInfo::exists(setDir), 10000);
+        QTRY_COMPARE_WITH_TIMEOUT(env.scalar(QStringLiteral("SELECT state FROM post_artifact_sets "
+                                                            "WHERE post_id=%1")
+                                                 .arg(id))
+                                      .toString(),
+                                  QStringLiteral("discarded"),
+                                  10000);
+        QTRY_VERIFY_WITH_TIMEOUT(
+            env.scalar(QStringLiteral("SELECT owner_id IS NULL FROM posts WHERE id=%1").arg(id))
+                .toBool(),
+            10000);
+        env.ngPost->pause(); // nothing more sent before the end
+#endif
+    }
+
     //! A post of the history everything was posted for, never finalized and
     //! with no NZB: as an earlier engine cut short, or a lost NZB, leaves it.
     static void postedNeverFinalized(Env &env, const QString &name, qint64 *id)

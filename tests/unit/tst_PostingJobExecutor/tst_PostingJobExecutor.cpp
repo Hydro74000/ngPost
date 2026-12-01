@@ -2511,7 +2511,9 @@ private slots:
         QVERIFY(queue.load());
         // (C6.4's decision for a preparation a crash cut: here, it fails and leaves.)
         QVERIFY(queue.engineFailPreparation(post, PrepStep::Compress, QStringLiteral("crashed")));
-        QCOMPARE(next.store.claimOwnerlessPosts(next.self->ownerId()), keepRar ? 0 : 1);
+        // Its set still to go keeps it this session's (review 66d.5): never
+        // nobody's for another session to claim; kept by keepRar, let go.
+        QCOMPARE(next.store.claimOwnerlessPosts(next.self->ownerId()), 0);
         if (!keepRar) {
             out = preparationrecovery::recover(next.store, post);
             QVERIFY2(out.done(), qPrintable(out.blocked.join(QLatin1Char(','))));

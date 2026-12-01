@@ -3506,6 +3506,12 @@ private slots:
                                              {} },
                                            &error));
         QVERIFY(f.queue->engineFailPreparation(kept, PrepStep::Compress, QStringLiteral("cut")));
+        // Its set still to go keeps it this session's (review 66d.5); nobody's
+        // here, as an earlier build left it.
+        QCOMPARE(
+            f.scalar(QStringLiteral("SELECT owner_id FROM posts WHERE id=?"), { kept }).toString(),
+            QStringLiteral("owner-A"));
+        f.scalar(QStringLiteral("UPDATE posts SET owner_id=NULL WHERE id=?"), { kept });
         // Retired by F3, its owner gone before its local work ended.
         const qint64 retired = f.add(QStringLiteral("retired"));
         QVERIFY(f.queue->engineActivate(retired));
@@ -3544,6 +3550,52 @@ private slots:
         QCOMPARE(claimant.claimOwnerlessPosts(QStringLiteral("owner-D"), &error), -1);
     }
 
+    //! Taken out before any transfer, a post keeps its owner while what it
+    //! prepared is still to go, so that it is cleaned at once or at the next
+    //! start, never forgotten; what keepRar keeps lets it go, unless its
+    //! prepared archives are asked to go too (review 66d.5).
+    void aPostTakenOutKeepsItsOwnerUntilItsSetIsCleaned()
+    {
+        Fixture f;
+        QString error;
+        auto ownerOf = [&f](qint64 post) {
+            return f.scalar(QStringLiteral("SELECT owner_id FROM posts WHERE id=?"), { post });
+        };
+        auto prepared = [&f](const QString &name, bool keepRar) {
+            PersistedQueueOptions o = makeOptions(name, true);
+            o.job.keepRar = keepRar;
+            const qint64 id = f.queue->submit(o, Origin::Quick).postIds.value(0);
+            const QString set = QStringLiteral("set-") + name;
+            const QString root = QStringLiteral("/r-") + name;
+            if (!f.queue->engineBeginPreparation(id, { set, 1, 0, 0, root })
+                || !f.queue->engineRecordPrepared(id, { set, 1, 0, 500, root }))
+                return qint64(0);
+            return id;
+        };
+        const qint64 plain = prepared(QStringLiteral("plain"), false);
+        const qint64 kept = prepared(QStringLiteral("kept"), true);
+        const qint64 asked = prepared(QStringLiteral("asked"), true);
+        QVERIFY(plain && kept && asked);
+        QVERIFY(f.queue->remove({ plain, kept }, RemovePolicy::Default, f.queue->view()).ok());
+        QVERIFY(f.queue->remove({ asked }, RemovePolicy::DiscardPreparedArchives, f.queue->view())
+                    .ok());
+        QCOMPARE(ownerOf(plain).toString(), QStringLiteral("owner-A"));
+        QCOMPARE(f.store->cleanableSets(plain, &error).value_or(QStringList{ QStringLiteral("?") }),
+                 QStringList{ QStringLiteral("set-plain") });
+        QVERIFY(ownerOf(kept).isNull()); // keepRar keeps it: nothing to clean
+        QCOMPARE(f.store->cleanableSets(kept, &error).value_or(QStringList{ QStringLiteral("?") }),
+                 QStringList());
+        QCOMPARE(ownerOf(asked).toString(), QStringLiteral("owner-A"));
+        QCOMPARE(f.store->cleanableSets(asked, &error).value_or(QStringList{ QStringLiteral("?") }),
+                 QStringList{ QStringLiteral("set-asked") });
+        // Its set gone, it is let go.
+        QVERIFY(f.store->discardArtifactSet(plain, QStringLiteral("set-plain"), &error));
+        bool released = false;
+        QVERIFY2(f.store->releaseIfRecovered(plain, &released, &error), qPrintable(error));
+        QVERIFY(released);
+        QVERIFY(ownerOf(plain).isNull());
+    }
+
     void aRecoveryCleansOnlyWhatNothingStandsOn()
     {
         Fixture f;
@@ -3578,7 +3630,11 @@ private slots:
         auto ownerOf = [&f](qint64 post) {
             return f.scalar(QStringLiteral("SELECT owner_id FROM posts WHERE id=?"), { post });
         };
-        QVERIFY(ownerOf(left).isNull());
+        // Out of the queue, its set still to go: kept by this session, to be
+        // cleaned now or at its next start (review 66d.5)...
+        QCOMPARE(ownerOf(left).toString(), QStringLiteral("owner-A"));
+        // ...nobody's as an earlier build left it.
+        f.scalar(QStringLiteral("UPDATE posts SET owner_id=NULL WHERE id=?"), { left });
         QCOMPARE(f.store->postsToRecover(&error).value_or(QList<qint64>{ -1 }),
                  QList<qint64>{ queued });
         QCOMPARE(

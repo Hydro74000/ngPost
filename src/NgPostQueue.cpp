@@ -765,6 +765,13 @@ void NgPost::_connectQueueEvents()
     });
     // A post kept blocked says so in its tab and its Auto line (lot F5).
     connect(_postQueue, &PostQueue::entryChanged, this, &NgPost::_showBlockState);
+    // Taken out before any runtime of its went on: what it prepared and no
+    // resume needs is cleaned now, proven ours, and the post let go; its
+    // history keeps it to the next start otherwise (review 66d.5).
+    connect(_postQueue, &PostQueue::retired, this, [this](const QList<qint64> &postIds) {
+        for (qint64 postId : postIds)
+            _recoverRepairedPost(postId);
+    });
     // The end of the last entry is what lets the application finish.
     connect(_postQueue, &PostQueue::entryRemoved, this, [this](qint64 postId) {
         _resourcesSaid.remove(postId);

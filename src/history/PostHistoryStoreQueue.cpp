@@ -535,7 +535,10 @@ bool PostHistoryStore::_applyQueueTransaction(QSqlDatabase &db,
         if (outcome != transaction.outcomes.cend()
             && !_recordRunOutcome(db, postId, *outcome, &result.error))
             return false;
-        if (!_retireQueueEntry(db, postId, &result.error))
+        if (!_retireQueueEntry(db,
+                               postId,
+                               &result.error,
+                               transaction.discardRetained.contains(postId)))
             return false;
     }
     for (qint64 postId : transaction.restoreRetirals)
@@ -1481,7 +1484,10 @@ bool PostHistoryStore::_recordRunOutcome(QSqlDatabase &db,
 
 //! The entry leaves the queue. A post that never started becomes 'cancelled'
 //! and is released; a started one keeps its history and its resumability.
-bool PostHistoryStore::_retireQueueEntry(QSqlDatabase &db, qint64 postId, QString *error)
+bool PostHistoryStore::_retireQueueEntry(QSqlDatabase &db,
+                                         qint64 postId,
+                                         QString *error,
+                                         bool discardRetained)
 {
     // A run that transferred ends with the outcome its post recorded.
     return run(db,
@@ -1503,18 +1509,28 @@ bool PostHistoryStore::_retireQueueEntry(QSqlDatabase &db, qint64 postId, QStrin
                { _now(), postId },
                error)
         && run(db,
-               QStringLiteral("UPDATE posts SET status='cancelled', finished_at=?, owner_id=CASE "
-                              "WHEN EXISTS (SELECT 1 FROM post_source_moves WHERE "
-                              "post_id=posts.id AND state IN ('planned','moved','blocked')) "
-                              "THEN owner_id ELSE NULL END WHERE id=? AND status='queued'"),
+               QStringLiteral("UPDATE posts SET status='cancelled', finished_at=? WHERE id=? AND "
+                              "status='queued'"),
                { _now(), postId },
                error)
+        // Its prepared archives deleted though keepRar kept them, as asked:
+        // those no resume needs (review 66d.5).
+        && (!discardRetained
+            || run(db,
+                   QStringLiteral("UPDATE post_artifact_sets SET retained=0, retention_known=1 "
+                                  "WHERE post_id=? AND state<>'discarded'"),
+                   { postId },
+                   error))
         // Out of the queue, a post belongs to no session any more, unless its
-        // sources are not back in place yet.
+        // sources are not back in place yet, or files of it are still to go:
+        // this session cleans them, or the next start (review 66d.5).
         && run(db,
                QStringLiteral("UPDATE posts SET owner_id=NULL WHERE id=? AND NOT EXISTS (SELECT 1 "
                               "FROM post_source_moves WHERE post_id=posts.id AND state IN "
-                              "('planned','moved','blocked'))"),
+                              "('planned','moved','blocked')) AND NOT EXISTS (SELECT 1 FROM "
+                              "post_artifact_sets s JOIN posts p ON p.id=s.post_id WHERE "
+                              "s.post_id=posts.id AND %1)")
+                   .arg(cleanableSet()),
                { postId },
                error)
         && run(db,
@@ -2381,23 +2397,31 @@ std::optional<QList<qint64>> PostHistoryStore::postsToRecover(QString *error)
     return posts;
 }
 
+//! SQL condition on a set s of a post p: its files may go. None of the
+//! post's sources still away; its tool proven stopped; kept by nobody, as
+//! keepRar is known to have said; and either never finished, or no longer
+//! needed by any resume (lot C6.3).
+QString PostHistoryStore::cleanableSet()
+{
+    return QStringLiteral(
+        "NOT EXISTS (SELECT 1 FROM post_source_moves m WHERE m.post_id=s.post_id AND m.state IN "
+        "('planned','moved','blocked')) AND s.state<>'discarded' AND s.tool_state IN "
+        "('idle','stopped_verified') AND s.retained=0 AND s.retention_known=1 AND "
+        "(s.state='preparing' OR (s.state IN ('invalidated','verified') AND (p.status='success' "
+        "OR NOT EXISTS (SELECT 1 FROM post_files f WHERE f.post_id=p.id))))");
+}
+
 std::optional<QStringList> PostHistoryStore::cleanableSets(qint64 postId, QString *error)
 {
-    // This session's post, none of its sources still away; its tool proven
-    // stopped; kept by nobody, as keepRar is known to have said; not what a
-    // queued entry stands on (C6.4 decides for that one); and either never
-    // finished, or no longer needed by any resume (lot C6.3).
+    // This session's post, and not what a queued entry stands on (C6.4
+    // decides for that one).
     return _strings(
         QStringLiteral(
             "SELECT s.artifact_set_id FROM post_artifact_sets s JOIN posts p ON p.id=s.post_id "
-            "WHERE s.post_id=? AND p.owner_id=? AND NOT EXISTS (SELECT 1 FROM post_source_moves m "
-            "WHERE m.post_id=s.post_id AND m.state IN ('planned','moved','blocked')) AND "
-            "s.state<>'discarded' AND s.tool_state IN ('idle','stopped_verified') AND "
-            "s.retained=0 AND s.retention_known=1 AND NOT EXISTS (SELECT 1 FROM post_queue q "
-            "WHERE q.post_id=s.post_id AND q.current_artifact_set_id=s.artifact_set_id) AND "
-            "(s.state='preparing' OR (s.state IN ('invalidated','verified') AND (p.status="
-            "'success' OR NOT EXISTS (SELECT 1 FROM post_files f WHERE f.post_id=p.id)))) "
-            "ORDER BY s.generation"),
+            "WHERE s.post_id=? AND p.owner_id=? AND %1 AND NOT EXISTS (SELECT 1 FROM post_queue q "
+            "WHERE q.post_id=s.post_id AND q.current_artifact_set_id=s.artifact_set_id) "
+            "ORDER BY s.generation")
+            .arg(cleanableSet()),
         { postId, _ownerId },
         error);
 }

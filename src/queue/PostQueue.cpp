@@ -712,10 +712,13 @@ QueueCommandResult PostQueue::removeData(const QList<qint64> &ids,
                                          RemovePolicy policy,
                                          const QHash<qint64, RunOutcome> &outcomes)
 {
-    Q_UNUSED(policy) // physical archive cleanup belongs to the recovery lot (C5)
     QueueTransaction tx;
     tx.removals = ids;
     tx.outcomes = outcomes;
+    // Its archives are cleaned once it is out (NgPost, on retired()): kept by
+    // keepRar unless asked otherwise (review 66d.5).
+    if (policy == RemovePolicy::DiscardPreparedArchives)
+        tx.discardRetained = QSet<qint64>(ids.cbegin(), ids.cend());
     const bool dropsIntent = addLeaving(tx, ids);
     const qint64 target = _intent.targetPostId;
     QueueCommit commit;
@@ -723,6 +726,7 @@ QueueCommandResult PostQueue::removeData(const QList<qint64> &ids,
         return QueueCommandResult::rejected(QStringLiteral("store_failed"), commit.error);
     if (dropsIntent)
         emit intentDropped(target, QStringLiteral("target_removed"));
+    emit retired(ids);
     return QueueCommandResult::done(ids);
 }
 
