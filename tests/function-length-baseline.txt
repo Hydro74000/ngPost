@@ -196,7 +196,7 @@
 14	src/NgPost.cpp	NgPost::postInfoTemplatePath() const
 1	src/NgPost.cpp	NgPost::ramAvailable() const
 4	src/NgPost.cpp	NgPost::randomPass( uint length) const
-20	src/NgPost.cpp	NgPost::recursiveSize( const QFileInfo & fi)
+27	src/NgPost.cpp	NgPost::recursiveSize( const QFileInfo & fi)
 6	src/NgPost.cpp	NgPost::regenerateNzbGui( qint64 postId , const QString & outPath , bool includePassword)
 5	src/NgPost.cpp	NgPost::reportNzbCheckSslUnavailable()
 15	src/NgPost.cpp	NgPost::requestShutdownRecheck()
@@ -389,8 +389,10 @@
 11	src/NgPostQueue.cpp	NgPost::restoredLot() const
 8	src/NgPostQueue.cpp	NgPost::startQueuedWork()
 13	src/NgPostQueue.cpp	capturedSources( const QFileInfoList & files)
+25	src/NgPostQueue.cpp	cgroupMemoryLevels()
 8	src/NgPostQueue.cpp	forgetsSessionSecretsForTest()
-5	src/NgPostQueue.cpp	storageFreeBytes( const QString & root)
+5	src/NgPostQueue.cpp	readAll( const QString & path)
+15	src/NgPostQueue.cpp	storageFreeBytes( const QString & root)
 7	src/NgPostQueue.cpp	storageKey( const QString & root)
 30	src/NntpCheckCon.cpp	NntpCheckCon::NntpCheckCon( NzbCheck * nzbCheck , int id , const NntpServerParams & srvParams)
 48	src/NntpCheckCon.cpp	NntpCheckCon::_checkNextArticle()
@@ -2177,9 +2179,10 @@
 6	src/queue/QueueResourceGuard.cpp	queue::QueueResourceGuard::QueueResourceGuard( StorageOf storageOf , FreeBytes freeBytes , qint64 marginBytes)
 22	src/queue/QueueResourceGuard.cpp	queue::QueueResourceGuard::estimate( const QueueEntry & entry , qint64 measuredSourceBytes)
 13	src/queue/QueueResourceGuard.cpp	queue::QueueResourceGuard::fits( qint64 estimate , const QString & root) const
+29	src/queue/QueueResourceGuard.cpp	queue::QueueResourceGuard::memoryLeft( const QByteArray & meminfo , const QList<CgroupMemory> & cgroupLevels)
 9	src/queue/QueueResourceGuard.cpp	queue::QueueResourceGuard::occupied( const QString & root) const
 6	src/queue/QueueResourceGuard.cpp	queue::QueueResourceGuard::saturatedAdd( qint64 a , qint64 b)
-11	src/queue/QueueResourceGuard.cpp	queue::QueueResourceGuard::saturatedPercent( qint64 bytes , qint64 percent)
+13	src/queue/QueueResourceGuard.cpp	queue::QueueResourceGuard::saturatedPercent( qint64 bytes , qint64 percent)
 5	src/queue/QueueResourceGuard.cpp	queue::QueueResourceGuard::storageOf( const QString & root) const
 15	src/queue/QueueResourceGuard.cpp	queue::QueueResourceGuard::upcoming( const QString & root) const
 1	src/queue/QueueResourceGuard.h	queue::QueueResourceGuard::heldSets() const
@@ -2205,7 +2208,7 @@
 16	src/queue/QueueScheduler.cpp	queue::QueueScheduler::enterTechnicalPause( const QString & reason)
 9	src/queue/QueueScheduler.cpp	queue::QueueScheduler::finalizeAgain()
 15	src/queue/QueueScheduler.cpp	queue::QueueScheduler::finalizeWhatHasNothingLeft()
-84	src/queue/QueueScheduler.cpp	queue::QueueScheduler::handleIntent()
+87	src/queue/QueueScheduler.cpp	queue::QueueScheduler::handleIntent()
 8	src/queue/QueueScheduler.cpp	queue::QueueScheduler::historyHeld( qint64 postId)
 12	src/queue/QueueScheduler.cpp	queue::QueueScheduler::holdUnprovenStop( qint64 postId , const QString & runId , PendingStop why , const QString & reason)
 17	src/queue/QueueScheduler.cpp	queue::QueueScheduler::holdsWhatOnlyItsRuntimeSettles( qint64 postId , const QString & runId , const QString & error)

@@ -27,6 +27,7 @@
 #ifndef QUEUE_QUEUERESOURCEGUARD_H
 #define QUEUE_QUEUERESOURCEGUARD_H
 
+#include <QByteArray>
 #include <QList>
 #include <QString>
 #include <QtGlobal>
@@ -70,6 +71,19 @@ public:
     static qint64 saturatedAdd(qint64 a, qint64 b);
     //! @p bytes * @p percent / 100, saturated (both >= 0).
     static qint64 saturatedPercent(qint64 bytes, qint64 percent);
+
+    //! One cgroup v2 level: its memory.max ("max" when uncapped) and its
+    //! memory.current, as the files hold them.
+    struct CgroupMemory
+    {
+        QByteArray max;
+        QByteArray current;
+    };
+    //! What a file system in memory (tmpfs) may still take, the memory being
+    //! RAM no process has any more (review 66b.4): MemAvailable of
+    //! /proc/meminfo, no more than what each capped cgroup level leaves; -1
+    //! when that cannot be told.
+    static qint64 memoryLeft(const QByteArray &meminfo, const QList<CgroupMemory> &cgroupLevels);
 
     void setHeldSets(QList<HeldSet> sets) { _held = std::move(sets); }
     const QList<HeldSet> &heldSets() const { return _held; }

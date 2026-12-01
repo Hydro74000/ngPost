@@ -256,9 +256,12 @@ bool QueueScheduler::handleIntent()
         // The target needs the preparation slot: a speculative preparation
         // gives way, but only once the target is known to fit.
         const QueueEntry *prep = _queue->entryInSlot(Slot::Preparation);
-        if (prep && prep->postId != target->postId && !_pendingStops.contains(prep->postId)
-            && planSpace(*target, prep->postId).fit.fits)
-            requestStop(*prep, PendingStop::Preempt, Disposition::Keep);
+        if (prep && prep->postId != target->postId && !_pendingStops.contains(prep->postId)) {
+            if (planSpace(*target, prep->postId).fit.fits)
+                requestStop(*prep, PendingStop::Preempt, Disposition::Keep);
+            else
+                _spaceShort = true; // looked at again as room comes back (review 66b.5)
+        }
         return false;
     }
     if (_queue->isPaused() || _closing)

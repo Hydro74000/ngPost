@@ -42,6 +42,7 @@
 
 #include <QDateTime>
 #include <QDir>
+#include <QFile>
 #include <QScopedValueRollback>
 #include <QStorageInfo>
 #include <QUuid>
@@ -68,12 +69,56 @@ QList<PersistedSource> capturedSources(const QFileInfoList &files)
     return sources;
 }
 
+QByteArray readAll(const QString &path)
+{
+    QFile file(path);
+    return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
+}
+
+//! The memory limits of this process's cgroup v2 and of each one above it.
+QList<QueueResourceGuard::CgroupMemory> cgroupMemoryLevels()
+{
+    QList<QueueResourceGuard::CgroupMemory> levels;
+#ifdef Q_OS_LINUX
+    QString path;
+    for (const QByteArray &line : readAll(QStringLiteral("/proc/self/cgroup")).split('\n'))
+        if (line.startsWith("0::"))
+            path = QString::fromUtf8(line.mid(3)).trimmed();
+    if (path.isEmpty())
+        return levels;
+    for (QString dir = path;; dir = QFileInfo(dir).path()) {
+        const QString base = QStringLiteral("/sys/fs/cgroup")
+            + (dir == QLatin1String("/") ? QString() : dir);
+        const QByteArray max = readAll(base + QStringLiteral("/memory.max"));
+        if (!max.isEmpty())
+            levels << QueueResourceGuard::CgroupMemory{
+                max,
+                readAll(base + QStringLiteral("/memory.current"))
+            };
+        if (dir == QLatin1String("/") || dir.isEmpty())
+            break;
+    }
+#endif
+    return levels;
+}
+
 //! Free bytes of the file system holding @p root, as a new file could take
-//! them; -1 when that cannot be told (lot C6.8).
+//! them; -1 when that cannot be told (lot C6.8). One in memory (tmpfs) takes
+//! them out of the RAM too: no more than the memory left (review 66b.4).
 qint64 storageFreeBytes(const QString &root)
 {
     const QStorageInfo storage(root);
-    return storage.isValid() && storage.isReady() ? storage.bytesAvailable() : -1;
+    if (!storage.isValid() || !storage.isReady())
+        return -1;
+    const qint64 free = storage.bytesAvailable();
+    const QByteArray type = storage.fileSystemType();
+    if (type != "tmpfs" && type != "ramfs")
+        return free;
+    const qint64 memory = QueueResourceGuard::memoryLeft(readAll(QStringLiteral("/proc/meminfo")),
+                                                         cgroupMemoryLevels());
+    if (memory < 0)
+        return -1;
+    return type == "ramfs" ? memory : qMin(free, memory); // a ramfs has no size of its own
 }
 
 //! Its device and mount point: two roots on one file system are one storage.

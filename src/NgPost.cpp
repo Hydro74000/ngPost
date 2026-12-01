@@ -2127,14 +2127,21 @@ qint64 NgPost::recursiveSize(const QFileInfo &fi)
 {
     if (fi.isDir())
     {
+        // What an archiver given the folder reads: hidden and system files
+        // too (review 66b.6); a sum that cannot grow past the largest size.
+        const auto add = [](qint64 a, qint64 b) {
+            return a > std::numeric_limits<qint64>::max() - b ? std::numeric_limits<qint64>::max()
+                                                              : a + b;
+        };
         qint64 size = 4096; // size of a dir on Unix
         QDir dir(fi.absoluteFilePath());
-        for (const QFileInfo &subFi : dir.entryInfoList(QDir::NoDotAndDotDot|QDir::AllEntries, QDir::Name|QDir::DirsLast))
-        {
+        for (const QFileInfo &subFi : dir.entryInfoList(QDir::NoDotAndDotDot | QDir::AllEntries
+                                                            | QDir::Hidden | QDir::System,
+                                                        QDir::Name | QDir::DirsLast)) {
             if (subFi.isDir())
-                size += recursiveSize(subFi);
+                size = add(size, recursiveSize(subFi));
             else
-                size += subFi.size();
+                size = add(size, qMax<qint64>(0, subFi.size()));
         }
         return size;
     }

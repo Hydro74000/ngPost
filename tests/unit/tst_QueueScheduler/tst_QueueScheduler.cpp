@@ -1494,7 +1494,7 @@ private slots:
     //! fits once it stopped.
     void aTargetTooBigNeverInterruptsAPreparation()
     {
-        Fixture f;
+        Fixture f(2, 20);
         const qint64 a = f.add(QStringLiteral("a"));
         const qint64 b = f.add(QStringLiteral("b"), true);
         const qint64 c = f.add(QStringLiteral("c"), true, false, 5'000'000);
@@ -1507,11 +1507,10 @@ private slots:
         settle();
         QCOMPARE(f.executor.count(Kind::Interrupt, b), 0);
         QCOMPARE(f.state(b), Lifecycle::Preparing);
-        // What b has still to write is no reason to keep c out: b stops.
+        // What b has still to write is no reason to keep c out: b stops, once
+        // room is back, with no event of the queue (review 66b.5).
         f.freeBytes = 5'100'000;
-        f.scheduler->reevaluate();
-        settle();
-        QVERIFY(f.executor.last(Kind::Interrupt, b));
+        QTRY_VERIFY(f.executor.last(Kind::Interrupt, b));
     }
 
     //! A tool that failed where the post no longer fits: it waits for room,
@@ -1572,6 +1571,31 @@ private slots:
         QCOMPARE(QueueResourceGuard::saturatedPercent(std::numeric_limits<qint64>::max(), 150),
                  std::numeric_limits<qint64>::max());
         QCOMPARE(QueueResourceGuard::saturatedPercent(199, 50), qint64(99));
+        // Exact over the whole range: no product overflows (review 66b.8).
+        QCOMPARE(QueueResourceGuard::saturatedPercent(99, std::numeric_limits<qint64>::max()),
+                 std::numeric_limits<qint64>::max() / 100 * 99
+                     + 99 * (std::numeric_limits<qint64>::max() % 100) / 100);
+        QCOMPARE(QueueResourceGuard::saturatedPercent(50, 250), qint64(125));
+    }
+
+    //! A file system in memory takes no more than the RAM left: MemAvailable,
+    //! bounded by each capped cgroup level; unknown, it fits nothing (66b.4).
+    void theMemoryLeftBoundsAFileSystemInMemory()
+    {
+        using Level = QueueResourceGuard::CgroupMemory;
+        const QByteArray meminfo("MemTotal:       16000000 kB\nMemFree:  100 kB\n"
+                                 "MemAvailable:    2000000 kB\nBuffers: 1 kB\n");
+        QCOMPARE(QueueResourceGuard::memoryLeft(meminfo, {}), qint64(2000000) * 1024);
+        QCOMPARE(QueueResourceGuard::memoryLeft(meminfo, { Level{ "max\n", "123\n" } }),
+                 qint64(2000000) * 1024);
+        QCOMPARE(QueueResourceGuard::memoryLeft(meminfo,
+                                                { Level{ "max\n", "1\n" },
+                                                  Level{ "1000000000\n", "400000000\n" } }),
+                 qint64(600000000));
+        QCOMPARE(QueueResourceGuard::memoryLeft(meminfo, { Level{ "1000\n", "5000\n" } }),
+                 qint64(0)); // over its cap: nothing left
+        QCOMPARE(QueueResourceGuard::memoryLeft(meminfo, { Level{ "1000\n", "" } }), qint64(-1));
+        QCOMPARE(QueueResourceGuard::memoryLeft("MemTotal: 1 kB\n", {}), qint64(-1));
     }
 
     //! Roots on one file system are one storage. What sets hold there is said,
