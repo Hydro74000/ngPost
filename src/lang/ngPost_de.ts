@@ -7724,6 +7724,14 @@ Manche Usenet-Indexe verlangen eine.</translation>
         <source>requires: %1 or %2</source>
         <translation>erfordert: %1 oder %2</translation>
     </message>
+    <message>
+        <source>Waiting in the queue</source>
+        <translation>Wartet in der Warteschlange</translation>
+    </message>
+    <message>
+        <source>Blocked in the queue: %1</source>
+        <translation>In der Warteschlange blockiert: %1</translation>
+    </message>
 </context>
 <context>
     <name>QObject</name>
@@ -9420,6 +9428,14 @@ Seine Konfigurationsdatei unter &lt;configDir&gt;/vpn/ und seine Zugangsdaten im
     <message>
         <source>%1 needed with the margin of QUEUE_TMP_MARGIN, %2 free in %3.</source>
         <translation>%1 benötigt mit der Reserve von QUEUE_TMP_MARGIN, %2 frei in %3.</translation>
+    </message>
+    <message>
+        <source>Its archiver or PAR2 engine is missing</source>
+        <translation>Sein Archivierer oder seine PAR2-Engine fehlt</translation>
+    </message>
+    <message>
+        <source>Its archiver arguments are to be entered again</source>
+        <translation>Seine Archivierer-Argumente müssen neu eingegeben werden</translation>
     </message>
 </context>
 </TS>

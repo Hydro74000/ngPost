@@ -7725,6 +7725,14 @@ Some Usenet indexes ask for one.</source>
         <source>requires: %1 or %2</source>
         <translation>需要：%1 或 %2</translation>
     </message>
+    <message>
+        <source>Waiting in the queue</source>
+        <translation>在队列中等待</translation>
+    </message>
+    <message>
+        <source>Blocked in the queue: %1</source>
+        <translation>在队列中受阻：%1</translation>
+    </message>
 </context>
 <context>
     <name>QObject</name>
@@ -9421,6 +9429,14 @@ Its config file under &lt;configDir&gt;/vpn/ and its credentials in the keychain
     <message>
         <source>%1 needed with the margin of QUEUE_TMP_MARGIN, %2 free in %3.</source>
         <translation>含 QUEUE_TMP_MARGIN 余量需要 %1，%3 中可用 %2。</translation>
+    </message>
+    <message>
+        <source>Its archiver or PAR2 engine is missing</source>
+        <translation>缺少其压缩工具或 PAR2 引擎</translation>
+    </message>
+    <message>
+        <source>Its archiver arguments are to be entered again</source>
+        <translation>需要重新输入其压缩工具参数</translation>
     </message>
 </context>
 </TS>

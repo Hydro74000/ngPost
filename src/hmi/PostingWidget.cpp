@@ -253,6 +253,7 @@ void PostingWidget::_handlePostingJobDone()
     // gets the queued icon back. We don't own it, NgPost will delete it.
     PostingJob *job = std::exchange(_postingJob, nullptr);
     _postingFinished = true;
+    _blockedWhy.clear();
     _postSent = job->hasPostFinishedSuccessfully();
     _queuedPostId = 0;
 
@@ -1174,6 +1175,8 @@ QColor PostingWidget::postingTextColor() const
         && (_ngPost->_queuePaused || (_postingJob && _postingJob->isPaused()));
     const QPalette theme = _hmi->palette();
     const bool dark = theme.color(QPalette::Window).lightness() < 128;
+    if (submitted && !_blockedWhy.isEmpty())
+        return _hmi->sDoneKOColor; // kept in the queue, blocked (lot F5)
     if (paused)
         return dark ? QColor(Qt::yellow) : QColor(160, 110, 0);
     if (active && !stopping)
@@ -1189,8 +1192,25 @@ void PostingWidget::refreshPostingState()
                                  : active ? tr("Stop Posting")
                                           : tr("Cancel Posting"));
     _refreshPostButton();
-    const QIcon icon = (submitted && !active) ? _hmi->pendingIcon() : QIcon();
+    const QIcon icon = submitted && !_blockedWhy.isEmpty() ? QIcon(_hmi->sDoneKOIcon)
+        : (submitted && !active)                           ? _hmi->pendingIcon()
+                                                           : QIcon();
     _hmi->updateJobTab(this, postingTextColor(), icon);
+}
+
+void PostingWidget::showQueuedBlock(const QString &why)
+{
+    _blockedWhy = why;
+    if (why.isEmpty())
+        _hmi->updateJobTab(this,
+                           postingTextColor(),
+                           _hmi->pendingIcon(),
+                           tr("Waiting in the queue"));
+    else
+        _hmi->updateJobTab(this,
+                           postingTextColor(),
+                           QIcon(_hmi->sDoneKOIcon),
+                           tr("Blocked in the queue: %1").arg(why));
 }
 
 void PostingWidget::setIDLE()
@@ -1279,6 +1299,7 @@ void PostingWidget::showQueuedPost(qint64 postId,
 void PostingWidget::bindQueueRuntime(PostingJob *job)
 {
     _postingJob = job; // the executor's: this tab only follows it
+    _blockedWhy.clear();
     // A resume posts what is left: the files an earlier run posted whole are
     // shown done, and the first one it posts is the one followed.
     _showFilesPostedBefore(job);
@@ -1299,6 +1320,7 @@ void PostingWidget::onQueuedPostRemoved()
     if (!_queuedPostId || _postingJob)
         return; // a transfer ends through onPostingJobDone()
     _queuedPostId = 0;
+    _blockedWhy.clear();
     // As a pending job that is cancelled: finished, and ready to be posted
     // again from scratch. The queue already closed its history row, so
     // nothing of it is left to supersede.

@@ -180,6 +180,17 @@ private:
         QueueResourceGuard::Fit fit;
     };
     SpacePlan planSpace(const QueueEntry &entry, qint64 leaving = 0) const;
+
+public:
+    //! A "resources" block for @p entry if it does not fit now, none if it
+    //! does: what "Try again" asks (review 66d.7).
+    BlockReason spaceBlock(const QueueEntry &entry) const
+    {
+        const SpacePlan plan = planSpace(entry);
+        return plan.fit.fits ? BlockReason{} : resourcesBlock(plan);
+    }
+
+private:
     SpacePlan planSpaceAt(const QueueEntry &entry,
                           qint64 estimate,
                           const QString &root,

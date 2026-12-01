@@ -69,6 +69,7 @@ private:
     //! failed before any transfer, or the user stopped it.
     bool _resubmittable = false;
     bool _postSent = false; //!< its last post went through, every article posted
+    QString _blockedWhy;    //!< why the queue keeps its post blocked, if it does
     //! What a stopped post leaves behind until this tab posts again: the NZB
     //! it may have written, its history row and its temporary archives.
     struct StoppedAttempt
@@ -126,6 +127,8 @@ public:
     void onQueuedPostRemoved();
     //! Queue engine: the transfer was kept for later; the post waits again.
     void onQueueRuntimeKept();
+    //! Queue engine: its post is kept blocked for @p why; empty: no longer.
+    void showQueuedBlock(const QString &why);
     qint64 queuedPostId() const { return _queuedPostId; }
     //! Its last post went through (lot C7a.6): out of the queue, its tab goes.
     bool postSent() const { return _postSent; }

@@ -592,8 +592,12 @@ bool QueueScheduler::recordStep(qint64 postId,
     } else if (!ok && _preparationFailure == PreparationFailure::Retire && settled) {
         written = _queue->engineFailPreparation(postId, step, error);
     } else if (!ok) {
+        // Kept, blocked, for "Resolve…": a missing tool, or a tool that failed.
+        const QString code = stepErrorIs(error, kStepToolMissing)
+            ? QLatin1String(kStepToolMissing)
+            : QStringLiteral("preparation_failed");
         written = _queue->engineBlock(postId,
-                                      { QStringLiteral("preparation_failed"),
+                                      { code,
                                         { { QStringLiteral("step"), static_cast<int>(step) },
                                           { QStringLiteral("error"), error } } },
                                       Lifecycle::Queued);

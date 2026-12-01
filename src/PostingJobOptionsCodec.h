@@ -9,7 +9,8 @@
 //   - secret, never written (rarPass, declaredPassword);
 //   - recomputed from the history by ResumePlanner (resume*, original*);
 //   - resolved again from the configuration of the restoring instance
-//     (tmpPath, rarPath, par2Path).
+//     (tmpPath, rarPath, par2Path, toolPathsConfigured: a restored post has
+//     no tool path, and resolves its tools there).
 // A field added to PostingJobOptions must get a policy here AND in
 // tst_PostingJobOptionsCodec, or it silently disappears at restoration.
 //

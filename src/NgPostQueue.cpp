@@ -38,6 +38,7 @@
 #include "hmi/AutoPostWidget.h"
 #include "hmi/MainWindow.h"
 #include "hmi/PostingWidget.h"
+#include "hmi/QueueTableModel.h"
 #endif
 
 #include <QDateTime>
@@ -230,6 +231,15 @@ bool NgPost::_openQueue(std::optional<Domain> claimInto, orphanclaims::Result *c
             options.passwordLength > 0 ? static_cast<uint>(options.passwordLength) : _lengthPass);
         options.job.passwordGenerated = true;
     });
+    // "Try again" asks what blocked it, now (review 66d.7): the room, the
+    // tools; any other block is lifted for a new attempt.
+    _postQueue->setRevalidateFunction([this](const QueueEntry &entry) -> BlockReason {
+        if (entry.blocked.code == QLatin1String(queue::kResourcesBlock) && _queueScheduler)
+            return _queueScheduler->spaceBlock(entry);
+        if (entry.blocked.code == QLatin1String(queue::kStepToolMissing) && _toolsMissing(entry))
+            return entry.blocked;
+        return {};
+    });
     // Revalidating an entry its restoration blocked replays that restoration.
     _postQueue->setRestoreFunction([this](qint64 postId) {
         const queuerestore::EntryReport report = queuerestore::restore(*_postQueue,
@@ -277,10 +287,12 @@ bool NgPost::_startQueue()
     _queueScheduler = new QueueScheduler(_postQueue, _queueExecutor, budget, this);
     _queueScheduler->setNothingLeftCheck(
         [this](const QueueEntry &entry) { return _finalizeIfNothingLeft(entry); });
-    // A failed preparation still ends its post as failed, as it always did:
-    // keeping it blocked asks its tab and its Auto line to show that state too
-    // (lot C7a.6, arbitrage 64).
-    _queueScheduler->setPreparationFailurePolicy(QueueScheduler::PreparationFailure::Retire);
+    // With a window, a failed preparation stays in the queue, blocked, its tab
+    // and its Auto line saying so, for "Resolve…" (lot F5, reviews 66b.3,
+    // 66d.7); a command line run ends it as failed, as it always did.
+    _queueScheduler->setPreparationFailurePolicy(useHMI()
+                                                     ? QueueScheduler::PreparationFailure::Block
+                                                     : QueueScheduler::PreparationFailure::Retire);
     _connectQueueVpn();
     _connectQueueEvents();
     emit queueStarted();
@@ -723,9 +735,12 @@ void NgPost::_connectQueueEvents()
             emit postingStateChanged();
         }, Qt::QueuedConnection);
     });
+    // A post kept blocked says so in its tab and its Auto line (lot F5).
+    connect(_postQueue, &PostQueue::entryChanged, this, &NgPost::_showBlockState);
     // The end of the last entry is what lets the application finish.
     connect(_postQueue, &PostQueue::entryRemoved, this, [this](qint64 postId) {
         _resourcesSaid.remove(postId);
+        _blockShown.remove(postId);
 #ifdef __USE_HMI__
         // Still followed by a tab: it left the queue without transferring.
         if (PostingWidget *view = _queueViews.take(postId))
@@ -838,6 +853,9 @@ PersistedQueueOptions NgPost::_queueRecipe(const PostingJobOptions &options) con
 {
     PersistedQueueOptions recipe;
     recipe.job = options;
+    // Its tools as configured now: what a fix of the configuration reaches.
+    recipe.job.toolPathsConfigured = (!options.doCompress || options.rarPath == _rarPath)
+        && (!options.doPar2 || options.par2Path == _par2Path);
     // A resume whose password its history announces but cannot give back
     // still announces one (lot C6.5): never published without it.
     if (options.rarPass.isEmpty())
@@ -1142,7 +1160,7 @@ PostingJob *NgPost::_createQueueRuntime(const QueueEntry &entry, const JobExecut
 #endif
     // The frozen options of the admission: no new name, password or poster.
     PostingJobOptions options = entry.options.job;
-    _localizeTools(entry.options, options);
+    _runtimeTools(entry.options, options);
     if (entry.transferManifestEngaged) {
         // Its transfer manifest is engaged: what is left of it is resumed from
         // the history, never prepared nor sent again.
@@ -1568,11 +1586,67 @@ void NgPost::_localizeTools(const PersistedQueueOptions &recipe, PostingJobOptio
             tool = par2::Tool::Auto;
         if (tool != par2::Tool::Auto) {
             job.par2Tool = tool;
-            job.par2Path = tool == par2ToolInUse()
+            // The configured path only when it is that engine: a custom path
+            // of another family never runs a frozen recipe (review 66b.3).
+            job.par2Path = tool == par2ToolInUse() && par2::detectTool(_par2Path) == tool
                 ? _par2Path
                 : externaltool::resolve(par2::toolName(tool)).path;
         }
     }
+}
+
+void NgPost::_showBlockState(qint64 postId)
+{
+    const QueueEntry *entry = _postQueue ? _postQueue->find(postId) : nullptr;
+    const QString code = entry && entry->blocked.isBlocked() ? entry->blocked.code : QString();
+    if (_blockShown.value(postId) == code)
+        return;
+    if (code.isEmpty())
+        _blockShown.remove(postId);
+    else
+        _blockShown.insert(postId, code);
+#ifdef __USE_HMI__
+    if (!_hmi)
+        return;
+    const QString why = code.isEmpty() ? QString() : QueueTableModel::blockText(entry->blocked);
+    if (PostingWidget *view = _queueViews.value(postId))
+        view->showQueuedBlock(why);
+    if (const QString row = _autoRows.value(postId); !row.isEmpty())
+        _hmi->autoWidget()->updateBlockedJob(row, why);
+#endif
+}
+
+void NgPost::_runtimeTools(const PersistedQueueOptions &recipe, PostingJobOptions &job) const
+{
+    // Where the configuration still names its frozen family, the path
+    // configured now: one fixed since its admission is what "Try again" runs
+    // (lot F5). Another family configured since never replaces the path it
+    // was admitted with; with none, its family is found here (lot C6.6c).
+    PostingJobOptions here = job;
+    here.rarPath.clear();
+    here.par2Path.clear();
+    _localizeTools(recipe, here);
+    if (job.doCompress && !here.rarPath.isEmpty()
+        && (job.rarPath.isEmpty() || (job.toolPathsConfigured && here.rarPath == _rarPath))) {
+        job.rarPath = here.rarPath;
+        job.rarTool = here.rarTool;
+    }
+    if (job.doPar2 && !here.par2Path.isEmpty()
+        && (job.par2Path.isEmpty() || (job.toolPathsConfigured && here.par2Path == _par2Path))) {
+        job.par2Path = here.par2Path;
+        job.par2Tool = here.par2Tool;
+    }
+}
+
+bool NgPost::_toolsMissing(const QueueEntry &entry) const
+{
+    PostingJobOptions job = entry.options.job;
+    _runtimeTools(entry.options, job);
+    const auto runnable = [](const QString &path) {
+        const QFileInfo tool(path);
+        return !path.isEmpty() && tool.isFile() && tool.isExecutable();
+    };
+    return (job.doCompress && !runnable(job.rarPath)) || (job.doPar2 && !runnable(job.par2Path));
 }
 
 qint64 NgPost::_measureSources(const QueueEntry &entry)

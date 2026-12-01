@@ -36,6 +36,15 @@
 
 namespace
 {
+//! The "- path" a row stood for before a "[…]" suffix annotated it.
+constexpr int kRowSourceRole = Qt::UserRole + 1;
+
+QString rowSource(const QListWidgetItem *item)
+{
+    const QVariant source = item->data(kRowSourceRole);
+    return source.isValid() ? source.toString() : item->text();
+}
+
 
 //! The rows of the password choice, in the order of AutoPostWidget.ui.
 enum PassRow {
@@ -407,16 +416,37 @@ void AutoPostWidget::updateStartedJob(const QString &path)
 {
     QString srcPath = QString("- %1").arg(path);
     int nbFiles = _ui->filesList->count();
-    for (int i = _currentPostIdx; i < nbFiles; ++i)
-    {
-        QListWidgetItem *item = _ui->filesList->item(i);
-        if (item->text() == srcPath)
-        {
-            item->setForeground(_hmi->sPostingColor);
-            _ui->filesList->followItem(item);
-            _currentPostIdx = i;
-            break;
+    // From the post in progress on; one blocked earlier and taken up again
+    // may be above it.
+    for (int pass = 0; pass < 2; ++pass)
+        for (int i = pass == 0 ? _currentPostIdx : 1; i < nbFiles; ++i) {
+            QListWidgetItem *item = _ui->filesList->item(i);
+            if (rowSource(item) == srcPath) {
+                item->setText(srcPath); // a block it showed is over
+                item->setForeground(_hmi->sPostingColor);
+                _ui->filesList->followItem(item);
+                _currentPostIdx = i;
+                return;
+            }
         }
+}
+
+void AutoPostWidget::updateBlockedJob(const QString &path, const QString &why)
+{
+    const QString srcPath = QString("- %1").arg(path);
+    for (int i = 1; i < _ui->filesList->count(); ++i) {
+        QListWidgetItem *item = _ui->filesList->item(i);
+        if (rowSource(item) != srcPath)
+            continue;
+        item->setData(kRowSourceRole, srcPath);
+        if (why.isEmpty()) {
+            item->setText(srcPath); // waiting again, its turn to come
+            item->setData(Qt::ForegroundRole, QVariant());
+        } else {
+            item->setText(QString("%1 [%2]").arg(srcPath, why));
+            item->setForeground(_hmi->sDoneKOColor);
+        }
+        return;
     }
 }
 
@@ -483,8 +513,8 @@ void AutoPostWidget::_handleFinishedJob(const QString &path,
     int nbFiles = _ui->filesList->count();
     for (int i = 1; i < nbFiles; ++i) {
         QListWidgetItem *item = _ui->filesList->item(i);
-        if (item->text() == srcPath)
-        {
+        if (rowSource(item) == srcPath) {
+            item->setData(kRowSourceRole, srcPath);
             QColor color(_hmi->sDoneOKColor);
             if (nbUploaded > 0 && nbFailed == 0)
                 item->setText(QString("%1 [%2 ok]").arg(srcPath).arg(nbArticles));

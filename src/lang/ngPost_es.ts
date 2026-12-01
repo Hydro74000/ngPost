@@ -7725,6 +7725,14 @@ Algunos índices de Usenet lo piden.</translation>
         <source>requires: %1 or %2</source>
         <translation>requiere: %1 o %2</translation>
     </message>
+    <message>
+        <source>Waiting in the queue</source>
+        <translation>En espera en la cola</translation>
+    </message>
+    <message>
+        <source>Blocked in the queue: %1</source>
+        <translation>Bloqueada en la cola: %1</translation>
+    </message>
 </context>
 <context>
     <name>QObject</name>
@@ -9421,6 +9429,14 @@ Se eliminarán su archivo de configuración bajo &lt;configDir&gt;/vpn/ y sus cr
     <message>
         <source>%1 needed with the margin of QUEUE_TMP_MARGIN, %2 free in %3.</source>
         <translation>Se necesitan %1 con el margen de QUEUE_TMP_MARGIN, %2 libres en %3.</translation>
+    </message>
+    <message>
+        <source>Its archiver or PAR2 engine is missing</source>
+        <translation>Falta su compresor o su motor PAR2</translation>
+    </message>
+    <message>
+        <source>Its archiver arguments are to be entered again</source>
+        <translation>Hay que volver a introducir los argumentos de su compresor</translation>
     </message>
 </context>
 </TS>

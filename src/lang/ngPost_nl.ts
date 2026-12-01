@@ -7729,6 +7729,14 @@ Sommige Usenet-indexen vragen erom.</translation>
         <source>requires: %1 or %2</source>
         <translation>vereist: %1 of %2</translation>
     </message>
+    <message>
+        <source>Waiting in the queue</source>
+        <translation>Wacht in de wachtrij</translation>
+    </message>
+    <message>
+        <source>Blocked in the queue: %1</source>
+        <translation>Geblokkeerd in de wachtrij: %1</translation>
+    </message>
 </context>
 <context>
     <name>QObject</name>
@@ -9425,6 +9433,14 @@ Zijn configuratiebestand onder &lt;configDir&gt;/vpn/ en zijn inloggegevens in d
     <message>
         <source>%1 needed with the margin of QUEUE_TMP_MARGIN, %2 free in %3.</source>
         <translation>%1 nodig met de marge van QUEUE_TMP_MARGIN, %2 vrij in %3.</translation>
+    </message>
+    <message>
+        <source>Its archiver or PAR2 engine is missing</source>
+        <translation>Zijn archiveerder of PAR2-engine ontbreekt</translation>
+    </message>
+    <message>
+        <source>Its archiver arguments are to be entered again</source>
+        <translation>Zijn archiveerderargumenten moeten opnieuw worden ingevoerd</translation>
     </message>
 </context>
 </TS>

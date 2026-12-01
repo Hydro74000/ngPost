@@ -186,6 +186,7 @@ QString QueueTableModel::blockText(const BlockReason &reason)
     static const QHash<QString, const char *> texts{
         { QStringLiteral("resources"), QT_TR_NOOP("Not enough temporary space") },
         { QStringLiteral("preparation_failed"), QT_TR_NOOP("Archive or PAR2 creation failed") },
+        { QStringLiteral("tool_missing"), QT_TR_NOOP("Its archiver or PAR2 engine is missing") },
         { QStringLiteral("vpn_unavailable"), QT_TR_NOOP("The VPN is unavailable") },
         { QStringLiteral("finalization_failed"), QT_TR_NOOP("The NZB could not be written") },
         { QStringLiteral("quiesce_failed"), QT_TR_NOOP("The stop could not be confirmed") },

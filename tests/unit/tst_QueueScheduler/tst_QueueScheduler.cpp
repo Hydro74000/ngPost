@@ -1538,6 +1538,36 @@ private slots:
         QVERIFY(!f.queue.find(a));
     }
 
+    //! Kept blocked when its preparation fails (with a window): a missing
+    //! tool said as such, any other failure as a failed preparation; tried
+    //! again from there (lot F5, review 66b.3).
+    void aFailedPreparationStaysBlockedForATryAgain()
+    {
+        Fixture f;
+        f.scheduler->setPreparationFailurePolicy(QueueScheduler::PreparationFailure::Block);
+        const qint64 a = f.add(QStringLiteral("a"), true);
+        const qint64 b = f.add(QStringLiteral("b"), true);
+        settle();
+        QCOMPARE(f.state(a), Lifecycle::Preparing);
+        QVERIFY(f.executor.ackStep(a,
+                                   false,
+                                   0,
+                                   stepError(kStepToolMissing, QStringLiteral("archiver"))));
+        settle();
+        QVERIFY(f.queue.find(a));
+        QCOMPARE(f.state(a), Lifecycle::Queued);
+        QCOMPARE(f.queue.find(a)->blocked.code, QStringLiteral("tool_missing"));
+        // The queue goes on with the next one.
+        QCOMPARE(f.state(b), Lifecycle::Preparing);
+        QVERIFY(f.executor.ackStep(b, false, 0, QStringLiteral("rar: bad switch")));
+        settle();
+        QCOMPARE(f.queue.find(b)->blocked.code, QStringLiteral("preparation_failed"));
+        // Tried again: prepared anew.
+        QVERIFY(f.queue.revalidate(a, f.queue.view()).ok());
+        settle();
+        QCOMPARE(f.state(a), Lifecycle::Preparing);
+    }
+
     //! A tool that ran out of room, seen before its partial files went: the
     //! post waits for more room than it wrote, even once the cleanup freed
     //! what it had, and goes on by itself once there is (review 66b.1).

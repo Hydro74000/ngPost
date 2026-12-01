@@ -7724,6 +7724,14 @@ Alguns índices Usenet pedem um.</translation>
         <source>requires: %1 or %2</source>
         <translation>requer: %1 ou %2</translation>
     </message>
+    <message>
+        <source>Waiting in the queue</source>
+        <translation>À espera na fila</translation>
+    </message>
+    <message>
+        <source>Blocked in the queue: %1</source>
+        <translation>Bloqueada na fila: %1</translation>
+    </message>
 </context>
 <context>
     <name>QObject</name>
@@ -9420,6 +9428,14 @@ O seu ficheiro de configuração em &lt;configDir&gt;/vpn/ e as suas credenciais
     <message>
         <source>%1 needed with the margin of QUEUE_TMP_MARGIN, %2 free in %3.</source>
         <translation>São necessários %1 com a margem de QUEUE_TMP_MARGIN, %2 livres em %3.</translation>
+    </message>
+    <message>
+        <source>Its archiver or PAR2 engine is missing</source>
+        <translation>Falta o seu compressor ou o seu motor PAR2</translation>
+    </message>
+    <message>
+        <source>Its archiver arguments are to be entered again</source>
+        <translation>Os argumentos do compressor têm de ser introduzidos de novo</translation>
     </message>
 </context>
 </TS>

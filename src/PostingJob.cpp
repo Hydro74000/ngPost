@@ -975,8 +975,15 @@ bool PostingJob::runPreparationStep(queue::PrepStep step)
         // and every tool is checked before a long compression starts.
         if (_options.copyNfoWithNzb && !_nzbFilePath.isEmpty())
             _resolveNfoSource();
-        if ((_doCompress && !_canCompress(false)) || (_doPar2 && !_canGenPar2(false))) {
-            _finishStep(step, false, {}); // the reason is already in the log
+        const bool noArchiver = _doCompress && !_canCompress(false);
+        if (noArchiver || (_doPar2 && !_canGenPar2(false))) {
+            // The reason is already in the log; the queue keeps the post for
+            // when the tool is there (review 66b.3).
+            _finishStep(step,
+                        false,
+                        queue::stepError(queue::kStepToolMissing,
+                                         noArchiver ? QStringLiteral("archiver")
+                                                    : QStringLiteral("par2")));
             return false;
         }
     }

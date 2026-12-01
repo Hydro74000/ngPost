@@ -2557,6 +2557,9 @@ void TestMainWindow::generated_auto_posts_all_keep_the_password_length()
     QCOMPARE(generated.size(), 2);
     for (const QPointer<PostingWidget> &post : std::as_const(generated))
         QCOMPARE(post->findChild<QLineEdit *>(QStringLiteral("nzbPassEdit"))->text().size(), 37);
+    // The queue engine keeps a post whose archiver fails, blocked (lot F5).
+    if (queueTabs())
+        ngPost.cancelAllPostingJobs();
     QTRY_VERIFY(!ngPost.hasPostingJobs()
                 && std::all_of(generated.cbegin(), generated.cend(), [](const auto &post) {
         return post.isNull() || post->isPostingFinished(); // sent, gone with its tab
@@ -5773,7 +5776,7 @@ void TestMainWindow::a_blocked_post_says_why_and_is_tried_again()
 
     // "Resolve…": the reason, then "Try again".
     const quint64 revision = ngPost.postQueue()->find(id)->recipeRevision;
-    bool asked = false;
+    bool asked = false, stillBlocked = false;
     QTimer answer;
     connect(&answer, &QTimer::timeout, window, [&] {
         for (auto *widget : QApplication::topLevelWidgets()) {
@@ -5785,17 +5788,25 @@ void TestMainWindow::a_blocked_post_says_why_and_is_tried_again()
                 if (button->text() == QLatin1String("Try again"))
                     button->click();
         }
+        // Still no room: said at once, not lifted for nothing (review 66d.7).
+        for (auto *widget : QApplication::topLevelWidgets())
+            if (auto *box = qobject_cast<QMessageBox *>(widget);
+                box && box->isVisible() && box->text().contains("is still blocked")) {
+                stillBlocked = true;
+                box->button(QMessageBox::Ok)->click();
+            }
     });
     answer.start(5);
     panel->selectPosts({ id });
     panel->trigger(QueuePanel::Command::Resolve);
     answer.stop();
     QVERIFY(asked);
-    // Tried again, still without room: blocked once more, never failed.
+    QVERIFY(stillBlocked);
+    // Tried again, still without room: blocked as it was, never failed.
     QTRY_VERIFY_WITH_TIMEOUT(ngPost.postQueue()->find(id)
                                  && ngPost.postQueue()->find(id)->blocked.code
                                      == QLatin1String("resources")
-                                 && ngPost.postQueue()->find(id)->recipeRevision > revision + 1,
+                                 && ngPost.postQueue()->find(id)->recipeRevision > revision,
                              20000);
     QCOMPARE(mock.receivedArticles().size(), 0);
 }
@@ -6869,6 +6880,14 @@ void TestMainWindow::shutdown_requires_an_actual_transfer()
     QVERIFY(armTestShutdown(window));
     post->findChild<QCheckBox *>("compressCB")->setChecked(true);
     post->postFiles(true);
+    if (queueTabs()) {
+        // The queue engine keeps it blocked (lot F5); taken out, it is over.
+        queue::PostQueue *queue = nullptr;
+        QTRY_VERIFY_WITH_TIMEOUT((queue = ngPost.postQueue()) && queue->order().size() == 1
+                                     && queue->find(queue->order().first())->blocked.isBlocked(),
+                                 15000);
+        QVERIFY(queue->remove(queue->order(), queue::RemovePolicy::Default, queue->view()).ok());
+    }
     QTRY_VERIFY_WITH_TIMEOUT(post->isPostingFinished(), 15000);
     QCOMPARE(mock.receivedArticles().size(), 0);
     post->findChild<QPushButton *>("clearFilesButton")->click();
@@ -7872,6 +7891,20 @@ void TestMainWindow::auto_post_failing_before_transfer_closes_its_line()
                                       "onNewFileToProcess",
                                       Qt::DirectConnection,
                                       Q_ARG(QFileInfo, file)));
+    if (queueTabs()) {
+        // The queue engine keeps it, blocked, its line saying why (lot F5),
+        // until it is taken out: then its line closes as before.
+        queue::PostQueue *queue = nullptr;
+        QTRY_VERIFY_WITH_TIMEOUT((queue = ngPost.postQueue()) && queue->order().size() == 1
+                                     && queue->find(queue->order().first())->blocked.code
+                                         == QLatin1String("tool_missing"),
+                                 15000);
+        QTRY_VERIFY_WITH_TIMEOUT(!list->findItems("[Its archiver or PAR2 engine is missing]",
+                                                  Qt::MatchEndsWith)
+                                      .isEmpty(),
+                                 5000);
+        QVERIFY(queue->remove(queue->order(), queue::RemovePolicy::Default, queue->view()).ok());
+    }
     QTRY_VERIFY_WITH_TIMEOUT(!ngPost.hasPostingJobs(), 15000);
     QListWidgetItem *line = nullptr;
     for (int i = 0; i < list->count(); ++i)
@@ -8873,9 +8906,53 @@ void TestMainWindow::auto_posts_can_retry_preparation_failures()
     }
     QVERIFY(QMetaObject::invokeMethod(automatic, "onGenQuickPosts"));
     auto *tabs = window->findChild<QTabWidget *>("postTabWidget");
-    // The queue engine: queued, their tabs left the bar; back in it once
-    // their preparation failed, ready to be posted again (lot C7a.6).
-    QTRY_COMPARE(tabs->count(), 5 + queueTabs());
+    const auto fixTheTool = [&] {
+        if (compress) {
+            CompressionSettingsDialog dialog(&ngPost, window);
+            dialog.findChild<QLineEdit *>("rarEdit")->setText(working);
+            dialog.accept();
+            QCOMPARE(dialog.result(), int(QDialog::Accepted));
+        } else {
+            Par2SettingsDialog dialog(&ngPost, {}, false, false, window);
+            dialog.findChild<QLineEdit *>("par2Path")->setText(working);
+            dialog.accept();
+            QCOMPARE(dialog.result(), int(QDialog::Accepted));
+        }
+    };
+    if (queueTabs()) {
+        // The queue engine keeps a failed preparation in the queue, blocked,
+        // for "Resolve…" (lot F5): tried again unchanged, blocked again; once
+        // the tool is fixed, sent.
+        queue::PostQueue *queue = nullptr;
+        const QString why = missing ? QStringLiteral("tool_missing")
+                                    : QStringLiteral("preparation_failed");
+        const auto allBlocked = [&] {
+            if (!queue || queue->order().size() != 2)
+                return false;
+            for (qint64 id : queue->order())
+                if (queue->find(id)->blocked.code != why)
+                    return false;
+            return true;
+        };
+        QTRY_VERIFY_WITH_TIMEOUT((queue = ngPost.postQueue()) && allBlocked(), 20000);
+        QCOMPARE(mock.receivedArticles().size(), 0);
+        const QList<qint64> ids = queue->order();
+        for (qint64 id : ids)
+            queue->revalidate(id, queue->view());
+        QTRY_VERIFY_WITH_TIMEOUT(allBlocked(), 20000);
+        fixTheTool();
+        for (qint64 id : ids)
+            QVERIFY(queue->revalidate(id, queue->view()).ok());
+        QTRY_VERIFY_WITH_TIMEOUT(queue->order().isEmpty() && !ngPost.hasPostingJobs(), 20000);
+        QVERIFY(!mock.receivedArticles().isEmpty());
+        QVERIFY(ngPost.historyService()->flush(&error));
+        const auto history = ngPost.historyService()->listPosts({}, &error);
+        QCOMPARE(history.size(), 2); // the same two posts, tried again
+        for (const auto &post : history)
+            QCOMPARE(post.status, QStringLiteral("success"));
+        return;
+    }
+    QTRY_COMPARE(tabs->count(), 5);
     QPointer<PostingWidget> first = qobject_cast<PostingWidget *>(tabs->widget(3));
     QPointer<PostingWidget> second = qobject_cast<PostingWidget *>(tabs->widget(4));
     QVERIFY(first && second);
@@ -8896,17 +8973,7 @@ void TestMainWindow::auto_posts_can_retry_preparation_failures()
     QCOMPARE(first->previewFiles(), sources);
     QCOMPARE(first->findChild<QLineEdit *>("nzbFileEdit")->text(), nzb);
     QCOMPARE(first->findChild<QLineEdit *>("nzbPassEdit")->text(), password);
-    if (compress) {
-        CompressionSettingsDialog dialog(&ngPost, window);
-        dialog.findChild<QLineEdit *>("rarEdit")->setText(working);
-        dialog.accept();
-        QCOMPARE(dialog.result(), int(QDialog::Accepted));
-    } else {
-        Par2SettingsDialog dialog(&ngPost, {}, false, false, window);
-        dialog.findChild<QLineEdit *>("par2Path")->setText(working);
-        dialog.accept();
-        QCOMPARE(dialog.result(), int(QDialog::Accepted));
-    }
+    fixTheTool();
     all->click();
     QVERIFY(stop->isEnabled());
     // Sent, with the queue engine their tabs go with them.

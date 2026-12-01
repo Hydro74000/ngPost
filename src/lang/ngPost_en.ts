@@ -7691,6 +7691,14 @@ Some Usenet indexes ask for one.</translation>
         <source>requires: %1 or %2</source>
         <translation>requires: %1 or %2</translation>
     </message>
+    <message>
+        <source>Waiting in the queue</source>
+        <translation>Waiting in the queue</translation>
+    </message>
+    <message>
+        <source>Blocked in the queue: %1</source>
+        <translation>Blocked in the queue: %1</translation>
+    </message>
 </context>
 <context>
     <name>QObject</name>
@@ -9387,6 +9395,14 @@ Its config file under &lt;configDir&gt;/vpn/ and its credentials in the keychain
     <message>
         <source>%1 needed with the margin of QUEUE_TMP_MARGIN, %2 free in %3.</source>
         <translation>%1 needed with the margin of QUEUE_TMP_MARGIN, %2 free in %3.</translation>
+    </message>
+    <message>
+        <source>Its archiver or PAR2 engine is missing</source>
+        <translation>Its archiver or PAR2 engine is missing</translation>
+    </message>
+    <message>
+        <source>Its archiver arguments are to be entered again</source>
+        <translation>Its archiver arguments are to be entered again</translation>
     </message>
 </context>
 </TS>

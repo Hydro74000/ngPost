@@ -98,6 +98,9 @@ constexpr const char *kResourcesBlock = "resources";
 //! A tool that ran out of room, measured before its partial files went
 //! (review 66b.1): "out_of_space: <bytes it had written>".
 constexpr const char *kStepOutOfSpace = "out_of_space";
+//! Its archiver or PAR2 engine is not there (review 66b.3): "tool_missing:
+//! archiver" or "tool_missing: par2"; blocked, tried again once it is.
+constexpr const char *kStepToolMissing = "tool_missing";
 QString stepError(const char *code, const QString &text);
 bool stepErrorIs(const QString &error, const char *code);
 

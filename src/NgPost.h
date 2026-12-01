@@ -485,6 +485,7 @@ private:
     QHash<qint64, QPointer<PostingWidget>> _queueViews; //!< post id -> its tab
     QHash<qint64, QString> _autoRows; //!< Auto post id -> its line in the Auto Posting tab
 #endif
+    QHash<qint64, QString> _blockShown; //!< post id -> the block its tab and line show
     bool _cancelingAll = false;
     quint64 _postingCancelGeneration = 0;
     bool _resumeActiveJob();
@@ -549,6 +550,13 @@ private:
     //! its frozen archiver and PAR2 families resolved in the configuration of
     //! now, never another family; TMP_DIR as configured now.
     void _localizeTools(const PersistedQueueOptions &recipe, PostingJobOptions &job) const;
+    //! The tools a queue runtime runs: see _localizeTools(), the configured
+    //! path taking over where it names the post's frozen family (lot F5).
+    void _runtimeTools(const PersistedQueueOptions &recipe, PostingJobOptions &job) const;
+    //! Its archiver or PAR2 engine still not found here (review 66b.3).
+    bool _toolsMissing(const queue::QueueEntry &entry) const;
+    //! Its tab and Auto line told whether the queue keeps it blocked (lot F5).
+    void _showBlockState(qint64 postId);
     //! A post waiting for room, said once until it goes on.
     void _sayResourcesBlock(const queue::QueueEntry &entry);
 

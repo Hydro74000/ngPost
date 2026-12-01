@@ -73,6 +73,8 @@ public:
 
     void newFileToProcess(const QFileInfo &fileInfo);
     void updateStartedJob(const QString &path);
+    //! Its post kept in the queue, blocked for @p why; empty: no longer.
+    void updateBlockedJob(const QString &path, const QString &why);
     void updateFinishedJob(const QString &path, uint nbArticles, uint nbUploaded, uint nbFailed);
 
     bool deleteFilesOncePosted() const;
