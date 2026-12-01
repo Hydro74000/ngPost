@@ -783,7 +783,7 @@ void NgPost::_connectQueueEvents()
         // An Auto post that ended before any transfer closes its line too.
         const QString autoRow = _autoRows.take(postId);
         if (!autoRow.isEmpty() && _hmi)
-            _hmi->autoWidget()->updateFinishedJob(autoRow, 0, 0, 0);
+            _hmi->autoWidget()->updateFinishedJob(autoRow, 0, 0, 0, postId);
 #else
         Q_UNUSED(postId)
 #endif
@@ -889,8 +889,8 @@ PersistedQueueOptions NgPost::_queueRecipe(const PostingJobOptions &options) con
     PersistedQueueOptions recipe;
     recipe.job = options;
     // Its tools as configured now: what a fix of the configuration reaches.
-    recipe.job.toolPathsConfigured = (!options.doCompress || options.rarPath == _rarPath)
-        && (!options.doPar2 || options.par2Path == _par2Path);
+    recipe.job.rarPathConfigured = options.rarPath == _rarPath;
+    recipe.job.par2PathConfigured = options.par2Path == _par2Path;
     // A resume whose password its history announces but cannot give back
     // still announces one (lot C6.5): never published without it.
     if (options.rarPass.isEmpty())
@@ -955,8 +955,11 @@ NgPost::QueueAdmission NgPost::admitPost(const PostingJobOptions &options,
 #ifdef __USE_HMI__
     // The Auto Posting tab lists a monitored file by its path: the line to
     // close if the post leaves without a transfer.
-    if (admission.accepted && origin == Origin::Auto && !options.files.isEmpty())
+    if (admission.accepted && origin == Origin::Auto && !options.files.isEmpty()) {
         _autoRows.insert(admission.postId, options.files.first().absoluteFilePath());
+        if (_hmi) // its line knows its post from now on (review 70.4)
+            _hmi->autoWidget()->tagRow(options.files.first().absoluteFilePath(), admission.postId);
+    }
 #endif
     return admission;
 }
@@ -1637,7 +1640,8 @@ void NgPost::_localizeTools(const PersistedQueueOptions &recipe, PostingJobOptio
             job.par2Tool = tool;
             // The configured path only when it is that engine: a custom path
             // of another family never runs a frozen recipe (review 66b.3).
-            job.par2Path = tool == par2ToolInUse() && par2::detectTool(_par2Path) == tool
+            const std::optional<par2::Tool> named = par2::identifyTool(_par2Path);
+            job.par2Path = tool == par2ToolInUse() && (!named || *named == tool)
                 ? _par2Path
                 : externaltool::resolve(par2::toolName(tool)).path;
         }
@@ -1661,7 +1665,7 @@ void NgPost::_showBlockState(qint64 postId)
     if (PostingWidget *view = _queueViews.value(postId))
         view->showQueuedBlock(why);
     if (const QString row = _autoRows.value(postId); !row.isEmpty())
-        _hmi->autoWidget()->updateBlockedJob(row, why);
+        _hmi->autoWidget()->updateBlockedJob(row, why, postId);
 #endif
 }
 
@@ -1676,20 +1680,25 @@ void NgPost::_runtimeTools(const PersistedQueueOptions &recipe, PostingJobOption
     here.par2Path.clear();
     _localizeTools(recipe, here);
     if (job.doCompress && !here.rarPath.isEmpty()
-        && (job.rarPath.isEmpty() || (job.toolPathsConfigured && here.rarPath == _rarPath))) {
+        && (job.rarPath.isEmpty() || (job.rarPathConfigured && here.rarPath == _rarPath))) {
         job.rarPath = here.rarPath;
         job.rarTool = here.rarTool;
     }
     if (job.doPar2 && !here.par2Path.isEmpty()
-        && (job.par2Path.isEmpty() || (job.toolPathsConfigured && here.par2Path == _par2Path))) {
+        && (job.par2Path.isEmpty() || (job.par2PathConfigured && here.par2Path == _par2Path))) {
         job.par2Path = here.par2Path;
         job.par2Tool = here.par2Tool;
     }
     // The engine it runs is the one its frozen family names, whichever path
     // it was admitted with (review 69.4): found here, or none.
+    // A name that says nothing (a wrapper) is taken at its word (70.2).
+    const auto otherEngine = [&job](const QString &path) {
+        const std::optional<par2::Tool> named = par2::identifyTool(path);
+        return named && *named != job.par2Tool;
+    };
     if (job.doPar2 && job.par2Tool != par2::Tool::Auto && !job.par2Path.isEmpty()
-        && par2::detectTool(job.par2Path) != job.par2Tool)
-        job.par2Path = here.par2Path.isEmpty() || par2::detectTool(here.par2Path) != job.par2Tool
+        && otherEngine(job.par2Path))
+        job.par2Path = here.par2Path.isEmpty() || otherEngine(here.par2Path)
             ? externaltool::resolve(par2::toolName(job.par2Tool)).path
             : here.par2Path;
 }

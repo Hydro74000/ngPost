@@ -81,6 +81,19 @@ private slots:
         QVERIFY(archiverForFile("/usr/bin/unrar").isEmpty());
         QVERIFY(archiverForFile({}).isEmpty());
     }
+    //! A PAR2 engine is told by its file name, or not at all: a wrapper with
+    //! a name that says nothing is never taken for another engine (70.2).
+    void par2_engine_names_identify_or_say_nothing()
+    {
+        QCOMPARE(par2::identifyTool("/usr/bin/parpar"), std::optional(par2::Tool::ParPar));
+        QCOMPARE(par2::identifyTool("C:/Tools/parpar.exe"), std::optional(par2::Tool::ParPar));
+        QCOMPARE(par2::identifyTool("C:/Tools/par2j64.exe"), std::optional(par2::Tool::MultiPar));
+        QCOMPARE(par2::identifyTool("/usr/bin/par2"), std::optional(par2::Tool::Par2cmdline));
+        QCOMPARE(par2::identifyTool("/usr/bin/par2create"), std::optional(par2::Tool::Par2cmdline));
+        QCOMPARE(par2::identifyTool("/opt/bin/parity-wrapper"), std::optional<par2::Tool>());
+        QCOMPARE(par2::identifyTool("/opt/parpar/bin/run"), std::optional<par2::Tool>());
+        QCOMPARE(par2::identifyTool({}), std::optional<par2::Tool>());
+    }
     void migration_recognizes_only_known_bundle_paths()
     {
         using namespace externaltool;

@@ -114,7 +114,7 @@
 11	src/NgPost.cpp	NgPost::_queueRestoreLine() const
 67	src/NgPost.cpp	NgPost::_readConfigFile( const QFileInfo & fileInfo , ConfigParseState & state , QString & err)
 62	src/NgPost.cpp	NgPost::_readConfigToolPath( const QString & key , const QString & sourceKey , const QStringList & kinds , QString & tool , externaltool :: PathMode & mode , QString & path , bool explicitMode , const QString & toolArgs , bool requested)
-35	src/NgPost.cpp	NgPost::_recordFinishedJob( PostingJob * job)
+36	src/NgPost.cpp	NgPost::_recordFinishedJob( PostingJob * job)
 48	src/NgPost.cpp	NgPost::_regenerateNzbFromHistory( qint64 postId , const QString & outPath , bool includePassword)
 5	src/NgPost.cpp	NgPost::_releaseShutdownHold()
 7	src/NgPost.cpp	NgPost::_releaseVpnForJob( PostingJob * job)
@@ -340,7 +340,7 @@
 28	src/NgPostQueue.cpp	NgPost::_ensureQueueEngine()
 31	src/NgPostQueue.cpp	NgPost::_finalizeIfNothingLeft( const QueueEntry & entry)
 12	src/NgPostQueue.cpp	NgPost::_freezePostInfo( PostingJobOptions & job) const
-27	src/NgPostQueue.cpp	NgPost::_localizeTools( const PersistedQueueOptions & recipe , PostingJobOptions & job) const
+28	src/NgPostQueue.cpp	NgPost::_localizeTools( const PersistedQueueOptions & recipe , PostingJobOptions & job) const
 19	src/NgPostQueue.cpp	NgPost::_measureSources( const QueueEntry & entry)
 13	src/NgPostQueue.cpp	NgPost::_normalizeLegacyPosts()
 17	src/NgPostQueue.cpp	NgPost::_onQueueLocalWorkQueued( qint64 postId , bool postActionsQueued)
@@ -366,7 +366,7 @@
 19	src/NgPostQueue.cpp	NgPost::_restoreHooks() const
 54	src/NgPostQueue.cpp	NgPost::_restorePersistedQueue( bool gui)
 24	src/NgPostQueue.cpp	NgPost::_retryMonitoredAdmission( const QFileInfo & fileInfo , const QString & monitorFolder)
-28	src/NgPostQueue.cpp	NgPost::_runtimeTools( const PersistedQueueOptions & recipe , PostingJobOptions & job) const
+33	src/NgPostQueue.cpp	NgPost::_runtimeTools( const PersistedQueueOptions & recipe , PostingJobOptions & job) const
 21	src/NgPostQueue.cpp	NgPost::_sayResourcesBlock( const QueueEntry & entry)
 23	src/NgPostQueue.cpp	NgPost::_secretFiles( qint64 postId , bool * unread) const
 20	src/NgPostQueue.cpp	NgPost::_showBlockState( qint64 postId)
@@ -375,7 +375,7 @@
 8	src/NgPostQueue.cpp	NgPost::_storeAccess() const
 10	src/NgPostQueue.cpp	NgPost::_toolsMissing( const QueueEntry & entry) const
 38	src/NgPostQueue.cpp	NgPost::admitFinalizationOnly( qint64 postId , const PostHistoryStore :: PostDetails & details , const QString & nzbPath , const QList<QString> & groups , PostingWidget * view)
-20	src/NgPostQueue.cpp	NgPost::admitPost( const PostingJobOptions & options , Origin origin , int tabNumber , PostingWidget * view)
+23	src/NgPostQueue.cpp	NgPost::admitPost( const PostingJobOptions & options , Origin origin , int tabNumber , PostingWidget * view)
 36	src/NgPostQueue.cpp	NgPost::admitResume( qint64 postId , const PostingJobOptions & options , Origin origin , PostingWidget * view , const QList<PersistedSource> & recorded , bool finalizationOnly)
 20	src/NgPostQueue.cpp	NgPost::clearRestoredLot( bool discardArchives , QString * why)
 22	src/NgPostQueue.cpp	NgPost::closeQueueKeeping( bool letTransferFinish)
@@ -613,7 +613,7 @@
 5	src/PostingJob.cpp	PostingJob::_onToolStarted()
 57	src/PostingJob.cpp	PostingJob::_onToolStopped()
 49	src/PostingJob.cpp	PostingJob::_openWorkspace()
-16	src/PostingJob.cpp	PostingJob::_outOfSpaceError() const
+17	src/PostingJob.cpp	PostingJob::_outOfSpaceError() const
 121	src/PostingJob.cpp	PostingJob::_postFiles()
 5	src/PostingJob.cpp	PostingJob::_postInfoBaseDir() const
 6	src/PostingJob.cpp	PostingJob::_postInfoOutputPattern() const
@@ -694,7 +694,7 @@
 19	src/PostingJob.cpp	PostingJob::resume()
 7	src/PostingJob.cpp	PostingJob::resumeIfPausedFor( PauseReason reason)
 23	src/PostingJob.cpp	PostingJob::runPostFinalizationWork( bool nzbReady)
-82	src/PostingJob.cpp	PostingJob::runPreparationStep( queue :: PrepStep step)
+84	src/PostingJob.cpp	PostingJob::runPreparationStep( queue :: PrepStep step)
 6	src/PostingJob.cpp	PostingJob::settleSources()
 7	src/PostingJob.cpp	PostingJob::sourceMovesRefusal()
 4	src/PostingJob.cpp	PostingJob::sslSupportInfo()
@@ -1276,8 +1276,9 @@
 5	src/history/ServiceQueueStore.cpp	ServiceQueueStore::loadSnapshot( const QString & queueId , QString * error) const
 13	src/hmi/AutoPostWidget.cpp	AutoPostWidget::AutoPostWidget( NgPost * ngPost , MainWindow * hmi)
 25	src/hmi/AutoPostWidget.cpp	AutoPostWidget::_buildPostInfoRow()
-29	src/hmi/AutoPostWidget.cpp	AutoPostWidget::_handleFinishedJob( const QString & path , uint nbArticles , uint nbUploaded , uint nbFailed)
+26	src/hmi/AutoPostWidget.cpp	AutoPostWidget::_handleFinishedJob( const QString & path , uint nbArticles , uint nbUploaded , uint nbFailed , qint64 postId)
 13	src/hmi/AutoPostWidget.cpp	AutoPostWidget::_postInfoPreview() const
+17	src/hmi/AutoPostWidget.cpp	AutoPostWidget::_rowOf( const QString & srcPath , qint64 postId , int from) const
 1	src/hmi/AutoPostWidget.cpp	AutoPostWidget::deleteFilesOncePosted() const
 12	src/hmi/AutoPostWidget.cpp	AutoPostWidget::handleDropEvent( QDropEvent * e)
 16	src/hmi/AutoPostWidget.cpp	AutoPostWidget::handleKeyEvent( QKeyEvent * keyEvent)
@@ -1289,7 +1290,7 @@
 48	src/hmi/AutoPostWidget.cpp	AutoPostWidget::onEditPostInfo()
 6	src/hmi/AutoPostWidget.cpp	AutoPostWidget::onGenPar2Toggled( bool checked)
 62	src/hmi/AutoPostWidget.cpp	AutoPostWidget::onGenQuickPosts()
-4	src/hmi/AutoPostWidget.cpp	AutoPostWidget::onMonitorJobStart()
+5	src/hmi/AutoPostWidget.cpp	AutoPostWidget::onMonitorJobStart()
 60	src/hmi/AutoPostWidget.cpp	AutoPostWidget::onMonitoringClicked()
 7	src/hmi/AutoPostWidget.cpp	AutoPostWidget::onPassChoiceChanged()
 1	src/hmi/AutoPostWidget.cpp	AutoPostWidget::onPostInfoToggled( bool checked)
@@ -1301,11 +1302,12 @@
 8	src/hmi/AutoPostWidget.cpp	AutoPostWidget::refreshPendingColors()
 18	src/hmi/AutoPostWidget.cpp	AutoPostWidget::retranslate()
 10	src/hmi/AutoPostWidget.cpp	AutoPostWidget::retranslatePostInfoTexts()
+6	src/hmi/AutoPostWidget.cpp	AutoPostWidget::tagRow( const QString & path , qint64 postId)
 33	src/hmi/AutoPostWidget.cpp	AutoPostWidget::udatePostingParams()
-18	src/hmi/AutoPostWidget.cpp	AutoPostWidget::updateBlockedJob( const QString & path , const QString & why)
-4	src/hmi/AutoPostWidget.cpp	AutoPostWidget::updateFinishedJob( const QString & path , uint nbArticles , uint nbUploaded , uint nbFailed)
+16	src/hmi/AutoPostWidget.cpp	AutoPostWidget::updateBlockedJob( const QString & path , const QString & why , qint64 postId)
+8	src/hmi/AutoPostWidget.cpp	AutoPostWidget::updateFinishedJob( const QString & path , uint nbArticles , uint nbUploaded , uint nbFailed , qint64 postId)
 40	src/hmi/AutoPostWidget.cpp	AutoPostWidget::updatePackingDependents()
-18	src/hmi/AutoPostWidget.cpp	AutoPostWidget::updateStartedJob( const QString & path)
+16	src/hmi/AutoPostWidget.cpp	AutoPostWidget::updateStartedJob( const QString & path , qint64 postId)
 4	src/hmi/AutoPostWidget.cpp	AutoPostWidget::~AutoPostWidget()
 8	src/hmi/AutoPostWidget.cpp	passChoice( QComboBox const * box)
 5	src/hmi/AutoPostWidget.cpp	rowFinished( const QListWidgetItem * item)
@@ -1985,6 +1987,7 @@
 11	src/par2/Par2Settings.cpp	par2::estimatedBlockBytes( const Settings & s , qint64 sourceBytes , qint64 largest)
 15	src/par2/Par2Settings.cpp	par2::estimatedRecoveryBlocks( Tool tool , qint64 sourceBlocks , uint redundancy)
 4	src/par2/Par2Settings.cpp	par2::findExecutable( Tool tool)
+11	src/par2/Par2Settings.cpp	par2::identifyTool( const QString & path)
 12	src/par2/Par2Settings.cpp	par2::joinArguments( const QStringList & args)
 11	src/par2/Par2Settings.cpp	par2::multiParError( const Settings & s)
 8	src/par2/Par2Settings.cpp	par2::openClDeviceCount( const QByteArray & output)

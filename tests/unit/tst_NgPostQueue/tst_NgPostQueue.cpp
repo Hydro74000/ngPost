@@ -21,6 +21,7 @@
 #include "history/QueueReconstruction.h"
 #include "nntp/NntpServerParams.h"
 #include "queue/PostQueue.h"
+#include "tools/ExternalToolProcess.h"
 #include "queue/QueueScheduler.h"
 #include "utils/NativeFileIdentity.h"
 #include "utils/PathHelper.h"
@@ -1499,6 +1500,21 @@ private slots:
             + QStringLiteral("/ngpost-%1-g1").arg(id);
         QVERIFY(QFileInfo::exists(setDir));
         QVERIFY(queue->remove({ id }, RemovePolicy::Default, queue->view()).ok());
+        const auto ownerless = [&env, id] {
+            return env
+                .scalar(QStringLiteral("SELECT owner_id IS NULL FROM posts WHERE id=%1").arg(id))
+                .toBool();
+        };
+        if (!ExternalToolProcess::provesStops()) {
+            // Where no stop of its tool can be proven (macOS), nothing of it is
+            // deleted: the post stays this session's, to be taken up again
+            // (review 70.1).
+            QTest::qWait(500);
+            QVERIFY(QFileInfo::exists(setDir));
+            QVERIFY(!ownerless());
+            env.ngPost->pause();
+            return;
+        }
         QTRY_VERIFY_WITH_TIMEOUT(!QFileInfo::exists(setDir), 10000);
         QTRY_COMPARE_WITH_TIMEOUT(env.scalar(QStringLiteral("SELECT state FROM post_artifact_sets "
                                                             "WHERE post_id=%1")
@@ -1506,10 +1522,7 @@ private slots:
                                       .toString(),
                                   QStringLiteral("discarded"),
                                   10000);
-        QTRY_VERIFY_WITH_TIMEOUT(
-            env.scalar(QStringLiteral("SELECT owner_id IS NULL FROM posts WHERE id=%1").arg(id))
-                .toBool(),
-            10000);
+        QTRY_VERIFY_WITH_TIMEOUT(ownerless(), 10000);
         env.ngPost->pause(); // nothing more sent before the end
 #endif
     }

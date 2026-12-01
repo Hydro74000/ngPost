@@ -997,6 +997,7 @@ bool PostingJob::runPreparationStep(queue::PrepStep step)
             _finishStep(step, false, std::exchange(_stepFailure, QString()));
             return false;
         }
+        _stepStartBytes = _compressDirBytes();
         if (_canCompress(false)
             && startCompressFiles(_rarPath, _tmpPath, _rarName, _rarPass, _rarSize))
             return true;
@@ -1007,6 +1008,7 @@ bool PostingJob::runPreparationStep(queue::PrepStep step)
             _finishStep(step, false, std::exchange(_stepFailure, QString()));
             return false;
         }
+        _stepStartBytes = _compressDirBytes(); // the archives are not this step's
         if (_canGenPar2(false) && startGenPar2(_tmpPath, _rarName, _par2Pct))
             return true;
         _finishStep(step, false, {}); // the reason is already in the log
@@ -1191,9 +1193,10 @@ QString PostingJob::_outOfSpaceError() const
     // what it wrote says how much more is needed at least.
     if (!_compressDir)
         return {};
-    // A tool that wrote nothing did not fill anything: another failure (69.3).
+    // A step that wrote nothing did not fill anything: another failure, even
+    // beside the archives an earlier step made (reviews 69.3, 70.3).
     const qint64 written = _compressDirBytes();
-    if (written <= 0)
+    if (written - _stepStartBytes <= 0)
         return {};
     const QStorageInfo storage(_compressDir->absolutePath());
     constexpr qint64 kAllButFull = 64LL * 1024 * 1024;

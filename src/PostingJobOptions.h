@@ -102,10 +102,12 @@ struct PostingJobOptions
     uint    rarMax   = 99;
     uint    par2Pct   = 0;
     QString par2Path;
-    //! Its rarPath and par2Path were the configured ones when it was queued:
+    //! Its rarPath, its par2Path, was the configured one when it was queued:
     //! a queue runtime follows the configuration where it still names the
-    //! post's families (lot F5); a path set otherwise is kept. Never persisted.
-    bool toolPathsConfigured = false;
+    //! post's family (lot F5, per tool: review 70.5); a path set otherwise is
+    //! kept. Never persisted.
+    bool rarPathConfigured = false;
+    bool par2PathConfigured = false;
     QString par2Arguments;
     par2::Tool par2Tool = par2::Tool::Auto;
     bool    doCompress = false; //!< an ORDER: true means "run rar now"

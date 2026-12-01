@@ -66,6 +66,18 @@ Tool detectTool(const QString &path)
         return Tool::MultiPar;
     return Tool::Par2cmdline;
 }
+std::optional<Tool> identifyTool(const QString &path)
+{
+    const QString name = QFileInfo(path).fileName();
+    if (name.contains(QStringLiteral("parpar"), Qt::CaseInsensitive))
+        return Tool::ParPar;
+    if (name.contains(QStringLiteral("par2j"), Qt::CaseInsensitive))
+        return Tool::MultiPar;
+    if (name.startsWith(QStringLiteral("par2"), Qt::CaseInsensitive))
+        return Tool::Par2cmdline;
+    return std::nullopt;
+}
+
 QString findExecutable(Tool tool)
 {
     return externaltool::resolve(toolName(tool)).path;

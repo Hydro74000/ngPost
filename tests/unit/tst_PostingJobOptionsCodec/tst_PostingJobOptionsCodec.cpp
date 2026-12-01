@@ -137,7 +137,8 @@ private slots:
         in.job.tmpPath = QStringLiteral("/tmp/should-not-persist");
         in.job.rarPath = QStringLiteral("/usr/bin/should-not-persist");
         in.job.par2Path = QStringLiteral("/usr/bin/par2-should-not-persist");
-        in.job.toolPathsConfigured = true;
+        in.job.rarPathConfigured = true;
+        in.job.par2PathConfigured = true;
         in.job.resumeHistoryPostId = 77;
         in.job.originalDidCompress = true;
         const auto encoded = optionscodec::encode(in);
@@ -149,12 +150,12 @@ private slots:
         for (const QString &key : encoded.json.keys())
             QVERIFY2(!key.startsWith(QLatin1String("resume"))
                          && !key.startsWith(QLatin1String("original"))
-                         && key != QLatin1String("toolPathsConfigured"),
+                         && !key.endsWith(QLatin1String("PathConfigured")),
                      qPrintable(key));
         // Read back, a restored post has no tool path of its own to follow.
         const auto decoded = optionscodec::decode(encoded.json);
         QVERIFY2(decoded.ok(), qPrintable(decoded.error));
-        QVERIFY(!decoded.options.job.toolPathsConfigured);
+        QVERIFY(!decoded.options.job.rarPathConfigured && !decoded.options.job.par2PathConfigured);
     }
 
     void archiverArgumentsAllowList_data()

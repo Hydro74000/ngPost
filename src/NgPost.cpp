@@ -2594,7 +2594,8 @@ void NgPost::_recordFinishedJob(PostingJob *job)
         _hmi->autoWidget()->updateFinishedJob(job->getFirstOriginalFile(),
                                               job->nbArticlesTotal(),
                                               job->nbArticlesUploaded(),
-                                              job->nbArticlesFailed());
+                                              job->nbArticlesFailed(),
+                                              job->isQueueRuntime() ? job->historyPostId() : 0);
 #endif
 
     if (job->hasPostFinished() && !_postHistoryFile.isEmpty()) {

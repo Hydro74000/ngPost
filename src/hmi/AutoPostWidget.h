@@ -72,10 +72,16 @@ public:
     void udatePostingParams();
 
     void newFileToProcess(const QFileInfo &fileInfo);
-    void updateStartedJob(const QString &path);
+    void updateStartedJob(const QString &path, qint64 postId = 0);
+    //! The line of @p path waiting for its post, @p postId from now on.
+    void tagRow(const QString &path, qint64 postId);
     //! Its post kept in the queue, blocked for @p why; empty: no longer.
-    void updateBlockedJob(const QString &path, const QString &why);
-    void updateFinishedJob(const QString &path, uint nbArticles, uint nbUploaded, uint nbFailed);
+    void updateBlockedJob(const QString &path, const QString &why, qint64 postId = 0);
+    void updateFinishedJob(const QString &path,
+                           uint nbArticles,
+                           uint nbUploaded,
+                           uint nbFailed,
+                           qint64 postId = 0);
 
     bool deleteFilesOncePosted() const;
 
@@ -102,7 +108,12 @@ private:
     //! replaying their coupling (compress off forces PAR2 on, and back).
     void updatePackingDependents();
 
-    void _handleFinishedJob(const QString &path, uint nbArticles, uint nbUploaded, uint nbFailed);
+    void _handleFinishedJob(const QString &path,
+                            uint nbArticles,
+                            uint nbUploaded,
+                            uint nbFailed,
+                            qint64 postId);
+    int _rowOf(const QString &srcPath, qint64 postId, int from) const;
 
 private slots:
     void onSelectFilesClicked();

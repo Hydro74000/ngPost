@@ -605,6 +605,7 @@ private:
     //! "out_of_space: <bytes written>" when its tool failed on a full file
     //! system, empty otherwise (review 66b.1).
     QString _outOfSpaceError() const;
+    qint64 _stepStartBytes = 0; //!< what its set's folder held as this step began
     void _log(const QString &aMsg, bool newline = true) const; //!< log function for QString
     void _error(const QString &error) const;
     //! What this job alone knows, before the history consolidates it.
