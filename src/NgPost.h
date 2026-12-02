@@ -363,6 +363,9 @@ private:
     int _nbFiles;     //!< number of files to post in this iteration
 
     QList<NntpServerParams *> _nntpServers; //!< the servers parameters
+    //! Replaced or removed while the connections of a post under way may still
+    //! read them (each holds its server's parameters): kept until nothing posts.
+    QList<NntpServerParams *> _retiredServers;
 
     bool _obfuscateArticles; //!< shall we obfuscate each Article (subject + from)
     bool _obfuscateFileName; //!< for single file or folder, rename it with a random name prior to compress it
@@ -998,6 +1001,13 @@ public:
     QString nzbPath(const QString &monitorFolder);
 
     inline bool removeNntpServer(NntpServerParams *server);
+    //! Takes @p servers out of use: freed at once when nothing posts, kept until
+    //! then otherwise, the connections of a post reading them (Save Config,
+    //! Post or a server removed during a transfer used to free them under them).
+    void retireNntpServers(const QList<NntpServerParams *> &servers);
+#ifdef NGPOST_TESTING
+    int retiredServersForTest() const { return int(_retiredServers.size()); }
+#endif
 
     inline QString randomFrom(ushort length = 13) const;
     QString randomPass(uint length = 13) const;

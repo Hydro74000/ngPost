@@ -729,6 +729,7 @@ NgPost::~NgPost()
     qDeleteAll(_pendingJobs);
 
     qDeleteAll(_nntpServers);
+    qDeleteAll(_retiredServers); // every connection is gone by now
 
     // Each ~QTranslator() takes itself off the application's list, installed
     // or not. "en" maps to nullptr, and deleting that is a no-op.
@@ -3074,6 +3075,15 @@ bool NgPost::hasMonitoringPostingJobs() const
     return false;
 }
 
+
+void NgPost::retireNntpServers(const QList<NntpServerParams *> &servers)
+{
+    _retiredServers << servers;
+    if (hasPostingJobs())
+        return;
+    qDeleteAll(_retiredServers);
+    _retiredServers.clear();
+}
 
 QStringList NgPost::_commandLineArguments() const
 {

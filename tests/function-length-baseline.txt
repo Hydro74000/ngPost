@@ -204,6 +204,7 @@
 15	src/NgPost.cpp	NgPost::requestShutdownRecheck()
 27	src/NgPost.cpp	NgPost::resume()
 109	src/NgPost.cpp	NgPost::resumePostGui( qint64 postId , PostingWidget * widget , QString * error)
+8	src/NgPost.cpp	NgPost::retireNntpServers( const QList<NntpServerParams*> & servers)
 71	src/NgPost.cpp	NgPost::saveConfig( bool silent)
 6	src/NgPost.cpp	NgPost::sectionsText( QString const & text)
 8	src/NgPost.cpp	NgPost::setDelFilesAfterPosted( bool delFiles)
@@ -219,7 +220,7 @@
 6	src/NgPost.cpp	NgPost::topLevelSettings( QString const & text)
 7	src/NgPost.cpp	NgPost::updateGroups( const QString & groups)
 8	src/NgPost.cpp	NgPost::vpnProfileKeys()
-60	src/NgPost.cpp	NgPost::~NgPost()
+61	src/NgPost.cpp	NgPost::~NgPost()
 4	src/NgPost.cpp	autoPassFromName( QString const & name)
 9	src/NgPost.cpp	autoPassNames()
 17	src/NgPost.cpp	removeTopLevelLine( QString & text , QString const & key)
@@ -310,6 +311,7 @@
 1	src/NgPost.h	NgPost::restorationIncomplete() const
 1	src/NgPost.h	NgPost::restoreIntentDropped() const
 1	src/NgPost.h	NgPost::restorePersistedQueueForTest( bool gui)
+1	src/NgPost.h	NgPost::retiredServersForTest() const
 4	src/NgPost.h	NgPost::runtimeToolsForTest( const PersistedQueueOptions & recipe , PostingJobOptions & job) const
 1	src/NgPost.h	NgPost::sessionPostInfoTemplates() const
 1	src/NgPost.h	NgPost::setAdmissionRetryBaseMsForTest( int ms)

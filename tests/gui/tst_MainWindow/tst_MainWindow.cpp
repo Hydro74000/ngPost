@@ -285,6 +285,7 @@ private slots:
     void a_queued_post_edit_keeps_to_what_it_holds();
     void a_tab_closed_while_its_post_info_is_open_is_left_alone();
     void saving_the_config_keeps_the_nfo_default_of_a_queued_post();
+    void servers_replaced_while_posting_stay_until_nothing_posts();
     void a_blocked_post_says_why_and_is_tried_again();
     void a_restored_queue_asks_in_the_drawer_data();
     void a_restored_queue_asks_in_the_drawer();
@@ -6868,6 +6869,50 @@ void TestMainWindow::saving_the_config_keeps_the_nfo_default_of_a_queued_post()
     tabs->setCurrentWidget(shown);
     QVERIFY(QMetaObject::invokeMethod(window, "onSaveConfig", Qt::DirectConnection));
     QVERIFY(!defaultOfNewTabs());
+}
+
+// The server list rebuilt while a post is sent (Save Config, Post, Post All,
+// a server removed): the parameters its connections read are kept until
+// nothing posts, then freed. One connection is dropped at its first post and
+// signs in again, reading them then (found 2026-12-02: a crash).
+void TestMainWindow::servers_replaced_while_posting_stay_until_nothing_posts()
+{
+    HomeSandbox sandbox;
+    ngpost::tests::MockNntpServer mock;
+    QVERIFY(mock.start({ "--slow-mode-ms",
+                         "100",
+                         "--drop-before-post-reply-count",
+                         "1",
+                         "--require-auth",
+                         "someone:secret" }));
+    int argc = 1;
+    QByteArray arg0("tst_MainWindow");
+    char *argv[] = { arg0.data(), nullptr };
+    NgPost ngPost(argc, argv);
+    const auto root = sandbox.rootPath();
+    QString error;
+    auto *window = bootWindow(ngPost,
+                              QString("GROUPS = alt.binaries.test\nthread = 1\nnzbPath = %1\n"
+                                      "[server]\nhost = 127.0.0.1\nport = %2\nssl = false\n"
+                                      "user = someone\npass = secret\nconnection = 1\n")
+                                  .arg(root)
+                                  .arg(mock.port()),
+                              &error);
+    QVERIFY2(window, qPrintable(error));
+    QFile file(root + "/servers-kept.bin");
+    QVERIFY(file.open(QIODevice::WriteOnly));
+    file.write(QByteArray(3 * 1024 * 1024, 's'));
+    file.close();
+    auto *post = window->addNewQuickTab();
+    post->addPath(file.fileName(), 0);
+    post->postFiles(true);
+    QVERIFY(ngPost.hasPostingJobs());
+    window->updateServers();                     // what Save Config, Post and Post All do
+    QVERIFY(ngPost.retiredServersForTest() > 0); // still read by its connection
+    QTRY_VERIFY_WITH_TIMEOUT(!ngPost.hasPostingJobs(), 30000);
+    QVERIFY(!mock.receivedArticles().isEmpty());
+    window->updateServers(); // nothing posts: freed
+    QCOMPARE(ngPost.retiredServersForTest(), 0);
 }
 
 // A tab closed while its post information is open (its post ended, Auto

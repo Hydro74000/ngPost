@@ -1,5 +1,6 @@
 #include "Par2SettingsDialog.h"
 #include <QPointer>
+#include <utility>
 #include <memory>
 #include <QScopedValueRollback>
 //========================================================================
@@ -1183,7 +1184,7 @@ void MainWindow::onDelServer()
     if (serverParam)
     {
         _ngPost->removeNntpServer(serverParam);
-        delete serverParam;
+        _ngPost->retireNntpServers({ serverParam }); // its connections may still read it
     }
     // Persist the deletion immediately, same as any other server edit
     // (see _onServerFieldEdited): don't require an explicit "Save Config".
@@ -1653,8 +1654,8 @@ void MainWindow::_initPostingBox()
 
 void MainWindow::updateServers()
 {
-    qDeleteAll(_ngPost->_nntpServers);
-    _ngPost->_nntpServers.clear();
+    // A post under way keeps reading the ones it connected with.
+    _ngPost->retireNntpServers(std::exchange(_ngPost->_nntpServers, {}));
 
     int nbRows = _ui->serversTable->rowCount();
     for (int row = 0 ; row < nbRows; ++row)
