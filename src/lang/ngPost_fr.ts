@@ -5019,6 +5019,10 @@ Votre fichier de configuration actif est :
         <source>This post is no longer in the queue.</source>
         <translation>Ce post n’est plus dans la file.</translation>
     </message>
+    <message>
+        <source>%1 is no longer there: the changes are not saved</source>
+        <translation>%1 n’est plus là : les modifications ne sont pas enregistrées</translation>
+    </message>
 </context>
 <context>
     <name>NntpCheckCon</name>

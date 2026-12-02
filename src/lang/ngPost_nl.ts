@@ -5033,6 +5033,10 @@ Eén ding verandert wel voor zo&apos;n script: het oude configuratiebestand heef
         <source>This post is no longer in the queue.</source>
         <translation>Deze post staat niet meer in de wachtrij.</translation>
     </message>
+    <message>
+        <source>%1 is no longer there: the changes are not saved</source>
+        <translation>%1 is er niet meer: de wijzigingen worden niet opgeslagen</translation>
+    </message>
 </context>
 <context>
     <name>NntpCheckCon</name>

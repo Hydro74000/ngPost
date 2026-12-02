@@ -43,6 +43,9 @@
 #include <QMessageBox>
 #include <QScopedValueRollback>
 #include <QSpinBox>
+
+#include <algorithm>
+#include <memory>
 #include <QFileDialog>
 #include <QDir>
 #include <QAction>
@@ -583,6 +586,7 @@ void PostingWidget::onNzbPassToggled(bool checked)
     setDependentEnabled(_ui->passLengthSB, on,
                         tr("length of the password drawn by the dice button (config LENGTH_PASS)"), needs);
     setDependentEnabled(_ui->genPass, on, tr("generate random password"), needs);
+    _enforceRecipeLock();
 }
 
 void PostingWidget::onGenNzbPassword()
@@ -732,6 +736,7 @@ void PostingWidget::onCompressCB(bool checked)
     // answers to both. Keep Archives answers to this box or to PAR2.
     onNzbPassToggled(_ui->nzbPassCB->isChecked());
     onPar2CB(_ui->par2CB->isChecked());
+    _enforceRecipeLock();
 }
 
 void PostingWidget::onPar2CB(bool checked)
@@ -743,6 +748,7 @@ void PostingWidget::onPar2CB(bool checked)
         tr("requires: %1").arg(_ui->par2CB->text()));
 
     showKeepArchivesRule(_ui->keepRarCB, _ui->compressCB, _ui->par2CB);
+    _enforceRecipeLock();
 }
 
 void PostingWidget::showKeepArchivesRule(QCheckBox *keepRar,
@@ -991,25 +997,32 @@ void PostingWidget::retranslatePostInfoTexts()
 void PostingWidget::onPostInfoToggled(bool checked)
 {
     _postInfoButton->setEnabled(checked);
+    _enforceRecipeLock();
 }
 
 void PostingWidget::onEditPostInfo()
 {
-    PostInfoDialog dlg(_ngPost->postInfoTemplatePath(),
-                       _postInfoTemplate,
-                       _postInfoMeta,
-                       _ngPost->sessionPostInfoTemplates(),
-                       _postInfoPreview(),
-                       _ngPost->postInfoOutputPattern(),
-                       _postInfoOutput,
-                       this);
+    // Owned by the window: this tab may close while it is open, its post
+    // ending meanwhile (review 81.3).
+    const QPointer<PostingWidget> alive(this);
+    NgPost *const ngPost = _ngPost;
+    const std::unique_ptr<PostInfoDialog> owned(
+        new PostInfoDialog(_ngPost->postInfoTemplatePath(),
+                           _postInfoTemplate,
+                           _postInfoMeta,
+                           _ngPost->sessionPostInfoTemplates(),
+                           _postInfoPreview(),
+                           _ngPost->postInfoOutputPattern(),
+                           _postInfoOutput,
+                           _hmi));
+    PostInfoDialog &dlg = *owned;
     int const answer = dlg.exec();
 
     // The list of models is kept whatever the answer: opening a file, or
     // dropping one from the list, is housekeeping, not a change to this post.
-    _ngPost->setSessionPostInfoTemplates(dlg.sessionTemplates());
+    ngPost->setSessionPostInfoTemplates(dlg.sessionTemplates());
 
-    if (answer != QDialog::Accepted)
+    if (!alive || answer != QDialog::Accepted)
         return;
 
     QString duplicate;
@@ -1591,6 +1604,10 @@ void PostingWidget::_loadQueuedRecipe(const queue::QueueEntry &entry)
     // Its own redundancy, never the configured one that may change meanwhile
     // (80.4); off, its value means nothing and would be posted as 0 % once
     // ticked: the configured one, as in a new tab.
+    // Above what a new tab offers (up to 1000 % from the configuration): shown
+    // as it is, never cut down to the field's limit (review 81.5).
+    _ui->redundancySB->setMaximum(
+        std::max(_ui->redundancySB->maximum(), static_cast<int>(job.par2Pct)));
     _ui->redundancySB->setValue(job.doPar2 ? static_cast<int>(job.par2Pct) : -1);
     _ui->keepRarCB->setChecked(job.keepRar);
     setPostInfo(job.writePostInfoFile, job.postInfoTemplate, job.postInfoOutput, job.meta);
@@ -1602,6 +1619,7 @@ void PostingWidget::_loadQueuedRecipe(const queue::QueueEntry &entry)
     _keepRarOnly = entry.transferManifestEngaged;
     _queueEditable = true;
     _queueEdited = false;
+    ++_editSession;
 }
 
 void PostingWidget::_leaveQueueEdit()
@@ -1620,6 +1638,7 @@ void PostingWidget::_leaveQueueEdit()
     _queueEditable = false;
     _queueEdited = false;
     _keepRarOnly = false;
+    ++_editSession;
     _refreshQueueEditControls();
 }
 
@@ -1632,7 +1651,23 @@ void PostingWidget::_applyRecipeLock()
     if (lock == _recipeLock)
         return;
     _recipeLock = lock;
-    const bool free = lock == RecipeLock::Free;
+    if (lock != RecipeLock::Free)
+        return _enforceRecipeLock();
+    // What each switch lets through, as a draft has it.
+    for (QWidget *control : std::initializer_list<QWidget *>{ _ui->nzbFileEdit,
+                                                              _ui->nzbFileButton,
+                                                              _ui->compressCB,
+                                                              _ui->par2CB,
+                                                              _postInfoCB })
+        control->setEnabled(true);
+    onCompressCB(_ui->compressCB->isChecked());
+    onPostInfoToggled(_postInfoCB->isChecked());
+}
+
+void PostingWidget::_enforceRecipeLock()
+{
+    if (_recipeLock == RecipeLock::Free)
+        return;
     for (QWidget *control : std::initializer_list<QWidget *>{ _ui->nzbFileEdit,
                                                               _ui->nzbFileButton,
                                                               _ui->compressCB,
@@ -1647,13 +1682,8 @@ void PostingWidget::_applyRecipeLock()
                                                               _ui->passLengthSB,
                                                               _ui->genPass,
                                                               _ui->redundancySB })
-        control->setEnabled(free);
-    _ui->keepRarCB->setEnabled(lock != RecipeLock::Locked);
-    if (free) {
-        // What each switch lets through, as a draft has it.
-        onCompressCB(_ui->compressCB->isChecked());
-        onPostInfoToggled(_postInfoCB->isChecked());
-    }
+        control->setEnabled(false);
+    _ui->keepRarCB->setEnabled(_recipeLock == RecipeLock::KeepRarOnly);
 }
 
 void PostingWidget::_refreshQueueEdit()
@@ -1708,17 +1738,21 @@ bool PostingWidget::_queueEditFromTab(const queue::QueueEntry &entry, PostingJob
         fromTab->keepRar = _ui->keepRarCB->isChecked();
         return true;
     }
-    // A file listed and gone is not left out quietly: it was part of it (80.3).
-    for (int i = 0; i < _ui->filesList->count(); ++i)
-        if (!QFileInfo::exists(_ui->filesList->item(i)->text())) {
-            _hmi->logError(tr("%1 is no longer there: put it back, or remove it from the list, "
-                              "before saving")
-                               .arg(_ui->filesList->item(i)->text()));
-            return false;
-        }
+    // A file listed and gone is not left out quietly: it was part of it (80.3),
+    // read once, never filtered by a second look (81.4).
     QFileInfoList files;
     bool hasFolder = false;
-    _buildFilesList(files, hasFolder);
+    for (int i = 0; i < _ui->filesList->count(); ++i) {
+        const QFileInfo file(_ui->filesList->item(i)->text());
+        if (!file.exists()) {
+            _hmi->logError(tr("%1 is no longer there: put it back, or remove it from the list, "
+                              "before saving")
+                               .arg(file.filePath()));
+            return false;
+        }
+        files << file;
+        hasFolder = hasFolder || file.isDir();
+    }
     if (files.isEmpty()) {
         _hmi->logError(tr("There are no existing files to post..."));
         return false;
@@ -1754,16 +1788,12 @@ bool PostingWidget::saveQueueEdits()
         return false;
     }
     const QPointer<PostingWidget> alive(this); // a dialog may outlive its post's tab
+    MainWindow *const window = _hmi;           // their parent: it outlives this tab
+    const quint64 session = _editSession;      // the edit these fields belong to
     const auto hold = _ngPost->holdShutdown();
     PostingJobOptions fromTab;
     if (!_queueEditFromTab(*entry, &fromTab))
         return false;
-    if (fromTab.overwriteNzb && !_keepRarOnly
-        && fromTab.nzbFilePath != entry->options.job.nzbFilePath
-        && !_confirmNzbOverwrite(fromTab.nzbFilePath))
-        return false;
-    if (!alive)
-        return true; // its post ended meanwhile: nothing left to save it to
     bool redoesItsSet = false;
     QString error;
     const auto recipe = _ngPost->queueEditRecipe(_queuedPostId, fromTab, &redoesItsSet, &error);
@@ -1772,17 +1802,31 @@ bool PostingWidget::saveQueueEdits()
         _refreshQueueEdit();
         return false;
     }
-    if (redoesItsSet
-        && QMessageBox::question(this,
-                                 tr("Prepare it again?"),
-                                 tr("This post is prepared already: with these changes its "
-                                    "archives will be made again. Save them?"),
+    // The questions, nothing of this tab read once one is open (81.2); then
+    // one look at what they let happen meanwhile.
+    bool agreed = !fromTab.overwriteNzb || _keepRarOnly
+        || fromTab.nzbFilePath == entry->options.job.nzbFilePath
+        || QMessageBox::question(window,
+                                 tr("Overwrite existing nzb file?"),
+                                 tr("The nzb file '%1' already exists.\nWould you like to "
+                                    "overwrite it ?")
+                                     .arg(fromTab.nzbFilePath),
                                  QMessageBox::Yes | QMessageBox::No,
                                  QMessageBox::No)
-            != QMessageBox::Yes)
-        return !alive;
+            == QMessageBox::Yes;
+    if (agreed && redoesItsSet)
+        agreed = QMessageBox::question(window,
+                                       tr("Prepare it again?"),
+                                       tr("This post is prepared already: with these changes its "
+                                          "archives will be made again. Save them?"),
+                                       QMessageBox::Yes | QMessageBox::No,
+                                       QMessageBox::No)
+            == QMessageBox::Yes;
     if (!alive)
-        return true;
+        return true; // its post ended meanwhile: nothing left to save it to
+    // Left, or loaded again, while asked: these fields are not that edit's (81.7).
+    if (!agreed || session != _editSession || !hasUnsavedQueueEdits())
+        return false;
     queue = _ngPost->postQueue();
     const queue::QueueCommandResult result = queue
         ? queue->edit(_queuedPostId, *recipe, _editView)

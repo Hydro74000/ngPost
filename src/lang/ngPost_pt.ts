@@ -5028,6 +5028,10 @@ O seu ficheiro de configuração activo é:
         <source>This post is no longer in the queue.</source>
         <translation>Este post já não está na fila.</translation>
     </message>
+    <message>
+        <source>%1 is no longer there: the changes are not saved</source>
+        <translation>%1 já não existe: as alterações não são guardadas</translation>
+    </message>
 </context>
 <context>
     <name>NntpCheckCon</name>

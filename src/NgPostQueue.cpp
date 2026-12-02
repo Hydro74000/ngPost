@@ -1006,8 +1006,13 @@ std::optional<PersistedQueueOptions> NgPost::queueEditRecipe(qint64 postId,
     // is held; a file replaced meanwhile is refused (lot C7a.7a, review 75.1).
     for (const QFileInfo &file : otherSources ? job.files : QFileInfoList{}) {
         const PathIdentity identity = PathIdentity::of(file.absoluteFilePath());
-        if (identity.target)
-            recipe.admittedSources.insert(file.absoluteFilePath(), identity);
+        if (!identity.target) { // gone since the tab read it: never left out (81.4)
+            if (error)
+                *error = tr("%1 is no longer there: the changes are not saved")
+                             .arg(file.absoluteFilePath());
+            return std::nullopt;
+        }
+        recipe.admittedSources.insert(file.absoluteFilePath(), identity);
     }
     if (redoesItsSet)
         *redoesItsSet = !entry->artifacts.isNull()

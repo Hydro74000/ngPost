@@ -283,6 +283,7 @@ private slots:
     void a_queued_post_leaves_its_tab_and_opens_again();
     void a_waiting_queued_post_is_edited_from_its_tab();
     void a_queued_post_edit_keeps_to_what_it_holds();
+    void a_tab_closed_while_its_post_info_is_open_is_left_alone();
     void a_blocked_post_says_why_and_is_tried_again();
     void a_restored_queue_asks_in_the_drawer_data();
     void a_restored_queue_asks_in_the_drawer();
@@ -6556,6 +6557,26 @@ void TestMainWindow::a_waiting_queued_post_is_edited_from_its_tab()
     QVERIFY(queue->find(waiting)->options.job.overwriteNzb);
     modal.stop();
 
+    // Its tab loaded again while asked: the answer is for an edit that is no
+    // longer there, nothing saved (81.7).
+    QFile other(root + "/other-taken.nzb");
+    QVERIFY(other.open(QIODevice::WriteOnly));
+    other.write("<nzb/>");
+    other.close();
+    nzb->setText(other.fileName());
+    QTimer reload;
+    connect(&reload, &QTimer::timeout, window, [&second] {
+        if (auto *box = qobject_cast<QMessageBox *>(QApplication::activeModalWidget())) {
+            second->discardQueueEdits();
+            box->button(QMessageBox::Yes)->click();
+        }
+    });
+    reload.start(5);
+    save->click();
+    reload.stop();
+    QCOMPARE(nzbName(), QString("taken.nzb"));
+    QCOMPARE(QFileInfo(nzb->text()).fileName(), QString("taken.nzb"));
+
     // Started while being changed: what was typed is not applied, and said;
     // its recipe is the queue's from then on (80.6).
     QVERIFY(nzb->isEnabled());
@@ -6565,6 +6586,10 @@ void TestMainWindow::a_waiting_queued_post_is_edited_from_its_tab()
     QVERIFY(!save->isVisible());
     QVERIFY(!nzb->isEnabled());
     QVERIFY(!second->findChild<QCheckBox *>("compressCB")->isEnabled());
+    // Refreshed by a change of the PAR2 settings: still the queue's (81.6).
+    second->refreshPar2Default();
+    QVERIFY(!second->findChild<QSpinBox *>("redundancySB")->isEnabled());
+    QVERIFY(!second->findChild<QCheckBox *>("keepRarCB")->isEnabled());
     QCOMPARE(QFileInfo(nzb->text()).fileName(), QString("taken.nzb"));
     QVERIFY(window->findChild<QTextBrowser *>("logBrowser")
                 ->toPlainText()
@@ -6618,6 +6643,27 @@ void TestMainWindow::a_queued_post_edit_keeps_to_what_it_holds()
     QTRY_VERIFY_WITH_TIMEOUT(queue->activeEntry() && queue->activeEntry()->postId == order.first(),
                              10000);
     const qint64 waiting = order.last();
+
+    // Its own redundancy, above what a new tab offers, shown as it is (81.5).
+    PostingJobOptions par2;
+    par2.files = { QFileInfo(make("held-par2.bin", 32000)) };
+    par2.inputPaths = { par2.files.first().absoluteFilePath() };
+    par2.nzbFilePath = root + "/held-par2.nzb";
+    par2.grpList = { "alt.binaries.test" };
+    par2.from = "poster@example.invalid";
+    par2.articleSizeBytes = 16384;
+    par2.doPar2 = true;
+    par2.par2Pct = 150;
+    const NgPost::QueueAdmission withPar2 = ngPost.admitPost(par2, queue::Origin::Cli);
+    QVERIFY2(withPar2.accepted, qPrintable(withPar2.error));
+    QTRY_COMPARE_WITH_TIMEOUT(window->queuePanel()->model()->rowCount(), 3, 5000);
+    window->queuePanel()->selectPosts({ withPar2.postId });
+    window->queuePanel()->trigger(QueuePanel::Command::Edit);
+    auto *opened = qobject_cast<PostingWidget *>(tabs->currentWidget());
+    QVERIFY(opened && opened->isEditingQueuedPost());
+    QCOMPARE(opened->findChild<QSpinBox *>("redundancySB")->value(), 150);
+    QVERIFY(queue->remove({ withPar2.postId }, queue::RemovePolicy::Default, queue->view()).ok());
+
     QVERIFY(openQueuedTab(window, second));
     auto *log = window->findChild<QTextBrowser *>("logBrowser");
 
@@ -6649,19 +6695,24 @@ void TestMainWindow::a_queued_post_edit_keeps_to_what_it_holds()
     QCOMPARE(list->count(), 1);
     QCOMPARE(list->item(0)->text(), QFileInfo(other).absoluteFilePath());
 
-    // Queued again and changed: a tab gone while its question is open is left
-    // alone, nothing saved for it (80.2).
+    // Queued again and changed: a tab gone while a question is open, the one
+    // of its closing (80.2) or the one of its Save (81.2), is left alone.
     second->postFiles(true);
     const qint64 requeued = queue->order().last();
     QVERIFY(requeued != waiting);
     QVERIFY(openQueuedTab(window, second));
-    second->findChild<QLineEdit *>("nzbFileEdit")->setText(root + "/gone-tab.nzb");
+    second->findChild<QLineEdit *>("nzbFileEdit")->setText(make("gone-tab.nzb", 10));
     QTimer modal;
     connect(&modal, &QTimer::timeout, window, [&second] {
-        if (auto *box = qobject_cast<QMessageBox *>(QApplication::activeModalWidget())) {
-            delete second.data(); // its post ended, its tab closed meanwhile
+        auto *box = qobject_cast<QMessageBox *>(QApplication::activeModalWidget());
+        if (!box)
+            return;
+        if (box->button(QMessageBox::Save)) { // closing: save it
             box->button(QMessageBox::Save)->click();
+            return;
         }
+        delete second.data();                   // its post ended, its tab closed meanwhile
+        box->button(QMessageBox::Yes)->click(); // replace that NZB
     });
     modal.start(5);
     emit tabs->tabBar()->tabCloseRequested(tabs->indexOf(second));
@@ -6671,6 +6722,44 @@ void TestMainWindow::a_queued_post_edit_keeps_to_what_it_holds()
                  .fileName()
                  .startsWith("gone-tab"));
     queue->setPaused(true); // nothing more is sent before the end
+}
+
+// A tab closed while its post information is open (its post ended, Auto
+// Close Tabs on) leaves the dialog alone and changes nothing (review 81.3).
+void TestMainWindow::a_tab_closed_while_its_post_info_is_open_is_left_alone()
+{
+    HomeSandbox sandbox;
+    int argc = 1;
+    QByteArray arg0("tst_MainWindow");
+    char *argv[] = { arg0.data(), nullptr };
+    NgPost ngPost(argc, argv);
+    QString error;
+    auto *window = bootWindow(ngPost, "GROUPS = alt.binaries.test\n", &error);
+    QVERIFY2(window, qPrintable(error));
+    QPointer<PostingWidget> post = window->addNewQuickTab();
+    auto *info = post->findChild<QCheckBox *>("postInfoCB");
+    QVERIFY(info);
+    info->setChecked(true);
+    QPushButton *edit = nullptr;
+    for (auto *button : post->findChildren<QPushButton *>())
+        if (button->isEnabled() && button->text().contains("Post information"))
+            edit = button;
+    QVERIFY(edit);
+    bool seen = false;
+    QTimer modal;
+    connect(&modal, &QTimer::timeout, window, [&post, &seen] {
+        auto *dialog = qobject_cast<QDialog *>(QApplication::activeModalWidget());
+        if (!dialog || qobject_cast<QMessageBox *>(dialog))
+            return;
+        seen = true;
+        delete post.data();
+        dialog->accept();
+    });
+    modal.start(5);
+    edit->click();
+    modal.stop();
+    QVERIFY(seen);
+    QVERIFY(post.isNull());
 }
 
 void TestMainWindow::stop_request_closes_a_posting_window_without_asking()

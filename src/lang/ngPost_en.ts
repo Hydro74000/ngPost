@@ -5007,6 +5007,10 @@ One thing does change for such a script: the old configuration file has no POST_
         <source>This post is no longer in the queue.</source>
         <translation>This post is no longer in the queue.</translation>
     </message>
+    <message>
+        <source>%1 is no longer there: the changes are not saved</source>
+        <translation>%1 is no longer there: the changes are not saved</translation>
+    </message>
 </context>
 <context>
     <name>NntpCheckCon</name>

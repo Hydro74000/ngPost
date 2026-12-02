@@ -71,6 +71,7 @@ private:
     bool _loadingRecipe = false;
     //! Part of it sent (its manifest engaged): only keepRar may change (79.2).
     bool _keepRarOnly = false;
+    quint64 _editSession = 0; //!< each load or leave: a question's answer is for one only
     //! What its recipe controls allow now: a draft's, a queued post's.
     enum class RecipeLock {
         Free,
@@ -80,6 +81,8 @@ private:
     RecipeLock _recipeLock = RecipeLock::Free;
     //! Its recipe controls follow the queue's rights (review 80.6).
     void _applyRecipeLock();
+    //! What a switch just enabled again stays as the queue's rights say (81.6).
+    void _enforceRecipeLock();
     queue::QueueView _editView;
     QPushButton *_saveButton = nullptr;
     void _initQueueEdit();

@@ -5029,6 +5029,10 @@ Your active configuration file is:
         <source>This post is no longer in the queue.</source>
         <translation>此帖子已不在队列中。</translation>
     </message>
+    <message>
+        <source>%1 is no longer there: the changes are not saved</source>
+        <translation>%1 已不存在：更改未保存</translation>
+    </message>
 </context>
 <context>
     <name>NntpCheckCon</name>

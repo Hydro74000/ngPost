@@ -612,7 +612,9 @@ bool PostHistoryStore::_chooseDestination(QSqlDatabase &db,
         }
         const bool occupied = there == NativeFileIdentity::Presence::Present
             || nfoThere == NativeFileIdentity::Presence::Present;
-        if (occupied && !job.overwriteNzb)
+        // Replacing was agreed for the name asked, never for one tried after
+        // it was taken (review 81.1).
+        if (occupied && (!job.overwriteNzb || n > 0))
             continue;
         QString keyError;
         if (!_destinationRefs(candidate, refs, &keyError)) {

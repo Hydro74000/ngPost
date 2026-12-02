@@ -5029,6 +5029,10 @@ Su archivo de configuración activo es:
         <source>This post is no longer in the queue.</source>
         <translation>Este post ya no está en la cola.</translation>
     </message>
+    <message>
+        <source>%1 is no longer there: the changes are not saved</source>
+        <translation>%1 ya no está: los cambios no se guardan</translation>
+    </message>
 </context>
 <context>
     <name>NntpCheckCon</name>

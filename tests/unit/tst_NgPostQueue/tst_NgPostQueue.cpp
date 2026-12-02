@@ -2008,6 +2008,31 @@ private slots:
 #endif
     }
 
+    //! Replacing an NZB is agreed for the name asked: taken by another post,
+    //! the name tried next is never replaced, even with that agreement (81.1).
+    void aSuffixedNzbIsNeverReplacedUnasked()
+    {
+        Env env;
+        QString error;
+        QVERIFY2(env.start(&error, { QStringLiteral("--slow-mode-ms"), QStringLiteral("40") }),
+                 qPrintable(error));
+        PostingJobOptions first = env.post(QStringLiteral("named"), 2000000);
+        QVERIFY(env.ngPost->admitPost(first, Origin::Cli).accepted); // holds named.nzb
+        QFile other(env.root + QStringLiteral("/named_1.nzb"));
+        QVERIFY(other.open(QIODevice::WriteOnly));
+        other.write("<nzb>someone else's</nzb>");
+        other.close();
+        PostingJobOptions second = env.post(QStringLiteral("second"));
+        second.nzbFilePath = first.nzbFilePath;
+        second.overwriteNzb = true; // agreed for named.nzb only
+        const NgPost::QueueAdmission admission = env.ngPost->admitPost(second, Origin::Cli);
+        QVERIFY2(admission.accepted, qPrintable(admission.error));
+        QCOMPARE(QFileInfo(env.ngPost->postQueue()->find(admission.postId)->options.job.nzbFilePath)
+                     .fileName(),
+                 QStringLiteral("named_2.nzb"));
+        env.ngPost->postQueue()->setPaused(true);
+    }
+
     //! An edit naming other sources checks them as an admission does, once
     //! the history is held: one replaced meanwhile is refused; read again, the
     //! same edit goes through (lot C7a.7a, arbitrage 79.3).

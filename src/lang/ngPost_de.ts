@@ -5029,6 +5029,10 @@ Ihre aktive Konfigurationsdatei ist:
         <source>This post is no longer in the queue.</source>
         <translation>Dieser Post ist nicht mehr in der Warteschlange.</translation>
     </message>
+    <message>
+        <source>%1 is no longer there: the changes are not saved</source>
+        <translation>%1 ist nicht mehr vorhanden: die Änderungen werden nicht gespeichert</translation>
+    </message>
 </context>
 <context>
     <name>NntpCheckCon</name>
