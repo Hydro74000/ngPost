@@ -282,6 +282,7 @@ private slots:
     void the_queue_drawer_shows_the_queue_that_posts();
     void a_queued_post_leaves_its_tab_and_opens_again();
     void a_waiting_queued_post_is_edited_from_its_tab();
+    void a_queued_post_edit_keeps_to_what_it_holds();
     void a_blocked_post_says_why_and_is_tried_again();
     void a_restored_queue_asks_in_the_drawer_data();
     void a_restored_queue_asks_in_the_drawer();
@@ -6519,6 +6520,8 @@ void TestMainWindow::a_waiting_queued_post_is_edited_from_its_tab()
     QVERIFY(!second->hasUnsavedQueueEdits());
     QCOMPARE(nzbName(), QString("renamed.nzb"));
     QCOMPARE(queue->find(waiting)->name, QString("renamed"));
+    // Free, nothing to replace: no right to replace one that would come (80.1).
+    QVERIFY(!queue->find(waiting)->options.job.overwriteNzb);
     emit tabs->tabBar()->tabCloseRequested(tabs->indexOf(second));
     QCOMPARE(asked.size(), 1);
     QCOMPARE(tabs->indexOf(second), -1);
@@ -6534,17 +6537,139 @@ void TestMainWindow::a_waiting_queued_post_is_edited_from_its_tab()
     QCOMPARE(nzbName(), QString("renamed.nzb"));
     QVERIFY(openQueuedTab(window, second));
     QCOMPARE(QFileInfo(nzb->text()).fileName(), QString("renamed.nzb"));
+
+    // Another NZB already there: replaced only if asked, and agreed (80.1).
+    QFile taken(root + "/taken.nzb");
+    QVERIFY(taken.open(QIODevice::WriteOnly));
+    taken.write("<nzb/>");
+    taken.close();
+    nzb->setText(taken.fileName());
+    answer = QMessageBox::No;
+    save->click();
+    QCOMPARE(asked.size(), 3);
+    QVERIFY(second->hasUnsavedQueueEdits());
+    QCOMPARE(nzbName(), QString("renamed.nzb"));
+    answer = QMessageBox::Yes;
+    save->click();
+    QCOMPARE(asked.size(), 4);
+    QCOMPARE(nzbName(), QString("taken.nzb"));
+    QVERIFY(queue->find(waiting)->options.job.overwriteNzb);
     modal.stop();
 
-    // Started while being changed: what was typed is not applied, and said.
+    // Started while being changed: what was typed is not applied, and said;
+    // its recipe is the queue's from then on (80.6).
+    QVERIFY(nzb->isEnabled());
     nzb->setText(root + "/late.nzb");
     QVERIFY(queue->remove({ order.first() }, queue::RemovePolicy::Default, queue->view()).ok());
     QTRY_VERIFY_WITH_TIMEOUT(!second->isEditingQueuedPost(), 20000);
     QVERIFY(!save->isVisible());
-    QCOMPARE(QFileInfo(nzb->text()).fileName(), QString("renamed.nzb"));
+    QVERIFY(!nzb->isEnabled());
+    QVERIFY(!second->findChild<QCheckBox *>("compressCB")->isEnabled());
+    QCOMPARE(QFileInfo(nzb->text()).fileName(), QString("taken.nzb"));
     QVERIFY(window->findChild<QTextBrowser *>("logBrowser")
                 ->toPlainText()
                 .contains("were not applied"));
+    queue->setPaused(true); // nothing more is sent before the end
+}
+
+// Editing a waiting post (review 80): a file gone is never left out quietly;
+// Remove All is a change; saved sources are what comes back if it leaves the
+// queue; a tab gone while its question is open is left alone.
+void TestMainWindow::a_queued_post_edit_keeps_to_what_it_holds()
+{
+    if (qEnvironmentVariable("NGPOST_QUEUE_ENGINE") != QLatin1String("1"))
+        QSKIP("editing a queued post is the queue engine's");
+    HomeSandbox sandbox;
+    ngpost::tests::MockNntpServer mock;
+    QVERIFY(mock.start({ "--slow-mode-ms", "150" }));
+    int argc = 1;
+    QByteArray arg0("tst_MainWindow");
+    char *argv[] = { arg0.data(), nullptr };
+    NgPost ngPost(argc, argv);
+    const auto root = sandbox.rootPath();
+    QString error;
+    auto *window = bootWindow(ngPost,
+                              QString("GROUPS = alt.binaries.test\nthread = 1\nnzbPath = %1\n"
+                                      "[server]\nhost = 127.0.0.1\nport = %2\nssl = false\n"
+                                      "connection = 1\n")
+                                  .arg(root)
+                                  .arg(mock.port()),
+                              &error);
+    QVERIFY2(window, qPrintable(error));
+    window->show();
+    auto *tabs = window->findChild<QTabWidget *>("postTabWidget");
+    auto make = [&root](const QString &name, int bytes) {
+        QFile file(root + "/" + name);
+        if (file.open(QIODevice::WriteOnly))
+            file.write(QByteArray(bytes, 'h'));
+        return file.fileName();
+    };
+    QPointer<PostingWidget> first = qobject_cast<PostingWidget *>(tabs->widget(2));
+    QPointer<PostingWidget> second = window->addNewQuickTab();
+    first->addPath(make("held-big.bin", 20 * 1024 * 1024), 0);
+    const QString kept = make("held-a.bin", 32000);
+    const QString gone = make("held-b.bin", 32000);
+    second->addPath(kept, 0);
+    second->addPath(gone, 1);
+    first->postFiles(true);
+    second->postFiles(true);
+    queue::PostQueue *queue = ngPost.postQueue();
+    const QList<qint64> order = queue->order();
+    QTRY_VERIFY_WITH_TIMEOUT(queue->activeEntry() && queue->activeEntry()->postId == order.first(),
+                             10000);
+    const qint64 waiting = order.last();
+    QVERIFY(openQueuedTab(window, second));
+    auto *log = window->findChild<QTextBrowser *>("logBrowser");
+
+    // A file listed and gone: refused, the queue keeps both (80.3).
+    QVERIFY(QFile::remove(gone));
+    second->findChild<QLineEdit *>("nzbFileEdit")->setText(root + "/held.nzb");
+    QVERIFY(!second->saveQueueEdits());
+    QVERIFY(log->toPlainText().contains("is no longer there"));
+    QCOMPARE(queue->find(waiting)->options.job.files.size(), 2);
+
+    // Remove All on a clean tab is a change (80.5); saved with another file,
+    // that one comes back if the post leaves the queue (80.7).
+    second->discardQueueEdits();
+    QVERIFY(!second->hasUnsavedQueueEdits());
+    second->findChild<QPushButton *>("clearFilesButton")->click();
+    QVERIFY(second->hasUnsavedQueueEdits());
+    const QString other = make("held-c.bin", 32000);
+    second->addPath(other, 0);
+    QVERIFY(second->saveQueueEdits());
+    QCOMPARE(queue->find(waiting)->options.job.files.size(), 1);
+    QCOMPARE(queue->find(waiting)->options.job.files.first().absoluteFilePath(),
+             QFileInfo(other).absoluteFilePath());
+
+    // Taken out from its own tab: the sources it was saved with come back,
+    // not those it was first posted with (80.7).
+    second->findChild<QPushButton *>("postButton")->click(); // Cancel Posting
+    QTRY_VERIFY_WITH_TIMEOUT(second->canSubmit(), 10000);
+    auto *list = second->findChild<QListWidget *>("filesList");
+    QCOMPARE(list->count(), 1);
+    QCOMPARE(list->item(0)->text(), QFileInfo(other).absoluteFilePath());
+
+    // Queued again and changed: a tab gone while its question is open is left
+    // alone, nothing saved for it (80.2).
+    second->postFiles(true);
+    const qint64 requeued = queue->order().last();
+    QVERIFY(requeued != waiting);
+    QVERIFY(openQueuedTab(window, second));
+    second->findChild<QLineEdit *>("nzbFileEdit")->setText(root + "/gone-tab.nzb");
+    QTimer modal;
+    connect(&modal, &QTimer::timeout, window, [&second] {
+        if (auto *box = qobject_cast<QMessageBox *>(QApplication::activeModalWidget())) {
+            delete second.data(); // its post ended, its tab closed meanwhile
+            box->button(QMessageBox::Save)->click();
+        }
+    });
+    modal.start(5);
+    emit tabs->tabBar()->tabCloseRequested(tabs->indexOf(second));
+    modal.stop();
+    QVERIFY(second.isNull());
+    QVERIFY(!QFileInfo(queue->find(requeued)->options.job.nzbFilePath)
+                 .fileName()
+                 .startsWith("gone-tab"));
     queue->setPaused(true); // nothing more is sent before the end
 }
 

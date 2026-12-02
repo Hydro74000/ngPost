@@ -393,7 +393,7 @@
 21	src/NgPostQueue.cpp	NgPost::followQueuedPost( qint64 postId , PostingWidget * view)
 28	src/NgPostQueue.cpp	NgPost::preparationRoot( const QueueEntry & entry , qint64 estimate) const
 4	src/NgPostQueue.cpp	NgPost::preparationRoot( const QueueEntry & entry) const
-74	src/NgPostQueue.cpp	NgPost::queueEditRecipe( qint64 postId , const PostingJobOptions & fromTab , bool * redoesItsSet , QString * error) const
+77	src/NgPostQueue.cpp	NgPost::queueEditRecipe( qint64 postId , const PostingJobOptions & fromTab , bool * redoesItsSet , QString * error) const
 4	src/NgPostQueue.cpp	NgPost::queueExecutor() const
 4	src/NgPostQueue.cpp	NgPost::queueHasEntries() const
 4	src/NgPostQueue.cpp	NgPost::queueTechnicallyPaused() const
@@ -1450,7 +1450,7 @@
 4	src/hmi/MainWindow.cpp	MainWindow::buildHistoryTabForTest()
 16	src/hmi/MainWindow.cpp	MainWindow::changeEvent( QEvent * event)
 17	src/hmi/MainWindow.cpp	MainWindow::clearJobTab( QWidget * postWidget)
-93	src/hmi/MainWindow.cpp	MainWindow::closeEvent( QCloseEvent * event)
+97	src/hmi/MainWindow.cpp	MainWindow::closeEvent( QCloseEvent * event)
 21	src/hmi/MainWindow.cpp	MainWindow::closeTab( PostingWidget * postWidget)
 7	src/hmi/MainWindow.cpp	MainWindow::dragEnterEvent( QDragEnterEvent * e)
 8	src/hmi/MainWindow.cpp	MainWindow::dropEvent( QDropEvent * e)
@@ -1469,7 +1469,7 @@
 10	src/hmi/MainWindow.cpp	MainWindow::onAutoCompressToggled( bool checked)
 9	src/hmi/MainWindow.cpp	MainWindow::onCloseAllFinishedQuickTabs()
 18	src/hmi/MainWindow.cpp	MainWindow::onCloseAllTabs()
-29	src/hmi/MainWindow.cpp	MainWindow::onCloseJob( int index)
+30	src/hmi/MainWindow.cpp	MainWindow::onCloseJob( int index)
 14	src/hmi/MainWindow.cpp	MainWindow::onCompressionSettingsClicked()
 16	src/hmi/MainWindow.cpp	MainWindow::onDebugToggled( bool checked)
 5	src/hmi/MainWindow.cpp	MainWindow::onDebugValue( int value)
@@ -1561,7 +1561,7 @@
 35	src/hmi/MainWindowQueue.cpp	MainWindow::_resolveQueuePost( qint64 postId)
 18	src/hmi/MainWindowQueue.cpp	MainWindow::_retranslateQueueTab()
 6	src/hmi/MainWindowQueue.cpp	MainWindow::_setQueuePanelShown( bool shown)
-19	src/hmi/MainWindowQueue.cpp	MainWindow::_settleQueueEdits( PostingWidget * post)
+24	src/hmi/MainWindowQueue.cpp	MainWindow::_settleQueueEdits( PostingWidget * post)
 17	src/hmi/MainWindowQueue.cpp	MainWindow::_settleTabOutOfBar( qint64 postId)
 5	src/hmi/MainWindowQueue.cpp	MainWindow::_showQueueTab()
 22	src/hmi/MainWindowQueue.cpp	MainWindow::_updateRestoreBanner()
@@ -1638,6 +1638,7 @@
 22	src/hmi/PostingControlIcon.cpp	PostingControlIcon::icon( Glyph glyph , bool dark)
 33	src/hmi/PostingWidget.cpp	PostingWidget::PostingWidget( NgPost * ngPost , MainWindow * hmi , uint jobNumber)
 9	src/hmi/PostingWidget.cpp	PostingWidget::_activatePosting()
+32	src/hmi/PostingWidget.cpp	PostingWidget::_applyRecipeLock()
 6	src/hmi/PostingWidget.cpp	PostingWidget::_archivePassword() const
 24	src/hmi/PostingWidget.cpp	PostingWidget::_armResubmission( const PostingJob * job)
 23	src/hmi/PostingWidget.cpp	PostingWidget::_attachResumeJob( PostingJob * job , const QFileInfoList & files , bool hasStarted)
@@ -1646,22 +1647,23 @@
 11	src/hmi/PostingWidget.cpp	PostingWidget::_clearActivePostingHighlights()
 15	src/hmi/PostingWidget.cpp	PostingWidget::_confirmNzbOverwrite( const QString & nzbPath)
 19	src/hmi/PostingWidget.cpp	PostingWidget::_copyToClipboard( QAction * action , QLineEdit * edit)
-7	src/hmi/PostingWidget.cpp	PostingWidget::_editableNow( const queue :: QueueEntry & entry) const
+5	src/hmi/PostingWidget.cpp	PostingWidget::_editableNow( const queue :: QueueEntry & entry) const
 9	src/hmi/PostingWidget.cpp	PostingWidget::_fileAlreadyInList( const QString & fileName , int currentNbFiles) const
 33	src/hmi/PostingWidget.cpp	PostingWidget::_fillJobOptions( PostingJobOptions & options , const QString & nzbPath , const QFileInfoList & files) const
 14	src/hmi/PostingWidget.cpp	PostingWidget::_handleFilePosted( const QString & filePath , uint nbArticles , uint nbFailed)
 27	src/hmi/PostingWidget.cpp	PostingWidget::_handlePostingJobDone()
 13	src/hmi/PostingWidget.cpp	PostingWidget::_highlightFirstPendingFile()
-23	src/hmi/PostingWidget.cpp	PostingWidget::_initQueueEdit()
+24	src/hmi/PostingWidget.cpp	PostingWidget::_initQueueEdit()
 8	src/hmi/PostingWidget.cpp	PostingWidget::_isStoppedAttemptNzb( const QString & nzbPath) const
 4	src/hmi/PostingWidget.cpp	PostingWidget::_isSubmitted() const
-17	src/hmi/PostingWidget.cpp	PostingWidget::_leaveQueueEdit()
-25	src/hmi/PostingWidget.cpp	PostingWidget::_loadQueuedRecipe( const queue :: QueueEntry & entry)
+18	src/hmi/PostingWidget.cpp	PostingWidget::_leaveQueueEdit()
+30	src/hmi/PostingWidget.cpp	PostingWidget::_loadQueuedRecipe( const queue :: QueueEntry & entry)
 7	src/hmi/PostingWidget.cpp	PostingWidget::_noteQueueEdit()
 39	src/hmi/PostingWidget.cpp	PostingWidget::_postInfoPreview() const
-10	src/hmi/PostingWidget.cpp	PostingWidget::_refreshFileControls()
+42	src/hmi/PostingWidget.cpp	PostingWidget::_queueEditFromTab( const queue :: QueueEntry & entry , PostingJobOptions * fromTab)
+11	src/hmi/PostingWidget.cpp	PostingWidget::_refreshFileControls()
 8	src/hmi/PostingWidget.cpp	PostingWidget::_refreshPostButton()
-11	src/hmi/PostingWidget.cpp	PostingWidget::_refreshQueueEdit()
+13	src/hmi/PostingWidget.cpp	PostingWidget::_refreshQueueEdit()
 8	src/hmi/PostingWidget.cpp	PostingWidget::_refreshQueueEditControls()
 8	src/hmi/PostingWidget.cpp	PostingWidget::_renewArchivePassword( bool genPass)
 16	src/hmi/PostingWidget.cpp	PostingWidget::_restoreConfiguredOptions()
@@ -1689,9 +1691,9 @@
 5	src/hmi/PostingWidget.cpp	PostingWidget::nzbFolder() const
 4	src/hmi/PostingWidget.cpp	PostingWidget::onArchiveFileNames( const QStringList & paths)
 5	src/hmi/PostingWidget.cpp	PostingWidget::onArticlesNumber( int nbArticles)
-34	src/hmi/PostingWidget.cpp	PostingWidget::onClearFilesClicked()
+35	src/hmi/PostingWidget.cpp	PostingWidget::onClearFilesClicked()
 28	src/hmi/PostingWidget.cpp	PostingWidget::onCompressCB( bool checked)
-52	src/hmi/PostingWidget.cpp	PostingWidget::onEditPostInfo()
+53	src/hmi/PostingWidget.cpp	PostingWidget::onEditPostInfo()
 4	src/hmi/PostingWidget.cpp	PostingWidget::onFilePosted( const QString & filePath , uint nbArticles , uint nbFailed)
 4	src/hmi/PostingWidget.cpp	PostingWidget::onGenCompressName()
 5	src/hmi/PostingWidget.cpp	PostingWidget::onGenNzbPassword()
@@ -1715,7 +1717,7 @@
 22	src/hmi/PostingWidget.cpp	PostingWidget::resetForNextPost()
 18	src/hmi/PostingWidget.cpp	PostingWidget::retranslate()
 10	src/hmi/PostingWidget.cpp	PostingWidget::retranslatePostInfoTexts()
-63	src/hmi/PostingWidget.cpp	PostingWidget::saveQueueEdits()
+61	src/hmi/PostingWidget.cpp	PostingWidget::saveQueueEdits()
 6	src/hmi/PostingWidget.cpp	PostingWidget::setIDLE()
 6	src/hmi/PostingWidget.cpp	PostingWidget::setNzbFolder( const QString & folder)
 6	src/hmi/PostingWidget.cpp	PostingWidget::setNzbPassword( const QString & pass)

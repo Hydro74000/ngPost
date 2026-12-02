@@ -808,12 +808,16 @@ void MainWindow::closeEvent(QCloseEvent *event)
         return;
     }
     // Changes to queued posts first, before how the queue itself is closed.
-    if (!_closeApproved && !_ngPost->isExiting())
+    if (!_closeApproved && !_ngPost->isExiting()) {
+        QList<QPointer<PostingWidget>> posts; // a tab may go while one is asked about
         for (PostingWidget *post : _postingWidgets())
-            if (!_settleQueueEdits(post)) {
+            posts << post;
+        for (const QPointer<PostingWidget> &post : std::as_const(posts))
+            if (post && !_settleQueueEdits(post)) {
                 event->ignore();
                 return;
             }
+    }
     // Already leaving (a stop signal, the end of the session): no question.
     const bool exiting = _ngPost->isExiting();
     if (exiting && !_ngPost->queueHasEntries())
@@ -3166,8 +3170,9 @@ void MainWindow::onCloseJob(int index)
         // A queued post's tab: it leaves the bar, the post goes on (D12).
         const qint64 queued = postWidget->queuedPostId();
         if (_queueTab && queued && _ngPost->postQueue() && _ngPost->postQueue()->find(queued)) {
-            if (!_settleQueueEdits(postWidget))
-                return; // canceled, or saving them was refused: the tab stays
+            const QPointer<PostingWidget> guarded(postWidget);
+            if (!_settleQueueEdits(postWidget) || !guarded || !_ngPost->postQueue()->find(queued))
+                return; // canceled, refused, or its post ended meanwhile
             _ui->postTabWidget->removeTab(_ui->postTabWidget->indexOf(postWidget));
             _keepTabOutOfBar(queued, postWidget);
             return;

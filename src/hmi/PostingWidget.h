@@ -69,6 +69,17 @@ private:
     bool _queueEditable = false;
     bool _queueEdited = false;
     bool _loadingRecipe = false;
+    //! Part of it sent (its manifest engaged): only keepRar may change (79.2).
+    bool _keepRarOnly = false;
+    //! What its recipe controls allow now: a draft's, a queued post's.
+    enum class RecipeLock {
+        Free,
+        KeepRarOnly,
+        Locked
+    };
+    RecipeLock _recipeLock = RecipeLock::Free;
+    //! Its recipe controls follow the queue's rights (review 80.6).
+    void _applyRecipeLock();
     queue::QueueView _editView;
     QPushButton *_saveButton = nullptr;
     void _initQueueEdit();
@@ -81,6 +92,8 @@ private:
     void _leaveQueueEdit();
     void _refreshQueueEdit();
     void _refreshQueueEditControls();
+    //! What the tab says of its queued post, checked; false: refused, said why.
+    bool _queueEditFromTab(const queue::QueueEntry &entry, PostingJobOptions *fromTab);
     void onQueueEntryChanged(qint64 postId);
     STATE              _state;
     bool               _postingFinished;
@@ -161,7 +174,7 @@ public:
     //! Drops them: the fields show its post's recipe again.
     void discardQueueEdits();
     //! Files may be added or removed: a draft, or a queued post being edited.
-    bool takesFiles() const { return acceptsFiles() || _queueEditable; }
+    bool takesFiles() const { return acceptsFiles() || (_queueEditable && !_keepRarOnly); }
     //! Its last post went through (lot C7a.6): out of the queue, its tab goes.
     bool postSent() const { return _postSent; }
     bool followsRuntime(const PostingJob *job) const { return job && _postingJob == job; }

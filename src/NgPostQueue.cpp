@@ -955,6 +955,9 @@ std::optional<PersistedQueueOptions> NgPost::queueEditRecipe(qint64 postId,
     PostingJobOptions &job = recipe.job;
     const PostingJobOptions stored = entry->options.job;
     job.nzbFilePath = fromTab.nzbFilePath;
+    // Another NZB: replaced only as the tab asked (review 80.1).
+    if (job.nzbFilePath != stored.nzbFilePath)
+        job.overwriteNzb = fromTab.overwriteNzb;
     // The same files: kept as admitted (an Auto post's .nfo, its input paths).
     const auto pathsOf = [](const QFileInfoList &files) {
         QStringList paths;

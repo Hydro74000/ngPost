@@ -7805,6 +7805,10 @@ Some Usenet indexes ask for one.</source>
         <source>The changes to %1 were not saved: %2</source>
         <translation>%1 的更改未保存：%2</translation>
     </message>
+    <message>
+        <source>%1 is no longer there: put it back, or remove it from the list, before saving</source>
+        <translation>%1 已不存在：请在保存前将其放回，或从列表中移除</translation>
+    </message>
 </context>
 <context>
     <name>QObject</name>

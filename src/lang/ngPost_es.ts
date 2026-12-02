@@ -7805,6 +7805,10 @@ Algunos índices de Usenet lo piden.</translation>
         <source>The changes to %1 were not saved: %2</source>
         <translation>Los cambios de %1 no se guardaron: %2</translation>
     </message>
+    <message>
+        <source>%1 is no longer there: put it back, or remove it from the list, before saving</source>
+        <translation>%1 ya no está: vuelva a ponerlo, o quítelo de la lista, antes de guardar</translation>
+    </message>
 </context>
 <context>
     <name>QObject</name>

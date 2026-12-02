@@ -7794,6 +7794,10 @@ Certains index Usenet en demandent un.</translation>
         <source>The changes to %1 were not saved: %2</source>
         <translation>Les modifications de %1 n’ont pas été enregistrées : %2</translation>
     </message>
+    <message>
+        <source>%1 is no longer there: put it back, or remove it from the list, before saving</source>
+        <translation>%1 n’est plus là : remettez-le, ou retirez-le de la liste, avant d’enregistrer</translation>
+    </message>
 </context>
 <context>
     <name>QObject</name>

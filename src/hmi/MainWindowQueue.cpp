@@ -247,6 +247,8 @@ bool MainWindow::_settleQueueEdits(PostingWidget *post)
 {
     if (!post || !post->hasUnsavedQueueEdits())
         return true;
+    // Its post may start, end and take its tab while this asks (review 80.2).
+    const QPointer<PostingWidget> guarded(post);
     const auto hold = _ngPost->holdShutdown();
     if (_ui->postTabWidget->indexOf(post) >= 0)
         _ui->postTabWidget->setCurrentWidget(post);
@@ -257,8 +259,11 @@ bool MainWindow::_settleQueueEdits(PostingWidget *post)
         tr("The changes made to the queued post %1 are not saved yet.").arg(name),
         QMessageBox::Save | QMessageBox::Discard | QMessageBox::Cancel,
         QMessageBox::Save)) {
-    case QMessageBox::Save: return post->saveQueueEdits();
-    case QMessageBox::Discard: post->discardQueueEdits(); return true;
+    case QMessageBox::Save: return !guarded || guarded->saveQueueEdits();
+    case QMessageBox::Discard:
+        if (guarded)
+            guarded->discardQueueEdits();
+        return true;
     default: return false;
     }
 }

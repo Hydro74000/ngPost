@@ -7771,6 +7771,10 @@ Some Usenet indexes ask for one.</translation>
         <source>The changes to %1 were not saved: %2</source>
         <translation>The changes to %1 were not saved: %2</translation>
     </message>
+    <message>
+        <source>%1 is no longer there: put it back, or remove it from the list, before saving</source>
+        <translation>%1 is no longer there: put it back, or remove it from the list, before saving</translation>
+    </message>
 </context>
 <context>
     <name>QObject</name>
