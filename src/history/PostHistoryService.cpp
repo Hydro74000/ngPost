@@ -433,7 +433,9 @@ public:
         }
         bool replacing = replace == PostHistoryService::NzbReplace::Always
             || (replace == PostHistoryService::NzbReplace::Own && recorded
-                && isOwnNzb(*recorded, outPath));
+                && isOwnNzb(*recorded, outPath))
+            || (replace == PostHistoryService::NzbReplace::OwnWhereRecorded
+                && (!recorded || isOwnNzb(*recorded, outPath)));
         const QString staged = atomicpublish::stagingPath(outPath);
         // Known again by what it is, whatever happens once it takes its name:
         // the identity of the very file written (lot C6.5).
@@ -712,7 +714,9 @@ public:
             return false;
         }
         const bool ownThere = p.recorded && isOwnNzb(*p.recorded, p.outPath);
-        if (*replacing && p.replace == PostHistoryService::NzbReplace::Own)
+        if (*replacing
+            && (p.replace == PostHistoryService::NzbReplace::Own
+                || (p.replace == PostHistoryService::NzbReplace::OwnWhereRecorded && p.recorded)))
             *replacing = ownThere;
         QString why;
         if (compared.lost)

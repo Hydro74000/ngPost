@@ -185,6 +185,7 @@ private slots:
     void published_nzb_never_replaces_a_file_it_did_not_write();
     void published_nzb_is_known_again_by_its_identity();
     void published_nzb_replaces_its_own_file_only_while_unchanged();
+    void a_resume_replaces_only_what_its_history_attests();
     void published_nzb_left_unconfirmed_is_still_its_own();
     void published_nzb_meets_a_file_arriving_at_the_last_moment();
     void own_nzb_replaced_while_it_is_rebuilt_is_never_overwritten();
@@ -2838,6 +2839,34 @@ void TestPostHistory::published_nzb_replaces_its_own_file_only_while_unchanged()
     QVERIFY(!service.publishNzb(postId, nzbPath, own, false, &warnings, &error));
     QVERIFY(QFileInfo(nzbPath).isSymLink());
 #endif
+}
+
+//! A resume (review 84.1): with nothing recorded at its path, an NZB there
+//! (written without provenance by an earlier engine) is replaced as before;
+//! once one is recorded, only that one, never a file put there since.
+void TestPostHistory::a_resume_replaces_only_what_its_history_attests()
+{
+    QTemporaryDir dir;
+    const QString dbPath = dir.filePath(QStringLiteral("history.sqlite"));
+    const QString nzbPath = dir.filePath(QStringLiteral("post.nzb"));
+    const qint64 postId = postedOnce(dbPath, nzbPath);
+    QVERIFY(postId > 0);
+    PostHistoryService service(dbPath, true);
+    QStringList warnings;
+    QString error;
+    const auto resume = PostHistoryService::NzbReplace::OwnWhereRecorded;
+    writeFile(nzbPath, "<nzb>written before provenance</nzb>");
+    QVERIFY2(service.publishNzb(postId, nzbPath, resume, false, &warnings, &error),
+             qPrintable(error));
+    QVERIFY(contentsOf(nzbPath).contains("msg@ngpost"));
+    // Recorded now: its own, unchanged, is replaced again.
+    QVERIFY2(service.publishNzb(postId, nzbPath, resume, false, &warnings, &error),
+             qPrintable(error));
+    // Someone else's put there since: kept.
+    QVERIFY(QFile::remove(nzbPath));
+    writeFile(nzbPath, "someone else's");
+    QVERIFY(!service.publishNzb(postId, nzbPath, resume, false, &warnings, &error));
+    QCOMPARE(contentsOf(nzbPath), QByteArray("someone else's"));
 }
 
 void TestPostHistory::published_nzb_left_unconfirmed_is_still_its_own()

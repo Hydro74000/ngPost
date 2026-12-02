@@ -279,6 +279,11 @@ public:
     enum class NzbReplace {
         Never, //!< nothing: a file there fails the publication
         Own,   //!< only the NZB this post last wrote there, unchanged since
+        //! A resume: as Own where a publication of it is recorded there; none
+        //! recorded (an NZB written by the historical engine or an earlier
+        //! version, without provenance), anything as before (review 84.1; a
+        //! proof by content is plan_queue.md H1).
+        OwnWhereRecorded,
         Always //!< anything (overwriting allowed)
     };
     //! The NZB of a queued post, rebuilt from the history and published: written

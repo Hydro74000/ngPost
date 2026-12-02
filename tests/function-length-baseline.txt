@@ -634,7 +634,7 @@
 8	src/PostingJob.cpp	PostingJob::_preparePostersArticles()
 59	src/PostingJob.cpp	PostingJob::_printStats() const
 19	src/PostingJob.cpp	PostingJob::_protectedPaths() const
-67	src/PostingJob.cpp	PostingJob::_publishFromHistory( QString * error , bool flushFirst)
+70	src/PostingJob.cpp	PostingJob::_publishFromHistory( QString * error , bool flushFirst)
 33	src/PostingJob.cpp	PostingJob::_publishNfoNextToNzb()
 36	src/PostingJob.cpp	PostingJob::_publishNzb( QString * error)
 77	src/PostingJob.cpp	PostingJob::_publishPostInfo()
@@ -993,10 +993,10 @@
 39	src/history/PostHistoryService.cpp	PostHistoryWorker::occupyBeforePublishForTest( const QString & outPath , const QString & staged)
 9	src/history/PostHistoryService.cpp	PostHistoryWorker::prepareForUse()
 31	src/history/PostHistoryService.cpp	PostHistoryWorker::publicationEnded( const atomicpublish :: Result & published , const QString & outPath , QString * error)
-78	src/history/PostHistoryService.cpp	PostHistoryWorker::publishNzb( qint64 postId , const QString & outPath , PostHistoryService :: NzbReplace replace , bool reservedOnly , QStringList * warnings , QString * error , const QString & passwordOverride , bool * published , bool * storeFailed , bool flushFirst)
+80	src/history/PostHistoryService.cpp	PostHistoryWorker::publishNzb( qint64 postId , const QString & outPath , PostHistoryService :: NzbReplace replace , bool reservedOnly , QStringList * warnings , QString * error , const QString & passwordOverride , bool * published , bool * storeFailed , bool flushFirst)
 6	src/history/PostHistoryService.cpp	PostHistoryWorker::purgePassword( qint64 postId , QString * error)
 6	src/history/PostHistoryService.cpp	PostHistoryWorker::purgeResumeData( qint64 postId , QString * error)
-34	src/history/PostHistoryService.cpp	PostHistoryWorker::readyToPublish( const Publication & p , bool * replacing , QString * error , bool * storeFailed)
+36	src/history/PostHistoryService.cpp	PostHistoryWorker::readyToPublish( const Publication & p , bool * replacing , QString * error , bool * storeFailed)
 38	src/history/PostHistoryService.cpp	PostHistoryWorker::recordStaged( qint64 postId , const QString & outPath , const QString & staged , bool reservedOnly , const std :: optional<NativeFileIdentity> & identity , QString * error , bool * storeFailed)
 11	src/history/PostHistoryService.cpp	PostHistoryWorker::regenerateNzb( qint64 postId , QTextStream & stream , bool includePassword , QStringList * warnings , QString * error)
 36	src/history/PostHistoryService.cpp	PostHistoryWorker::regenerateNzbToFile( qint64 postId , const QString & outPath , bool includePassword , QStringList * warnings , QString * error , const QString & passwordOverride)
@@ -1280,7 +1280,7 @@
 52	src/history/ResumePlanner.cpp	ResumePlanner::buildJobPlan( const PostHistoryStore :: PostDetails & details)
 92	src/history/ResumePlanner.cpp	ResumePlanner::check( qint64 postId , QString * error)
 9	src/history/ResumePlanner.cpp	ResumePlanner::jobOptions( PostingJobOptions base , const PostHistoryStore :: PostDetails & details , const QString & nzbPath , const QList<QString> & groups , const JobPlan & plan , const std :: string & fallbackFrom)
-16	src/history/ResumePlanner.cpp	ResumePlanner::queuedJobOptions( PostingJobOptions base , const PostHistoryStore :: PostDetails & details , const QString & nzbPath , const QList<QString> & groups , const JobPlan & plan , const std :: string & fallbackFrom , const QList<nzbsecret::Candidate> & secretFiles)
+10	src/history/ResumePlanner.cpp	ResumePlanner::queuedJobOptions( PostingJobOptions base , const PostHistoryStore :: PostDetails & details , const QString & nzbPath , const QList<QString> & groups , const JobPlan & plan , const std :: string & fallbackFrom , const QList<nzbsecret::Candidate> & secretFiles)
 19	src/history/ResumePlanner.cpp	passwordDeclaredInNzb( const QString & path)
 4	src/history/ResumePlanner.cpp	splitStoredGroups( const QString & groups)
 4	src/history/ServiceQueueStore.cpp	ServiceQueueStore::commit( const QueueTransaction & transaction)
@@ -1556,7 +1556,7 @@
 15	src/hmi/MainWindowQueue.cpp	MainWindow::_insertQuickTab( PostingWidget * post)
 13	src/hmi/MainWindowQueue.cpp	MainWindow::_keepTabOutOfBar( qint64 postId , PostingWidget * post)
 11	src/hmi/MainWindowQueue.cpp	MainWindow::_onQueueCounts( int total , int blocked)
-34	src/hmi/MainWindowQueue.cpp	MainWindow::_openQueuedPost( qint64 postId)
+36	src/hmi/MainWindowQueue.cpp	MainWindow::_openQueuedPost( qint64 postId)
 19	src/hmi/MainWindowQueue.cpp	MainWindow::_replaceDefaultQuickTab()
 35	src/hmi/MainWindowQueue.cpp	MainWindow::_resolveQueuePost( qint64 postId)
 18	src/hmi/MainWindowQueue.cpp	MainWindow::_retranslateQueueTab()
@@ -1679,7 +1679,7 @@
 6	src/hmi/PostingWidget.cpp	PostingWidget::acceptsFiles() const
 19	src/hmi/PostingWidget.cpp	PostingWidget::addPath( const QString & path , int currentNbFiles , int isDir)
 17	src/hmi/PostingWidget.cpp	PostingWidget::applyAutoPacking()
-7	src/hmi/PostingWidget.cpp	PostingWidget::attachQueuedResume( qint64 postId , const QString & nzbPath , const QFileInfoList & files)
+11	src/hmi/PostingWidget.cpp	PostingWidget::attachQueuedResume( qint64 postId , const QString & nzbPath , const QFileInfoList & files)
 4	src/hmi/PostingWidget.cpp	PostingWidget::attachResumeJob( PostingJob * job , const QFileInfoList & files , bool hasStarted)
 10	src/hmi/PostingWidget.cpp	PostingWidget::bindQueueRuntime( PostingJob * job)
 4	src/hmi/PostingWidget.cpp	PostingWidget::canSubmit() const
@@ -1733,7 +1733,7 @@
 14	src/hmi/PostingWidget.cpp	PostingWidget::showQueuedBlock( const QString & why)
 5	src/hmi/PostingWidget.cpp	PostingWidget::showQueuedOptions( const PostingJobOptions & job)
 19	src/hmi/PostingWidget.cpp	PostingWidget::showQueuedPost( qint64 postId , const QString & nzbPath , const QFileInfoList & files)
-14	src/hmi/PostingWidget.cpp	PostingWidget::udatePostingParams()
+17	src/hmi/PostingWidget.cpp	PostingWidget::udatePostingParams()
 4	src/hmi/PostingWidget.cpp	PostingWidget::writesPostInfoFile() const
 9	src/hmi/PostingWidget.cpp	PostingWidget::~PostingWidget()
 18	src/hmi/PostingWidget.cpp	packingChoice( bool enabled , const QStringList & keys)

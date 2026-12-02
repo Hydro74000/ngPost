@@ -6673,6 +6673,13 @@ void TestMainWindow::a_queued_post_edit_keeps_to_what_it_holds()
                              10000);
     const qint64 waiting = order.last();
 
+    // Its tab opened while it runs shows what its post holds, whatever the
+    // tab's fields say (84.4, 84.5).
+    first->findChild<QCheckBox *>("compressCB")->setChecked(true); // not its recipe's
+    QVERIFY(openQueuedTab(window, first));
+    QVERIFY(!first->isEditingQueuedPost());
+    QVERIFY(!first->findChild<QCheckBox *>("compressCB")->isChecked());
+
     // Its own redundancy, above what a new tab offers, shown as it is (81.5).
     PostingJobOptions par2;
     par2.files = { QFileInfo(make("held-par2.bin", 32000)) };
@@ -6693,6 +6700,11 @@ void TestMainWindow::a_queued_post_edit_keeps_to_what_it_holds()
     QVERIFY(opened && opened->isEditingQueuedPost());
     QCOMPARE(opened->findChild<QSpinBox *>("redundancySB")->value(), 150);
     QVERIFY(opened->findChild<QCheckBox *>("copyNfoWithNzbCB")->isChecked()); // its own (83.3)
+    // Shown, not the default of the posts to come: saving the configuration
+    // with its tab in front leaves NZB_COPY_NFO alone (84.3).
+    QVERIFY(QMetaObject::invokeMethod(window, "onSaveConfig", Qt::DirectConnection));
+    QVERIFY(!window->addNewQuickTab()->findChild<QCheckBox *>("copyNfoWithNzbCB")->isChecked());
+    tabs->setCurrentWidget(opened);
     // Picked for an edit no longer there (its tab loaded again meanwhile):
     // nothing added (83.2).
     const QString picked1 = make("held-picked.bin", 32000);

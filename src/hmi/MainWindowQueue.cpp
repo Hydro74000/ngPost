@@ -226,7 +226,6 @@ void MainWindow::_openQueuedPost(qint64 postId)
         // from it, and follows its progress from now on.
         view = addNewQuickTab();
         view->showQueuedPost(postId, entry->options.job.nzbFilePath, entry->options.job.files);
-        view->showQueuedOptions(entry->options.job); // its own, not a draft's (83.3)
         // Prepared: what it posts is its set's list (archives, PAR2), not its
         // sources. Being prepared, the list comes when its preparation ends.
         if (!entry->artifacts.isNull() && _ngPost->historyService()) {
@@ -240,6 +239,9 @@ void MainWindow::_openQueuedPost(qint64 postId)
         }
         _ngPost->followQueuedPost(postId, view);
     }
+    // What it holds, whichever tab shows it (84.4), unless changes are pending.
+    if (!view->hasUnsavedQueueEdits())
+        view->showQueuedOptions(entry->options.job);
     view->openForEdit(); // waiting: its recipe, to change and save (lot C7a.7a)
     _ui->postTabWidget->setCurrentWidget(view);
 }

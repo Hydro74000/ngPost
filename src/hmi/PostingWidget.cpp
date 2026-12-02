@@ -955,7 +955,10 @@ void PostingWidget::udatePostingParams()
     // job options (_fillJobOptions). Written into NgPost, it became what the
     // next new tab started with, what the Auto Posting used, and PACK on disk.
 
-    _ngPost->_copyNfoWithNzb = _ui->copyNfoWithNzbCB->isChecked();
+    // A queued post's own frozen choice, shown in its tab: not the default of
+    // the posts to come (review 84.3).
+    if (!_queuedPostId)
+        _ngPost->_copyNfoWithNzb = _ui->copyNfoWithNzbCB->isChecked();
 }
 
 void PostingWidget::_buildPostInfoRow()
@@ -1310,6 +1313,10 @@ void PostingWidget::attachQueuedResume(qint64 postId,
                                        const QFileInfoList &files)
 {
     showQueuedPost(postId, nzbPath, files);
+    // Its resume's own options, not a new tab's defaults (review 84.4).
+    if (const queue::QueueEntry *entry = _ngPost->postQueue() ? _ngPost->postQueue()->find(postId)
+                                                              : nullptr)
+        showQueuedOptions(entry->options.job);
     _ngPost->startQueuedWork();
 }
 

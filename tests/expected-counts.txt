@@ -58,7 +58,7 @@ tst_OpenVpnConfigPolicy       74  Linux
 tst_Par2Settings              18  Linux
 tst_PathHelper                45  Linux
 tst_PostFlow                  40  Linux
-tst_PostHistory               63  Linux
+tst_PostHistory               64  Linux
 tst_PostInfoTemplate          39  Linux
 tst_PostQueue                 35  Linux
 tst_PostingJobOptionsCodec    28  Linux
@@ -104,7 +104,7 @@ tst_OpenVpnConfigPolicy       74  Darwin
 tst_Par2Settings              18  Darwin
 tst_PathHelper                45  Darwin
 tst_PostFlow                  35  Darwin
-tst_PostHistory               63  Darwin
+tst_PostHistory               64  Darwin
 tst_PostInfoTemplate          39  Darwin
 tst_PostQueue                 35  Darwin
 tst_PostingJobOptionsCodec    28  Darwin
@@ -149,7 +149,7 @@ tst_OpenVpnConfigPolicy       74  Windows
 tst_Par2Settings              19  Windows
 tst_PathHelper                38  Windows
 tst_PostFlow                  31  Windows
-tst_PostHistory               63  Windows
+tst_PostHistory               64  Windows
 tst_PostInfoTemplate          36  Windows
 tst_PostQueue                 35  Windows
 tst_PostingJobOptionsCodec    28  Windows
