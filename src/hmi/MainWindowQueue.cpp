@@ -239,7 +239,28 @@ void MainWindow::_openQueuedPost(qint64 postId)
         }
         _ngPost->followQueuedPost(postId, view);
     }
+    view->openForEdit(); // waiting: its recipe, to change and save (lot C7a.7a)
     _ui->postTabWidget->setCurrentWidget(view);
+}
+
+bool MainWindow::_settleQueueEdits(PostingWidget *post)
+{
+    if (!post || !post->hasUnsavedQueueEdits())
+        return true;
+    const auto hold = _ngPost->holdShutdown();
+    if (_ui->postTabWidget->indexOf(post) >= 0)
+        _ui->postTabWidget->setCurrentWidget(post);
+    const QString name = _ui->postTabWidget->tabText(_ui->postTabWidget->indexOf(post));
+    switch (QMessageBox::question(
+        this,
+        tr("Changes not saved"),
+        tr("The changes made to the queued post %1 are not saved yet.").arg(name),
+        QMessageBox::Save | QMessageBox::Discard | QMessageBox::Cancel,
+        QMessageBox::Save)) {
+    case QMessageBox::Save: return post->saveQueueEdits();
+    case QMessageBox::Discard: post->discardQueueEdits(); return true;
+    default: return false;
+    }
 }
 
 void MainWindow::_attachQueuePanel(queue::PostQueue *queue, queue::QueueExecutor *executor)

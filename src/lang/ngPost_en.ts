@@ -2415,6 +2415,14 @@ The log tells why; resuming the posts tries again.</translation>
         <source>%1 is no longer the post being sent: nothing was stopped.</source>
         <translation>%1 is no longer the post being sent: nothing was stopped.</translation>
     </message>
+    <message>
+        <source>Changes not saved</source>
+        <translation>Changes not saved</translation>
+    </message>
+    <message>
+        <source>The changes made to the queued post %1 are not saved yet.</source>
+        <translation>The changes made to the queued post %1 are not saved yet.</translation>
+    </message>
 </context>
 <context>
     <name>NgPost</name>
@@ -4994,6 +5002,10 @@ One thing does change for such a script: the old configuration file has no POST_
     <message>
         <source>%1 left before it was queued: nothing to post</source>
         <translation>%1 left before it was queued: nothing to post</translation>
+    </message>
+    <message>
+        <source>This post is no longer in the queue.</source>
+        <translation>This post is no longer in the queue.</translation>
     </message>
 </context>
 <context>
@@ -7714,6 +7726,50 @@ Some Usenet indexes ask for one.</translation>
     <message>
         <source>Blocked in the queue: %1</source>
         <translation>Blocked in the queue: %1</translation>
+    </message>
+    <message>
+        <source>Save</source>
+        <translation>Save</translation>
+    </message>
+    <message>
+        <source>Save these changes to the queued post</source>
+        <translation>Save these changes to the queued post</translation>
+    </message>
+    <message>
+        <source>%1 left the queue&apos;s waiting line before its changes were saved: they were not applied</source>
+        <translation>%1 left the queue&apos;s waiting line before its changes were saved: they were not applied</translation>
+    </message>
+    <message>
+        <source>it changed in the queue meanwhile; open it again</source>
+        <translation>it changed in the queue meanwhile; open it again</translation>
+    </message>
+    <message>
+        <source>one of its files changed while they were being saved</source>
+        <translation>one of its files changed while they were being saved</translation>
+    </message>
+    <message>
+        <source>another post holds one of its files or its NZB</source>
+        <translation>another post holds one of its files or its NZB</translation>
+    </message>
+    <message>
+        <source>part of it was sent already</source>
+        <translation>part of it was sent already</translation>
+    </message>
+    <message>
+        <source>Give this post the name of its NZB file.</source>
+        <translation>Give this post the name of its NZB file.</translation>
+    </message>
+    <message>
+        <source>Prepare it again?</source>
+        <translation>Prepare it again?</translation>
+    </message>
+    <message>
+        <source>This post is prepared already: with these changes its archives will be made again. Save them?</source>
+        <translation>This post is prepared already: with these changes its archives will be made again. Save them?</translation>
+    </message>
+    <message>
+        <source>The changes to %1 were not saved: %2</source>
+        <translation>The changes to %1 were not saved: %2</translation>
     </message>
 </context>
 <context>

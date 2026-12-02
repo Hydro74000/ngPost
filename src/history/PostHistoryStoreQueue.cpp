@@ -483,7 +483,10 @@ bool PostHistoryStore::_applyQueueTransaction(QSqlDatabase &db,
         }
         QList<PathRef> places;
         bool chosen = false;
-        if (!_settleDestination(db, entry, &places, &chosen, &result.error)
+        // An edit that names its sources again checks them as an admission
+        // does, the history held (lot C7a.7a; nothing to check otherwise).
+        if (!_sourcesAsAdmitted(entry.options, &result.error)
+            || !_settleDestination(db, entry, &places, &chosen, &result.error)
             || !_writeQueueEntry(db,
                                  entry,
                                  false,

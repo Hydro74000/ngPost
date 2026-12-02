@@ -28,6 +28,7 @@ class MainWindow;
 class PostingJob;
 struct PostingJobOptions;
 #include "postinfo/PostInfoData.h"
+#include "queue/QueueEntry.h"
 
 #include <QFileInfoList>
 #include <QMap>
@@ -63,6 +64,24 @@ private:
     //! runtime; its sources, to give them back if it leaves the queue unsent.
     qint64 _queuedPostId = 0;
     QStringList _queuedInputPaths;
+    //! Queue engine (lot C7a.7a): its post waits and its fields may be edited,
+    //! changed since loaded or saved, the version the changes apply to.
+    bool _queueEditable = false;
+    bool _queueEdited = false;
+    bool _loadingRecipe = false;
+    queue::QueueView _editView;
+    QPushButton *_saveButton = nullptr;
+    void _initQueueEdit();
+    void _noteQueueEdit();
+    //! Its post's recipe in the fields, as the queue holds it now.
+    void _loadQueuedRecipe(const queue::QueueEntry &entry);
+    //! Still editable now: waiting, not engaged, not followed by a runtime.
+    bool _editableNow(const queue::QueueEntry &entry) const;
+    //! No longer editable: unsaved changes are dropped, and said to be.
+    void _leaveQueueEdit();
+    void _refreshQueueEdit();
+    void _refreshQueueEditControls();
+    void onQueueEntryChanged(qint64 postId);
     STATE              _state;
     bool               _postingFinished;
     //! A finished post this tab may submit again from scratch: its preparation
@@ -130,6 +149,19 @@ public:
     //! Queue engine: its post is kept blocked for @p why; empty: no longer.
     void showQueuedBlock(const QString &why);
     qint64 queuedPostId() const { return _queuedPostId; }
+    //! Queue engine (lot C7a.7a): opened from the queue while its post waits,
+    //! its recipe is loaded to be edited and saved; changes not saved yet are
+    //! kept as typed.
+    void openForEdit();
+    bool isEditingQueuedPost() const { return _queueEditable; }
+    bool hasUnsavedQueueEdits() const { return _queueEditable && _queueEdited; }
+    //! Saves the changes to its queued post: true when nothing is left unsaved,
+    //! false when refused (the log says why) or not confirmed.
+    bool saveQueueEdits();
+    //! Drops them: the fields show its post's recipe again.
+    void discardQueueEdits();
+    //! Files may be added or removed: a draft, or a queued post being edited.
+    bool takesFiles() const { return acceptsFiles() || _queueEditable; }
     //! Its last post went through (lot C7a.6): out of the queue, its tab goes.
     bool postSent() const { return _postSent; }
     bool followsRuntime(const PostingJob *job) const { return job && _postingJob == job; }

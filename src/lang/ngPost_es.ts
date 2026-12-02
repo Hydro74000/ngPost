@@ -2426,6 +2426,14 @@ El registro indica el motivo; reanudar las publicaciones lo reintenta.</translat
         <source>%1 is no longer the post being sent: nothing was stopped.</source>
         <translation>%1 ya no es la publicación que se está enviando: no se detuvo nada.</translation>
     </message>
+    <message>
+        <source>Changes not saved</source>
+        <translation>Cambios no guardados</translation>
+    </message>
+    <message>
+        <source>The changes made to the queued post %1 are not saved yet.</source>
+        <translation>Los cambios del post en cola %1 aún no se han guardado.</translation>
+    </message>
 </context>
 <context>
     <name>NgPost</name>
@@ -5016,6 +5024,10 @@ Su archivo de configuración activo es:
     <message>
         <source>%1 left before it was queued: nothing to post</source>
         <translation>%1 desapareció antes de ponerse en cola: nada que publicar</translation>
+    </message>
+    <message>
+        <source>This post is no longer in the queue.</source>
+        <translation>Este post ya no está en la cola.</translation>
     </message>
 </context>
 <context>
@@ -7748,6 +7760,50 @@ Algunos índices de Usenet lo piden.</translation>
     <message>
         <source>Blocked in the queue: %1</source>
         <translation>Bloqueada en la cola: %1</translation>
+    </message>
+    <message>
+        <source>Save</source>
+        <translation>Guardar</translation>
+    </message>
+    <message>
+        <source>Save these changes to the queued post</source>
+        <translation>Guardar estos cambios en el post en cola</translation>
+    </message>
+    <message>
+        <source>%1 left the queue&apos;s waiting line before its changes were saved: they were not applied</source>
+        <translation>%1 salió de la espera de la cola antes de guardar sus cambios: no se aplicaron</translation>
+    </message>
+    <message>
+        <source>it changed in the queue meanwhile; open it again</source>
+        <translation>cambió en la cola mientras tanto; ábralo de nuevo</translation>
+    </message>
+    <message>
+        <source>one of its files changed while they were being saved</source>
+        <translation>uno de sus archivos cambió mientras se guardaban</translation>
+    </message>
+    <message>
+        <source>another post holds one of its files or its NZB</source>
+        <translation>otro post ocupa uno de sus archivos o su NZB</translation>
+    </message>
+    <message>
+        <source>part of it was sent already</source>
+        <translation>una parte ya se envió</translation>
+    </message>
+    <message>
+        <source>Give this post the name of its NZB file.</source>
+        <translation>Dé a este post el nombre de su archivo NZB.</translation>
+    </message>
+    <message>
+        <source>Prepare it again?</source>
+        <translation>¿Prepararlo de nuevo?</translation>
+    </message>
+    <message>
+        <source>This post is prepared already: with these changes its archives will be made again. Save them?</source>
+        <translation>Este post ya está preparado: con estos cambios sus archivos comprimidos se harán de nuevo. ¿Guardarlos?</translation>
+    </message>
+    <message>
+        <source>The changes to %1 were not saved: %2</source>
+        <translation>Los cambios de %1 no se guardaron: %2</translation>
     </message>
 </context>
 <context>

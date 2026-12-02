@@ -891,6 +891,16 @@ PersistedQueueOptions NgPost::_queueRecipe(const PostingJobOptions &options) con
     // Its tools as configured now: what a fix of the configuration reaches.
     recipe.job.rarPathConfigured = options.rarPath == _rarPath;
     recipe.job.par2PathConfigured = options.par2Path == _par2Path;
+    _settleRecipePassword(recipe);
+    _settleRecipeTools(recipe);
+    recipe.sources = capturedSources(options.files);
+    _freezePostInfo(recipe.job);
+    return recipe;
+}
+
+void NgPost::_settleRecipePassword(PersistedQueueOptions &recipe) const
+{
+    const PostingJobOptions &options = recipe.job;
     // A resume whose password its history announces but cannot give back
     // still announces one (lot C6.5): never published without it.
     if (options.rarPass.isEmpty())
@@ -905,6 +915,13 @@ PersistedQueueOptions NgPost::_queueRecipe(const PostingJobOptions &options) con
     else
         recipe.passwordOrigin = PasswordOrigin::Provided;
     recipe.passwordLength = static_cast<int>(options.rarPass.size());
+}
+
+void NgPost::_settleRecipeTools(PersistedQueueOptions &recipe) const
+{
+    const PostingJobOptions &options = recipe.job;
+    recipe.archiverFamily.clear();
+    recipe.par2Family.clear();
     if (options.doCompress)
         recipe.archiverFamily = (options.rarTool == QLatin1String("7zip")
                                  || (options.rarTool.isEmpty()
@@ -919,8 +936,80 @@ PersistedQueueOptions NgPost::_queueRecipe(const PostingJobOptions &options) con
                                                                      : par2::Tool::Par2cmdline;
         recipe.par2Family = par2::toolName(tool);
     }
-    recipe.sources = capturedSources(options.files);
-    _freezePostInfo(recipe.job);
+}
+
+std::optional<PersistedQueueOptions> NgPost::queueEditRecipe(qint64 postId,
+                                                             const PostingJobOptions &fromTab,
+                                                             bool *redoesItsSet,
+                                                             QString *error) const
+{
+    const QueueEntry *entry = _postQueue ? _postQueue->find(postId) : nullptr;
+    if (!entry) {
+        if (error)
+            *error = tr("This post is no longer in the queue.");
+        return std::nullopt;
+    }
+    // What it was admitted with, the tab's own fields only taken from it: the
+    // rest (servers, groups, tools, frozen post info) stays as it was.
+    PersistedQueueOptions recipe = entry->options;
+    PostingJobOptions &job = recipe.job;
+    const PostingJobOptions stored = entry->options.job;
+    job.nzbFilePath = fromTab.nzbFilePath;
+    // The same files: kept as admitted (an Auto post's .nfo, its input paths).
+    const auto pathsOf = [](const QFileInfoList &files) {
+        QStringList paths;
+        for (const QFileInfo &file : files)
+            paths << file.absoluteFilePath();
+        return paths;
+    };
+    const bool otherSources = pathsOf(fromTab.files) != pathsOf(stored.files);
+    if (otherSources) {
+        job.files = fromTab.files;
+        job.inputPaths = fromTab.inputPaths;
+        recipe.sources = capturedSources(job.files);
+    }
+    job.doCompress = fromTab.doCompress;
+    job.doPar2 = fromTab.doPar2;
+    job.rarName = fromTab.rarName;
+    job.rarPass = fromTab.rarPass;
+    job.passwordGenerated = fromTab.passwordGenerated;
+    job.lengthName = fromTab.lengthName;
+    // Without PAR2 before or after, its redundancy means nothing: kept.
+    job.par2Pct = fromTab.doPar2 || stored.doPar2 ? fromTab.par2Pct : stored.par2Pct;
+    job.keepRar = fromTab.keepRar;
+    job.writePostInfoFile = fromTab.writePostInfoFile;
+    job.meta = fromTab.meta;
+    job.postInfoTemplate = fromTab.postInfoTemplate;
+    job.postInfoOutput = fromTab.postInfoOutput;
+    if (job.rarPass != stored.rarPass || job.passwordGenerated != stored.passwordGenerated)
+        _settleRecipePassword(recipe);
+    if (job.doCompress != stored.doCompress || job.doPar2 != stored.doPar2) {
+        // Only the step switched on or off: the other keeps its frozen family.
+        const QString archiver = recipe.archiverFamily;
+        const QString par2 = recipe.par2Family;
+        _settleRecipeTools(recipe);
+        if (job.doCompress == stored.doCompress)
+            recipe.archiverFamily = archiver;
+        if (job.doPar2 == stored.doPar2)
+            recipe.par2Family = par2;
+    }
+    if (job.writePostInfoFile != stored.writePostInfoFile || job.meta != stored.meta
+        || job.postInfoTemplate != stored.postInfoTemplate
+        || job.postInfoOutput != stored.postInfoOutput) {
+        job.postInfoFrozen = false; // settled again, from what the tab says now
+        _freezePostInfo(job);
+    }
+    // Other sources: as the tab names them now, checked again once the history
+    // is held; a file replaced meanwhile is refused (lot C7a.7a, review 75.1).
+    for (const QFileInfo &file : otherSources ? job.files : QFileInfoList{}) {
+        const PathIdentity identity = PathIdentity::of(file.absoluteFilePath());
+        if (identity.target)
+            recipe.admittedSources.insert(file.absoluteFilePath(), identity);
+    }
+    if (redoesItsSet)
+        *redoesItsSet = !entry->artifacts.isNull()
+            && optionscodec::changedClasses(entry->options, recipe)
+                   .contains(FieldClass::ArtifactRecipe);
     return recipe;
 }
 

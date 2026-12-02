@@ -2427,6 +2427,14 @@ The log tells why; resuming the posts tries again.</source>
         <source>%1 is no longer the post being sent: nothing was stopped.</source>
         <translation>%1 已不再是正在发送的发布：未停止任何内容。</translation>
     </message>
+    <message>
+        <source>Changes not saved</source>
+        <translation>更改未保存</translation>
+    </message>
+    <message>
+        <source>The changes made to the queued post %1 are not saved yet.</source>
+        <translation>对队列中帖子 %1 的更改尚未保存。</translation>
+    </message>
 </context>
 <context>
     <name>NgPost</name>
@@ -5016,6 +5024,10 @@ Your active configuration file is:
     <message>
         <source>%1 left before it was queued: nothing to post</source>
         <translation>%1 在加入队列前已消失：没有可发布的内容</translation>
+    </message>
+    <message>
+        <source>This post is no longer in the queue.</source>
+        <translation>此帖子已不在队列中。</translation>
     </message>
 </context>
 <context>
@@ -7748,6 +7760,50 @@ Some Usenet indexes ask for one.</source>
     <message>
         <source>Blocked in the queue: %1</source>
         <translation>在队列中受阻：%1</translation>
+    </message>
+    <message>
+        <source>Save</source>
+        <translation>保存</translation>
+    </message>
+    <message>
+        <source>Save these changes to the queued post</source>
+        <translation>将这些更改保存到队列中的帖子</translation>
+    </message>
+    <message>
+        <source>%1 left the queue&apos;s waiting line before its changes were saved: they were not applied</source>
+        <translation>%1 在更改保存前已离开队列等待：更改未被应用</translation>
+    </message>
+    <message>
+        <source>it changed in the queue meanwhile; open it again</source>
+        <translation>它在此期间已在队列中更改；请重新打开</translation>
+    </message>
+    <message>
+        <source>one of its files changed while they were being saved</source>
+        <translation>保存期间其中一个文件发生了变化</translation>
+    </message>
+    <message>
+        <source>another post holds one of its files or its NZB</source>
+        <translation>另一个帖子占用了它的某个文件或其 NZB</translation>
+    </message>
+    <message>
+        <source>part of it was sent already</source>
+        <translation>其中一部分已发送</translation>
+    </message>
+    <message>
+        <source>Give this post the name of its NZB file.</source>
+        <translation>请为此帖子指定其 NZB 文件名。</translation>
+    </message>
+    <message>
+        <source>Prepare it again?</source>
+        <translation>重新准备？</translation>
+    </message>
+    <message>
+        <source>This post is prepared already: with these changes its archives will be made again. Save them?</source>
+        <translation>此帖子已准备好：这些更改将导致重新生成其压缩包。是否保存？</translation>
+    </message>
+    <message>
+        <source>The changes to %1 were not saved: %2</source>
+        <translation>%1 的更改未保存：%2</translation>
     </message>
 </context>
 <context>

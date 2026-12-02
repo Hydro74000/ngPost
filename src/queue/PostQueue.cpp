@@ -707,8 +707,8 @@ QueueCommandResult PostQueue::edit(qint64 postId,
     if (dropsIntent)
         tx.dropIntentId = _intent.intentId;
     QueueCommit commit;
-    if (!apply(tx, &commit))
-        return QueueCommandResult::rejected(QStringLiteral("store_failed"), commit.error);
+    if (!apply(tx, &commit)) // why the history refused it, as for an admission
+        return QueueCommandResult::rejected(refusalCode(commit.refusal), commit.error);
     if (dropsIntent)
         emit intentDropped(postId, QStringLiteral("target_edited"));
     return QueueCommandResult::done({ postId });

@@ -2428,6 +2428,14 @@ Het logboek vertelt waarom; het hervatten van de posts probeert het opnieuw.</tr
         <source>%1 is no longer the post being sent: nothing was stopped.</source>
         <translation>%1 is niet langer de post die wordt verzonden: er is niets gestopt.</translation>
     </message>
+    <message>
+        <source>Changes not saved</source>
+        <translation>Wijzigingen niet opgeslagen</translation>
+    </message>
+    <message>
+        <source>The changes made to the queued post %1 are not saved yet.</source>
+        <translation>De wijzigingen aan de post %1 in de wachtrij zijn nog niet opgeslagen.</translation>
+    </message>
 </context>
 <context>
     <name>NgPost</name>
@@ -5020,6 +5028,10 @@ Eén ding verandert wel voor zo&apos;n script: het oude configuratiebestand heef
     <message>
         <source>%1 left before it was queued: nothing to post</source>
         <translation>%1 is verdwenen voordat het in de wachtrij kwam: niets te posten</translation>
+    </message>
+    <message>
+        <source>This post is no longer in the queue.</source>
+        <translation>Deze post staat niet meer in de wachtrij.</translation>
     </message>
 </context>
 <context>
@@ -7752,6 +7764,50 @@ Sommige Usenet-indexen vragen erom.</translation>
     <message>
         <source>Blocked in the queue: %1</source>
         <translation>Geblokkeerd in de wachtrij: %1</translation>
+    </message>
+    <message>
+        <source>Save</source>
+        <translation>Opslaan</translation>
+    </message>
+    <message>
+        <source>Save these changes to the queued post</source>
+        <translation>Deze wijzigingen opslaan in de post in de wachtrij</translation>
+    </message>
+    <message>
+        <source>%1 left the queue&apos;s waiting line before its changes were saved: they were not applied</source>
+        <translation>%1 verliet de wachtrij voordat de wijzigingen waren opgeslagen: ze zijn niet toegepast</translation>
+    </message>
+    <message>
+        <source>it changed in the queue meanwhile; open it again</source>
+        <translation>hij is intussen in de wachtrij gewijzigd; open hem opnieuw</translation>
+    </message>
+    <message>
+        <source>one of its files changed while they were being saved</source>
+        <translation>een van de bestanden is gewijzigd tijdens het opslaan</translation>
+    </message>
+    <message>
+        <source>another post holds one of its files or its NZB</source>
+        <translation>een andere post gebruikt een van de bestanden of de NZB</translation>
+    </message>
+    <message>
+        <source>part of it was sent already</source>
+        <translation>een deel ervan is al verzonden</translation>
+    </message>
+    <message>
+        <source>Give this post the name of its NZB file.</source>
+        <translation>Geef deze post de naam van zijn NZB-bestand.</translation>
+    </message>
+    <message>
+        <source>Prepare it again?</source>
+        <translation>Opnieuw voorbereiden?</translation>
+    </message>
+    <message>
+        <source>This post is prepared already: with these changes its archives will be made again. Save them?</source>
+        <translation>Deze post is al voorbereid: met deze wijzigingen worden de archieven opnieuw gemaakt. Opslaan?</translation>
+    </message>
+    <message>
+        <source>The changes to %1 were not saved: %2</source>
+        <translation>De wijzigingen aan %1 zijn niet opgeslagen: %2</translation>
     </message>
 </context>
 <context>

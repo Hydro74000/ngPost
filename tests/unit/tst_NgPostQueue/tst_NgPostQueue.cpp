@@ -1955,6 +1955,95 @@ private slots:
         QVERIFY(!lines.contains(QStringLiteral("c")));
     }
 
+    //! An edit of a prepared post asks to make its archives again only when
+    //! what they are made of changes: not for its NZB, nor for keeping them
+    //! (lot C7a.7a, arbitrage 79.2).
+    void anEditRedoesAPreparedSetOnlyWhenItsArchivesChange()
+    {
+#ifdef Q_OS_WIN
+        QSKIP("the fake archiver here is a shell script");
+#else
+        Env env;
+        QString error;
+        QVERIFY2(env.start(&error,
+                           { QStringLiteral("--slow-mode-ms"), QStringLiteral("40") },
+                           QStringLiteral("PREPARE_PACKING = true\n")),
+                 qPrintable(error));
+        const QString rar = env.root + QStringLiteral("/fakerar");
+        {
+            QFile script(rar);
+            QVERIFY(script.open(QIODevice::WriteOnly));
+            script.write("#!/bin/sh\nfor a in \"$@\"; do case \"$a\" in *.rar) t=\"$a\";; esac; "
+                         "done\nhead -c 200000 /dev/zero > \"$t\"\n");
+            script.close();
+            QVERIFY(script.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner
+                                          | QFileDevice::ExeOwner));
+        }
+        QVERIFY(QDir().mkpath(env.root + QStringLiteral("/tmp")));
+        QVERIFY(
+            env.ngPost->admitPost(env.post(QStringLiteral("long"), 2000000), Origin::Cli).accepted);
+        PostingJobOptions options = env.post(QStringLiteral("edited"));
+        options.doCompress = true;
+        options.rarPath = rar;
+        options.rarTool = QStringLiteral("rar");
+        options.rarName = QStringLiteral("edited-arch");
+        options.tmpPath = env.root + QStringLiteral("/tmp");
+        const NgPost::QueueAdmission admission = env.ngPost->admitPost(options, Origin::Cli);
+        QVERIFY2(admission.accepted, qPrintable(admission.error));
+        queue::PostQueue *queue = env.ngPost->postQueue();
+        const qint64 id = admission.postId;
+        QTRY_VERIFY_WITH_TIMEOUT(queue->find(id)
+                                     && queue->find(id)->lifecycle == Lifecycle::Prepared,
+                                 30000);
+        PostingJobOptions fromTab = queue->find(id)->options.job;
+        bool redoes = true;
+        fromTab.nzbFilePath = env.root + QStringLiteral("/renamed.nzb");
+        fromTab.keepRar = !fromTab.keepRar;
+        QVERIFY2(env.ngPost->queueEditRecipe(id, fromTab, &redoes, &error), qPrintable(error));
+        QVERIFY(!redoes);
+        fromTab.rarName = QStringLiteral("other-arch");
+        QVERIFY2(env.ngPost->queueEditRecipe(id, fromTab, &redoes, &error), qPrintable(error));
+        QVERIFY(redoes);
+        queue->setPaused(true);
+#endif
+    }
+
+    //! An edit naming other sources checks them as an admission does, once
+    //! the history is held: one replaced meanwhile is refused; read again, the
+    //! same edit goes through (lot C7a.7a, arbitrage 79.3).
+    void anEditWhoseNewSourceIsReplacedIsRefused()
+    {
+        Env env;
+        QString error;
+        QVERIFY2(env.start(&error, { QStringLiteral("--slow-mode-ms"), QStringLiteral("40") }),
+                 qPrintable(error));
+        QVERIFY(
+            env.ngPost->admitPost(env.post(QStringLiteral("long"), 2000000), Origin::Cli).accepted);
+        const NgPost::QueueAdmission waiting = env.ngPost->admitPost(env.post(
+                                                                         QStringLiteral("waiting")),
+                                                                     Origin::Cli);
+        QVERIFY2(waiting.accepted, qPrintable(waiting.error));
+        queue::PostQueue *queue = env.ngPost->postQueue();
+        const qint64 id = waiting.postId;
+        const QFileInfo added = env.source(QStringLiteral("added"));
+        PostingJobOptions fromTab = queue->find(id)->options.job;
+        fromTab.files = { added };
+        fromTab.inputPaths = { added.absoluteFilePath() };
+        bool redoes = false;
+        auto recipe = env.ngPost->queueEditRecipe(id, fromTab, &redoes, &error);
+        QVERIFY2(recipe, qPrintable(error));
+        QVERIFY(replaceKeepingSizeAndTime(added.absoluteFilePath()));
+        QCOMPARE(queue->edit(id, *recipe, queue->view()).errorCode,
+                 QStringLiteral("source_changed"));
+        recipe = env.ngPost->queueEditRecipe(id, fromTab, &redoes, &error);
+        QVERIFY2(recipe, qPrintable(error));
+        QVERIFY(queue->edit(id, *recipe, queue->view()).ok());
+        QCOMPARE(queue->find(id)->options.job.files.value(0).absoluteFilePath(),
+                 added.absoluteFilePath());
+        QVERIFY(queue->find(id)->options.admittedSources.isEmpty());
+        queue->setPaused(true);
+    }
+
     //! Prepared, then taken out before any transfer: its archives go at once,
     //! proven its own, and the post is let go (review 66d.5).
     void aPreparedPostTakenOutLeavesNothingBehind()

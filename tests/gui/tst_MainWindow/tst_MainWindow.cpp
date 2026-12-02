@@ -281,6 +281,7 @@ private slots:
     void closing_follows_queue_keep_on_close();
     void the_queue_drawer_shows_the_queue_that_posts();
     void a_queued_post_leaves_its_tab_and_opens_again();
+    void a_waiting_queued_post_is_edited_from_its_tab();
     void a_blocked_post_says_why_and_is_tried_again();
     void a_restored_queue_asks_in_the_drawer_data();
     void a_restored_queue_asks_in_the_drawer();
@@ -6434,6 +6435,119 @@ void TestMainWindow::a_queued_post_leaves_its_tab_and_opens_again()
     ngPost.postQueue()->setPaused(true); // nothing more is sent before the end
 }
 
+// A waiting post opened from the queue (lot C7a.7a): its recipe, to change and
+// save; closing it with changes asks; dropped, the queue keeps what was saved;
+// started meanwhile, what was typed is not applied.
+void TestMainWindow::a_waiting_queued_post_is_edited_from_its_tab()
+{
+    if (qEnvironmentVariable("NGPOST_QUEUE_ENGINE") != QLatin1String("1"))
+        QSKIP("editing a queued post is the queue engine's");
+    HomeSandbox sandbox;
+    ngpost::tests::MockNntpServer mock;
+    QVERIFY(mock.start({ "--slow-mode-ms", "150" }));
+    int argc = 1;
+    QByteArray arg0("tst_MainWindow");
+    char *argv[] = { arg0.data(), nullptr };
+    NgPost ngPost(argc, argv);
+    const auto root = sandbox.rootPath();
+    QString error;
+    auto *window = bootWindow(ngPost,
+                              QString("GROUPS = alt.binaries.test\nthread = 1\nnzbPath = %1\n"
+                                      "[server]\nhost = 127.0.0.1\nport = %2\nssl = false\n"
+                                      "connection = 1\n")
+                                  .arg(root)
+                                  .arg(mock.port()),
+                              &error);
+    QVERIFY2(window, qPrintable(error));
+    window->show();
+    auto *tabs = window->findChild<QTabWidget *>("postTabWidget");
+    QPointer<PostingWidget> first = qobject_cast<PostingWidget *>(tabs->widget(2));
+    QPointer<PostingWidget> second = window->addNewQuickTab();
+    for (int i = 0; i < 2; ++i) {
+        QFile file(root + QString("/edited-%1.bin").arg(i));
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        file.write(QByteArray(i == 0 ? 20 * 1024 * 1024 : 64000, char('e' + i)));
+        file.close();
+        (i == 0 ? first : second)->addPath(file.fileName(), 0);
+    }
+    first->postFiles(true);
+    second->postFiles(true);
+    queue::PostQueue *queue = ngPost.postQueue();
+    const QList<qint64> order = queue->order();
+    QCOMPARE(order.size(), 2);
+    QTRY_VERIFY_WITH_TIMEOUT(queue->activeEntry() && queue->activeEntry()->postId == order.first(),
+                             10000);
+    const qint64 waiting = order.last();
+    auto nzbName = [&] {
+        return QFileInfo(queue->find(waiting)->options.job.nzbFilePath).fileName();
+    };
+
+    // Opened while it waits: editable, nothing to save yet.
+    QVERIFY(openQueuedTab(window, second));
+    QVERIFY(second->isEditingQueuedPost());
+    auto *save = second->findChild<QPushButton *>("saveQueuedPostButton");
+    QVERIFY(save && save->isVisible() && !save->isEnabled());
+    // Without PAR2, its redundancy is the configured one, as in a new tab.
+    QCOMPARE(second->findChild<QSpinBox *>("redundancySB")->value(), -1);
+    auto *nzb = second->findChild<QLineEdit *>("nzbFileEdit");
+    nzb->setText(root + "/renamed.nzb");
+    QVERIFY(save->isEnabled());
+    const auto directory = qEnvironmentVariable("NGPOST_TEST_SCREENSHOT_DIR");
+    if (!directory.isEmpty()) {
+        QVERIFY(QDir().mkpath(directory));
+        QVERIFY(window->grab().save(directory + "/queued-post-edit.png"));
+    }
+
+    // Closed with a change: asked; Cancel keeps the tab and what was typed.
+    QStringList asked;
+    QMessageBox::StandardButton answer = QMessageBox::Cancel;
+    QTimer modal;
+    connect(&modal, &QTimer::timeout, window, [&asked, &answer] {
+        if (auto *box = qobject_cast<QMessageBox *>(QApplication::activeModalWidget())) {
+            asked << box->text();
+            box->button(answer)->click();
+        }
+    });
+    modal.start(5);
+    emit tabs->tabBar()->tabCloseRequested(tabs->indexOf(second));
+    QCOMPARE(asked.size(), 1);
+    QVERIFY(tabs->indexOf(second) >= 0);
+    QVERIFY(second->hasUnsavedQueueEdits());
+
+    // Saved: the queue holds it, its line named after it; closing asks nothing.
+    save->click();
+    QVERIFY(!second->hasUnsavedQueueEdits());
+    QCOMPARE(nzbName(), QString("renamed.nzb"));
+    QCOMPARE(queue->find(waiting)->name, QString("renamed"));
+    emit tabs->tabBar()->tabCloseRequested(tabs->indexOf(second));
+    QCOMPARE(asked.size(), 1);
+    QCOMPARE(tabs->indexOf(second), -1);
+
+    // Changed again, then dropped: the queue keeps what was saved, and the
+    // tab shows it when opened again.
+    QVERIFY(openQueuedTab(window, second));
+    nzb->setText(root + "/dropped.nzb");
+    answer = QMessageBox::Discard;
+    emit tabs->tabBar()->tabCloseRequested(tabs->indexOf(second));
+    QCOMPARE(asked.size(), 2);
+    QCOMPARE(tabs->indexOf(second), -1);
+    QCOMPARE(nzbName(), QString("renamed.nzb"));
+    QVERIFY(openQueuedTab(window, second));
+    QCOMPARE(QFileInfo(nzb->text()).fileName(), QString("renamed.nzb"));
+    modal.stop();
+
+    // Started while being changed: what was typed is not applied, and said.
+    nzb->setText(root + "/late.nzb");
+    QVERIFY(queue->remove({ order.first() }, queue::RemovePolicy::Default, queue->view()).ok());
+    QTRY_VERIFY_WITH_TIMEOUT(!second->isEditingQueuedPost(), 20000);
+    QVERIFY(!save->isVisible());
+    QCOMPARE(QFileInfo(nzb->text()).fileName(), QString("renamed.nzb"));
+    QVERIFY(window->findChild<QTextBrowser *>("logBrowser")
+                ->toPlainText()
+                .contains("were not applied"));
+    queue->setPaused(true); // nothing more is sent before the end
+}
+
 void TestMainWindow::stop_request_closes_a_posting_window_without_asking()
 {
     HomeSandbox sandbox;
@@ -10370,7 +10484,22 @@ void TestMainWindow::quick_post_files_are_locked_until_the_post_is_stopped()
     QTRY_VERIFY_WITH_TIMEOUT(!mock.receivedArticles().isEmpty(), 10000);
     // The job took its list when submitted: queued, running or paused alike.
     verifyFilesLocked(window, active, extra, false);
-    verifyFilesLocked(window, queued, extra, false);
+    if (queueTabs()) {
+        // The queue engine: a post that waits, opened, is edited instead; the
+        // queue knows nothing of it until it is saved (lot C7a.7a).
+        QVERIFY(openQueuedTab(window, queued));
+        QVERIFY(queued->isEditingQueuedPost());
+        QVERIFY(!queued->acceptsFiles()); // never submitted again from here
+        QVERIFY(queued->findChild<QPushButton *>("selectFilesButton")->isEnabled());
+        auto *list = queued->findChild<QListWidget *>("filesList");
+        const int rows = list->count();
+        queued->addPath(extra, rows);
+        QCOMPARE(list->count(), rows + 1);
+        QCOMPARE(ngPost.postQueue()->find(queued->queuedPostId())->options.job.files.size(), rows);
+        queued->discardQueueEdits();
+        QCOMPARE(list->count(), rows);
+    } else
+        verifyFilesLocked(window, queued, extra, false);
     ngPost.pause();
     QVERIFY(ngPost.isPaused());
     verifyFilesLocked(window, active, extra, false);

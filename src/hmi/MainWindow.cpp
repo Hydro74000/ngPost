@@ -773,7 +773,7 @@ void MainWindow::dragEnterEvent(QDragEnterEvent *e)
 {
     // Refused up front, so the cursor says what the drop would not do.
     auto *post = qobject_cast<PostingWidget *>(_ui->postTabWidget->currentWidget());
-    if (e->mimeData()->hasUrls() && (!post || post->acceptsFiles()))
+    if (e->mimeData()->hasUrls() && (!post || post->takesFiles()))
         e->acceptProposedAction();
 }
 
@@ -807,6 +807,13 @@ void MainWindow::closeEvent(QCloseEvent *event)
         event->ignore(); // the queue is being saved: the window closes after
         return;
     }
+    // Changes to queued posts first, before how the queue itself is closed.
+    if (!_closeApproved && !_ngPost->isExiting())
+        for (PostingWidget *post : _postingWidgets())
+            if (!_settleQueueEdits(post)) {
+                event->ignore();
+                return;
+            }
     // Already leaving (a stop signal, the end of the session): no question.
     const bool exiting = _ngPost->isExiting();
     if (exiting && !_ngPost->queueHasEntries())
@@ -3159,7 +3166,9 @@ void MainWindow::onCloseJob(int index)
         // A queued post's tab: it leaves the bar, the post goes on (D12).
         const qint64 queued = postWidget->queuedPostId();
         if (_queueTab && queued && _ngPost->postQueue() && _ngPost->postQueue()->find(queued)) {
-            _ui->postTabWidget->removeTab(index);
+            if (!_settleQueueEdits(postWidget))
+                return; // canceled, or saving them was refused: the tab stays
+            _ui->postTabWidget->removeTab(_ui->postTabWidget->indexOf(postWidget));
             _keepTabOutOfBar(queued, postWidget);
             return;
         }

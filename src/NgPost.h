@@ -595,6 +595,10 @@ private:
     void _stopQueueRuntimes();
     void _releaseQueueOwner();
     PersistedQueueOptions _queueRecipe(const PostingJobOptions &options) const;
+    //! Where its password comes from, and its length, as the recipe says now.
+    void _settleRecipePassword(PersistedQueueOptions &recipe) const;
+    //! Its archiver and PAR2 families, from its options and the configuration.
+    void _settleRecipeTools(PersistedQueueOptions &recipe) const;
     void _freezePostInfo(PostingJobOptions &job) const;
     //! @p unread: the history could not say where all of them are.
     QList<nzbsecret::Candidate> _secretFiles(qint64 postId, bool *unread = nullptr) const;
@@ -1209,6 +1213,13 @@ public:
     };
     //! A new post enters the queue (queue engine only); @p view follows it.
     //! @p autoArrival: the Auto Posting line of a monitored file (72.1).
+    //! The recipe of queued post @p postId once the fields a Quick Post tab
+    //! edits are taken from @p fromTab, everything else as it was admitted
+    //! (lot C7a.7a); @p redoesItsSet: its prepared set would be made again.
+    std::optional<PersistedQueueOptions> queueEditRecipe(qint64 postId,
+                                                         const PostingJobOptions &fromTab,
+                                                         bool *redoesItsSet,
+                                                         QString *error) const;
     //! @p arrived: what its first file named when the watcher reported it, the
     //! one every check compares to (review 76.1); read now when not given.
     QueueAdmission admitPost(const PostingJobOptions &options,

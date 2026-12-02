@@ -550,6 +550,9 @@ private:
     //! "Open" from the queue: the post's tab back in the bar, or a new one
     //! made from the post, following its progress (lot C7a.6).
     void _openQueuedPost(qint64 postId);
+    //! A queued post's tab with changes not saved (lot C7a.7a): saved,
+    //! dropped, or kept as they are; true unless canceled or refused.
+    bool _settleQueueEdits(PostingWidget *post);
     void _replaceDefaultQuickTab();
     void _insertQuickTab(PostingWidget *post);
     QWidget *_queueTab = nullptr;

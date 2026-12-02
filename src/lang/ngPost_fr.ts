@@ -2417,6 +2417,14 @@ Le journal en donne la raison ; reprendre les posts réessaie.</translation>
         <source>%1 is no longer the post being sent: nothing was stopped.</source>
         <translation>%1 n&apos;est plus le post en cours d&apos;envoi : rien n&apos;a été arrêté.</translation>
     </message>
+    <message>
+        <source>Changes not saved</source>
+        <translation>Modifications non enregistrées</translation>
+    </message>
+    <message>
+        <source>The changes made to the queued post %1 are not saved yet.</source>
+        <translation>Les modifications du post en file %1 ne sont pas encore enregistrées.</translation>
+    </message>
 </context>
 <context>
     <name>NgPost</name>
@@ -5006,6 +5014,10 @@ Votre fichier de configuration actif est :
     <message>
         <source>%1 left before it was queued: nothing to post</source>
         <translation>%1 a disparu avant sa mise en file : rien à poster</translation>
+    </message>
+    <message>
+        <source>This post is no longer in the queue.</source>
+        <translation>Ce post n’est plus dans la file.</translation>
     </message>
 </context>
 <context>
@@ -7737,6 +7749,50 @@ Certains index Usenet en demandent un.</translation>
     <message>
         <source>Blocked in the queue: %1</source>
         <translation>Bloqué dans la file : %1</translation>
+    </message>
+    <message>
+        <source>Save</source>
+        <translation>Enregistrer</translation>
+    </message>
+    <message>
+        <source>Save these changes to the queued post</source>
+        <translation>Enregistrer ces modifications dans le post en file</translation>
+    </message>
+    <message>
+        <source>%1 left the queue&apos;s waiting line before its changes were saved: they were not applied</source>
+        <translation>%1 a quitté l’attente de la file avant l’enregistrement de ses modifications : elles n’ont pas été appliquées</translation>
+    </message>
+    <message>
+        <source>it changed in the queue meanwhile; open it again</source>
+        <translation>il a changé dans la file entre-temps ; ouvrez-le à nouveau</translation>
+    </message>
+    <message>
+        <source>one of its files changed while they were being saved</source>
+        <translation>l’un de ses fichiers a changé pendant l’enregistrement</translation>
+    </message>
+    <message>
+        <source>another post holds one of its files or its NZB</source>
+        <translation>un autre post occupe l’un de ses fichiers ou son NZB</translation>
+    </message>
+    <message>
+        <source>part of it was sent already</source>
+        <translation>une partie a déjà été envoyée</translation>
+    </message>
+    <message>
+        <source>Give this post the name of its NZB file.</source>
+        <translation>Donnez à ce post le nom de son fichier NZB.</translation>
+    </message>
+    <message>
+        <source>Prepare it again?</source>
+        <translation>Le préparer à nouveau ?</translation>
+    </message>
+    <message>
+        <source>This post is prepared already: with these changes its archives will be made again. Save them?</source>
+        <translation>Ce post est déjà préparé : avec ces modifications, ses archives seront refaites. Les enregistrer ?</translation>
+    </message>
+    <message>
+        <source>The changes to %1 were not saved: %2</source>
+        <translation>Les modifications de %1 n’ont pas été enregistrées : %2</translation>
     </message>
 </context>
 <context>

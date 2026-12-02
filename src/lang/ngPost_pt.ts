@@ -2426,6 +2426,14 @@ O registo indica o motivo; retomar as publicações tenta novamente.</translatio
         <source>%1 is no longer the post being sent: nothing was stopped.</source>
         <translation>%1 já não é a publicação a ser enviada: nada foi parado.</translation>
     </message>
+    <message>
+        <source>Changes not saved</source>
+        <translation>Alterações não guardadas</translation>
+    </message>
+    <message>
+        <source>The changes made to the queued post %1 are not saved yet.</source>
+        <translation>As alterações ao post em fila %1 ainda não foram guardadas.</translation>
+    </message>
 </context>
 <context>
     <name>NgPost</name>
@@ -5015,6 +5023,10 @@ O seu ficheiro de configuração activo é:
     <message>
         <source>%1 left before it was queued: nothing to post</source>
         <translation>%1 desapareceu antes de entrar na fila: nada a publicar</translation>
+    </message>
+    <message>
+        <source>This post is no longer in the queue.</source>
+        <translation>Este post já não está na fila.</translation>
     </message>
 </context>
 <context>
@@ -7747,6 +7759,50 @@ Alguns índices Usenet pedem um.</translation>
     <message>
         <source>Blocked in the queue: %1</source>
         <translation>Bloqueada na fila: %1</translation>
+    </message>
+    <message>
+        <source>Save</source>
+        <translation>Guardar</translation>
+    </message>
+    <message>
+        <source>Save these changes to the queued post</source>
+        <translation>Guardar estas alterações no post em fila</translation>
+    </message>
+    <message>
+        <source>%1 left the queue&apos;s waiting line before its changes were saved: they were not applied</source>
+        <translation>%1 saiu da espera da fila antes de as alterações serem guardadas: não foram aplicadas</translation>
+    </message>
+    <message>
+        <source>it changed in the queue meanwhile; open it again</source>
+        <translation>mudou na fila entretanto; abra-o novamente</translation>
+    </message>
+    <message>
+        <source>one of its files changed while they were being saved</source>
+        <translation>um dos seus ficheiros mudou enquanto eram guardados</translation>
+    </message>
+    <message>
+        <source>another post holds one of its files or its NZB</source>
+        <translation>outro post ocupa um dos seus ficheiros ou o seu NZB</translation>
+    </message>
+    <message>
+        <source>part of it was sent already</source>
+        <translation>uma parte já foi enviada</translation>
+    </message>
+    <message>
+        <source>Give this post the name of its NZB file.</source>
+        <translation>Dê a este post o nome do seu ficheiro NZB.</translation>
+    </message>
+    <message>
+        <source>Prepare it again?</source>
+        <translation>Prepará-lo novamente?</translation>
+    </message>
+    <message>
+        <source>This post is prepared already: with these changes its archives will be made again. Save them?</source>
+        <translation>Este post já está preparado: com estas alterações os seus arquivos serão refeitos. Guardá-las?</translation>
+    </message>
+    <message>
+        <source>The changes to %1 were not saved: %2</source>
+        <translation>As alterações de %1 não foram guardadas: %2</translation>
     </message>
 </context>
 <context>

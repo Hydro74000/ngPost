@@ -2427,6 +2427,14 @@ Das Protokoll nennt den Grund; das Fortsetzen der Posts versucht es erneut.</tra
         <source>%1 is no longer the post being sent: nothing was stopped.</source>
         <translation>%1 ist nicht mehr der gerade gesendete Post: nichts wurde angehalten.</translation>
     </message>
+    <message>
+        <source>Changes not saved</source>
+        <translation>Änderungen nicht gespeichert</translation>
+    </message>
+    <message>
+        <source>The changes made to the queued post %1 are not saved yet.</source>
+        <translation>Die Änderungen am eingereihten Post %1 sind noch nicht gespeichert.</translation>
+    </message>
 </context>
 <context>
     <name>NgPost</name>
@@ -5016,6 +5024,10 @@ Ihre aktive Konfigurationsdatei ist:
     <message>
         <source>%1 left before it was queued: nothing to post</source>
         <translation>%1 ist verschwunden, bevor es eingereiht wurde: nichts zu posten</translation>
+    </message>
+    <message>
+        <source>This post is no longer in the queue.</source>
+        <translation>Dieser Post ist nicht mehr in der Warteschlange.</translation>
     </message>
 </context>
 <context>
@@ -7747,6 +7759,50 @@ Manche Usenet-Indexe verlangen eine.</translation>
     <message>
         <source>Blocked in the queue: %1</source>
         <translation>In der Warteschlange blockiert: %1</translation>
+    </message>
+    <message>
+        <source>Save</source>
+        <translation>Speichern</translation>
+    </message>
+    <message>
+        <source>Save these changes to the queued post</source>
+        <translation>Diese Änderungen im eingereihten Post speichern</translation>
+    </message>
+    <message>
+        <source>%1 left the queue&apos;s waiting line before its changes were saved: they were not applied</source>
+        <translation>%1 hat die Warteschlange verlassen, bevor seine Änderungen gespeichert wurden: sie wurden nicht übernommen</translation>
+    </message>
+    <message>
+        <source>it changed in the queue meanwhile; open it again</source>
+        <translation>er hat sich inzwischen in der Warteschlange geändert; öffnen Sie ihn erneut</translation>
+    </message>
+    <message>
+        <source>one of its files changed while they were being saved</source>
+        <translation>eine seiner Dateien hat sich beim Speichern geändert</translation>
+    </message>
+    <message>
+        <source>another post holds one of its files or its NZB</source>
+        <translation>ein anderer Post belegt eine seiner Dateien oder seine NZB</translation>
+    </message>
+    <message>
+        <source>part of it was sent already</source>
+        <translation>ein Teil davon wurde bereits gesendet</translation>
+    </message>
+    <message>
+        <source>Give this post the name of its NZB file.</source>
+        <translation>Geben Sie diesem Post den Namen seiner NZB-Datei.</translation>
+    </message>
+    <message>
+        <source>Prepare it again?</source>
+        <translation>Erneut vorbereiten?</translation>
+    </message>
+    <message>
+        <source>This post is prepared already: with these changes its archives will be made again. Save them?</source>
+        <translation>Dieser Post ist bereits vorbereitet: mit diesen Änderungen werden seine Archive neu erstellt. Speichern?</translation>
+    </message>
+    <message>
+        <source>The changes to %1 were not saved: %2</source>
+        <translation>Die Änderungen an %1 wurden nicht gespeichert: %2</translation>
     </message>
 </context>
 <context>
