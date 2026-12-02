@@ -247,9 +247,10 @@ bool MainWindow::_settleQueueEdits(PostingWidget *post)
 {
     if (!post || !post->hasUnsavedQueueEdits())
         return true;
-    // Its post may start, end and take its tab while this asks (review 80.2).
+    // Its post may start and end while this asks: its tab stays until the
+    // answer (reviews 80.2, 82.2), and nothing shuts down meanwhile.
     const QPointer<PostingWidget> guarded(post);
-    const auto hold = _ngPost->holdShutdown();
+    const auto scope = post->dialogScope();
     if (_ui->postTabWidget->indexOf(post) >= 0)
         _ui->postTabWidget->setCurrentWidget(post);
     const QString name = _ui->postTabWidget->tabText(_ui->postTabWidget->indexOf(post));

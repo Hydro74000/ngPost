@@ -6491,6 +6491,8 @@ void TestMainWindow::a_waiting_queued_post_is_edited_from_its_tab()
     QVERIFY(save && save->isVisible() && !save->isEnabled());
     // Without PAR2, its redundancy is the configured one, as in a new tab.
     QCOMPARE(second->findChild<QSpinBox *>("redundancySB")->value(), -1);
+    // Its NFO copy was frozen when it was queued: shown, not editable (82.5).
+    QVERIFY(!second->findChild<QCheckBox *>("copyNfoWithNzbCB")->isEnabled());
     auto *nzb = second->findChild<QLineEdit *>("nzbFileEdit");
     nzb->setText(root + "/renamed.nzb");
     QVERIFY(save->isEnabled());
@@ -6565,17 +6567,41 @@ void TestMainWindow::a_waiting_queued_post_is_edited_from_its_tab()
     other.close();
     nzb->setText(other.fileName());
     QTimer reload;
-    connect(&reload, &QTimer::timeout, window, [&second] {
+    connect(&reload, &QTimer::timeout, window, [&second, nzb, &root] {
         if (auto *box = qobject_cast<QMessageBox *>(QApplication::activeModalWidget())) {
-            second->discardQueueEdits();
+            second->discardQueueEdits();             // a new edit, then
+            nzb->setText(root + "/typed-after.nzb"); // changed again
             box->button(QMessageBox::Yes)->click();
         }
     });
     reload.start(5);
     save->click();
     reload.stop();
-    QCOMPARE(nzbName(), QString("taken.nzb"));
-    QCOMPARE(QFileInfo(nzb->text()).fileName(), QString("taken.nzb"));
+    QCOMPARE(nzbName(), QString("taken.nzb")); // the answer was for the earlier edit
+    QVERIFY(second->hasUnsavedQueueEdits());   // the one typed after stays to save
+    QCOMPARE(QFileInfo(nzb->text()).fileName(), QString("typed-after.nzb"));
+    second->discardQueueEdits();
+
+    // Its post information confirmed after its tab loaded again: for the
+    // earlier edit, nothing changed (82.3).
+    second->findChild<QCheckBox *>("postInfoCB")->setChecked(true); // its dialog at hand
+    QPushButton *infoButton = nullptr;
+    for (auto *button : second->findChildren<QPushButton *>())
+        if (button->text().contains("Post information"))
+            infoButton = button;
+    QVERIFY(infoButton && infoButton->isEnabled());
+    QTimer infoDialog;
+    connect(&infoDialog, &QTimer::timeout, window, [&second] {
+        auto *dialog = qobject_cast<QDialog *>(QApplication::activeModalWidget());
+        if (!dialog || qobject_cast<QMessageBox *>(dialog))
+            return;
+        second->discardQueueEdits(); // loaded again while it is open
+        dialog->accept();
+    });
+    infoDialog.start(5);
+    infoButton->click();
+    infoDialog.stop();
+    QVERIFY(!second->hasUnsavedQueueEdits());
 
     // Started while being changed: what was typed is not applied, and said;
     // its recipe is the queue's from then on (80.6).
@@ -6586,7 +6612,10 @@ void TestMainWindow::a_waiting_queued_post_is_edited_from_its_tab()
     QVERIFY(!save->isVisible());
     QVERIFY(!nzb->isEnabled());
     QVERIFY(!second->findChild<QCheckBox *>("compressCB")->isEnabled());
-    // Refreshed by a change of the PAR2 settings: still the queue's (81.6).
+    // Refreshed by a change of the PAR2 settings, PAR2 ticked: still the
+    // queue's (81.6, 82.6).
+    second->findChild<QCheckBox *>("par2CB")->setChecked(true);
+    QVERIFY(!second->findChild<QSpinBox *>("redundancySB")->isEnabled());
     second->refreshPar2Default();
     QVERIFY(!second->findChild<QSpinBox *>("redundancySB")->isEnabled());
     QVERIFY(!second->findChild<QCheckBox *>("keepRarCB")->isEnabled());
@@ -6662,6 +6691,27 @@ void TestMainWindow::a_queued_post_edit_keeps_to_what_it_holds()
     auto *opened = qobject_cast<PostingWidget *>(tabs->currentWidget());
     QVERIFY(opened && opened->isEditingQueuedPost());
     QCOMPARE(opened->findChild<QSpinBox *>("redundancySB")->value(), 150);
+    // A picker open when its post would close its tab (Auto Close Tabs): the
+    // tab waits for it, then goes (82.2).
+    QPointer<PostingWidget> picked = opened;
+    QTimer picker;
+    bool pickerSeen = false;
+    bool keptMeanwhile = false;
+    connect(&picker, &QTimer::timeout, window, [&picked, window, &pickerSeen, &keptMeanwhile] {
+        auto *dialog = qobject_cast<QFileDialog *>(QApplication::activeModalWidget());
+        if (!dialog)
+            return;
+        pickerSeen = true;
+        window->closeTab(picked);
+        keptMeanwhile = !picked.isNull(); // not under the picker's feet
+        dialog->reject();
+    });
+    picker.start(5);
+    opened->findChild<QPushButton *>("selectFilesButton")->click();
+    picker.stop();
+    QVERIFY(pickerSeen);
+    QVERIFY(keptMeanwhile);
+    QTRY_VERIFY_WITH_TIMEOUT(picked.isNull(), 5000); // closed once it was
     QVERIFY(queue->remove({ withPar2.postId }, queue::RemovePolicy::Default, queue->view()).ok());
 
     QVERIFY(openQueuedTab(window, second));
@@ -6691,6 +6741,7 @@ void TestMainWindow::a_queued_post_edit_keeps_to_what_it_holds()
     // not those it was first posted with (80.7).
     second->findChild<QPushButton *>("postButton")->click(); // Cancel Posting
     QTRY_VERIFY_WITH_TIMEOUT(second->canSubmit(), 10000);
+    QVERIFY(second->findChild<QCheckBox *>("copyNfoWithNzbCB")->isEnabled()); // a draft's again
     auto *list = second->findChild<QListWidget *>("filesList");
     QCOMPARE(list->count(), 1);
     QCOMPARE(list->item(0)->text(), QFileInfo(other).absoluteFilePath());

@@ -33,6 +33,8 @@ struct PostingJobOptions;
 #include <QFileInfoList>
 #include <QMap>
 
+#include <memory>
+
 class QAction;
 class QCheckBox;
 class QGroupBox;
@@ -74,11 +76,15 @@ private:
     quint64 _editSession = 0; //!< each load or leave: a question's answer is for one only
     //! What its recipe controls allow now: a draft's, a queued post's.
     enum class RecipeLock {
-        Free,
-        KeepRarOnly,
-        Locked
+        Draft,       //!< not queued: everything as a draft has it
+        Editable,    //!< waiting: its recipe, its frozen NFO copy aside
+        KeepRarOnly, //!< part of it sent
+        Locked       //!< preparing, sending, finalizing
     };
-    RecipeLock _recipeLock = RecipeLock::Free;
+    RecipeLock _recipeLock = RecipeLock::Draft;
+    //! Dialogs open that it opened, or that are about it (reviews 81, 82).
+    int _openDialogs = 0;
+    bool _closeAfterDialogs = false;
     //! Its recipe controls follow the queue's rights (review 80.6).
     void _applyRecipeLock();
     //! What a switch just enabled again stays as the queue's rights say (81.6).
@@ -176,6 +182,12 @@ public:
     bool saveQueueEdits();
     //! Drops them: the fields show its post's recipe again.
     void discardQueueEdits();
+    //! While a dialog it opened, or one about it, is open: its tab is never
+    //! deleted then, and ngPost does not shut down (reviews 81, 82).
+    std::shared_ptr<void> dialogScope();
+    bool hasOpenDialog() const { return _openDialogs > 0; }
+    //! Its tab closes once its last dialog is closed (dialogsEnded()).
+    void closeWhenDialogsEnd() { _closeAfterDialogs = true; }
     //! Files may be added or removed: a draft, or a queued post being edited.
     bool takesFiles() const { return acceptsFiles() || (_queueEditable && !_keepRarOnly); }
     //! Its last post went through (lot C7a.6): out of the queue, its tab goes.
@@ -255,6 +267,8 @@ public:
 
 signals:
     void submissionEligibilityChanged();
+    //! Its last dialog closed while a close of its tab waited for it.
+    void dialogsEnded();
 
 public slots: // for PostingJob
     void onFilePosted(const QString &filePath, uint nbArticles, uint nbFailed);

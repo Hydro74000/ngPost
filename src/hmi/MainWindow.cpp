@@ -1285,6 +1285,7 @@ QList<PostingWidget *> MainWindow::_postingWidgets() const
 
 void MainWindow::_connectPostingWidget(PostingWidget *post)
 {
+    connect(post, &PostingWidget::dialogsEnded, this, [this, post] { closeTab(post); });
     // Re-evaluate after the tab or list change has settled, including the
     // default tab being emptied and tabs removed by either close path.
     // ~MainWindow() disconnects every PostingWidget from this first.
@@ -3195,6 +3196,11 @@ void MainWindow::closeTab(PostingWidget *postWidget)
 {
     if (!postWidget)
         return;
+    // A dialog of its own still open: closed once it is (reviews 81, 82).
+    if (postWidget->hasOpenDialog()) {
+        postWidget->closeWhenDialogsEnd();
+        return;
+    }
     // The default Quick Post tab is a fixed one: it has no close button and
     // _getPostWidgetIndex never finds it. Auto close still has to leave it
     // ready for the next post, so it is emptied instead, back to how it opens.

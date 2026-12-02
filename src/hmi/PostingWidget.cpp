@@ -557,6 +557,7 @@ bool PostingWidget::_isStoppedAttemptNzb(const QString &nzbPath) const
 
 bool PostingWidget::_confirmNzbOverwrite(const QString &nzbPath)
 {
+    const auto scope = dialogScope();
     const quint64 generation = _ngPost->_postingCancelGeneration;
     if (QFileInfo::exists(nzbPath) && !_isStoppedAttemptNzb(nzbPath)
         && QMessageBox::question(
@@ -600,7 +601,7 @@ void PostingWidget::onSelectFilesClicked()
     // The right click on the list lands here too, button greyed or not.
     if (!takesFiles())
         return;
-    const auto shutdownHold = _ngPost->holdShutdown();
+    const auto scope = dialogScope(); // its tab outlives the picker (82.2)
     QStringList files = QFileDialog::getOpenFileNames(
                 this,
                 tr("Select one or more files to Post"),
@@ -613,7 +614,7 @@ void PostingWidget::onSelectFilesClicked()
 
 void PostingWidget::onSelectFolderClicked()
 {
-    const auto shutdownHold = _ngPost->holdShutdown();
+    const auto scope = dialogScope();
     QString folder = QFileDialog::getExistingDirectory(
                 this,
                 tr("Select a Folder"),
@@ -771,6 +772,7 @@ void PostingWidget::onGenCompressName()
 
 void PostingWidget::onNzbFileClicked()
 {
+    const auto scope = dialogScope();
     QString path = QFileDialog::getSaveFileName(
                 this,
                 tr("Create nzb file"),
@@ -1002,10 +1004,12 @@ void PostingWidget::onPostInfoToggled(bool checked)
 
 void PostingWidget::onEditPostInfo()
 {
-    // Owned by the window: this tab may close while it is open, its post
-    // ending meanwhile (review 81.3).
+    // Owned by the window, its tab kept while it is open (81.3, 82.2), and its
+    // answer for the edit it was opened in only (82.3).
+    const auto scope = dialogScope();
     const QPointer<PostingWidget> alive(this);
     NgPost *const ngPost = _ngPost;
+    const quint64 session = _editSession;
     const std::unique_ptr<PostInfoDialog> owned(
         new PostInfoDialog(_ngPost->postInfoTemplatePath(),
                            _postInfoTemplate,
@@ -1022,7 +1026,7 @@ void PostingWidget::onEditPostInfo()
     // dropping one from the list, is housekeeping, not a change to this post.
     ngPost->setSessionPostInfoTemplates(dlg.sessionTemplates());
 
-    if (!alive || answer != QDialog::Accepted)
+    if (!alive || answer != QDialog::Accepted || session != _editSession)
         return;
 
     QString duplicate;
@@ -1610,6 +1614,7 @@ void PostingWidget::_loadQueuedRecipe(const queue::QueueEntry &entry)
         std::max(_ui->redundancySB->maximum(), static_cast<int>(job.par2Pct)));
     _ui->redundancySB->setValue(job.doPar2 ? static_cast<int>(job.par2Pct) : -1);
     _ui->keepRarCB->setChecked(job.keepRar);
+    _ui->copyNfoWithNzbCB->setChecked(job.copyNfoWithNzb);
     setPostInfo(job.writePostInfoFile, job.postInfoTemplate, job.postInfoOutput, job.meta);
     // What comes back if it leaves the queue unsent: what it holds now (80.7).
     _queuedInputPaths.clear();
@@ -1644,14 +1649,14 @@ void PostingWidget::_leaveQueueEdit()
 
 void PostingWidget::_applyRecipeLock()
 {
-    const RecipeLock lock = !_queuedPostId ? RecipeLock::Free
+    const RecipeLock lock = !_queuedPostId ? RecipeLock::Draft
         : !_queueEditable                  ? RecipeLock::Locked
         : _keepRarOnly                     ? RecipeLock::KeepRarOnly
-                                           : RecipeLock::Free;
+                                           : RecipeLock::Editable;
     if (lock == _recipeLock)
         return;
     _recipeLock = lock;
-    if (lock != RecipeLock::Free)
+    if (lock == RecipeLock::Locked || lock == RecipeLock::KeepRarOnly)
         return _enforceRecipeLock();
     // What each switch lets through, as a draft has it.
     for (QWidget *control : std::initializer_list<QWidget *>{ _ui->nzbFileEdit,
@@ -1666,7 +1671,9 @@ void PostingWidget::_applyRecipeLock()
 
 void PostingWidget::_enforceRecipeLock()
 {
-    if (_recipeLock == RecipeLock::Free)
+    // Frozen when it was queued: shown as it is, never changed from here (82.5).
+    _ui->copyNfoWithNzbCB->setEnabled(_recipeLock == RecipeLock::Draft);
+    if (_recipeLock == RecipeLock::Draft || _recipeLock == RecipeLock::Editable)
         return;
     for (QWidget *control : std::initializer_list<QWidget *>{ _ui->nzbFileEdit,
                                                               _ui->nzbFileButton,
@@ -1684,6 +1691,24 @@ void PostingWidget::_enforceRecipeLock()
                                                               _ui->redundancySB })
         control->setEnabled(false);
     _ui->keepRarCB->setEnabled(_recipeLock == RecipeLock::KeepRarOnly);
+}
+
+std::shared_ptr<void> PostingWidget::dialogScope()
+{
+    ++_openDialogs;
+    auto hold = std::make_shared<decltype(_ngPost->holdShutdown())>(_ngPost->holdShutdown());
+    const QPointer<PostingWidget> self(this);
+    return std::shared_ptr<void>(nullptr, [self, hold](void *) mutable {
+        hold.reset();
+        if (!self || --self->_openDialogs > 0 || !self->_closeAfterDialogs)
+            return;
+        self->_closeAfterDialogs = false;
+        // After the dialog's own stack has unwound: never under its feet.
+        QTimer::singleShot(0, self.data(), [self] {
+            if (self)
+                emit self->dialogsEnded();
+        });
+    });
 }
 
 void PostingWidget::_refreshQueueEdit()
@@ -1790,7 +1815,7 @@ bool PostingWidget::saveQueueEdits()
     const QPointer<PostingWidget> alive(this); // a dialog may outlive its post's tab
     MainWindow *const window = _hmi;           // their parent: it outlives this tab
     const quint64 session = _editSession;      // the edit these fields belong to
-    const auto hold = _ngPost->holdShutdown();
+    const auto scope = dialogScope();          // this tab is kept meanwhile
     PostingJobOptions fromTab;
     if (!_queueEditFromTab(*entry, &fromTab))
         return false;

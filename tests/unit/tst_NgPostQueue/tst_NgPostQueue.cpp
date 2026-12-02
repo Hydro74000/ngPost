@@ -2030,6 +2030,19 @@ private slots:
         QCOMPARE(QFileInfo(env.ngPost->postQueue()->find(admission.postId)->options.job.nzbFilePath)
                      .fileName(),
                  QStringLiteral("named_2.nzb"));
+        // Nor that one, should a file come there later: the agreement is gone,
+        // in the queue and in its saved recipe (82.1).
+        QVERIFY(!env.ngPost->postQueue()->find(admission.postId)->options.job.overwriteNzb);
+        const QJsonObject saved =
+            QJsonDocument::fromJson(
+                env.scalar(QStringLiteral("SELECT options_json FROM post_queue WHERE post_id=%1")
+                               .arg(admission.postId))
+                    .toString()
+                    .toUtf8())
+                .object();
+        QVERIFY2(!saved.isEmpty(), "no saved recipe");
+        QVERIFY2(!QJsonDocument(saved).toJson().contains("\"overwriteNzb\": true"),
+                 QJsonDocument(saved).toJson().constData());
         env.ngPost->postQueue()->setPaused(true);
     }
 

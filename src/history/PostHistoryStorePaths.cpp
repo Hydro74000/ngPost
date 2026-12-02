@@ -630,6 +630,8 @@ bool PostHistoryStore::_chooseDestination(QSqlDatabase &db,
         });
         if (!taken) {
             job.nzbFilePath = candidate.nzbFilePath;
+            if (n > 0)
+                job.overwriteNzb = false; // agreed for the name asked only (82.1)
             return true;
         }
     }

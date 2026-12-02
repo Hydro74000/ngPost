@@ -313,6 +313,11 @@ bool PostQueue::apply(const QueueTransaction &transaction, QueueCommit *result)
         const auto entry = _entries.find(it.key());
         if (entry == _entries.end())
             continue;
+        // Another name than asked: replacing was agreed for that one only, as
+        // the history recorded it (review 82.1).
+        if (QFileInfo(entry->options.job.nzbFilePath).fileName()
+            != QFileInfo(it.value()).fileName())
+            entry->options.job.overwriteNzb = false;
         entry->options.job.nzbFilePath = it.value();
         entry->name = QFileInfo(it.value()).completeBaseName();
         if (!changedIds.contains(it.key()))
