@@ -1224,7 +1224,7 @@
 24	src/history/PostHistoryStoreQueue.cpp	PostHistoryStore::commitQueueTransaction( const QueueTransaction & transaction)
 34	src/history/PostHistoryStoreQueue.cpp	PostHistoryStore::deliverableFacts( qint64 postId , const QString & runId , QString * error)
 10	src/history/PostHistoryStoreQueue.cpp	PostHistoryStore::hasFinalizedRun( qint64 postId , QString * error)
-27	src/history/PostHistoryStoreQueue.cpp	PostHistoryStore::heldArtifactSets( QString * error)
+33	src/history/PostHistoryStoreQueue.cpp	PostHistoryStore::heldArtifactSets( QString * error)
 7	src/history/PostHistoryStoreQueue.cpp	PostHistoryStore::historyOwners( QString * error)
 16	src/history/PostHistoryStoreQueue.cpp	PostHistoryStore::loadQueueSnapshot( const QString & queueId , QString * error)
 25	src/history/PostHistoryStoreQueue.cpp	PostHistoryStore::manifestIntact( qint64 postId , QString * error)

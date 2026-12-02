@@ -2541,19 +2541,25 @@ std::optional<QList<PostHistoryStore::HeldArtifactSet>> PostHistoryStore::heldAr
         return std::nullopt;
     QSqlDatabase db = _database(error);
     QSqlQuery q(db);
+    // Its size only once verified: 0 is what any other set says, measured or not.
     q.prepare(QStringLiteral("SELECT s.artifact_set_id, s.post_id, COALESCE(p.owner_id, ''), "
-                             "s.root, s.state, s.bytes FROM post_artifact_sets s JOIN posts p ON "
-                             "p.id=s.post_id WHERE s.state<>'discarded' ORDER BY s.post_id, "
-                             "s.generation"));
+                             "s.root, s.state, CASE WHEN s.state='verified' THEN s.bytes END FROM "
+                             "post_artifact_sets s JOIN posts p ON p.id=s.post_id WHERE "
+                             "s.state<>'discarded' ORDER BY s.post_id, s.generation"));
     if (!q.exec()) {
         _setQueryError(error, q);
         return std::nullopt;
     }
     QList<HeldArtifactSet> sets;
     while (q.next())
-        sets << HeldArtifactSet{ q.value(0).toString(), q.value(1).toLongLong(),
-                                 q.value(2).toString(), q.value(3).toString(),
-                                 q.value(4).toString(), q.value(5).toLongLong() };
+        sets << HeldArtifactSet{
+            q.value(0).toString(),
+            q.value(1).toLongLong(),
+            q.value(2).toString(),
+            q.value(3).toString(),
+            q.value(4).toString(),
+            q.value(5).isNull() ? std::nullopt : std::optional(q.value(5).toLongLong())
+        };
     // Cut short: never taken for all of them (a budget would think it free).
     if (q.lastError().isValid()) {
         _setQueryError(error, q);

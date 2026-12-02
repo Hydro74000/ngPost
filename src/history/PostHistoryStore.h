@@ -557,7 +557,9 @@ public:
         QString ownerId; //!< empty: nobody's
         QString root;
         QString state;
-        qint64 bytes = 0;
+        //! Measured when the set was verified whole; unknown for any other
+        //! (a partial set kept after a failure, review 66b.7): to measure on disk.
+        std::optional<qint64> bytes;
     };
     //! Every set not discarded, of any post and owner: what the temporary
     //! space holds (plan_queue.md §5.5). The whole list, or nothing and an error.

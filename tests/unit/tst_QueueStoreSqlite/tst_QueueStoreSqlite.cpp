@@ -3300,7 +3300,8 @@ private slots:
     }
 
     //! Every set not discarded, of any post and owner, is what the temporary
-    //! space holds; a discarded one is not (lot C6.7).
+    //! space holds; a discarded one is not (lot C6.7). Its size is known once
+    //! verified only: a partial one says it is unknown, not 0 (review 66b.7).
     void heldSetsAreEverySetNotDiscarded()
     {
         Fixture f;
@@ -3321,7 +3322,7 @@ private slots:
                                                   {} },
                                                 &error),
                      qPrintable(error));
-        f.scalar(QStringLiteral("UPDATE post_artifact_sets SET bytes=123 WHERE "
+        f.scalar(QStringLiteral("UPDATE post_artifact_sets SET state='verified', bytes=123 WHERE "
                                 "artifact_set_id='set-b'"));
         f.scalar(QStringLiteral("UPDATE posts SET owner_id='owner-B' WHERE id=?"), { b });
         QVERIFY2(f.store->discardArtifactSet(a, QStringLiteral("set-a1"), &error),
@@ -3330,8 +3331,9 @@ private slots:
         QVERIFY2(held, qPrintable(error));
         QCOMPARE(held->size(), 2);
         QCOMPARE(held->at(0).setId, QStringLiteral("set-a2"));
+        QVERIFY(!held->at(0).bytes); // still preparing: unknown, never 0
         QCOMPARE(held->at(1).setId, QStringLiteral("set-b"));
-        QCOMPARE(held->at(1).bytes, qint64(123));
+        QCOMPARE(held->at(1).bytes, std::optional<qint64>(123));
         QCOMPARE(held->at(1).ownerId, QStringLiteral("owner-B"));
         QCOMPARE(held->at(1).root, QStringLiteral("/r-set-b"));
     }
