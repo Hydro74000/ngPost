@@ -513,6 +513,8 @@ void PostingWidget::_fillJobOptions(PostingJobOptions &options,
     int const redundancy = _ui->redundancySB->value();
     options.par2Pct = redundancy < 0 ? _ngPost->_par2PctDefault : static_cast<uint>(redundancy);
     options.keepRar = _ui->keepRarCB->isChecked();
+    // What its tab shows, a queued post's choice brought back included (86.2).
+    options.copyNfoWithNzb = _ui->copyNfoWithNzbCB->isChecked();
     // per post, deliberately not copied into the NgPost globals
     // The fields belong to the post info feature as a whole: with the box
     // unticked there is no sheet, and nothing to publish in the nzb either.

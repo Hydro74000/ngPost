@@ -6862,13 +6862,20 @@ void TestMainWindow::saving_the_config_keeps_the_nfo_default_of_a_queued_post()
     };
     QVERIFY(QMetaObject::invokeMethod(window, "onSaveConfig", Qt::DirectConnection));
     QVERIFY(!defaultOfNewTabs());
-    // Sent, its tab still in front: still its own choice, not the default.
-    ngPost.postQueue()->setPaused(false);
-    QTRY_VERIFY_WITH_TIMEOUT(!ngPost.hasPostingJobs(), 20000);
-    QVERIFY(shown);
-    tabs->setCurrentWidget(shown);
+    // Taken out from its tab, a draft again: still its choice, not the
+    // default (85.4); posted again, that choice goes with it (86.2).
+    shown->findChild<QPushButton *>("postButton")->click(); // Cancel Posting
+    QTRY_VERIFY_WITH_TIMEOUT(shown->canSubmit(), 10000);
+    QVERIFY(shown->findChild<QCheckBox *>("copyNfoWithNzbCB")->isChecked());
     QVERIFY(QMetaObject::invokeMethod(window, "onSaveConfig", Qt::DirectConnection));
     QVERIFY(!defaultOfNewTabs());
+    shown->postFiles(true);
+    const QList<qint64> order = ngPost.postQueue()->order();
+    QCOMPARE(order.size(), 1);
+    QVERIFY(order.first() != admission.postId);
+    QVERIFY(ngPost.postQueue()->find(order.first())->options.job.copyNfoWithNzb);
+    ngPost.postQueue()->setPaused(false);
+    QTRY_VERIFY_WITH_TIMEOUT(!ngPost.hasPostingJobs(), 20000);
 }
 
 // The server list rebuilt while a post is sent (Save Config, Post, Post All,
@@ -6879,10 +6886,12 @@ void TestMainWindow::servers_replaced_while_posting_stay_until_nothing_posts()
 {
     HomeSandbox sandbox;
     ngpost::tests::MockNntpServer mock;
+    // Every connection dropped after about one article: it signs in again all
+    // along the transfer, after the rebuild too (review 86.3).
     QVERIFY(mock.start({ "--slow-mode-ms",
                          "100",
-                         "--drop-before-post-reply-count",
-                         "1",
+                         "--drop-after-bytes",
+                         "800000",
                          "--require-auth",
                          "someone:secret" }));
     int argc = 1;
@@ -6906,12 +6915,32 @@ void TestMainWindow::servers_replaced_while_posting_stay_until_nothing_posts()
     auto *post = window->addNewQuickTab();
     post->addPath(file.fileName(), 0);
     post->postFiles(true);
+    // Its connection made, with the servers it read then.
+    QTRY_VERIFY_WITH_TIMEOUT(!mock.receivedArticles().isEmpty(), 20000);
     QVERIFY(ngPost.hasPostingJobs());
     window->updateServers();                     // what Save Config, Post and Post All do
     QVERIFY(ngPost.retiredServersForTest() > 0); // still read by its connection
-    QTRY_VERIFY_WITH_TIMEOUT(!ngPost.hasPostingJobs(), 30000);
-    QVERIFY(!mock.receivedArticles().isEmpty());
+    // It ends, success or not, never on a server freed under it.
+    QTRY_VERIFY_WITH_TIMEOUT(!ngPost.hasPostingJobs(), 60000);
     window->updateServers(); // nothing posts: freed
+    QCOMPARE(ngPost.retiredServersForTest(), 0);
+
+    // A server removed after a rebuild: from the table, never through the
+    // server its button was made with, replaced since (review 86.1).
+    addServer(window);
+    auto *host = window->findChild<QLineEdit *>("serverHostEdit_1"); // the row added
+    QVERIFY(host);
+    host->setText("127.0.0.2");
+    window->updateServers();
+    QCOMPARE(ngPost.nntpServerCountForTest(), 2);
+    QPushButton *remove = nullptr;
+    for (auto *button : window->findChildren<QPushButton *>())
+        if (button->objectName().startsWith("serverDelButton"))
+            remove = button;
+    QVERIFY(remove);
+    remove->click();
+    QCOMPARE(ngPost.nntpServerCountForTest(), 1);
+    window->updateServers();
     QCOMPARE(ngPost.retiredServersForTest(), 0);
 }
 

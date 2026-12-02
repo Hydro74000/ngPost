@@ -269,6 +269,7 @@
 4	src/NgPost.h	NgPost::mainWindowForTest() const
 4	src/NgPost.h	NgPost::nbThreads() const
 8	src/NgPost.h	NgPost::needsPostInfoData( const PostingJobOptions & options) const
+1	src/NgPost.h	NgPost::nntpServerCountForTest() const
 1	src/NgPost.h	NgPost::nntpServersForTest() const
 4	src/NgPost.h	NgPost::nzbCheck() const
 11	src/NgPost.h	NgPost::nzbPath() const
@@ -1476,7 +1477,7 @@
 14	src/hmi/MainWindow.cpp	MainWindow::onCompressionSettingsClicked()
 16	src/hmi/MainWindow.cpp	MainWindow::onDebugToggled( bool checked)
 5	src/hmi/MainWindow.cpp	MainWindow::onDebugValue( int value)
-17	src/hmi/MainWindow.cpp	MainWindow::onDelServer()
+14	src/hmi/MainWindow.cpp	MainWindow::onDelServer()
 4	src/hmi/MainWindow.cpp	MainWindow::onGenPoster()
 5	src/hmi/MainWindow.cpp	MainWindow::onLangChanged( const QString & lang)
 5	src/hmi/MainWindow.cpp	MainWindow::onNewQuickTab()
@@ -1653,7 +1654,7 @@
 5	src/hmi/PostingWidget.cpp	PostingWidget::_editableNow( const queue :: QueueEntry & entry) const
 23	src/hmi/PostingWidget.cpp	PostingWidget::_enforceRecipeLock()
 9	src/hmi/PostingWidget.cpp	PostingWidget::_fileAlreadyInList( const QString & fileName , int currentNbFiles) const
-33	src/hmi/PostingWidget.cpp	PostingWidget::_fillJobOptions( PostingJobOptions & options , const QString & nzbPath , const QFileInfoList & files) const
+35	src/hmi/PostingWidget.cpp	PostingWidget::_fillJobOptions( PostingJobOptions & options , const QString & nzbPath , const QFileInfoList & files) const
 14	src/hmi/PostingWidget.cpp	PostingWidget::_handleFilePosted( const QString & filePath , uint nbArticles , uint nbFailed)
 27	src/hmi/PostingWidget.cpp	PostingWidget::_handlePostingJobDone()
 13	src/hmi/PostingWidget.cpp	PostingWidget::_highlightFirstPendingFile()

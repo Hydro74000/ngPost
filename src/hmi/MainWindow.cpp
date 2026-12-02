@@ -1179,13 +1179,10 @@ void MainWindow::onDelServer()
     int row = _serverRow(delButton);
     if (row < _ui->serversTable->rowCount())
         _ui->serversTable->removeRow(row);
-
-    NntpServerParams *serverParam = static_cast<NntpServerParams*>(delButton->property("server").value<void*>());
-    if (serverParam)
-    {
-        _ngPost->removeNntpServer(serverParam);
-        _ngPost->retireNntpServers({ serverParam }); // its connections may still read it
-    }
+    // The list again from the table, never through the server the button was
+    // made with: a rebuild since may have replaced it (review 86.1). A post
+    // under way keeps reading its own.
+    updateServers();
     // Persist the deletion immediately, same as any other server edit
     // (see _onServerFieldEdited): don't require an explicit "Save Config".
     _ngPost->saveConfig();

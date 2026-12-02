@@ -1007,6 +1007,7 @@ public:
     void retireNntpServers(const QList<NntpServerParams *> &servers);
 #ifdef NGPOST_TESTING
     int retiredServersForTest() const { return int(_retiredServers.size()); }
+    int nntpServerCountForTest() const { return int(_nntpServers.size()); }
 #endif
 
     inline QString randomFrom(ushort length = 13) const;
