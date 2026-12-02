@@ -6683,6 +6683,7 @@ void TestMainWindow::a_queued_post_edit_keeps_to_what_it_holds()
     par2.articleSizeBytes = 16384;
     par2.doPar2 = true;
     par2.par2Pct = 150;
+    par2.copyNfoWithNzb = true; // not what the configuration says
     const NgPost::QueueAdmission withPar2 = ngPost.admitPost(par2, queue::Origin::Cli);
     QVERIFY2(withPar2.accepted, qPrintable(withPar2.error));
     QTRY_COMPARE_WITH_TIMEOUT(window->queuePanel()->model()->rowCount(), 3, 5000);
@@ -6691,6 +6692,25 @@ void TestMainWindow::a_queued_post_edit_keeps_to_what_it_holds()
     auto *opened = qobject_cast<PostingWidget *>(tabs->currentWidget());
     QVERIFY(opened && opened->isEditingQueuedPost());
     QCOMPARE(opened->findChild<QSpinBox *>("redundancySB")->value(), 150);
+    QVERIFY(opened->findChild<QCheckBox *>("copyNfoWithNzbCB")->isChecked()); // its own (83.3)
+    // Picked for an edit no longer there (its tab loaded again meanwhile):
+    // nothing added (83.2).
+    const QString picked1 = make("held-picked.bin", 32000);
+    const int listed = opened->findChild<QListWidget *>("filesList")->count();
+    QTimer stalePick;
+    connect(&stalePick, &QTimer::timeout, window, [opened, &picked1] {
+        auto *dialog = qobject_cast<QFileDialog *>(QApplication::activeModalWidget());
+        if (!dialog)
+            return;
+        opened->discardQueueEdits(); // loaded again while it is open
+        dialog->selectFile(picked1);
+        static_cast<QDialog *>(dialog)->accept(); // QFileDialog's own, protected there
+    });
+    stalePick.start(5);
+    opened->findChild<QPushButton *>("selectFilesButton")->click();
+    stalePick.stop();
+    QCOMPARE(opened->findChild<QListWidget *>("filesList")->count(), listed);
+    QVERIFY(!opened->hasUnsavedQueueEdits());
     // A picker open when its post would close its tab (Auto Close Tabs): the
     // tab waits for it, then goes (82.2).
     QPointer<PostingWidget> picked = opened;

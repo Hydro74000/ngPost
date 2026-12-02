@@ -2041,7 +2041,18 @@ private slots:
                     .toUtf8())
                 .object();
         QVERIFY2(!saved.isEmpty(), "no saved recipe");
-        QVERIFY2(!QJsonDocument(saved).toJson().contains("\"overwriteNzb\": true"),
+        // Saved as such: a missing field would read back as true (83.4).
+        std::function<QJsonValue(const QJsonObject &)> find = [&find](const QJsonObject &o) {
+            if (o.contains(QStringLiteral("overwriteNzb")))
+                return o.value(QStringLiteral("overwriteNzb"));
+            for (const QJsonValue &v : o)
+                if (v.isObject())
+                    if (const QJsonValue found = find(v.toObject()); !found.isUndefined())
+                        return found;
+            return QJsonValue(QJsonValue::Undefined);
+        };
+        const QJsonValue overwrite = find(saved);
+        QVERIFY2(overwrite.isBool() && !overwrite.toBool(),
                  QJsonDocument(saved).toJson().constData());
         env.ngPost->postQueue()->setPaused(true);
     }

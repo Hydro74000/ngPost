@@ -97,6 +97,9 @@ private:
     void _loadQueuedRecipe(const queue::QueueEntry &entry);
     //! Still editable now: waiting, not engaged, not followed by a runtime.
     bool _editableNow(const queue::QueueEntry &entry) const;
+    //! Its options as @p job holds them: packing, PAR2, kept archives, NFO
+    //! copy, post information (not its files nor its NZB).
+    void _showRecipeOptions(const PostingJobOptions &job);
     //! No longer editable: unsaved changes are dropped, and said to be.
     void _leaveQueueEdit();
     void _refreshQueueEdit();
@@ -176,6 +179,8 @@ public:
     //! kept as typed.
     void openForEdit();
     bool isEditingQueuedPost() const { return _queueEditable; }
+    //! A queued post's options shown as they are, editable or not (83.3).
+    void showQueuedOptions(const PostingJobOptions &job);
     bool hasUnsavedQueueEdits() const { return _queueEditable && _queueEdited; }
     //! Saves the changes to its queued post: true when nothing is left unsaved,
     //! false when refused (the log says why) or not confirmed.

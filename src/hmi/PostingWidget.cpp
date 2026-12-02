@@ -602,10 +602,13 @@ void PostingWidget::onSelectFilesClicked()
     if (!takesFiles())
         return;
     const auto scope = dialogScope(); // its tab outlives the picker (82.2)
+    const quint64 session = _editSession;
     QStringList files = QFileDialog::getOpenFileNames(
                 this,
                 tr("Select one or more files to Post"),
                 _ngPost->_inputDir);
+    if (session != _editSession)
+        return; // picked for an edit that is no longer there (83.2)
 
     int currentNbFiles = _ui->filesList->count();
     for (const QString &file : files)
@@ -615,13 +618,14 @@ void PostingWidget::onSelectFilesClicked()
 void PostingWidget::onSelectFolderClicked()
 {
     const auto scope = dialogScope();
+    const quint64 session = _editSession;
     QString folder = QFileDialog::getExistingDirectory(
                 this,
                 tr("Select a Folder"),
                 _ngPost->_inputDir,
                 QFileDialog::ShowDirsOnly);
 
-    if (!folder.isEmpty())
+    if (!folder.isEmpty() && session == _editSession) // (83.2)
         addPath(folder, _ui->filesList->count(), true);
 }
 
@@ -773,6 +777,7 @@ void PostingWidget::onGenCompressName()
 void PostingWidget::onNzbFileClicked()
 {
     const auto scope = dialogScope();
+    const quint64 session = _editSession;
     QString path = QFileDialog::getSaveFileName(
                 this,
                 tr("Create nzb file"),
@@ -780,7 +785,8 @@ void PostingWidget::onNzbFileClicked()
                 "*.nzb"
                 );
 
-    if (!path.isEmpty())
+    // Still its own to change: a draft's, or the edit it was opened in (83.2).
+    if (!path.isEmpty() && session == _editSession && _ui->nzbFileEdit->isEnabled())
         _ui->nzbFileEdit->setText(path);
 }
 
@@ -1598,6 +1604,26 @@ void PostingWidget::_loadQueuedRecipe(const queue::QueueEntry &entry)
     for (const QFileInfo &file : job.files)
         _ui->filesList->addPath(file.absoluteFilePath(), file.isDir());
     _ui->nzbFileEdit->setText(job.nzbFilePath);
+    _showRecipeOptions(job);
+    // What comes back if it leaves the queue unsent: what it holds now (80.7).
+    _queuedInputPaths.clear();
+    for (const QFileInfo &file : job.files)
+        _queuedInputPaths << file.absoluteFilePath();
+    _editView = _ngPost->postQueue()->view();
+    _keepRarOnly = entry.transferManifestEngaged;
+    _queueEditable = true;
+    _queueEdited = false;
+    ++_editSession;
+}
+
+void PostingWidget::showQueuedOptions(const PostingJobOptions &job)
+{
+    const QScopedValueRollback<bool> loading(_loadingRecipe, true);
+    _showRecipeOptions(job);
+}
+
+void PostingWidget::_showRecipeOptions(const PostingJobOptions &job)
+{
     _ui->compressCB->setChecked(job.doCompress);
     _ui->compressNameEdit->setText(job.rarName);
     _ui->nameLengthSB->setValue(static_cast<int>(job.lengthName));
@@ -1616,15 +1642,6 @@ void PostingWidget::_loadQueuedRecipe(const queue::QueueEntry &entry)
     _ui->keepRarCB->setChecked(job.keepRar);
     _ui->copyNfoWithNzbCB->setChecked(job.copyNfoWithNzb);
     setPostInfo(job.writePostInfoFile, job.postInfoTemplate, job.postInfoOutput, job.meta);
-    // What comes back if it leaves the queue unsent: what it holds now (80.7).
-    _queuedInputPaths.clear();
-    for (const QFileInfo &file : job.files)
-        _queuedInputPaths << file.absoluteFilePath();
-    _editView = _ngPost->postQueue()->view();
-    _keepRarOnly = entry.transferManifestEngaged;
-    _queueEditable = true;
-    _queueEdited = false;
-    ++_editSession;
 }
 
 void PostingWidget::_leaveQueueEdit()
