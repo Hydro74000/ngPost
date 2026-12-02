@@ -74,6 +74,9 @@ private:
     //! Part of it sent (its manifest engaged): only keepRar may change (79.2).
     bool _keepRarOnly = false;
     quint64 _editSession = 0; //!< each load or leave: a question's answer is for one only
+    //! Its NFO box shows a queued post's frozen choice, not the configuration's
+    //! (reviews 84.3, 85.4): until the user ticks it as a draft.
+    bool _nfoFromRecipe = false;
     //! What its recipe controls allow now: a draft's, a queued post's.
     enum class RecipeLock {
         Draft,       //!< not queued: everything as a draft has it

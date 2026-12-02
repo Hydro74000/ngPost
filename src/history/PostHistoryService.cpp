@@ -435,7 +435,7 @@ public:
             || (replace == PostHistoryService::NzbReplace::Own && recorded
                 && isOwnNzb(*recorded, outPath))
             || (replace == PostHistoryService::NzbReplace::OwnWhereRecorded
-                && (!recorded || isOwnNzb(*recorded, outPath)));
+                && (!attests(recorded) || isOwnNzb(*recorded, outPath)));
         const QString staged = atomicpublish::stagingPath(outPath);
         // Known again by what it is, whatever happens once it takes its name:
         // the identity of the very file written (lot C6.5).
@@ -716,7 +716,8 @@ public:
         const bool ownThere = p.recorded && isOwnNzb(*p.recorded, p.outPath);
         if (*replacing
             && (p.replace == PostHistoryService::NzbReplace::Own
-                || (p.replace == PostHistoryService::NzbReplace::OwnWhereRecorded && p.recorded)))
+                || (p.replace == PostHistoryService::NzbReplace::OwnWhereRecorded
+                    && attests(p.recorded))))
             *replacing = ownThere;
         QString why;
         if (compared.lost)
@@ -737,6 +738,14 @@ public:
         if (error)
             *error = why;
         return false;
+    }
+
+    //! What the history says this post wrote there: a file it knows by an
+    //! identity. A row an attempt left without one (it renamed nothing)
+    //! attests nothing (review 85.3).
+    static bool attests(const std::optional<PostHistoryStore::NzbPublication> &recorded)
+    {
+        return recorded && !recorded->ownIdentities().isEmpty();
     }
 
     //! The NZB this post wrote at @p outPath, still as it was: a file there,

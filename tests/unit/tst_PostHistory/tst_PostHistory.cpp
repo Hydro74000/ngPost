@@ -2856,6 +2856,12 @@ void TestPostHistory::a_resume_replaces_only_what_its_history_attests()
     QString error;
     const auto resume = PostHistoryService::NzbReplace::OwnWhereRecorded;
     writeFile(nzbPath, "<nzb>written before provenance</nzb>");
+    // A first attempt that renamed nothing leaves a row that knows no file:
+    // it attests nothing, the next attempt replaces as before (85.3).
+    qputenv("NGPOST_TEST_FAIL_PUBLISH", "1");
+    QVERIFY(!service.publishNzb(postId, nzbPath, resume, false, &warnings, &error));
+    qunsetenv("NGPOST_TEST_FAIL_PUBLISH");
+    QCOMPARE(contentsOf(nzbPath), QByteArray("<nzb>written before provenance</nzb>"));
     QVERIFY2(service.publishNzb(postId, nzbPath, resume, false, &warnings, &error),
              qPrintable(error));
     QVERIFY(contentsOf(nzbPath).contains("msg@ngpost"));

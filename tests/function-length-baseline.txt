@@ -964,6 +964,7 @@
 18	src/history/PostHistoryService.cpp	PostHistoryWorker::PostHistoryWorker( const QString & dbPath , bool storePasswords , PostHistoryService * service)
 8	src/history/PostHistoryService.cpp	PostHistoryWorker::adaptBatchSize( int flushedCount , qint64 elapsedMs)
 4	src/history/PostHistoryService.cpp	PostHistoryWorker::addActiveSeconds( qint64 postId , qint64 seconds , QString * error)
+4	src/history/PostHistoryService.cpp	PostHistoryWorker::attests( const std :: optional<PostHistoryStore::NzbPublication> & recorded)
 28	src/history/PostHistoryService.cpp	PostHistoryWorker::checkResume( qint64 postId , PostHistoryService :: ResumeRow * row , QString * error)
 6	src/history/PostHistoryService.cpp	PostHistoryWorker::cleanupInvalidResumePosts( QString * error)
 33	src/history/PostHistoryService.cpp	PostHistoryWorker::compareWithOwn( const PostHistoryStore :: NzbPublication & recorded , const QString & outPath , const QString & staged , const NativeFileIdentity & written)
@@ -996,7 +997,7 @@
 80	src/history/PostHistoryService.cpp	PostHistoryWorker::publishNzb( qint64 postId , const QString & outPath , PostHistoryService :: NzbReplace replace , bool reservedOnly , QStringList * warnings , QString * error , const QString & passwordOverride , bool * published , bool * storeFailed , bool flushFirst)
 6	src/history/PostHistoryService.cpp	PostHistoryWorker::purgePassword( qint64 postId , QString * error)
 6	src/history/PostHistoryService.cpp	PostHistoryWorker::purgeResumeData( qint64 postId , QString * error)
-36	src/history/PostHistoryService.cpp	PostHistoryWorker::readyToPublish( const Publication & p , bool * replacing , QString * error , bool * storeFailed)
+37	src/history/PostHistoryService.cpp	PostHistoryWorker::readyToPublish( const Publication & p , bool * replacing , QString * error , bool * storeFailed)
 38	src/history/PostHistoryService.cpp	PostHistoryWorker::recordStaged( qint64 postId , const QString & outPath , const QString & staged , bool reservedOnly , const std :: optional<NativeFileIdentity> & identity , QString * error , bool * storeFailed)
 11	src/history/PostHistoryService.cpp	PostHistoryWorker::regenerateNzb( qint64 postId , QTextStream & stream , bool includePassword , QStringList * warnings , QString * error)
 36	src/history/PostHistoryService.cpp	PostHistoryWorker::regenerateNzbToFile( qint64 postId , const QString & outPath , bool includePassword , QStringList * warnings , QString * error , const QString & passwordOverride)
@@ -1654,7 +1655,7 @@
 14	src/hmi/PostingWidget.cpp	PostingWidget::_handleFilePosted( const QString & filePath , uint nbArticles , uint nbFailed)
 27	src/hmi/PostingWidget.cpp	PostingWidget::_handlePostingJobDone()
 13	src/hmi/PostingWidget.cpp	PostingWidget::_highlightFirstPendingFile()
-24	src/hmi/PostingWidget.cpp	PostingWidget::_initQueueEdit()
+29	src/hmi/PostingWidget.cpp	PostingWidget::_initQueueEdit()
 8	src/hmi/PostingWidget.cpp	PostingWidget::_isStoppedAttemptNzb( const QString & nzbPath) const
 4	src/hmi/PostingWidget.cpp	PostingWidget::_isSubmitted() const
 19	src/hmi/PostingWidget.cpp	PostingWidget::_leaveQueueEdit()
@@ -1672,7 +1673,7 @@
 38	src/hmi/PostingWidget.cpp	PostingWidget::_setupCopyActions()
 19	src/hmi/PostingWidget.cpp	PostingWidget::_showFilePosted( QListWidgetItem * item , const QString & filePath , uint nbArticles , uint nbFailed)
 37	src/hmi/PostingWidget.cpp	PostingWidget::_showFilesPostedBefore( const PostingJob * job)
-21	src/hmi/PostingWidget.cpp	PostingWidget::_showRecipeOptions( const PostingJobOptions & job)
+22	src/hmi/PostingWidget.cpp	PostingWidget::_showRecipeOptions( const PostingJobOptions & job)
 20	src/hmi/PostingWidget.cpp	PostingWidget::_stoppedAttemptIsReplaceable() const
 32	src/hmi/PostingWidget.cpp	PostingWidget::_submitToQueue( const PostingJobOptions & options , const QString & nzbPath , const QFileInfoList & files)
 18	src/hmi/PostingWidget.cpp	PostingWidget::_supersedeStoppedAttempt()

@@ -3068,11 +3068,11 @@ bool PostingJob::_publishFromHistory(QString *error, bool flushFirst)
     const QString livePassword = _livePassword();
     // Over what is there only when overwriting is allowed, or when it is the
     // NZB this post wrote there itself and nobody changed (lot C5.9c).
-    // A resume replaces only what its history attests there, when it attests
-    // something (review 84.1): never a file put at its path after its own.
-    const auto replace = !_overwriteNzb ? PostHistoryService::NzbReplace::Own
-        : isResumeFromHistory()         ? PostHistoryService::NzbReplace::OwnWhereRecorded
-                                        : PostHistoryService::NzbReplace::Always;
+    // Allowed to overwrite what was there: once it published there itself,
+    // only its own, never a file put there since; read from what the history
+    // knows, so the same after a restart (reviews 84.1, 85.1).
+    const auto replace = _overwriteNzb ? PostHistoryService::NzbReplace::OwnWhereRecorded
+                                       : PostHistoryService::NzbReplace::Own;
     // Ours before it appears: a watched folder never posts it (lot C5.11);
     // left to the watcher to consume once it is there.
     _ngPost->ignoreMonitorPath(_nzbFilePath);

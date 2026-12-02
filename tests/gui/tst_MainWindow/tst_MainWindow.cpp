@@ -284,6 +284,7 @@ private slots:
     void a_waiting_queued_post_is_edited_from_its_tab();
     void a_queued_post_edit_keeps_to_what_it_holds();
     void a_tab_closed_while_its_post_info_is_open_is_left_alone();
+    void saving_the_config_keeps_the_nfo_default_of_a_queued_post();
     void a_blocked_post_says_why_and_is_tried_again();
     void a_restored_queue_asks_in_the_drawer_data();
     void a_restored_queue_asks_in_the_drawer();
@@ -6700,11 +6701,7 @@ void TestMainWindow::a_queued_post_edit_keeps_to_what_it_holds()
     QVERIFY(opened && opened->isEditingQueuedPost());
     QCOMPARE(opened->findChild<QSpinBox *>("redundancySB")->value(), 150);
     QVERIFY(opened->findChild<QCheckBox *>("copyNfoWithNzbCB")->isChecked()); // its own (83.3)
-    // Shown, not the default of the posts to come: saving the configuration
-    // with its tab in front leaves NZB_COPY_NFO alone (84.3).
-    QVERIFY(QMetaObject::invokeMethod(window, "onSaveConfig", Qt::DirectConnection));
-    QVERIFY(!window->addNewQuickTab()->findChild<QCheckBox *>("copyNfoWithNzbCB")->isChecked());
-    tabs->setCurrentWidget(opened);
+
     // Picked for an edit no longer there (its tab loaded again meanwhile):
     // nothing added (83.2).
     const QString picked1 = make("held-picked.bin", 32000);
@@ -6805,6 +6802,72 @@ void TestMainWindow::a_queued_post_edit_keeps_to_what_it_holds()
                  .fileName()
                  .startsWith("gone-tab"));
     queue->setPaused(true); // nothing more is sent before the end
+}
+
+// A queued post's frozen NFO choice, shown in its tab, is not the default of
+// the posts to come: saving the configuration with that tab in front, while
+// it waits or once it is sent, leaves NZB_COPY_NFO alone (reviews 84.3, 85.4).
+// Nothing is sent while the configuration is saved (review 85.2).
+void TestMainWindow::saving_the_config_keeps_the_nfo_default_of_a_queued_post()
+{
+    if (qEnvironmentVariable("NGPOST_QUEUE_ENGINE") != QLatin1String("1"))
+        QSKIP("a queued post's tab is the queue engine's");
+    HomeSandbox sandbox;
+    ngpost::tests::MockNntpServer mock;
+    QVERIFY(mock.start());
+    int argc = 1;
+    QByteArray arg0("tst_MainWindow");
+    char *argv[] = { arg0.data(), nullptr };
+    NgPost ngPost(argc, argv);
+    const auto root = sandbox.rootPath();
+    QString error;
+    auto *window = bootWindow(ngPost,
+                              QString("GROUPS = alt.binaries.test\nthread = 1\nnzbPath = %1\n"
+                                      "[server]\nhost = 127.0.0.1\nport = %2\nssl = false\n"
+                                      "connection = 1\n")
+                                  .arg(root)
+                                  .arg(mock.port()),
+                              &error);
+    QVERIFY2(window, qPrintable(error));
+    window->show();
+    auto *tabs = window->findChild<QTabWidget *>("postTabWidget");
+    QFile file(root + "/nfo-kept.bin");
+    QVERIFY(file.open(QIODevice::WriteOnly));
+    file.write(QByteArray(32000, 'n'));
+    file.close();
+    PostingJobOptions options;
+    options.files = { QFileInfo(file.fileName()) };
+    options.inputPaths = { file.fileName() };
+    options.nzbFilePath = root + "/nfo-kept.nzb";
+    options.grpList = { "alt.binaries.test" };
+    options.from = "poster@example.invalid";
+    options.articleSizeBytes = 16384;
+    options.copyNfoWithNzb = true; // not what the configuration says
+    const NgPost::QueueAdmission admission = ngPost.admitPost(options, queue::Origin::Cli);
+    QVERIFY2(admission.accepted, qPrintable(admission.error));
+    ngPost.postQueue()->setPaused(true); // before anything starts
+    QTRY_COMPARE_WITH_TIMEOUT(window->queuePanel()->model()->rowCount(), 1, 5000);
+    window->queuePanel()->selectPosts({ admission.postId });
+    window->queuePanel()->trigger(QueuePanel::Command::Edit);
+    QPointer<PostingWidget> shown = qobject_cast<PostingWidget *>(tabs->currentWidget());
+    QVERIFY(shown && shown->queuedPostId() == admission.postId);
+    QVERIFY(shown->findChild<QCheckBox *>("copyNfoWithNzbCB")->isChecked());
+    auto defaultOfNewTabs = [window, tabs] {
+        PostingWidget *fresh = window->addNewQuickTab();
+        const bool ticked = fresh->findChild<QCheckBox *>("copyNfoWithNzbCB")->isChecked();
+        tabs->removeTab(tabs->indexOf(fresh));
+        delete fresh;
+        return ticked;
+    };
+    QVERIFY(QMetaObject::invokeMethod(window, "onSaveConfig", Qt::DirectConnection));
+    QVERIFY(!defaultOfNewTabs());
+    // Sent, its tab still in front: still its own choice, not the default.
+    ngPost.postQueue()->setPaused(false);
+    QTRY_VERIFY_WITH_TIMEOUT(!ngPost.hasPostingJobs(), 20000);
+    QVERIFY(shown);
+    tabs->setCurrentWidget(shown);
+    QVERIFY(QMetaObject::invokeMethod(window, "onSaveConfig", Qt::DirectConnection));
+    QVERIFY(!defaultOfNewTabs());
 }
 
 // A tab closed while its post information is open (its post ended, Auto
