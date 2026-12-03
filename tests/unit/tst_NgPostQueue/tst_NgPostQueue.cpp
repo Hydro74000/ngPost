@@ -43,6 +43,7 @@
 #include <atomic>
 #include <cerrno>
 #include <memory>
+#include <optional>
 #include <thread>
 
 // Where a supervisor proves the stop of a tool and all its descendants (lot
@@ -188,11 +189,14 @@ struct Env
         {
             QSqlDatabase db = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), name);
             db.setDatabaseName(dbPath());
-            ok = db.open(); // before the query, as Qt requires (review 97.1)
-            QSqlQuery q(db);
-            ok = ok && q.exec(statement);
-            if (!ok)
-                qWarning() << db.lastError().text() << q.lastError().text();
+            if (!db.open()) { // before any query, as Qt requires (reviews 97.1, 98.1)
+                qWarning() << db.lastError().text();
+            } else {
+                QSqlQuery q(db);
+                ok = q.exec(statement);
+                if (!ok)
+                    qWarning() << q.lastError().text();
+            }
         }
         QSqlDatabase::removeDatabase(name);
         return ok;
@@ -1760,16 +1764,18 @@ private slots:
             {
                 QSqlDatabase db = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), name);
                 db.setDatabaseName(database);
-                const bool opened = db.open(); // before the query (review 97.1)
-                QSqlQuery q(db);
-                if (!opened || !q.exec(QStringLiteral("BEGIN IMMEDIATE"))) {
+                // Opened before any query, as Qt requires (reviews 97.1, 98.1).
+                std::optional<QSqlQuery> q;
+                if (db.open())
+                    q.emplace(db);
+                if (!q || !q->exec(QStringLiteral("BEGIN IMMEDIATE"))) {
                     held = -1;
                 } else {
                     held = 1;
                     for (int waited = 0; !checked && waited < 3000; waited += 5)
                         QThread::msleep(5);
                     replaced = checked && replace();
-                    q.exec(QStringLiteral("COMMIT"));
+                    q->exec(QStringLiteral("COMMIT"));
                 }
             }
             QSqlDatabase::removeDatabase(name);
