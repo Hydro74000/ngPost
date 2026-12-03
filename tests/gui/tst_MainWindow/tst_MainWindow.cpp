@@ -7316,7 +7316,18 @@ void TestMainWindow::post_all_with_a_restored_paused_queue_asks_once()
         QVERIFY(taken.open(QIODevice::WriteOnly));
         taken.write("<nzb/>");
     }
+    // Already queued from its tab: not Post All's, even back and ready after
+    // the stop removed its post while the question was open (review 95.1).
+    QPointer<PostingWidget> queued;
+    if (row == "stopped-asked") {
+        queued = window->addNewQuickTab();
+        queued->addPath(make("queued.bin"), 0);
+        QVERIFY(queued->postFiles(true).admitted);
+        QVERIFY(!queued->canSubmit());
+    }
     int asked = 0;
+    bool stopIssued = false;
+    int waited = 0;
     int overwriteAsked = 0;
     QString other; // any other question
     QTimer modal;
@@ -7333,9 +7344,13 @@ void TestMainWindow::post_all_with_a_restored_paused_queue_asks_once()
             other = box->text();
             return box->reject();
         }
+        if (row == "stopped-asked") { // stopped while it is open, its tab back first
+            if (!std::exchange(stopIssued, true))
+                ngPost.cancelAllPostingJobs();
+            if (!(queued && queued->canSubmit()) && ++waited < 400)
+                return;
+        }
         ++asked;
-        if (row == "stopped-asked")
-            ngPost.cancelAllPostingJobs(); // while it is open
         const auto shots = qEnvironmentVariable("NGPOST_TEST_SCREENSHOT_DIR");
         if (!shots.isEmpty() && QDir().mkpath(shots))
             box->grab().save(shots + "/post-all-restored-question.png");
@@ -7347,10 +7362,11 @@ void TestMainWindow::post_all_with_a_restored_paused_queue_asks_once()
     modal.start(5);
     auto *postAll = window->findChild<QPushButton *>("postAllTabsButton");
     QTRY_VERIFY_WITH_TIMEOUT(postAll->isEnabled(), 5000);
+    const qsizetype before = log->toPlainText().size();
     postAll->click();
     QCOMPARE(asked, 1);
     QVERIFY2(other.isEmpty(), qPrintable(other));
-    const QString said = log->toPlainText();
+    const QString said = log->toPlainText().mid(before);
     QVERIFY(!said.contains("which stays paused")); // each tab leaves it to the summary
     if (row == "cancel") {
         QCOMPARE(queue->order().size(), 1); // nothing posted, nothing resumed
@@ -7362,6 +7378,8 @@ void TestMainWindow::post_all_with_a_restored_paused_queue_asks_once()
     if (row.startsWith("stopped")) {
         // Nothing admitted after the stop, nothing resumed by Post All.
         QCOMPARE(overwriteAsked, row == "stopped" ? 1 : 0);
+        if (queued)
+            QVERIFY(queued->canSubmit()); // back, ready, and left alone
         QVERIFY2(said.contains("Post all tabs: 0 added to the queue, 0 refused, 3 not handled"),
                  qPrintable(said));
         QVERIFY(said.contains("every post was stopped"));

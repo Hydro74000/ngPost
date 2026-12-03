@@ -1426,6 +1426,7 @@
 59	src/hmi/MainWindow.cpp	MainWindow::_onStopAll()
 4	src/hmi/MainWindow.cpp	MainWindow::_onToggleLogBox()
 8	src/hmi/MainWindow.cpp	MainWindow::_postingWidgets() const
+9	src/hmi/MainWindow.cpp	MainWindow::_preparedTabs()
 17	src/hmi/MainWindow.cpp	MainWindow::_promptUpdate()
 5	src/hmi/MainWindow.cpp	MainWindow::_queueGrewSince( const QSet<qint64> & shown) const
 8	src/hmi/MainWindow.cpp	MainWindow::_queuedPostIds() const
@@ -1452,7 +1453,7 @@
 16	src/hmi/MainWindow.cpp	MainWindow::_showZoomLevel( int percent)
 37	src/hmi/MainWindow.cpp	MainWindow::_startResumePost( qint64 postId , bool askConfirmation)
 4	src/hmi/MainWindow.cpp	MainWindow::_startupTabBar() const
-40	src/hmi/MainWindow.cpp	MainWindow::_submitPreparedTabs( PostAllRestore restore , quint64 generation)
+38	src/hmi/MainWindow.cpp	MainWindow::_submitPreparedTabs( const PreparedTabs & posts , PostAllRestore restore , quint64 generation)
 12	src/hmi/MainWindow.cpp	MainWindow::_toggleZoomPopup()
 33	src/hmi/MainWindow.cpp	MainWindow::_trimLogPane() const
 9	src/hmi/MainWindow.cpp	MainWindow::_updateLogToggleBtn()
@@ -1493,7 +1494,7 @@
 8	src/hmi/MainWindow.cpp	MainWindow::onObfucateToggled( bool checked)
 9	src/hmi/MainWindow.cpp	MainWindow::onPar2Settings()
 11	src/hmi/MainWindow.cpp	MainWindow::onPauseClicked()
-15	src/hmi/MainWindow.cpp	MainWindow::onPostAllTabs()
+17	src/hmi/MainWindow.cpp	MainWindow::onPostAllTabs()
 9	src/hmi/MainWindow.cpp	MainWindow::onRarPassUpdated( const QString & fixedPass)
 6	src/hmi/MainWindow.cpp	MainWindow::onSaveConfig()
 5	src/hmi/MainWindow.cpp	MainWindow::onSetProgressBarRange( int nbArticles)

@@ -115,7 +115,10 @@ private:
         Cancel
     };
     PostAllRestore _askRestoredQueueForPostAll();
-    void _submitPreparedTabs(PostAllRestore restore, quint64 generation);
+    //! The tabs ready to post, each with its name, in tab order.
+    using PreparedTabs = QList<QPair<QPointer<PostingWidget>, QString>>;
+    PreparedTabs _preparedTabs();
+    void _submitPreparedTabs(const PreparedTabs &posts, PostAllRestore restore, quint64 generation);
     struct PostAllSummary
     {
         int admitted = 0;

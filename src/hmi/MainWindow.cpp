@@ -3106,11 +3106,13 @@ void MainWindow::onPostAllTabs()
     {
         QScopedValueRollback<bool> guard(_submittingAll, true);
         updatePostAllButton();
-        // Taken before the question: a stop while it is open counts (94.1).
+        // Taken before the question: a stop while it is open counts (94.1),
+        // and only the tabs ready at the click are Post All's (95.1).
         const quint64 generation = _ngPost->_postingCancelGeneration;
+        const PreparedTabs posts = _preparedTabs();
         const PostAllRestore restore = _askRestoredQueueForPostAll();
         if (restore != PostAllRestore::Cancel) // Cancel: nothing posted, nothing resumed
-            _submitPreparedTabs(restore, generation);
+            _submitPreparedTabs(posts, restore, generation);
     }
     updatePostAllButton();
 }
@@ -3139,14 +3141,20 @@ MainWindow::PostAllRestore MainWindow::_askRestoredQueueForPostAll()
     return box.clickedButton() == keep ? PostAllRestore::KeepPaused : PostAllRestore::Cancel;
 }
 
-void MainWindow::_submitPreparedTabs(PostAllRestore restore, quint64 generation)
+MainWindow::PreparedTabs MainWindow::_preparedTabs()
 {
-    QList<QPair<QPointer<PostingWidget>, QString>>
-        posts; // each with its name, kept for the summary
+    PreparedTabs posts; // each with its name, kept for the summary
     for (auto *post : _postingWidgets())
         if (post->canSubmit())
             posts.append(
                 { post, QString("%1 #%2").arg(NgPost::quickJobName()).arg(post->displayNumber()) });
+    return posts;
+}
+
+void MainWindow::_submitPreparedTabs(const PreparedTabs &posts,
+                                     PostAllRestore restore,
+                                     quint64 generation)
+{
     // Show the first post at once: the queue only switches tabs when it moves
     // on to the next job, so the first one would stay out of view until then.
     if (!posts.isEmpty())
@@ -3175,7 +3183,9 @@ void MainWindow::_submitPreparedTabs(PostAllRestore restore, quint64 generation)
     if (_ngPost->queueEngineEnabled())
         _logPostAllSummary(summary, restore);
     // Resumed once all are in, unless a stop came meanwhile; a resume that
-    // fails says why and leaves them queued.
+    // fails says why and leaves them queued. (After a stop, resume() would do
+    // nothing anyway: refused while the stop runs, and the stop's end lifts
+    // every pause; the check keeps that out of its hands.)
     if (restore == PostAllRestore::Resume && generation == _ngPost->_postingCancelGeneration)
         _ngPost->resume();
 }
