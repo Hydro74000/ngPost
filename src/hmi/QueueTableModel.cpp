@@ -366,7 +366,9 @@ bool QueueTableModel::canDropMimeData(const QMimeData *data,
     Q_UNUSED(parent)
     if (data->hasFormat(kIdsMime))
         return _reorderEnabled && action == Qt::MoveAction;
-    return _fileDropsEnabled && data->hasUrls();
+    // Files are read, never taken: a move would let their source delete them
+    // once dropped, whatever ngPost does with them (review 90.1).
+    return _fileDropsEnabled && data->hasUrls() && action == Qt::CopyAction;
 }
 
 bool QueueTableModel::dropMimeData(const QMimeData *data,

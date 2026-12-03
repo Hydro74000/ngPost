@@ -401,7 +401,9 @@ bool MainWindow::_admitDroppedPost(const QStringList &paths,
                                                                 nullptr,
                                                                 0,
                                                                 &arrived);
-    return admission.accepted; // a refusal is said by the admission itself
+    if (!admission.accepted)
+        *why = admission.error; // some refusals are not logged by the admission (90.3)
+    return admission.accepted;
 }
 
 void MainWindow::_connectRestoreBanner()

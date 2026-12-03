@@ -287,6 +287,7 @@ private slots:
     void saving_the_config_keeps_the_nfo_default_of_a_queued_post();
     void servers_replaced_while_posting_stay_until_nothing_posts();
     void files_dropped_on_the_queue_become_posts();
+    void files_dropped_on_the_window_are_copied_never_moved();
     void a_blocked_post_says_why_and_is_tried_again();
     void a_restored_queue_asks_in_the_drawer_data();
     void a_restored_queue_asks_in_the_drawer();
@@ -7115,13 +7116,29 @@ void TestMainWindow::files_dropped_on_the_queue_become_posts()
     QCOMPARE(queue->order().size(), 6);
     QVERIFY(log->toPlainText().contains("without using compression"));
 
+    // "Add files…": its picker, then the same as a drop (90.4).
+    const QString picked = make("dropped-picked.bin");
+    QTimer picker;
+    connect(&picker, &QTimer::timeout, window, [&picked] {
+        if (auto *dialog = qobject_cast<QFileDialog *>(QApplication::activeModalWidget())) {
+            dialog->selectFile(picked);
+            static_cast<QDialog *>(dialog)->accept();
+        }
+    });
+    picker.start(5);
+    panel->trigger(QueuePanel::Command::AddFiles);
+    picker.stop();
+    QCOMPARE(queue->order().size(), 7);
+    QCOMPARE(QFileInfo(queue->find(queue->order().last())->options.job.files.value(0)).fileName(),
+             QString("dropped-picked.bin"));
+
     // Its NZB taken by a file already there: another name, nothing replaced.
     QFile taken(root + "/dropped-named.nzb");
     QVERIFY(taken.open(QIODevice::WriteOnly));
     taken.write("<nzb>someone else's</nzb>");
     taken.close();
     emit panel->addFilesRequested({ make("dropped-named.bin") });
-    QCOMPARE(queue->order().size(), 7);
+    QCOMPARE(queue->order().size(), 8);
     QCOMPARE(QFileInfo(queue->find(queue->order().last())->options.job.nzbFilePath).fileName(),
              QString("dropped-named_1.nzb"));
     QCOMPARE(tabs->count(), tabsBefore);
@@ -7129,9 +7146,49 @@ void TestMainWindow::files_dropped_on_the_queue_become_posts()
     if (!shots.isEmpty() && QDir().mkpath(shots)) {
         window->show();
         tabs->setCurrentWidget(window->queueTab());
-        QTRY_COMPARE_WITH_TIMEOUT(panel->model()->rowCount(), 7, 5000);
+        QTRY_COMPARE_WITH_TIMEOUT(panel->model()->rowCount(), 8, 5000);
         QVERIFY(window->grab().save(shots + "/queue-after-drops.png"));
     }
+}
+
+// Files dropped on the window are read, never taken: a source proposing a move
+// is answered with a copy, a move alone is refused (review 90.1).
+void TestMainWindow::files_dropped_on_the_window_are_copied_never_moved()
+{
+    HomeSandbox sandbox;
+    int argc = 1;
+    QByteArray arg0("tst_MainWindow");
+    char *argv[] = { arg0.data(), nullptr };
+    NgPost ngPost(argc, argv);
+    QString error;
+    auto *window = bootWindow(ngPost, "GROUPS = alt.binaries.test\n", &error);
+    QVERIFY2(window, qPrintable(error));
+    QFile file(sandbox.rootPath() + "/moved.bin");
+    QVERIFY(file.open(QIODevice::WriteOnly));
+    file.write("moved");
+    file.close();
+    QMimeData mime;
+    mime.setUrls({ QUrl::fromLocalFile(file.fileName()) });
+    QDragEnterEvent enter(QPoint(10, 10),
+                          Qt::CopyAction | Qt::MoveAction,
+                          &mime,
+                          Qt::LeftButton,
+                          Qt::ShiftModifier);
+    enter.setDropAction(Qt::MoveAction); // what the source proposes
+    static_cast<QObject *>(window)->event(&enter);
+    QVERIFY(enter.isAccepted());
+    QCOMPARE(enter.dropAction(), Qt::CopyAction);
+    QDropEvent drop(QPointF(10, 10),
+                    Qt::CopyAction | Qt::MoveAction,
+                    &mime,
+                    Qt::LeftButton,
+                    Qt::ShiftModifier);
+    drop.setDropAction(Qt::MoveAction);
+    static_cast<QObject *>(window)->event(&drop);
+    QCOMPARE(drop.dropAction(), Qt::CopyAction);
+    QDragEnterEvent moveOnly(QPoint(10, 10), Qt::MoveAction, &mime, Qt::LeftButton, Qt::NoModifier);
+    static_cast<QObject *>(window)->event(&moveOnly);
+    QVERIFY(!moveOnly.isAccepted());
 }
 
 // A tab closed while its post information is open (its post ended, Auto

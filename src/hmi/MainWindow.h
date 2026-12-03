@@ -555,8 +555,8 @@ private:
     //! post, or one per item, as asked, each admitted with a new tab's
     //! defaults, without a tab; the log says what was added or refused.
     void _addFilesToQueue(QStringList paths);
-    //! False with @p why for a draft that cannot be posted; false without it
-    //! for a refused admission, which the log already explains.
+    //! False with @p why for a draft that cannot be posted or a refused
+    //! admission (its reason, when it gives one).
     bool _admitDroppedPost(const QStringList &paths,
                            const QHash<QString, PathIdentity> &arrived,
                            QString *why);

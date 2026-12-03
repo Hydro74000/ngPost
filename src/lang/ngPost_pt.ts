@@ -7840,6 +7840,10 @@ Alguns índices Usenet pedem um.</translation>
         <source>%1 is no longer there: put it back, or remove it from the list, before saving</source>
         <translation>%1 já não existe: volte a colocá-lo, ou retire-o da lista, antes de guardar</translation>
     </message>
+    <message>
+        <source>one of its files is no longer there</source>
+        <translation>um dos seus ficheiros já não existe</translation>
+    </message>
 </context>
 <context>
     <name>QObject</name>

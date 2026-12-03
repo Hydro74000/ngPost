@@ -774,12 +774,20 @@ void MainWindow::dragEnterEvent(QDragEnterEvent *e)
 {
     // Refused up front, so the cursor says what the drop would not do.
     auto *post = qobject_cast<PostingWidget *>(_ui->postTabWidget->currentWidget());
-    if (e->mimeData()->hasUrls() && (!post || post->takesFiles()))
-        e->acceptProposedAction();
+    if (e->mimeData()->hasUrls() && (!post || post->takesFiles())
+        && e->possibleActions().testFlag(Qt::CopyAction)) {
+        // Read, never taken: a move would let the source delete them (90.1).
+        e->setDropAction(Qt::CopyAction);
+        e->accept();
+    }
 }
 
 void MainWindow::dropEvent(QDropEvent *e)
 {
+    if (!e->possibleActions().testFlag(Qt::CopyAction))
+        return e->ignore(); // a move only: never what a drop here may be (90.1)
+    e->setDropAction(Qt::CopyAction);
+    e->accept();
     int currentTabIdx = _ui->postTabWidget->currentIndex();
     if (currentTabIdx == kAutoPostTab)
         _autoPostTab->handleDropEvent(e);

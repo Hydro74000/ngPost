@@ -7845,6 +7845,10 @@ Sommige Usenet-indexen vragen erom.</translation>
         <source>%1 is no longer there: put it back, or remove it from the list, before saving</source>
         <translation>%1 is er niet meer: zet het terug, of haal het uit de lijst, voordat u opslaat</translation>
     </message>
+    <message>
+        <source>one of its files is no longer there</source>
+        <translation>een van de bestanden is er niet meer</translation>
+    </message>
 </context>
 <context>
     <name>QObject</name>

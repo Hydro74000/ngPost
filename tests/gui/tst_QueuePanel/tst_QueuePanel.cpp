@@ -16,6 +16,7 @@
 #include <QAction>
 #include <QLabel>
 #include <QMimeData>
+#include <QSignalSpy>
 #include <QTableView>
 #include <QtTest>
 
@@ -135,6 +136,22 @@ private slots:
         QCOMPARE(f.queue.order(), (QList<qint64>{ a, d, b, c }));
         drop(0, 3); // a dropped between b and c
         QCOMPARE(f.queue.order(), (QList<qint64>{ d, b, a, c }));
+    }
+
+    //! Files dropped on the queue are read, never taken: only a copy is
+    //! accepted, so their source never deletes them (review 90.1).
+    void fileDropsAreCopiesNeverMoves()
+    {
+        Fixture f;
+        QMimeData mime;
+        mime.setUrls({ QUrl::fromLocalFile(QStringLiteral("/tmp/dropped.bin")) });
+        QVERIFY(!f.model()->canDropMimeData(&mime, Qt::MoveAction, -1, 0, {}));
+        QVERIFY(f.model()->canDropMimeData(&mime, Qt::CopyAction, -1, 0, {}));
+        QSignalSpy dropped(f.model(), &QueueTableModel::filesDropped);
+        QVERIFY(!f.model()->dropMimeData(&mime, Qt::MoveAction, -1, 0, {}));
+        QCOMPARE(dropped.count(), 0);
+        QVERIFY(f.model()->dropMimeData(&mime, Qt::CopyAction, -1, 0, {}));
+        QCOMPARE(dropped.count(), 1);
     }
 
     void aStaleViewIsReportedNotApplied()

@@ -51,7 +51,7 @@
 tst_CliParser                 68  Linux
 tst_FoldersMonitor            10  Linux
 tst_GoldenNzb                  4  Linux
-tst_MainWindow               254  Linux
+tst_MainWindow               255  Linux
 tst_MockNntp                   8  Linux
 tst_NntpFile                  29  Linux
 tst_OpenVpnConfigPolicy       74  Linux
@@ -62,7 +62,7 @@ tst_PostHistory               64  Linux
 tst_PostInfoTemplate          39  Linux
 tst_PostQueue                 35  Linux
 tst_PostingJobOptionsCodec    28  Linux
-tst_QueuePanel                11  Linux
+tst_QueuePanel                12  Linux
 tst_QueueScheduler            74  Linux
 tst_QueueStoreSqlite         131  Linux
 tst_PostingJobExecutor       104  Linux
@@ -97,7 +97,7 @@ tst_Yenc                      30  Linux
 tst_CliParser                 63  Darwin
 tst_FoldersMonitor            10  Darwin
 tst_GoldenNzb                  4  Darwin
-tst_MainWindow               207  Darwin
+tst_MainWindow               208  Darwin
 tst_MockNntp                   8  Darwin
 tst_NntpFile                  29  Darwin
 tst_OpenVpnConfigPolicy       74  Darwin
@@ -108,7 +108,7 @@ tst_PostHistory               64  Darwin
 tst_PostInfoTemplate          39  Darwin
 tst_PostQueue                 35  Darwin
 tst_PostingJobOptionsCodec    28  Darwin
-tst_QueuePanel                11  Darwin
+tst_QueuePanel                12  Darwin
 tst_QueueScheduler            74  Darwin
 tst_QueueStoreSqlite         131  Darwin
 tst_PostingJobExecutor        64  Darwin
@@ -142,7 +142,7 @@ tst_Yenc                      30  Darwin
 tst_CliParser                 65  Windows
 tst_FoldersMonitor            10  Windows
 tst_GoldenNzb                  4  Windows
-tst_MainWindow               231  Windows
+tst_MainWindow               232  Windows
 tst_MockNntp                   8  Windows
 tst_NntpFile                  29  Windows
 tst_OpenVpnConfigPolicy       74  Windows
@@ -153,7 +153,7 @@ tst_PostHistory               64  Windows
 tst_PostInfoTemplate          36  Windows
 tst_PostQueue                 35  Windows
 tst_PostingJobOptionsCodec    28  Windows
-tst_QueuePanel                11  Windows
+tst_QueuePanel                12  Windows
 tst_QueueScheduler            74  Windows
 tst_QueueStoreSqlite         126  Windows
 tst_PostingJobExecutor       100  Windows

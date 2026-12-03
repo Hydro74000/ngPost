@@ -496,6 +496,11 @@ bool PostingWidget::draftOptions(PostingJobOptions *options, QString *error)
     QFileInfoList files;
     bool hasFolder = false;
     _buildFilesList(files, hasFolder);
+    // One listed and gone is not left out quietly: the post is refused (90.2).
+    if (files.size() != _ui->filesList->count()) {
+        *error = tr("one of its files is no longer there");
+        return false;
+    }
     if (files.isEmpty()) {
         *error = tr("There are no existing files to post...");
         return false;

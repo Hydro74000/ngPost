@@ -7807,6 +7807,10 @@ Some Usenet indexes ask for one.</translation>
         <source>%1 is no longer there: put it back, or remove it from the list, before saving</source>
         <translation>%1 is no longer there: put it back, or remove it from the list, before saving</translation>
     </message>
+    <message>
+        <source>one of its files is no longer there</source>
+        <translation>one of its files is no longer there</translation>
+    </message>
 </context>
 <context>
     <name>QObject</name>
