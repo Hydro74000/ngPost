@@ -786,7 +786,7 @@ bool MainWindow::_currentTabTakesDrops() const
     // The Auto Posting tab, or a Quick Post tab taking files: nothing else
     // here does anything with them (91.2).
     if (_ui->postTabWidget->currentIndex() == kAutoPostTab)
-        return true;
+        return _autoPostTab->takesDrops(); // not while it monitors (92.2)
     auto *post = qobject_cast<PostingWidget *>(_ui->postTabWidget->currentWidget());
     return post && post->takesFiles();
 }

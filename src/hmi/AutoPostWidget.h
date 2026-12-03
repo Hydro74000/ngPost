@@ -67,6 +67,8 @@ public:
 
     void handleKeyEvent(QKeyEvent *keyEvent);
     void handleDropEvent(QDropEvent *e);
+    //! Files dropped here are listed: never while the folders are monitored.
+    bool takesDrops() const { return !_isMonitoring; }
 
 
     void udatePostingParams();

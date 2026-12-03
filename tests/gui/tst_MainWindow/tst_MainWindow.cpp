@@ -7207,6 +7207,27 @@ void TestMainWindow::files_dropped_on_the_window_are_copied_never_moved()
     QDragEnterEvent history(QPoint(10, 10), Qt::CopyAction, &mime, Qt::LeftButton, Qt::NoModifier);
     static_cast<QObject *>(window)->event(&history);
     QVERIFY(!history.isAccepted());
+    // The Auto Posting tab takes them, but not while it monitors (92.2).
+    window->findChild<QTabWidget *>("postTabWidget")->setCurrentIndex(1);
+    auto dragged = [&] {
+        QDragEnterEvent onAuto(QPoint(10, 10), Qt::CopyAction, &mime, Qt::LeftButton, {});
+        static_cast<QObject *>(window)->event(&onAuto);
+        return onAuto.isAccepted();
+    };
+    QVERIFY(dragged());
+    AutoPostWidget *autoTab = window->autoWidget();
+    QVERIFY(QDir().mkpath(sandbox.rootPath() + "/watched"));
+    autoTab->findChild<QLineEdit *>("autoDirEdit")->setText(sandbox.rootPath() + "/watched");
+    autoTab->findChild<QCheckBox *>("compressCB")->setChecked(true);
+    auto *monitor = autoTab->findChild<QPushButton *>("monitorButton");
+    monitor->click();
+    QVERIFY(!autoTab->takesDrops());
+    QVERIFY(!dragged());
+    QDropEvent ignored(QPointF(10, 10), Qt::CopyAction, &mime, Qt::LeftButton, {});
+    static_cast<QObject *>(window)->event(&ignored);
+    QVERIFY(!ignored.isAccepted());
+    monitor->click(); // stopped: nothing posts
+    QVERIFY(dragged());
 }
 
 // A tab closed while its post information is open (its post ended, Auto

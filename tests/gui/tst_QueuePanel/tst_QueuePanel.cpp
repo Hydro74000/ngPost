@@ -159,16 +159,19 @@ private slots:
         QSignalSpy requested(f.panel.get(), &QueuePanel::addFilesRequested);
         const QPoint at = table->viewport()->rect().center();
         const Qt::DropActions both = Qt::CopyAction | Qt::MoveAction;
-        // One whole drag, offered as `proposed`: what its move and its drop answer.
+        // One whole drag, its action proposed as a user does: Shift to move.
+        // What its move and its drop answer is what the source acts upon.
         auto dragged = [&](Qt::DropAction proposed) {
-            QDragEnterEvent enter(at, both, &mime, Qt::LeftButton, {});
-            enter.setDropAction(proposed);
+            const Qt::KeyboardModifiers keys = proposed == Qt::MoveAction ? Qt::ShiftModifier
+                                                                          : Qt::NoModifier;
+            QDragEnterEvent enter(at, both, &mime, Qt::LeftButton, keys);
+            QDragMoveEvent move(at, both, &mime, Qt::LeftButton, keys);
+            QDropEvent drop(QPointF(at), both, &mime, Qt::LeftButton, keys);
+            if (enter.proposedAction() != proposed || move.proposedAction() != proposed
+                || drop.proposedAction() != proposed)
+                return std::pair(Qt::LinkAction, Qt::LinkAction); // not what is tested
             QCoreApplication::sendEvent(table->viewport(), &enter);
-            QDragMoveEvent move(at, both, &mime, Qt::LeftButton, {});
-            move.setDropAction(proposed);
             QCoreApplication::sendEvent(table->viewport(), &move);
-            QDropEvent drop(QPointF(at), both, &mime, Qt::LeftButton, {});
-            drop.setDropAction(proposed);
             QCoreApplication::sendEvent(table->viewport(), &drop);
             return std::pair(move.isAccepted() ? move.dropAction() : Qt::IgnoreAction,
                              drop.isAccepted() ? drop.dropAction() : Qt::IgnoreAction);

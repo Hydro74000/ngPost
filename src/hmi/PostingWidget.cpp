@@ -495,14 +495,17 @@ bool PostingWidget::draftOptions(PostingJobOptions *options, QString *error)
 {
     QFileInfoList files;
     bool hasFolder = false;
-    _buildFilesList(files, hasFolder);
     // One listed and gone is not left out quietly: the post is refused, and
-    // the file named (90.2, 91.1).
-    for (int i = 0; i < _ui->filesList->count(); ++i)
-        if (!QFileInfo::exists(_ui->filesList->item(i)->text())) {
-            *error = tr("%1 is no longer there").arg(_ui->filesList->item(i)->text());
+    // the file named; in the very pass that lists what it posts (90.2, 92.1).
+    for (int i = 0; i < _ui->filesList->count(); ++i) {
+        const QFileInfo file(_ui->filesList->item(i)->text());
+        if (!file.exists()) {
+            *error = tr("%1 is no longer there").arg(file.filePath());
             return false;
         }
+        files << file;
+        hasFolder = hasFolder || file.isDir();
+    }
     if (files.isEmpty()) {
         *error = tr("There are no existing files to post...");
         return false;

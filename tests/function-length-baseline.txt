@@ -1331,6 +1331,7 @@
 5	src/hmi/AutoPostWidget.cpp	rowFinished( const QListWidgetItem * item)
 5	src/hmi/AutoPostWidget.cpp	rowSource( const QListWidgetItem * item)
 6	src/hmi/AutoPostWidget.cpp	setPassChoice( QComboBox * box , NgPost :: AutoPass pass)
+1	src/hmi/AutoPostWidget.h	AutoPostWidget::takesDrops() const
 14	src/hmi/CheckBoxCenterWidget.cpp	CheckBoxCenterWidget::CheckBoxCenterWidget( QWidget * parent , bool isChecked)
 1	src/hmi/CheckBoxCenterWidget.cpp	CheckBoxCenterWidget::isChecked() const
 1	src/hmi/CheckBoxCenterWidget.cpp	CheckBoxCenterWidget::setChecked( bool checked)
@@ -1694,7 +1695,7 @@
 4	src/hmi/PostingWidget.cpp	PostingWidget::canSubmit() const
 17	src/hmi/PostingWidget.cpp	PostingWidget::dialogScope()
 8	src/hmi/PostingWidget.cpp	PostingWidget::discardQueueEdits()
-29	src/hmi/PostingWidget.cpp	PostingWidget::draftOptions( PostingJobOptions * options , QString * error)
+32	src/hmi/PostingWidget.cpp	PostingWidget::draftOptions( PostingJobOptions * options , QString * error)
 9	src/hmi/PostingWidget.cpp	PostingWidget::handleDropEvent( QDropEvent * e)
 55	src/hmi/PostingWidget.cpp	PostingWidget::handleKeyEvent( QKeyEvent * keyEvent)
 4	src/hmi/PostingWidget.cpp	PostingWidget::hasPar2PercentageOverride() const
