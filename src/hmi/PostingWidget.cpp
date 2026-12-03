@@ -400,33 +400,28 @@ void PostingWidget::onPostFiles()
     postFiles(true);
 }
 
-void PostingWidget::postFiles(bool updateMainParams)
+PostingWidget::Submission PostingWidget::postFiles(bool updateMainParams)
 {
+    // A refusal is logged as it always was, and given back for Post All.
+    auto refused = [this](const QString &why) {
+        _hmi->logError(why);
+        return Submission{ false, why };
+    };
     if (_state == STATE::IDLE)
     {
         // Greyed button or not, a post that ran to its end is not posted again.
         if (!acceptsFiles())
-            return;
+            return { false, tr("its post has already been sent") };
         if (_ui->filesList->count() == 0)
-        {
-            _hmi->logError(tr("There are no selected files to post..."));
-            return;
-        }
+            return refused(tr("There are no selected files to post..."));
 
         QFileInfoList files;
         bool hasFolder = false;
         _buildFilesList(files, hasFolder);
         if (files.isEmpty())
-        {
-            _hmi->logError(tr("There are no existing files to post..."));
-            return;
-        }
-
+            return refused(tr("There are no existing files to post..."));
         if (hasFolder && !_ui->compressCB->isChecked())
-        {
-            _hmi->logError(tr("You can't post folders without using compression..."));
-            return;
-        }
+            return refused(tr("You can't post folders without using compression..."));
 
 
         if (updateMainParams)
@@ -445,11 +440,9 @@ void PostingWidget::postFiles(bool updateMainParams)
         if (!nzbPath.endsWith(".nzb"))
             nzbPath += ".nzb";
         if (!_confirmNzbOverwrite(nzbPath))
-            return;
-        if (_ngPost->queueEngineEnabled()) {
-            _submitToQueue(options, nzbPath, files);
-            return;
-        }
+            return { false, tr("its NZB file is kept: nothing was posted") };
+        if (_ngPost->queueEngineEnabled())
+            return _submitToQueue(options, nzbPath, files);
         // Before the job exists: an active one may compress at once.
         _supersedeStoppedAttempt();
 
@@ -467,7 +460,7 @@ void PostingWidget::postFiles(bool updateMainParams)
             _postingJob = nullptr;
             _postingFinished = false;
             setIDLE();
-            return;
+            return { false, tr("posting canceled") };
         }
 
         _ui->postButton->setText(hasStarted ? tr("Stop Posting") : tr("Cancel Posting"));
@@ -475,6 +468,7 @@ void PostingWidget::postFiles(bool updateMainParams)
                            hasStarted ? _hmi->sPostingColor : _hmi->pendingColor(),
                            hasStarted ? QIcon(_hmi->sPostingIcon) : _hmi->pendingIcon(),
                            _postingJob->nzbName());
+        return { true, {} };
     }
     else  if (_state == STATE::POSTING)
     {
@@ -488,6 +482,7 @@ void PostingWidget::postFiles(bool updateMainParams)
             emit _postingJob->stopPosting();
         emit submissionEligibilityChanged();
     }
+    return {};
 }
 
 
@@ -1310,9 +1305,9 @@ void PostingWidget::_activatePosting()
     emit submissionEligibilityChanged();
 }
 
-void PostingWidget::_submitToQueue(const PostingJobOptions &options,
-                                   const QString &nzbPath,
-                                   const QFileInfoList &files)
+PostingWidget::Submission PostingWidget::_submitToQueue(const PostingJobOptions &options,
+                                                        const QString &nzbPath,
+                                                        const QFileInfoList &files)
 {
     PostingJobOptions filled = options;
     _fillJobOptions(filled, nzbPath, files);
@@ -1320,8 +1315,8 @@ void PostingWidget::_submitToQueue(const PostingJobOptions &options,
                                                                 queue::Origin::Quick,
                                                                 jobNumber(),
                                                                 this);
-    if (!admission.accepted)
-        return; // the form stays as it is: nothing was submitted
+    if (!admission.accepted) // the form stays as it is: nothing was submitted
+        return { false, admission.error };
     // Durable now: a stopped attempt of this tab may give way. The queue
     // starts nothing before the event loop runs again.
     _supersedeStoppedAttempt();
@@ -1339,8 +1334,13 @@ void PostingWidget::_submitToQueue(const PostingJobOptions &options,
     emit submissionEligibilityChanged();
     // The head starts now, as a click always did; the rest waits its turn.
     _ngPost->startQueuedWork();
+    // Paused by a restoration, its banner hidden or never shown: a post is
+    // queued without a question, and says so; Post All asked (arbitrage 79.6).
+    if (_ngPost->queuePausedByRestoration() && !_hmi->submittingAll())
+        _hmi->log(tr("Added to the queue, which stays paused: resume the queue to send it."));
     // Its tab prepared it: the queue runs it now (D12, lot C7a.6).
     _hmi->detachQueuedTab(this, admission.postId);
+    return { true, {} };
 }
 
 void PostingWidget::attachQueuedResume(qint64 postId,

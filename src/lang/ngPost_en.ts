@@ -2451,6 +2451,48 @@ The log tells why; resuming the posts tries again.</translation>
         <source>Not added to the queue: %1</source>
         <translation>Not added to the queue: %1</translation>
     </message>
+    <message>
+        <source>The restored queue is paused</source>
+        <translation>The restored queue is paused</translation>
+    </message>
+    <message>
+        <source>Posts left by an earlier session wait in the queue, which is paused.
+Resume it and post all the tabs, or add them to the queue while it stays paused?</source>
+        <translation>Posts left by an earlier session wait in the queue, which is paused.
+Resume it and post all the tabs, or add them to the queue while it stays paused?</translation>
+    </message>
+    <message>
+        <source>Resume and post all</source>
+        <translation>Resume and post all</translation>
+    </message>
+    <message>
+        <source>Queue them, keeping the pause</source>
+        <translation>Queue them, keeping the pause</translation>
+    </message>
+    <message>
+        <source>every post was stopped</source>
+        <translation>every post was stopped</translation>
+    </message>
+    <message>
+        <source>its tab changed meanwhile</source>
+        <translation>its tab changed meanwhile</translation>
+    </message>
+    <message>
+        <source>Post all tabs: %1 added to the queue, %2 refused, %3 not handled</source>
+        <translation>Post all tabs: %1 added to the queue, %2 refused, %3 not handled</translation>
+    </message>
+    <message>
+        <source>see the messages above</source>
+        <translation>see the messages above</translation>
+    </message>
+    <message>
+        <source>Not handled (%1): %2</source>
+        <translation>Not handled (%1): %2</translation>
+    </message>
+    <message>
+        <source>The queue stays paused: resume it to send them.</source>
+        <translation>The queue stays paused: resume it to send them.</translation>
+    </message>
 </context>
 <context>
     <name>NgPost</name>
@@ -7810,6 +7852,22 @@ Some Usenet indexes ask for one.</translation>
     <message>
         <source>%1 is no longer there</source>
         <translation>%1 is no longer there</translation>
+    </message>
+    <message>
+        <source>its post has already been sent</source>
+        <translation>its post has already been sent</translation>
+    </message>
+    <message>
+        <source>its NZB file is kept: nothing was posted</source>
+        <translation>its NZB file is kept: nothing was posted</translation>
+    </message>
+    <message>
+        <source>posting canceled</source>
+        <translation>posting canceled</translation>
+    </message>
+    <message>
+        <source>Added to the queue, which stays paused: resume the queue to send it.</source>
+        <translation>Added to the queue, which stays paused: resume the queue to send it.</translation>
     </message>
 </context>
 <context>

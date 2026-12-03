@@ -2463,6 +2463,48 @@ Das Protokoll nennt den Grund; das Fortsetzen der Posts versucht es erneut.</tra
         <source>Not added to the queue: %1</source>
         <translation>Nicht zur Warteschlange hinzugefügt: %1</translation>
     </message>
+    <message>
+        <source>The restored queue is paused</source>
+        <translation>Die wiederhergestellte Warteschlange ist pausiert</translation>
+    </message>
+    <message>
+        <source>Posts left by an earlier session wait in the queue, which is paused.
+Resume it and post all the tabs, or add them to the queue while it stays paused?</source>
+        <translation>Von einer früheren Sitzung hinterlassene Beiträge warten in der Warteschlange, die pausiert ist.
+Sie fortsetzen und alle Tabs posten, oder sie zur Warteschlange hinzufügen, während sie pausiert bleibt?</translation>
+    </message>
+    <message>
+        <source>Resume and post all</source>
+        <translation>Fortsetzen und alle posten</translation>
+    </message>
+    <message>
+        <source>Queue them, keeping the pause</source>
+        <translation>In die Warteschlange, Pause beibehalten</translation>
+    </message>
+    <message>
+        <source>every post was stopped</source>
+        <translation>alle Beiträge wurden gestoppt</translation>
+    </message>
+    <message>
+        <source>its tab changed meanwhile</source>
+        <translation>sein Tab hat sich inzwischen geändert</translation>
+    </message>
+    <message>
+        <source>Post all tabs: %1 added to the queue, %2 refused, %3 not handled</source>
+        <translation>Alle Tabs posten: %1 zur Warteschlange hinzugefügt, %2 abgelehnt, %3 nicht bearbeitet</translation>
+    </message>
+    <message>
+        <source>see the messages above</source>
+        <translation>siehe die Meldungen oben</translation>
+    </message>
+    <message>
+        <source>Not handled (%1): %2</source>
+        <translation>Nicht bearbeitet (%1): %2</translation>
+    </message>
+    <message>
+        <source>The queue stays paused: resume it to send them.</source>
+        <translation>Die Warteschlange bleibt pausiert: Setzen Sie sie fort, um sie zu senden.</translation>
+    </message>
 </context>
 <context>
     <name>NgPost</name>
@@ -7843,6 +7885,22 @@ Manche Usenet-Indexe verlangen eine.</translation>
     <message>
         <source>%1 is no longer there</source>
         <translation>%1 ist nicht mehr vorhanden</translation>
+    </message>
+    <message>
+        <source>its post has already been sent</source>
+        <translation>sein Beitrag wurde bereits gesendet</translation>
+    </message>
+    <message>
+        <source>its NZB file is kept: nothing was posted</source>
+        <translation>seine NZB-Datei bleibt erhalten: nichts wurde gepostet</translation>
+    </message>
+    <message>
+        <source>posting canceled</source>
+        <translation>Posten abgebrochen</translation>
+    </message>
+    <message>
+        <source>Added to the queue, which stays paused: resume the queue to send it.</source>
+        <translation>Zur Warteschlange hinzugefügt, die pausiert bleibt: Setzen Sie die Warteschlange fort, um ihn zu senden.</translation>
     </message>
 </context>
 <context>

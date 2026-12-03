@@ -1265,6 +1265,9 @@ public:
     //! The restoration banner: a lot restored paused, as QUEUE_RESTORE = ask
     //! does with a window, not answered yet.
     bool restoreBannerWanted() const;
+    //! Paused by a restoration, not by the user: only the user takes it up,
+    //! banner shown or not (QUEUE_RESTORE = paused has none; lot C7a.7c).
+    bool queuePausedByRestoration() const { return _queueRestorePaused; }
     //! A "post now" an earlier session asked was dropped as its lot came
     //! back: the banner says so (review 66c.7).
     bool restoreIntentDropped() const { return _restoreIntentDropped; }

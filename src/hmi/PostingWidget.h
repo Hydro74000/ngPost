@@ -247,7 +247,13 @@ public:
     void setNzbPassword(const QString &pass);
     void setPackingAuto(bool enabled, const QStringList &keys);
 
-    void postFiles(bool updateMainParams);
+    //! What a click on Post came to, for Post All's summary (lot C7a.7c).
+    struct Submission
+    {
+        bool admitted = false;
+        QString why; //!< why not, when it was not
+    };
+    Submission postFiles(bool updateMainParams);
     bool canSubmit() const;
     //! Folder of this post's nzb file, empty while it has none.
     QString nzbFolder() const;
@@ -324,9 +330,9 @@ private:
     void _activatePosting();
     void _handlePostingJobDone();
     void _attachResumeJob(PostingJob *job, const QFileInfoList &files, bool hasStarted);
-    void _submitToQueue(const PostingJobOptions &options,
-                        const QString &nzbPath,
-                        const QFileInfoList &files);
+    Submission _submitToQueue(const PostingJobOptions &options,
+                              const QString &nzbPath,
+                              const QFileInfoList &files);
     bool _highlightFirstPendingFile();
     void _clearActivePostingHighlights();
     //! The configured password when there is one, else a draw if \a genPass.

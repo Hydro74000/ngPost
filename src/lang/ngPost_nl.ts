@@ -2464,6 +2464,48 @@ Het logboek vertelt waarom; het hervatten van de posts probeert het opnieuw.</tr
         <source>Not added to the queue: %1</source>
         <translation>Niet aan de wachtrij toegevoegd: %1</translation>
     </message>
+    <message>
+        <source>The restored queue is paused</source>
+        <translation>De herstelde wachtrij is gepauzeerd</translation>
+    </message>
+    <message>
+        <source>Posts left by an earlier session wait in the queue, which is paused.
+Resume it and post all the tabs, or add them to the queue while it stays paused?</source>
+        <translation>Posts van een eerdere sessie wachten in de wachtrij, die gepauzeerd is.
+De wachtrij hervatten en alle tabbladen posten, of ze toevoegen terwijl de wachtrij gepauzeerd blijft?</translation>
+    </message>
+    <message>
+        <source>Resume and post all</source>
+        <translation>Hervatten en alles posten</translation>
+    </message>
+    <message>
+        <source>Queue them, keeping the pause</source>
+        <translation>In de wachtrij, pauze behouden</translation>
+    </message>
+    <message>
+        <source>every post was stopped</source>
+        <translation>alle posts zijn gestopt</translation>
+    </message>
+    <message>
+        <source>its tab changed meanwhile</source>
+        <translation>het tabblad is intussen gewijzigd</translation>
+    </message>
+    <message>
+        <source>Post all tabs: %1 added to the queue, %2 refused, %3 not handled</source>
+        <translation>Alle tabbladen posten: %1 toegevoegd aan de wachtrij, %2 geweigerd, %3 niet behandeld</translation>
+    </message>
+    <message>
+        <source>see the messages above</source>
+        <translation>zie de berichten hierboven</translation>
+    </message>
+    <message>
+        <source>Not handled (%1): %2</source>
+        <translation>Niet behandeld (%1): %2</translation>
+    </message>
+    <message>
+        <source>The queue stays paused: resume it to send them.</source>
+        <translation>De wachtrij blijft gepauzeerd: hervat hem om ze te verzenden.</translation>
+    </message>
 </context>
 <context>
     <name>NgPost</name>
@@ -7848,6 +7890,22 @@ Sommige Usenet-indexen vragen erom.</translation>
     <message>
         <source>%1 is no longer there</source>
         <translation>%1 is er niet meer</translation>
+    </message>
+    <message>
+        <source>its post has already been sent</source>
+        <translation>de post is al verzonden</translation>
+    </message>
+    <message>
+        <source>its NZB file is kept: nothing was posted</source>
+        <translation>het NZB-bestand blijft behouden: er is niets gepost</translation>
+    </message>
+    <message>
+        <source>posting canceled</source>
+        <translation>posten geannuleerd</translation>
+    </message>
+    <message>
+        <source>Added to the queue, which stays paused: resume the queue to send it.</source>
+        <translation>Toegevoegd aan de wachtrij, die gepauzeerd blijft: hervat de wachtrij om hem te verzenden.</translation>
     </message>
 </context>
 <context>

@@ -288,6 +288,8 @@ private slots:
     void servers_replaced_while_posting_stay_until_nothing_posts();
     void files_dropped_on_the_queue_become_posts();
     void files_dropped_on_the_window_are_copied_never_moved();
+    void post_all_with_a_restored_paused_queue_asks_once_data();
+    void post_all_with_a_restored_paused_queue_asks_once();
     void a_blocked_post_says_why_and_is_tried_again();
     void a_restored_queue_asks_in_the_drawer_data();
     void a_restored_queue_asks_in_the_drawer();
@@ -7228,6 +7230,165 @@ void TestMainWindow::files_dropped_on_the_window_are_copied_never_moved()
     QVERIFY(!ignored.isAccepted());
     monitor->click(); // stopped: nothing posts
     QVERIFY(dragged());
+}
+
+// Post All while a restored queue is paused (lot C7a.7c, arbitrage 79.6-79.7):
+// one question for all the tabs, each admitted or refused on its own and said
+// in a summary; a stop during the admissions leaves the rest unhandled and the
+// queue not resumed; a single Post asks nothing and says the queue stays paused.
+void TestMainWindow::post_all_with_a_restored_paused_queue_asks_once_data()
+{
+    QTest::addColumn<QString>("answer");
+    QTest::newRow("resume") << "Resume and post all";
+    QTest::newRow("keep") << "Queue them, keeping the pause";
+    QTest::newRow("cancel") << QString();
+    QTest::newRow("stopped") << "Resume and post all";
+}
+
+void TestMainWindow::post_all_with_a_restored_paused_queue_asks_once()
+{
+    if (qEnvironmentVariable("NGPOST_QUEUE_ENGINE") != QLatin1String("1"))
+        QSKIP("a restored queue is the queue engine's");
+    QFETCH(QString, answer);
+    const QByteArray row(QTest::currentDataTag());
+    HomeSandbox sandbox;
+    ngpost::tests::MockNntpServer mock;
+    QVERIFY(mock.start({ "--slow-mode-ms", "150" }));
+    const auto root = sandbox.rootPath();
+    const QString conf = QString("GROUPS = alt.binaries.test\nthread = 1\nnzbPath = %1\n"
+                                 "[server]\nhost = 127.0.0.1\nport = %2\nssl = false\n"
+                                 "connection = 1\n")
+                             .arg(root)
+                             .arg(mock.port());
+    auto make = [&root](const QString &name) {
+        QFile file(root + "/" + name);
+        if (file.open(QIODevice::WriteOnly))
+            file.write(QByteArray(32000, 'p'));
+        return file.fileName();
+    };
+    int argc = 1;
+    QByteArray arg0("tst_MainWindow");
+    char *argv[] = { arg0.data(), nullptr };
+    {
+        // An earlier session left one post queued, paused before it started.
+        QFile file(PathHelper::configFilePath());
+        QVERIFY(file.open(QIODevice::WriteOnly | QIODevice::Text));
+        file.write(conf.toUtf8());
+        file.close();
+        auto earlier = std::make_unique<NgPost>(argc, argv);
+        QVERIFY(earlier->parseDefaultConfig().isEmpty());
+        PostingJobOptions options;
+        options.files = { QFileInfo(make("restored.bin")) };
+        options.inputPaths = { options.files.first().absoluteFilePath() };
+        options.nzbFilePath = root + "/restored.nzb";
+        options.grpList = { "alt.binaries.test" };
+        options.from = "poster@example.invalid";
+        options.articleSizeBytes = 16384;
+        QVERIFY(earlier->admitPost(options, queue::Origin::Cli).accepted);
+        earlier->postQueue()->setPaused(true);
+    }
+    NgPost ngPost(argc, argv);
+    QString error;
+    auto *window = bootWindow(ngPost, conf, &error);
+    QVERIFY2(window, qPrintable(error));
+    ngPost.restorePersistedQueueForTest(true);
+    QTRY_VERIFY_WITH_TIMEOUT(window->queuePanel() != nullptr, 10000);
+    QVERIFY(ngPost.queuePausedByRestoration());
+    queue::PostQueue *queue = ngPost.postQueue();
+    QCOMPARE(queue->order().size(), 1);
+    auto *log = window->findChild<QTextBrowser *>("logBrowser");
+
+    // Two posts ready, and a folder without compression, refused.
+    QPointer<PostingWidget> first = window->addNewQuickTab();
+    first->addPath(make("all-a.bin"), 0);
+    QPointer<PostingWidget> second = window->addNewQuickTab();
+    second->addPath(make("all-b.bin"), 0);
+    QVERIFY(QDir().mkpath(root + "/all-folder"));
+    make("all-folder/inside.bin");
+    QPointer<PostingWidget> folder = window->addNewQuickTab();
+    folder->findChild<QCheckBox *>("compressCB")->setChecked(false);
+    folder->addPath(root + "/all-folder", 0, true);
+    if (row == "stopped") {
+        // Every post stopped while the first one is admitted.
+        bool once = false;
+        ngPost.setDuringAdmissionQuestionForTest([&ngPost, &once] {
+            if (!std::exchange(once, true))
+                ngPost.cancelAllPostingJobs();
+        });
+    }
+    int asked = 0;
+    QString other; // any other question
+    QTimer modal;
+    connect(&modal, &QTimer::timeout, window, [&] {
+        auto *box = qobject_cast<QMessageBox *>(QApplication::activeModalWidget());
+        if (!box)
+            return;
+        if (box->objectName() != QLatin1String("postAllRestoredBox")) {
+            other = box->text();
+            return box->reject();
+        }
+        ++asked;
+        const auto shots = qEnvironmentVariable("NGPOST_TEST_SCREENSHOT_DIR");
+        if (!shots.isEmpty() && QDir().mkpath(shots))
+            box->grab().save(shots + "/post-all-restored-question.png");
+        for (QAbstractButton *button : box->buttons())
+            if (button->text() == answer
+                || (answer.isEmpty() && box->buttonRole(button) == QMessageBox::RejectRole))
+                return button->click();
+    });
+    modal.start(5);
+    auto *postAll = window->findChild<QPushButton *>("postAllTabsButton");
+    QTRY_VERIFY_WITH_TIMEOUT(postAll->isEnabled(), 5000);
+    postAll->click();
+    QCOMPARE(asked, 1);
+    QVERIFY2(other.isEmpty(), qPrintable(other));
+    const QString said = log->toPlainText();
+    QVERIFY(!said.contains("which stays paused")); // each tab leaves it to the summary
+    if (row == "cancel") {
+        QCOMPARE(queue->order().size(), 1); // nothing posted, nothing resumed
+        QVERIFY(ngPost.queuePausedByRestoration());
+        QVERIFY(first->canSubmit() && second->canSubmit());
+        modal.stop();
+        return;
+    }
+    if (row == "stopped") {
+        QVERIFY2(said.contains("2 not handled"), qPrintable(said));
+        QVERIFY(said.contains("every post was stopped"));
+        modal.stop();
+        ngPost.setDuringAdmissionQuestionForTest({});
+        return;
+    }
+    QVERIFY2(said.contains("Post all tabs: 2 added to the queue, 1 refused, 0 not handled"),
+             qPrintable(said));
+    QVERIFY(said.contains(QString("Not added to the queue (%1 #%2): You can't post folders")
+                              .arg(NgPost::quickJobName())
+                              .arg(folder->displayNumber())));
+    QCOMPARE(queue->order().size(), 3);
+    if (row == "resume") {
+        QVERIFY(!ngPost.queuePausedByRestoration());
+        QVERIFY(!queue->isPaused());
+        modal.stop();
+        queue->setPaused(true); // nothing more is sent before the end
+        return;
+    }
+    QVERIFY(ngPost.queuePausedByRestoration());
+    QVERIFY(said.contains("The queue stays paused"));
+    // Still paused: a single Post asks nothing, and says so.
+    QPointer<PostingWidget> single = window->addNewQuickTab();
+    single->addPath(make("single.bin"), 0);
+    single->findChild<QPushButton *>("postButton")->click();
+    modal.stop();
+    QCOMPARE(asked, 1);
+    QCOMPARE(queue->order().size(), 4);
+    QVERIFY(log->toPlainText().contains("Added to the queue, which stays paused"));
+    const auto shots = qEnvironmentVariable("NGPOST_TEST_SCREENSHOT_DIR");
+    if (!shots.isEmpty() && QDir().mkpath(shots)) {
+        window->resize(1100, 760);
+        window->show();
+        window->findChild<QTabWidget *>("postTabWidget")->setCurrentWidget(window->queueTab());
+        QTest::qWait(200);
+        QVERIFY(window->grab().save(shots + "/post-all-restored-after.png"));
+    }
 }
 
 // A tab closed while its post information is open (its post ended, Auto

@@ -2462,6 +2462,48 @@ El registro indica el motivo; reanudar las publicaciones lo reintenta.</translat
         <source>Not added to the queue: %1</source>
         <translation>No añadido a la cola: %1</translation>
     </message>
+    <message>
+        <source>The restored queue is paused</source>
+        <translation>La cola restaurada está en pausa</translation>
+    </message>
+    <message>
+        <source>Posts left by an earlier session wait in the queue, which is paused.
+Resume it and post all the tabs, or add them to the queue while it stays paused?</source>
+        <translation>Publicaciones dejadas por una sesión anterior esperan en la cola, que está en pausa.
+¿Reanudarla y publicar todas las pestañas, o añadirlas a la cola mientras sigue en pausa?</translation>
+    </message>
+    <message>
+        <source>Resume and post all</source>
+        <translation>Reanudar y publicar todo</translation>
+    </message>
+    <message>
+        <source>Queue them, keeping the pause</source>
+        <translation>Ponerlas en cola, manteniendo la pausa</translation>
+    </message>
+    <message>
+        <source>every post was stopped</source>
+        <translation>se detuvieron todas las publicaciones</translation>
+    </message>
+    <message>
+        <source>its tab changed meanwhile</source>
+        <translation>su pestaña cambió mientras tanto</translation>
+    </message>
+    <message>
+        <source>Post all tabs: %1 added to the queue, %2 refused, %3 not handled</source>
+        <translation>Publicar todas las pestañas: %1 añadidas a la cola, %2 rechazadas, %3 sin tratar</translation>
+    </message>
+    <message>
+        <source>see the messages above</source>
+        <translation>vea los mensajes anteriores</translation>
+    </message>
+    <message>
+        <source>Not handled (%1): %2</source>
+        <translation>Sin tratar (%1): %2</translation>
+    </message>
+    <message>
+        <source>The queue stays paused: resume it to send them.</source>
+        <translation>La cola sigue en pausa: reanúdela para enviarlas.</translation>
+    </message>
 </context>
 <context>
     <name>NgPost</name>
@@ -7844,6 +7886,22 @@ Algunos índices de Usenet lo piden.</translation>
     <message>
         <source>%1 is no longer there</source>
         <translation>%1 ya no está</translation>
+    </message>
+    <message>
+        <source>its post has already been sent</source>
+        <translation>su publicación ya se envió</translation>
+    </message>
+    <message>
+        <source>its NZB file is kept: nothing was posted</source>
+        <translation>se conserva su archivo NZB: no se publicó nada</translation>
+    </message>
+    <message>
+        <source>posting canceled</source>
+        <translation>publicación cancelada</translation>
+    </message>
+    <message>
+        <source>Added to the queue, which stays paused: resume the queue to send it.</source>
+        <translation>Añadido a la cola, que sigue en pausa: reanude la cola para enviarlo.</translation>
     </message>
 </context>
 <context>

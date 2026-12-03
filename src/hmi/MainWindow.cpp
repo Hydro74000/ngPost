@@ -3106,30 +3106,86 @@ void MainWindow::onPostAllTabs()
     {
         QScopedValueRollback<bool> guard(_submittingAll, true);
         updatePostAllButton();
-        _submitPreparedTabs();
+        const PostAllRestore restore = _askRestoredQueueForPostAll();
+        if (restore != PostAllRestore::Cancel) // Cancel: nothing posted, nothing resumed
+            _submitPreparedTabs(restore);
     }
     updatePostAllButton();
 }
 
-void MainWindow::_submitPreparedTabs()
+MainWindow::PostAllRestore MainWindow::_askRestoredQueueForPostAll()
+{
+    // Asked once for all the tabs; a single Post is queued and says so (79.6).
+    if (!_ngPost->queuePausedByRestoration())
+        return PostAllRestore::NotAsked;
+    const auto hold = _ngPost->holdShutdown();
+    QMessageBox box(QMessageBox::Question,
+                    tr("The restored queue is paused"),
+                    tr("Posts left by an earlier session wait in the queue, which is paused.\n"
+                       "Resume it and post all the tabs, or add them to the queue while it "
+                       "stays paused?"),
+                    QMessageBox::NoButton,
+                    this);
+    box.setObjectName(QStringLiteral("postAllRestoredBox"));
+    QPushButton *resume = box.addButton(tr("Resume and post all"), QMessageBox::AcceptRole);
+    QPushButton *keep = box.addButton(tr("Queue them, keeping the pause"), QMessageBox::ActionRole);
+    box.addButton(QMessageBox::Cancel);
+    box.setDefaultButton(keep); // nothing starts that was not asked for
+    box.exec();
+    if (box.clickedButton() == resume)
+        return PostAllRestore::Resume;
+    return box.clickedButton() == keep ? PostAllRestore::KeepPaused : PostAllRestore::Cancel;
+}
+
+void MainWindow::_submitPreparedTabs(PostAllRestore restore)
 {
     const quint64 generation = _ngPost->_postingCancelGeneration;
-    QList<QPointer<PostingWidget>> posts;
+    QList<QPair<QPointer<PostingWidget>, QString>>
+        posts; // each with its name, kept for the summary
     for (auto *post : _postingWidgets())
         if (post->canSubmit())
-            posts << post;
+            posts.append(
+                { post, QString("%1 #%2").arg(NgPost::quickJobName()).arg(post->displayNumber()) });
     // Show the first post at once: the queue only switches tabs when it moves
     // on to the next job, so the first one would stay out of view until then.
     if (!posts.isEmpty())
-        _ui->postTabWidget->setCurrentWidget(posts.first());
+        _ui->postTabWidget->setCurrentWidget(posts.first().first);
     updateServers();
     updateParams();
-    for (const auto &post : posts) {
+    // In tab order, each on its own: one refused never undoes another (79.7).
+    PostAllSummary summary;
+    for (const auto &[post, name] : std::as_const(posts)) {
         if (generation != _ngPost->_postingCancelGeneration)
-            break;
-        if (post && post->canSubmit())
-            post->postFiles(false);
+            summary.untouched.append({ name, tr("every post was stopped") });
+        else if (!post || !post->canSubmit())
+            summary.untouched.append({ name, tr("its tab changed meanwhile") });
+        else if (const PostingWidget::Submission submitted = post->postFiles(false);
+                 submitted.admitted)
+            ++summary.admitted;
+        else
+            summary.refused.append({ name, submitted.why });
     }
+    if (_ngPost->queueEngineEnabled())
+        _logPostAllSummary(summary, restore);
+    // Resumed once all are in, unless a stop came meanwhile; a resume that
+    // fails says why and leaves them queued.
+    if (restore == PostAllRestore::Resume && generation == _ngPost->_postingCancelGeneration)
+        _ngPost->resume();
+}
+
+void MainWindow::_logPostAllSummary(const PostAllSummary &summary, PostAllRestore restore) const
+{
+    log(tr("Post all tabs: %1 added to the queue, %2 refused, %3 not handled")
+            .arg(summary.admitted)
+            .arg(summary.refused.size())
+            .arg(summary.untouched.size()));
+    for (const auto &[name, why] : summary.refused)
+        logError(tr("Not added to the queue (%1): %2")
+                     .arg(name, why.isEmpty() ? tr("see the messages above") : why));
+    for (const auto &[name, why] : summary.untouched)
+        logError(tr("Not handled (%1): %2").arg(name, why));
+    if (restore == PostAllRestore::KeepPaused && summary.admitted > 0)
+        log(tr("The queue stays paused: resume it to send them."));
 }
 
 void MainWindow::onSaveConfig()

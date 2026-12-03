@@ -2463,6 +2463,48 @@ The log tells why; resuming the posts tries again.</source>
         <source>Not added to the queue: %1</source>
         <translation>未添加到队列：%1</translation>
     </message>
+    <message>
+        <source>The restored queue is paused</source>
+        <translation>恢复的队列已暂停</translation>
+    </message>
+    <message>
+        <source>Posts left by an earlier session wait in the queue, which is paused.
+Resume it and post all the tabs, or add them to the queue while it stays paused?</source>
+        <translation>上一个会话留下的帖子正在已暂停的队列中等待。
+恢复队列并发布所有标签页，还是在队列保持暂停时将它们加入队列？</translation>
+    </message>
+    <message>
+        <source>Resume and post all</source>
+        <translation>恢复并全部发布</translation>
+    </message>
+    <message>
+        <source>Queue them, keeping the pause</source>
+        <translation>加入队列，保持暂停</translation>
+    </message>
+    <message>
+        <source>every post was stopped</source>
+        <translation>所有帖子都已停止</translation>
+    </message>
+    <message>
+        <source>its tab changed meanwhile</source>
+        <translation>其标签页在此期间已更改</translation>
+    </message>
+    <message>
+        <source>Post all tabs: %1 added to the queue, %2 refused, %3 not handled</source>
+        <translation>发布所有标签页：%1 个已加入队列，%2 个被拒绝，%3 个未处理</translation>
+    </message>
+    <message>
+        <source>see the messages above</source>
+        <translation>请参阅上方消息</translation>
+    </message>
+    <message>
+        <source>Not handled (%1): %2</source>
+        <translation>未处理（%1）：%2</translation>
+    </message>
+    <message>
+        <source>The queue stays paused: resume it to send them.</source>
+        <translation>队列仍处于暂停状态：恢复队列即可发送。</translation>
+    </message>
 </context>
 <context>
     <name>NgPost</name>
@@ -7844,6 +7886,22 @@ Some Usenet indexes ask for one.</source>
     <message>
         <source>%1 is no longer there</source>
         <translation>%1 已不存在</translation>
+    </message>
+    <message>
+        <source>its post has already been sent</source>
+        <translation>其帖子已发送</translation>
+    </message>
+    <message>
+        <source>its NZB file is kept: nothing was posted</source>
+        <translation>保留其 NZB 文件：未发布任何内容</translation>
+    </message>
+    <message>
+        <source>posting canceled</source>
+        <translation>已取消发布</translation>
+    </message>
+    <message>
+        <source>Added to the queue, which stays paused: resume the queue to send it.</source>
+        <translation>已加入队列，队列仍处于暂停状态：恢复队列即可发送。</translation>
     </message>
 </context>
 <context>

@@ -107,7 +107,22 @@ private:
     void _refreshNewQuickTab();
     QPushButton *_addPostingControl(QHBoxLayout *layout, const char *name, const QIcon &icon);
     void _retranslate();
-    void _submitPreparedTabs();
+    //! Post All during a restoration pause: one question (arbitrage 79.6).
+    enum class PostAllRestore {
+        NotAsked,
+        Resume,
+        KeepPaused,
+        Cancel
+    };
+    PostAllRestore _askRestoredQueueForPostAll();
+    void _submitPreparedTabs(PostAllRestore restore);
+    struct PostAllSummary
+    {
+        int admitted = 0;
+        QList<QPair<QString, QString>> refused;   //!< tab, why
+        QList<QPair<QString, QString>> untouched; //!< tab, why it was not handled
+    };
+    void _logPostAllSummary(const PostAllSummary &summary, PostAllRestore restore) const;
     //! The release announced last: the status-bar link reopens its popup.
     QString _updateTag, _updateNotes;
     QUrl _updateReleasePage;
@@ -251,6 +266,8 @@ public:
     ~MainWindow() override;
 
     void init(NgPost *ngPost);
+    //! Post All is submitting its tabs: each tab leaves the summary to it.
+    bool submittingAll() const { return _submittingAll; }
     //! Index of the "Use VPN" column in sServerListHeaders. Named rather than
     //! written as a literal 4 because the column is hidden wholesale where
     //! there is no VPN, and an off-by-one there would quietly hide the user's

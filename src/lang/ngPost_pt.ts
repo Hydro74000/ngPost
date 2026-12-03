@@ -2462,6 +2462,48 @@ O registo indica o motivo; retomar as publicações tenta novamente.</translatio
         <source>Not added to the queue: %1</source>
         <translation>Não adicionado à fila: %1</translation>
     </message>
+    <message>
+        <source>The restored queue is paused</source>
+        <translation>A fila restaurada está em pausa</translation>
+    </message>
+    <message>
+        <source>Posts left by an earlier session wait in the queue, which is paused.
+Resume it and post all the tabs, or add them to the queue while it stays paused?</source>
+        <translation>Publicações deixadas por uma sessão anterior esperam na fila, que está em pausa.
+Retomá-la e publicar todos os separadores, ou adicioná-los à fila enquanto continua em pausa?</translation>
+    </message>
+    <message>
+        <source>Resume and post all</source>
+        <translation>Retomar e publicar tudo</translation>
+    </message>
+    <message>
+        <source>Queue them, keeping the pause</source>
+        <translation>Colocá-las na fila, mantendo a pausa</translation>
+    </message>
+    <message>
+        <source>every post was stopped</source>
+        <translation>todas as publicações foram paradas</translation>
+    </message>
+    <message>
+        <source>its tab changed meanwhile</source>
+        <translation>o seu separador mudou entretanto</translation>
+    </message>
+    <message>
+        <source>Post all tabs: %1 added to the queue, %2 refused, %3 not handled</source>
+        <translation>Publicar todos os separadores: %1 adicionados à fila, %2 recusados, %3 não tratados</translation>
+    </message>
+    <message>
+        <source>see the messages above</source>
+        <translation>veja as mensagens acima</translation>
+    </message>
+    <message>
+        <source>Not handled (%1): %2</source>
+        <translation>Não tratado (%1): %2</translation>
+    </message>
+    <message>
+        <source>The queue stays paused: resume it to send them.</source>
+        <translation>A fila continua em pausa: retome-a para as enviar.</translation>
+    </message>
 </context>
 <context>
     <name>NgPost</name>
@@ -7843,6 +7885,22 @@ Alguns índices Usenet pedem um.</translation>
     <message>
         <source>%1 is no longer there</source>
         <translation>%1 já não existe</translation>
+    </message>
+    <message>
+        <source>its post has already been sent</source>
+        <translation>a sua publicação já foi enviada</translation>
+    </message>
+    <message>
+        <source>its NZB file is kept: nothing was posted</source>
+        <translation>o ficheiro NZB é mantido: nada foi publicado</translation>
+    </message>
+    <message>
+        <source>posting canceled</source>
+        <translation>publicação cancelada</translation>
+    </message>
+    <message>
+        <source>Added to the queue, which stays paused: resume the queue to send it.</source>
+        <translation>Adicionado à fila, que continua em pausa: retome a fila para o enviar.</translation>
     </message>
 </context>
 <context>

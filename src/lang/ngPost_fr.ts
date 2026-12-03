@@ -2453,6 +2453,48 @@ Le journal en donne la raison ; reprendre les posts réessaie.</translation>
         <source>Not added to the queue: %1</source>
         <translation>Non ajouté à la file : %1</translation>
     </message>
+    <message>
+        <source>The restored queue is paused</source>
+        <translation>La file restaurée est en pause</translation>
+    </message>
+    <message>
+        <source>Posts left by an earlier session wait in the queue, which is paused.
+Resume it and post all the tabs, or add them to the queue while it stays paused?</source>
+        <translation>Des posts laissés par une session précédente attendent dans la file, qui est en pause.
+La reprendre et poster tous les onglets, ou les ajouter à la file en la laissant en pause ?</translation>
+    </message>
+    <message>
+        <source>Resume and post all</source>
+        <translation>Reprendre et tout poster</translation>
+    </message>
+    <message>
+        <source>Queue them, keeping the pause</source>
+        <translation>Les mettre en file, en gardant la pause</translation>
+    </message>
+    <message>
+        <source>every post was stopped</source>
+        <translation>tous les posts ont été arrêtés</translation>
+    </message>
+    <message>
+        <source>its tab changed meanwhile</source>
+        <translation>son onglet a changé entre-temps</translation>
+    </message>
+    <message>
+        <source>Post all tabs: %1 added to the queue, %2 refused, %3 not handled</source>
+        <translation>Poster tous les onglets : %1 ajoutés à la file, %2 refusés, %3 non traités</translation>
+    </message>
+    <message>
+        <source>see the messages above</source>
+        <translation>voir les messages ci-dessus</translation>
+    </message>
+    <message>
+        <source>Not handled (%1): %2</source>
+        <translation>Non traité (%1) : %2</translation>
+    </message>
+    <message>
+        <source>The queue stays paused: resume it to send them.</source>
+        <translation>La file reste en pause : reprenez-la pour les envoyer.</translation>
+    </message>
 </context>
 <context>
     <name>NgPost</name>
@@ -7833,6 +7875,22 @@ Certains index Usenet en demandent un.</translation>
     <message>
         <source>%1 is no longer there</source>
         <translation>%1 n’est plus là</translation>
+    </message>
+    <message>
+        <source>its post has already been sent</source>
+        <translation>son post a déjà été envoyé</translation>
+    </message>
+    <message>
+        <source>its NZB file is kept: nothing was posted</source>
+        <translation>son fichier NZB est conservé : rien n’a été posté</translation>
+    </message>
+    <message>
+        <source>posting canceled</source>
+        <translation>envoi annulé</translation>
+    </message>
+    <message>
+        <source>Added to the queue, which stays paused: resume the queue to send it.</source>
+        <translation>Ajouté à la file, qui reste en pause : reprenez la file pour l’envoyer.</translation>
     </message>
 </context>
 <context>
