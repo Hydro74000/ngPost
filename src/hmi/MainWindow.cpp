@@ -3106,9 +3106,11 @@ void MainWindow::onPostAllTabs()
     {
         QScopedValueRollback<bool> guard(_submittingAll, true);
         updatePostAllButton();
+        // Taken before the question: a stop while it is open counts (94.1).
+        const quint64 generation = _ngPost->_postingCancelGeneration;
         const PostAllRestore restore = _askRestoredQueueForPostAll();
         if (restore != PostAllRestore::Cancel) // Cancel: nothing posted, nothing resumed
-            _submitPreparedTabs(restore);
+            _submitPreparedTabs(restore, generation);
     }
     updatePostAllButton();
 }
@@ -3137,9 +3139,8 @@ MainWindow::PostAllRestore MainWindow::_askRestoredQueueForPostAll()
     return box.clickedButton() == keep ? PostAllRestore::KeepPaused : PostAllRestore::Cancel;
 }
 
-void MainWindow::_submitPreparedTabs(PostAllRestore restore)
+void MainWindow::_submitPreparedTabs(PostAllRestore restore, quint64 generation)
 {
-    const quint64 generation = _ngPost->_postingCancelGeneration;
     QList<QPair<QPointer<PostingWidget>, QString>>
         posts; // each with its name, kept for the summary
     for (auto *post : _postingWidgets())
@@ -3155,13 +3156,19 @@ void MainWindow::_submitPreparedTabs(PostAllRestore restore)
     // In tab order, each on its own: one refused never undoes another (79.7).
     PostAllSummary summary;
     for (const auto &[post, name] : std::as_const(posts)) {
-        if (generation != _ngPost->_postingCancelGeneration)
-            summary.untouched.append({ name, tr("every post was stopped") });
-        else if (!post || !post->canSubmit())
+        // Stopped before its turn, or during one of its questions: not handled.
+        const bool stopped = generation != _ngPost->_postingCancelGeneration;
+        if (!stopped && (!post || !post->canSubmit())) {
             summary.untouched.append({ name, tr("its tab changed meanwhile") });
-        else if (const PostingWidget::Submission submitted = post->postFiles(false);
-                 submitted.admitted)
+            continue;
+        }
+        const PostingWidget::Submission submitted = stopped
+            ? PostingWidget::Submission{ false, {}, true }
+            : post->postFiles(false);
+        if (submitted.admitted)
             ++summary.admitted;
+        else if (submitted.stopped)
+            summary.untouched.append({ name, tr("every post was stopped") });
         else
             summary.refused.append({ name, submitted.why });
     }

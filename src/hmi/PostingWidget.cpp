@@ -402,6 +402,16 @@ void PostingWidget::onPostFiles()
 
 PostingWidget::Submission PostingWidget::postFiles(bool updateMainParams)
 {
+    // A stop during one of its questions (overwrite, VPN) is not a refusal of
+    // this post: Post All says so (review 94.4).
+    const quint64 generation = _ngPost->_postingCancelGeneration;
+    Submission submitted = _submitFiles(updateMainParams);
+    submitted.stopped = !submitted.admitted && generation != _ngPost->_postingCancelGeneration;
+    return submitted;
+}
+
+PostingWidget::Submission PostingWidget::_submitFiles(bool updateMainParams)
+{
     // A refusal is logged as it always was, and given back for Post All.
     auto refused = [this](const QString &why) {
         _hmi->logError(why);

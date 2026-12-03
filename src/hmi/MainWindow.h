@@ -115,7 +115,7 @@ private:
         Cancel
     };
     PostAllRestore _askRestoredQueueForPostAll();
-    void _submitPreparedTabs(PostAllRestore restore);
+    void _submitPreparedTabs(PostAllRestore restore, quint64 generation);
     struct PostAllSummary
     {
         int admitted = 0;

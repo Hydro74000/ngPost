@@ -7242,7 +7242,10 @@ void TestMainWindow::post_all_with_a_restored_paused_queue_asks_once_data()
     QTest::newRow("resume") << "Resume and post all";
     QTest::newRow("keep") << "Queue them, keeping the pause";
     QTest::newRow("cancel") << QString();
+    // Every post stopped while the first tab asks to overwrite its NZB, or
+    // while the question for all of them is open (review 94).
     QTest::newRow("stopped") << "Resume and post all";
+    QTest::newRow("stopped-asked") << "Resume and post all";
 }
 
 void TestMainWindow::post_all_with_a_restored_paused_queue_asks_once()
@@ -7308,15 +7311,13 @@ void TestMainWindow::post_all_with_a_restored_paused_queue_asks_once()
     QPointer<PostingWidget> folder = window->addNewQuickTab();
     folder->findChild<QCheckBox *>("compressCB")->setChecked(false);
     folder->addPath(root + "/all-folder", 0, true);
-    if (row == "stopped") {
-        // Every post stopped while the first one is admitted.
-        bool once = false;
-        ngPost.setDuringAdmissionQuestionForTest([&ngPost, &once] {
-            if (!std::exchange(once, true))
-                ngPost.cancelAllPostingJobs();
-        });
+    if (row == "stopped") { // the first tab asks to overwrite its NZB
+        QFile taken(root + "/all-a.nzb");
+        QVERIFY(taken.open(QIODevice::WriteOnly));
+        taken.write("<nzb/>");
     }
     int asked = 0;
+    int overwriteAsked = 0;
     QString other; // any other question
     QTimer modal;
     connect(&modal, &QTimer::timeout, window, [&] {
@@ -7324,10 +7325,17 @@ void TestMainWindow::post_all_with_a_restored_paused_queue_asks_once()
         if (!box)
             return;
         if (box->objectName() != QLatin1String("postAllRestoredBox")) {
+            if (row == "stopped" && box->text().contains("already exists")) {
+                ++overwriteAsked;
+                ngPost.cancelAllPostingJobs(); // while it is open
+                return box->button(QMessageBox::Yes)->click();
+            }
             other = box->text();
             return box->reject();
         }
         ++asked;
+        if (row == "stopped-asked")
+            ngPost.cancelAllPostingJobs(); // while it is open
         const auto shots = qEnvironmentVariable("NGPOST_TEST_SCREENSHOT_DIR");
         if (!shots.isEmpty() && QDir().mkpath(shots))
             box->grab().save(shots + "/post-all-restored-question.png");
@@ -7351,11 +7359,16 @@ void TestMainWindow::post_all_with_a_restored_paused_queue_asks_once()
         modal.stop();
         return;
     }
-    if (row == "stopped") {
-        QVERIFY2(said.contains("2 not handled"), qPrintable(said));
+    if (row.startsWith("stopped")) {
+        // Nothing admitted after the stop, nothing resumed by Post All.
+        QCOMPARE(overwriteAsked, row == "stopped" ? 1 : 0);
+        QVERIFY2(said.contains("Post all tabs: 0 added to the queue, 0 refused, 3 not handled"),
+                 qPrintable(said));
         QVERIFY(said.contains("every post was stopped"));
+        for (qint64 id : queue->order())
+            QVERIFY(!queue->find(id)->options.job.nzbFilePath.contains("/all-"));
+        QVERIFY(first->canSubmit() && second->canSubmit());
         modal.stop();
-        ngPost.setDuringAdmissionQuestionForTest({});
         return;
     }
     QVERIFY2(said.contains("Post all tabs: 2 added to the queue, 1 refused, 0 not handled"),

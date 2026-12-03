@@ -251,7 +251,8 @@ public:
     struct Submission
     {
         bool admitted = false;
-        QString why; //!< why not, when it was not
+        QString why;          //!< why not, when it was not
+        bool stopped = false; //!< not, because every post was stopped meanwhile
     };
     Submission postFiles(bool updateMainParams);
     bool canSubmit() const;
@@ -330,6 +331,7 @@ private:
     void _activatePosting();
     void _handlePostingJobDone();
     void _attachResumeJob(PostingJob *job, const QFileInfoList &files, bool hasStarted);
+    Submission _submitFiles(bool updateMainParams);
     Submission _submitToQueue(const PostingJobOptions &options,
                               const QString &nzbPath,
                               const QFileInfoList &files);

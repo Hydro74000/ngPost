@@ -1452,7 +1452,7 @@
 16	src/hmi/MainWindow.cpp	MainWindow::_showZoomLevel( int percent)
 37	src/hmi/MainWindow.cpp	MainWindow::_startResumePost( qint64 postId , bool askConfirmation)
 4	src/hmi/MainWindow.cpp	MainWindow::_startupTabBar() const
-35	src/hmi/MainWindow.cpp	MainWindow::_submitPreparedTabs( PostAllRestore restore)
+40	src/hmi/MainWindow.cpp	MainWindow::_submitPreparedTabs( PostAllRestore restore , quint64 generation)
 12	src/hmi/MainWindow.cpp	MainWindow::_toggleZoomPopup()
 33	src/hmi/MainWindow.cpp	MainWindow::_trimLogPane() const
 9	src/hmi/MainWindow.cpp	MainWindow::_updateLogToggleBtn()
@@ -1493,7 +1493,7 @@
 8	src/hmi/MainWindow.cpp	MainWindow::onObfucateToggled( bool checked)
 9	src/hmi/MainWindow.cpp	MainWindow::onPar2Settings()
 11	src/hmi/MainWindow.cpp	MainWindow::onPauseClicked()
-13	src/hmi/MainWindow.cpp	MainWindow::onPostAllTabs()
+15	src/hmi/MainWindow.cpp	MainWindow::onPostAllTabs()
 9	src/hmi/MainWindow.cpp	MainWindow::onRarPassUpdated( const QString & fixedPass)
 6	src/hmi/MainWindow.cpp	MainWindow::onSaveConfig()
 5	src/hmi/MainWindow.cpp	MainWindow::onSetProgressBarRange( int nbArticles)
@@ -1688,6 +1688,7 @@
 37	src/hmi/PostingWidget.cpp	PostingWidget::_showFilesPostedBefore( const PostingJob * job)
 22	src/hmi/PostingWidget.cpp	PostingWidget::_showRecipeOptions( const PostingJobOptions & job)
 20	src/hmi/PostingWidget.cpp	PostingWidget::_stoppedAttemptIsReplaceable() const
+84	src/hmi/PostingWidget.cpp	PostingWidget::_submitFiles( bool updateMainParams)
 37	src/hmi/PostingWidget.cpp	PostingWidget::_submitToQueue( const PostingJobOptions & options , const QString & nzbPath , const QFileInfoList & files)
 18	src/hmi/PostingWidget.cpp	PostingWidget::_supersedeStoppedAttempt()
 6	src/hmi/PostingWidget.cpp	PostingWidget::acceptsFiles() const
@@ -1727,7 +1728,7 @@
 18	src/hmi/PostingWidget.cpp	PostingWidget::onSelectFilesClicked()
 13	src/hmi/PostingWidget.cpp	PostingWidget::onSelectFolderClicked()
 15	src/hmi/PostingWidget.cpp	PostingWidget::openForEdit()
-84	src/hmi/PostingWidget.cpp	PostingWidget::postFiles( bool updateMainParams)
+9	src/hmi/PostingWidget.cpp	PostingWidget::postFiles( bool updateMainParams)
 18	src/hmi/PostingWidget.cpp	PostingWidget::postingTextColor() const
 7	src/hmi/PostingWidget.cpp	PostingWidget::previewFiles() const
 6	src/hmi/PostingWidget.cpp	PostingWidget::refreshPar2Default()
