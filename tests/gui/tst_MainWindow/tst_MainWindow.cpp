@@ -66,6 +66,9 @@
 #include <QTranslator>
 #include <QScreen>
 #include <QScrollArea>
+#include <QSqlDatabase>
+#include <QSqlQuery>
+#include <QUuid>
 #include <QScrollBar>
 #include <QDirIterator>
 #include <QRegularExpression>
@@ -7246,6 +7249,8 @@ void TestMainWindow::post_all_with_a_restored_paused_queue_asks_once_data()
     // while the question for all of them is open (review 94).
     QTest::newRow("stopped") << "Resume and post all";
     QTest::newRow("stopped-asked") << "Resume and post all";
+    // A stop that cannot be written leaves the queue paused: still not resumed.
+    QTest::newRow("stop-refused") << "Resume and post all";
 }
 
 void TestMainWindow::post_all_with_a_restored_paused_queue_asks_once()
@@ -7259,10 +7264,23 @@ void TestMainWindow::post_all_with_a_restored_paused_queue_asks_once()
     QVERIFY(mock.start({ "--slow-mode-ms", "150" }));
     const auto root = sandbox.rootPath();
     const QString conf = QString("GROUPS = alt.binaries.test\nthread = 1\nnzbPath = %1\n"
+                                 "POST_DB = %1/history.sqlite\n"
                                  "[server]\nhost = 127.0.0.1\nport = %2\nssl = false\n"
                                  "connection = 1\n")
                              .arg(root)
                              .arg(mock.port());
+    auto sql = [&root](const QString &statement) {
+        const QString name = QUuid::createUuid().toString();
+        bool ok = false;
+        {
+            QSqlDatabase db = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), name);
+            db.setDatabaseName(root + "/history.sqlite");
+            QSqlQuery query(db);
+            ok = db.open() && query.exec(statement);
+        }
+        QSqlDatabase::removeDatabase(name);
+        return ok;
+    };
     auto make = [&root](const QString &name) {
         QFile file(root + "/" + name);
         if (file.open(QIODevice::WriteOnly))
@@ -7350,6 +7368,14 @@ void TestMainWindow::post_all_with_a_restored_paused_queue_asks_once()
             if (!(queued && queued->canSubmit()) && ++waited < 400)
                 return;
         }
+        if (row == "stop-refused" && !std::exchange(stopIssued, true)) {
+            // The history refuses to take the restored post out (as in
+            // tst_NgPostQueue::aCancelThatCannotBeWrittenStartsNothing).
+            if (!sql("CREATE TRIGGER refuse_removal BEFORE DELETE ON post_queue "
+                     "BEGIN SELECT RAISE(ABORT, 'injected'); END"))
+                other = "trigger not created";
+            ngPost.cancelAllPostingJobs();
+        }
         ++asked;
         const auto shots = qEnvironmentVariable("NGPOST_TEST_SCREENSHOT_DIR");
         if (!shots.isEmpty() && QDir().mkpath(shots))
@@ -7375,17 +7401,25 @@ void TestMainWindow::post_all_with_a_restored_paused_queue_asks_once()
         modal.stop();
         return;
     }
-    if (row.startsWith("stopped")) {
+    if (row.startsWith("stop")) {
         // Nothing admitted after the stop, nothing resumed by Post All.
         QCOMPARE(overwriteAsked, row == "stopped" ? 1 : 0);
-        if (queued)
-            QVERIFY(queued->canSubmit()); // back, ready, and left alone
         QVERIFY2(said.contains("Post all tabs: 0 added to the queue, 0 refused, 3 not handled"),
                  qPrintable(said));
         QVERIFY(said.contains("every post was stopped"));
         for (qint64 id : queue->order())
             QVERIFY(!queue->find(id)->options.job.nzbFilePath.contains("/all-"));
         QVERIFY(first->canSubmit() && second->canSubmit());
+        if (queued)
+            QVERIFY(queued->canSubmit()); // back, ready, and left alone
+        if (row == "stop-refused") {
+            // The restored post still held, the queue still paused (96.1).
+            QCOMPARE(queue->order().size(), 1);
+            QTest::qWait(200); // a resume would have let it start meanwhile
+            QVERIFY(queue->isPaused());
+            QCOMPARE(queue->find(queue->order().first())->lifecycle, queue::Lifecycle::Queued);
+            QVERIFY(sql("DROP TRIGGER refuse_removal"));
+        }
         modal.stop();
         return;
     }

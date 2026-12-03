@@ -3182,10 +3182,10 @@ void MainWindow::_submitPreparedTabs(const PreparedTabs &posts,
     }
     if (_ngPost->queueEngineEnabled())
         _logPostAllSummary(summary, restore);
-    // Resumed once all are in, unless a stop came meanwhile; a resume that
-    // fails says why and leaves them queued. (After a stop, resume() would do
-    // nothing anyway: refused while the stop runs, and the stop's end lifts
-    // every pause; the check keeps that out of its hands.)
+    // Resumed once all are in, unless a stop came meanwhile: one that could
+    // not be written leaves the queue paused with its posts, and resuming
+    // would send them against it (review 96.1). A resume that fails says why
+    // and leaves them queued.
     if (restore == PostAllRestore::Resume && generation == _ngPost->_postingCancelGeneration)
         _ngPost->resume();
 }
