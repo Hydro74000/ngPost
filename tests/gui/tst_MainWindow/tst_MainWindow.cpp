@@ -7275,8 +7275,7 @@ void TestMainWindow::post_all_with_a_restored_paused_queue_asks_once()
         {
             QSqlDatabase db = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), name);
             db.setDatabaseName(root + "/history.sqlite");
-            QSqlQuery query(db);
-            ok = db.open() && query.exec(statement);
+            ok = db.open() && QSqlQuery(db).exec(statement); // open before the query (97.1)
         }
         QSqlDatabase::removeDatabase(name);
         return ok;

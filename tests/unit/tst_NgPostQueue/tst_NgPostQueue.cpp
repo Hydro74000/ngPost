@@ -188,10 +188,11 @@ struct Env
         {
             QSqlDatabase db = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), name);
             db.setDatabaseName(dbPath());
+            ok = db.open(); // before the query, as Qt requires (review 97.1)
             QSqlQuery q(db);
-            ok = db.open() && q.exec(statement);
+            ok = ok && q.exec(statement);
             if (!ok)
-                qWarning() << q.lastError().text();
+                qWarning() << db.lastError().text() << q.lastError().text();
         }
         QSqlDatabase::removeDatabase(name);
         return ok;
@@ -204,9 +205,11 @@ struct Env
         {
             QSqlDatabase db = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), name);
             db.setDatabaseName(dbPath());
-            QSqlQuery q(db);
-            if (db.open() && q.exec(statement) && q.next())
-                value = q.value(0);
+            if (db.open()) { // before the query, as Qt requires (review 97.1)
+                QSqlQuery q(db);
+                if (q.exec(statement) && q.next())
+                    value = q.value(0);
+            }
         }
         QSqlDatabase::removeDatabase(name);
         return value;
@@ -1757,8 +1760,9 @@ private slots:
             {
                 QSqlDatabase db = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), name);
                 db.setDatabaseName(database);
+                const bool opened = db.open(); // before the query (review 97.1)
                 QSqlQuery q(db);
-                if (!db.open() || !q.exec(QStringLiteral("BEGIN IMMEDIATE"))) {
+                if (!opened || !q.exec(QStringLiteral("BEGIN IMMEDIATE"))) {
                     held = -1;
                 } else {
                     held = 1;
