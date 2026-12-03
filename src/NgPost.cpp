@@ -2242,7 +2242,8 @@ void NgPost::_post(const QFileInfo &fileInfo,
         _error(tr("%1 changed while it waited to be queued: drop it again to post it").arg(path));
         return;
     }
-    switch (admitPost(options, queue::Origin::Auto, 0, nullptr, arrival, &seen).outcome) {
+    const QHash<QString, PathIdentity> arrivedAs{ { path, seen } };
+    switch (admitPost(options, queue::Origin::Auto, 0, nullptr, arrival, &arrivedAs).outcome) {
     case QueueAdmission::Outcome::RetryableFailure:
         if (!_lastPostingStartCanceled) {
             // The watcher will not report it again; its line goes on with it.

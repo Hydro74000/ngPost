@@ -1233,14 +1233,15 @@ public:
                                                          const PostingJobOptions &fromTab,
                                                          bool *redoesItsSet,
                                                          QString *error) const;
-    //! @p arrived: what its first file named when the watcher reported it, the
-    //! one every check compares to (review 76.1); read now when not given.
+    //! @p arrived: what its files named when they arrived (reported by the
+    //! watcher, dropped on the queue), the one every check compares to (review
+    //! 76.1, lot C7a.7b); a file not in it is read now.
     QueueAdmission admitPost(const PostingJobOptions &options,
                              queue::Origin origin,
                              int tabNumber = 0,
                              PostingWidget *view = nullptr,
                              quint64 autoArrival = 0,
-                             const PathIdentity *arrived = nullptr);
+                             const QHash<QString, PathIdentity> *arrived = nullptr);
     //! A post of the history enters the queue again to be resumed.
     //! A post of the history everything was posted for, never finalized: queued
     //! for its finalization alone, nothing sent (lot C6.5).

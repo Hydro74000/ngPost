@@ -2434,6 +2434,34 @@ El registro indica el motivo; reanudar las publicaciones lo reintenta.</translat
         <source>The changes made to the queued post %1 are not saved yet.</source>
         <translation>Los cambios del post en cola %1 aún no se han guardado.</translation>
     </message>
+    <message>
+        <source>Add to the queue</source>
+        <translation>Añadir a la cola</translation>
+    </message>
+    <message>
+        <source>One post with all</source>
+        <translation>Un post con todo</translation>
+    </message>
+    <message>
+        <source>One post per item</source>
+        <translation>Un post por elemento</translation>
+    </message>
+    <message>
+        <source>Not added to the queue (%1): %2</source>
+        <translation>No añadido a la cola (%1): %2</translation>
+    </message>
+    <message>
+        <source>%1 items were dropped on the queue: how should they be posted?</source>
+        <translation>Se soltaron %1 elementos en la cola: ¿cómo publicarlos?</translation>
+    </message>
+    <message>
+        <source>Posts added to the queue: %1</source>
+        <translation>Posts añadidos a la cola: %1</translation>
+    </message>
+    <message>
+        <source>Not added to the queue: %1</source>
+        <translation>No añadido a la cola: %1</translation>
+    </message>
 </context>
 <context>
     <name>NgPost</name>

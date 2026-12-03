@@ -2435,6 +2435,34 @@ The log tells why; resuming the posts tries again.</source>
         <source>The changes made to the queued post %1 are not saved yet.</source>
         <translation>对队列中帖子 %1 的更改尚未保存。</translation>
     </message>
+    <message>
+        <source>Add to the queue</source>
+        <translation>添加到队列</translation>
+    </message>
+    <message>
+        <source>One post with all</source>
+        <translation>全部合为一个帖子</translation>
+    </message>
+    <message>
+        <source>One post per item</source>
+        <translation>每项一个帖子</translation>
+    </message>
+    <message>
+        <source>Not added to the queue (%1): %2</source>
+        <translation>未添加到队列（%1）：%2</translation>
+    </message>
+    <message>
+        <source>%1 items were dropped on the queue: how should they be posted?</source>
+        <translation>已将 %1 个项目拖放到队列：如何发布？</translation>
+    </message>
+    <message>
+        <source>Posts added to the queue: %1</source>
+        <translation>已添加到队列的帖子：%1</translation>
+    </message>
+    <message>
+        <source>Not added to the queue: %1</source>
+        <translation>未添加到队列：%1</translation>
+    </message>
 </context>
 <context>
     <name>NgPost</name>

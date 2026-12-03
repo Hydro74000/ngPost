@@ -1042,7 +1042,7 @@ NgPost::QueueAdmission NgPost::admitPost(const PostingJobOptions &options,
                                          int tabNumber,
                                          PostingWidget *view,
                                          quint64 autoArrival,
-                                         const PathIdentity *arrived)
+                                         const QHash<QString, PathIdentity> *arrived)
 {
     // A confirmation may run a nested event loop: no shutdown in that gap.
     const auto hold = holdShutdown();
@@ -1054,7 +1054,9 @@ NgPost::QueueAdmission NgPost::admitPost(const PostingJobOptions &options,
     for (const QFileInfo &file : options.files) {
         const QString path = file.absoluteFilePath();
         // A monitored file: what it was when reported, not what is there now.
-        seen.append({ path, arrived && seen.isEmpty() ? *arrived : PathIdentity::of(path) });
+        seen.append(
+            { path,
+              arrived && arrived->contains(path) ? arrived->value(path) : PathIdentity::of(path) });
     }
     if (!_queueAdmissionConfirmed(&admission))
         return admission;

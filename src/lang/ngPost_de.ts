@@ -2435,6 +2435,34 @@ Das Protokoll nennt den Grund; das Fortsetzen der Posts versucht es erneut.</tra
         <source>The changes made to the queued post %1 are not saved yet.</source>
         <translation>Die Änderungen am eingereihten Post %1 sind noch nicht gespeichert.</translation>
     </message>
+    <message>
+        <source>Add to the queue</source>
+        <translation>Zur Warteschlange hinzufügen</translation>
+    </message>
+    <message>
+        <source>One post with all</source>
+        <translation>Ein Post mit allem</translation>
+    </message>
+    <message>
+        <source>One post per item</source>
+        <translation>Ein Post pro Element</translation>
+    </message>
+    <message>
+        <source>Not added to the queue (%1): %2</source>
+        <translation>Nicht zur Warteschlange hinzugefügt (%1): %2</translation>
+    </message>
+    <message>
+        <source>%1 items were dropped on the queue: how should they be posted?</source>
+        <translation>%1 Elemente wurden auf die Warteschlange gezogen: wie sollen sie gepostet werden?</translation>
+    </message>
+    <message>
+        <source>Posts added to the queue: %1</source>
+        <translation>Zur Warteschlange hinzugefügte Posts: %1</translation>
+    </message>
+    <message>
+        <source>Not added to the queue: %1</source>
+        <translation>Nicht zur Warteschlange hinzugefügt: %1</translation>
+    </message>
 </context>
 <context>
     <name>NgPost</name>

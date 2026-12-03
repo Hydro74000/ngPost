@@ -21,6 +21,7 @@
 #ifndef MAINWINDOW_H
 #define MAINWINDOW_H
 
+#include "utils/NativeFileIdentity.h"
 #include "vpn/VpnManager.h"
 #include "history/PostHistoryStore.h"
 #include "utils/LogTimestamp.h"
@@ -550,6 +551,15 @@ private:
     //! "Open" from the queue: the post's tab back in the bar, or a new one
     //! made from the post, following its progress (lot C7a.6).
     void _openQueuedPost(qint64 postId);
+    //! Files dropped on the queue or picked by "Add files…" (lot C7a.7b): one
+    //! post, or one per item, as asked, each admitted with a new tab's
+    //! defaults, without a tab; the log says what was added or refused.
+    void _addFilesToQueue(QStringList paths);
+    //! False with @p why for a draft that cannot be posted; false without it
+    //! for a refused admission, which the log already explains.
+    bool _admitDroppedPost(const QStringList &paths,
+                           const QHash<QString, PathIdentity> &arrived,
+                           QString *why);
     //! A queued post's tab with changes not saved (lot C7a.7a): saved,
     //! dropped, or kept as they are; true unless canceled or refused.
     bool _settleQueueEdits(PostingWidget *post);

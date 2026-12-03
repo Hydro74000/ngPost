@@ -286,6 +286,7 @@ private slots:
     void a_tab_closed_while_its_post_info_is_open_is_left_alone();
     void saving_the_config_keeps_the_nfo_default_of_a_queued_post();
     void servers_replaced_while_posting_stay_until_nothing_posts();
+    void files_dropped_on_the_queue_become_posts();
     void a_blocked_post_says_why_and_is_tried_again();
     void a_restored_queue_asks_in_the_drawer_data();
     void a_restored_queue_asks_in_the_drawer();
@@ -5703,8 +5704,8 @@ void TestMainWindow::the_queue_drawer_shows_the_queue_that_posts()
     QVERIFY(toggle && toggle->isVisible());
     QTRY_COMPARE_WITH_TIMEOUT(panel->model()->rowCount(), 2, 10000);
     QTRY_VERIFY_WITH_TIMEOUT(toggle->text().contains("2"), 5000);
-    // Not offered yet: posts made from files dropped on it. "Open" is.
-    QVERIFY(!panel->action(QueuePanel::Command::AddFiles)->isVisible());
+    // Posts made from files dropped on it (lot C7a.7b), and "Open".
+    QVERIFY(panel->action(QueuePanel::Command::AddFiles)->isVisible());
     QVERIFY(panel->action(QueuePanel::Command::Edit)->isVisible());
     // The queue is a tab, pinned after the post tabs (D1, lot C7a.6).
     QVERIFY(window->queueTab());
@@ -6991,6 +6992,146 @@ void TestMainWindow::servers_replaced_while_posting_stay_until_nothing_posts()
     QCOMPARE(ngPost.nntpServerHostForTest(0), QString("127.0.0.3"));
     window->updateServers();
     QCOMPARE(ngPost.retiredServersForTest(), 0);
+}
+
+// Files dropped on the queue or picked by "Add files…" (lot C7a.7b, arbitrage
+// 79.5): one item is a post at once; several, as asked (one post each, one
+// with all, or nothing); each with a new tab's defaults, no tab, at the end of
+// the queue; a folder without compression, or a file replaced while asked, is
+// refused and said; an NZB already there is never replaced.
+void TestMainWindow::files_dropped_on_the_queue_become_posts()
+{
+    if (qEnvironmentVariable("NGPOST_QUEUE_ENGINE") != QLatin1String("1"))
+        QSKIP("posts made from files dropped on the queue are the queue engine's");
+    HomeSandbox sandbox;
+    ngpost::tests::MockNntpServer mock;
+    QVERIFY(mock.start());
+    int argc = 1;
+    QByteArray arg0("tst_MainWindow");
+    char *argv[] = { arg0.data(), nullptr };
+    NgPost ngPost(argc, argv);
+    const auto root = sandbox.rootPath();
+    QString error;
+    auto *window = bootWindow(ngPost,
+                              QString("GROUPS = alt.binaries.test\nthread = 1\nnzbPath = %1\n"
+                                      "[server]\nhost = 127.0.0.1\nport = %2\nssl = false\n"
+                                      "connection = 1\n")
+                                  .arg(root)
+                                  .arg(mock.port()),
+                              &error);
+    QVERIFY2(window, qPrintable(error));
+    auto *tabs = window->findChild<QTabWidget *>("postTabWidget");
+    auto make = [&root](const QString &name) {
+        QFile file(root + "/" + name);
+        if (file.open(QIODevice::WriteOnly))
+            file.write(QByteArray(32000, 'd'));
+        return file.fileName();
+    };
+    // The queue made and paused first: what is dropped stays in it.
+    PostingJobOptions first;
+    first.files = { QFileInfo(make("dropped-first.bin")) };
+    first.inputPaths = { first.files.first().absoluteFilePath() };
+    first.nzbFilePath = root + "/dropped-first.nzb";
+    first.grpList = { "alt.binaries.test" };
+    first.from = "poster@example.invalid";
+    first.articleSizeBytes = 16384;
+    QVERIFY(ngPost.admitPost(first, queue::Origin::Cli).accepted);
+    queue::PostQueue *queue = ngPost.postQueue();
+    queue->setPaused(true);
+    QTRY_VERIFY_WITH_TIMEOUT(window->queuePanel(), 5000);
+    QueuePanel *panel = window->queuePanel();
+    QVERIFY(panel->action(QueuePanel::Command::AddFiles)->isVisible());
+    const int tabsBefore = tabs->count();
+    auto *log = window->findChild<QTextBrowser *>("logBrowser");
+
+    // One item: a post at once, no question, no tab; never replacing an NZB.
+    emit panel->addFilesRequested({ make("dropped-one.bin") });
+    QCOMPARE(queue->order().size(), 2);
+    QCOMPARE(tabs->count(), tabsBefore);
+    const queue::QueueEntry *one = queue->find(queue->order().last());
+    QCOMPARE(one->origin, queue::Origin::Drop);
+    QCOMPARE(one->options.job.files.size(), 1);
+    QVERIFY(!one->options.job.overwriteNzb);
+
+    // Several: asked, and as answered.
+    QString answer;
+    QStringList asked;
+    std::function<void()> whileAsked;
+    QTimer modal;
+    connect(&modal, &QTimer::timeout, window, [&] {
+        auto *box = qobject_cast<QMessageBox *>(QApplication::activeModalWidget());
+        if (!box)
+            return;
+        asked << box->text();
+        const auto shots = qEnvironmentVariable("NGPOST_TEST_SCREENSHOT_DIR");
+        if (asked.size() == 1 && !shots.isEmpty() && QDir().mkpath(shots))
+            box->grab().save(shots + "/queue-drop-question.png");
+        if (whileAsked)
+            std::exchange(whileAsked, nullptr)();
+        for (QAbstractButton *button : box->buttons())
+            if (button->text() == answer
+                || (answer.isEmpty() && box->buttonRole(button) == QMessageBox::RejectRole))
+                return button->click();
+    });
+    modal.start(5);
+    answer = "One post per item";
+    emit panel->addFilesRequested({ make("dropped-a.bin"), make("dropped-b.bin") });
+    QCOMPARE(asked.size(), 1);
+    QCOMPARE(queue->order().size(), 4);
+    answer = "One post with all";
+    emit panel->addFilesRequested({ make("dropped-c.bin"), make("dropped-d.bin") });
+    QCOMPARE(queue->order().size(), 5);
+    QCOMPARE(queue->find(queue->order().last())->options.job.files.size(), 2);
+    answer.clear(); // Cancel
+    emit panel->addFilesRequested({ make("dropped-e.bin"), make("dropped-f.bin") });
+    QCOMPARE(asked.size(), 3);
+    QCOMPARE(queue->order().size(), 5);
+
+    // A file replaced while asked is another one: refused, the other added.
+    const QString kept = make("dropped-kept.bin");
+    const QString swapped = make("dropped-swapped.bin");
+    answer = "One post per item";
+    whileAsked = [&swapped] {
+        const QFileInfo before(swapped);
+        QFile other(swapped + ".other");
+        if (other.open(QIODevice::WriteOnly)) {
+            other.write(QByteArray(int(before.size()), 'x'));
+            other.flush();
+            other.setFileTime(before.lastModified(), QFileDevice::FileModificationTime);
+            other.close();
+        }
+        QFile::remove(swapped);
+        QFile::rename(swapped + ".other", swapped);
+    };
+    emit panel->addFilesRequested({ kept, swapped });
+    QCOMPARE(queue->order().size(), 6);
+    QVERIFY(log->toPlainText().contains("changed while"));
+    modal.stop();
+
+    // A folder, without compression by default: refused, and said.
+    QVERIFY(QDir().mkpath(root + "/dropped-folder"));
+    make("dropped-folder/inside.bin");
+    emit panel->addFilesRequested({ root + "/dropped-folder" });
+    QCOMPARE(queue->order().size(), 6);
+    QVERIFY(log->toPlainText().contains("without using compression"));
+
+    // Its NZB taken by a file already there: another name, nothing replaced.
+    QFile taken(root + "/dropped-named.nzb");
+    QVERIFY(taken.open(QIODevice::WriteOnly));
+    taken.write("<nzb>someone else's</nzb>");
+    taken.close();
+    emit panel->addFilesRequested({ make("dropped-named.bin") });
+    QCOMPARE(queue->order().size(), 7);
+    QCOMPARE(QFileInfo(queue->find(queue->order().last())->options.job.nzbFilePath).fileName(),
+             QString("dropped-named_1.nzb"));
+    QCOMPARE(tabs->count(), tabsBefore);
+    const auto shots = qEnvironmentVariable("NGPOST_TEST_SCREENSHOT_DIR");
+    if (!shots.isEmpty() && QDir().mkpath(shots)) {
+        window->show();
+        tabs->setCurrentWidget(window->queueTab());
+        QTRY_COMPARE_WITH_TIMEOUT(panel->model()->rowCount(), 7, 5000);
+        QVERIFY(window->grab().save(shots + "/queue-after-drops.png"));
+    }
 }
 
 // A tab closed while its post information is open (its post ended, Auto

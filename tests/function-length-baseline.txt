@@ -105,7 +105,7 @@
 34	src/NgPost.cpp	NgPost::_parseConfigVpnKey( const QString & opt , QString val , ConfigParseState & state)
 54	src/NgPost.cpp	NgPost::_parseServerKey( const QString & opt , QString val , ConfigParseState & state)
 20	src/NgPost.cpp	NgPost::_parseVpnProfileKey( const QString & opt , QString val , ConfigParseState & state)
-87	src/NgPost.cpp	NgPost::_post( const QFileInfo & fileInfo , const QString & monitorFolder , quint64 arrival , const std :: optional<PathIdentity> & arrived)
+88	src/NgPost.cpp	NgPost::_post( const QFileInfo & fileInfo , const QString & monitorFolder , quint64 arrival , const std :: optional<PathIdentity> & arrived)
 35	src/NgPost.cpp	NgPost::_prepareCliOutput( const QCommandLineParser & parser)
 10	src/NgPost.cpp	NgPost::_prepareNextPacking()
 34	src/NgPost.cpp	NgPost::_printHistory( bool jsonOutput)
@@ -389,7 +389,7 @@
 8	src/NgPostQueue.cpp	NgPost::_storeAccess() const
 10	src/NgPostQueue.cpp	NgPost::_toolsMissing( const QueueEntry & entry) const
 38	src/NgPostQueue.cpp	NgPost::admitFinalizationOnly( qint64 postId , const PostHistoryStore :: PostDetails & details , const QString & nzbPath , const QList<QString> & groups , PostingWidget * view)
-61	src/NgPostQueue.cpp	NgPost::admitPost( const PostingJobOptions & options , Origin origin , int tabNumber , PostingWidget * view , quint64 autoArrival , const PathIdentity * arrived)
+63	src/NgPostQueue.cpp	NgPost::admitPost( const PostingJobOptions & options , Origin origin , int tabNumber , PostingWidget * view , quint64 autoArrival , const QHash<QString,PathIdentity> * arrived)
 36	src/NgPostQueue.cpp	NgPost::admitResume( qint64 postId , const PostingJobOptions & options , Origin origin , PostingWidget * view , const QList<PersistedSource> & recorded , bool finalizationOnly)
 20	src/NgPostQueue.cpp	NgPost::clearRestoredLot( bool discardArchives , QString * why)
 22	src/NgPostQueue.cpp	NgPost::closeQueueKeeping( bool letTransferFinish)
@@ -1553,11 +1553,13 @@
 1	src/hmi/MainWindow.h	MainWindow::zoomButton() const
 1	src/hmi/MainWindow.h	MainWindow::zoomPopup() const
 1	src/hmi/MainWindow.h	MainWindow::zoomSlider() const
+51	src/hmi/MainWindowQueue.cpp	MainWindow::_addFilesToQueue( QStringList paths)
+25	src/hmi/MainWindowQueue.cpp	MainWindow::_admitDroppedPost( const QStringList & paths , const QHash<QString,PathIdentity> & arrived , QString * why)
 54	src/hmi/MainWindowQueue.cpp	MainWindow::_attachQueuePanel( queue :: PostQueue * queue , queue :: QueueExecutor * executor)
 25	src/hmi/MainWindowQueue.cpp	MainWindow::_clearRestoredLot()
 30	src/hmi/MainWindowQueue.cpp	MainWindow::_connectRestoreBanner()
 22	src/hmi/MainWindowQueue.cpp	MainWindow::_ensureQueueTab()
-36	src/hmi/MainWindowQueue.cpp	MainWindow::_initEngineQueuePanel()
+34	src/hmi/MainWindowQueue.cpp	MainWindow::_initEngineQueuePanel()
 6	src/hmi/MainWindowQueue.cpp	MainWindow::_initQueuePanel()
 15	src/hmi/MainWindowQueue.cpp	MainWindow::_insertQuickTab( PostingWidget * post)
 13	src/hmi/MainWindowQueue.cpp	MainWindow::_keepTabOutOfBar( qint64 postId , PostingWidget * post)
@@ -1691,6 +1693,7 @@
 4	src/hmi/PostingWidget.cpp	PostingWidget::canSubmit() const
 17	src/hmi/PostingWidget.cpp	PostingWidget::dialogScope()
 8	src/hmi/PostingWidget.cpp	PostingWidget::discardQueueEdits()
+22	src/hmi/PostingWidget.cpp	PostingWidget::draftOptions( PostingJobOptions * options , QString * error)
 9	src/hmi/PostingWidget.cpp	PostingWidget::handleDropEvent( QDropEvent * e)
 55	src/hmi/PostingWidget.cpp	PostingWidget::handleKeyEvent( QKeyEvent * keyEvent)
 4	src/hmi/PostingWidget.cpp	PostingWidget::hasPar2PercentageOverride() const

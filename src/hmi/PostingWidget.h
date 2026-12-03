@@ -184,6 +184,9 @@ public:
     bool isEditingQueuedPost() const { return _queueEditable; }
     //! A queued post's options shown as they are, editable or not (83.3).
     void showQueuedOptions(const PostingJobOptions &job);
+    //! What posting this draft would submit, checked as a post is, without
+    //! asking anything nor submitting (files dropped on the queue, C7a.7b).
+    bool draftOptions(PostingJobOptions *options, QString *error);
     bool hasUnsavedQueueEdits() const { return _queueEditable && _queueEdited; }
     //! Saves the changes to its queued post: true when nothing is left unsaved,
     //! false when refused (the log says why) or not confirmed.

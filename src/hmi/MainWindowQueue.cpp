@@ -25,6 +25,7 @@
 
 #include <QCheckBox>
 #include <QFileDialog>
+#include <QListWidget>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QMessageBox>
@@ -62,8 +63,6 @@ void MainWindow::_initEngineQueuePanel()
         if (_queuePanel || !_ngPost->postQueue() || !_ngPost->queueExecutor())
             return;
         _attachQueuePanel(_ngPost->postQueue(), _ngPost->queueExecutor());
-        // Until its step: posts made from files dropped on the queue.
-        _queuePanel->setUnavailable({ QueuePanel::Command::AddFiles });
         connect(_queuePanel, &QueuePanel::editRequested, this, &MainWindow::_openQueuedPost);
         // A post that leaves the queue: its tab out of the bar comes back as
         // a draft, or goes with it once sent.
@@ -317,7 +316,7 @@ void MainWindow::_attachQueuePanel(queue::PostQueue *queue, queue::QueueExecutor
     connect(_queuePanel, &QueuePanel::resolveRequested, this, &MainWindow::_resolveQueuePost);
     connect(_queuePanel, &QueuePanel::addFilesRequested, this, [this](const QStringList &dropped) {
         if (!_queuePreview)
-            return; // the queue engine's: lot C7a.7
+            return _addFilesToQueue(dropped); // the queue engine's (lot C7a.7b)
         QStringList paths = dropped;
         if (paths.isEmpty()) {
             const auto hold = _ngPost ? std::make_optional(_ngPost->holdShutdown()) : std::nullopt;
@@ -325,6 +324,84 @@ void MainWindow::_attachQueuePanel(queue::PostQueue *queue, queue::QueueExecutor
         }
         _queuePreview->addPaths(paths);
     });
+}
+
+void MainWindow::_addFilesToQueue(QStringList paths)
+{
+    const auto hold = _ngPost->holdShutdown();
+    if (paths.isEmpty())
+        paths = QFileDialog::getOpenFileNames(this,
+                                              tr("Add files to the queue"),
+                                              _ngPost->_inputDir);
+    if (paths.isEmpty())
+        return;
+    // What each one names now, before any question (arbitrage 79.5).
+    QHash<QString, PathIdentity> arrived;
+    for (const QString &path : std::as_const(paths))
+        arrived.insert(QFileInfo(path).absoluteFilePath(), PathIdentity::of(path));
+    QList<QStringList> posts;
+    if (paths.size() == 1)
+        posts << paths;
+    else {
+        QMessageBox box(
+            QMessageBox::Question,
+            tr("Add to the queue"),
+            tr("%1 items were dropped on the queue: how should they be posted?").arg(paths.size()),
+            QMessageBox::NoButton,
+            this);
+        QAbstractButton *together = box.addButton(tr("One post with all"), QMessageBox::AcceptRole);
+        QAbstractButton *each = box.addButton(tr("One post per item"), QMessageBox::AcceptRole);
+        box.addButton(QMessageBox::Cancel);
+        box.exec();
+        if (box.clickedButton() == together)
+            posts << paths;
+        else if (box.clickedButton() == each)
+            for (const QString &path : std::as_const(paths))
+                posts << QStringList{ path };
+        else
+            return;
+    }
+    updateServers();
+    updateParams();
+    int added = 0;
+    for (const QStringList &post : std::as_const(posts)) {
+        QString why;
+        if (_admitDroppedPost(post, arrived, &why))
+            ++added;
+        else if (why.isEmpty()) // its admission said why already
+            logError(tr("Not added to the queue: %1").arg(QFileInfo(post.first()).fileName()));
+        else
+            logError(
+                tr("Not added to the queue (%1): %2").arg(QFileInfo(post.first()).fileName(), why));
+    }
+    if (added)
+        log(tr("Posts added to the queue: %1").arg(added));
+}
+
+bool MainWindow::_admitDroppedPost(const QStringList &paths,
+                                   const QHash<QString, PathIdentity> &arrived,
+                                   QString *why)
+{
+    // A new Quick Post's defaults, as a tab would have them (79.5), never shown.
+    PostingWidget draft(_ngPost, this, 0);
+    draft.hide();
+    draft.init();
+    for (const QString &path : paths)
+        draft.addPath(path,
+                      draft.findChild<QListWidget *>(QStringLiteral("filesList"))->count(),
+                      QFileInfo(path).isDir());
+    PostingJobOptions options;
+    if (!draft.draftOptions(&options, why))
+        return false;
+    // Another NZB there: the history picks another name, nothing replaced.
+    options.overwriteNzb = false;
+    const NgPost::QueueAdmission admission = _ngPost->admitPost(options,
+                                                                queue::Origin::Drop,
+                                                                0,
+                                                                nullptr,
+                                                                0,
+                                                                &arrived);
+    return admission.accepted; // a refusal is said by the admission itself
 }
 
 void MainWindow::_connectRestoreBanner()

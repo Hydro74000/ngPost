@@ -1798,12 +1798,13 @@ private slots:
         const QString path = options.files.first().absoluteFilePath();
         const PathIdentity arrived = PathIdentity::of(path);
         QVERIFY(replaceKeepingSizeAndTime(path)); // before the admission reads anything
+        const QHash<QString, PathIdentity> arrivedAs{ { path, arrived } };
         const NgPost::QueueAdmission admission = env.ngPost->admitPost(options,
                                                                        Origin::Auto,
                                                                        0,
                                                                        nullptr,
                                                                        0,
-                                                                       &arrived);
+                                                                       &arrivedAs);
         QVERIFY(!admission.accepted);
         QVERIFY2(admission.error.contains(QStringLiteral("changed while")),
                  qPrintable(admission.error));

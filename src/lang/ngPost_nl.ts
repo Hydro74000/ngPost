@@ -2436,6 +2436,34 @@ Het logboek vertelt waarom; het hervatten van de posts probeert het opnieuw.</tr
         <source>The changes made to the queued post %1 are not saved yet.</source>
         <translation>De wijzigingen aan de post %1 in de wachtrij zijn nog niet opgeslagen.</translation>
     </message>
+    <message>
+        <source>Add to the queue</source>
+        <translation>Aan de wachtrij toevoegen</translation>
+    </message>
+    <message>
+        <source>One post with all</source>
+        <translation>Eén post met alles</translation>
+    </message>
+    <message>
+        <source>One post per item</source>
+        <translation>Eén post per item</translation>
+    </message>
+    <message>
+        <source>Not added to the queue (%1): %2</source>
+        <translation>Niet aan de wachtrij toegevoegd (%1): %2</translation>
+    </message>
+    <message>
+        <source>%1 items were dropped on the queue: how should they be posted?</source>
+        <translation>%1 items zijn op de wachtrij neergezet: hoe moeten ze gepost worden?</translation>
+    </message>
+    <message>
+        <source>Posts added to the queue: %1</source>
+        <translation>Aan de wachtrij toegevoegde posts: %1</translation>
+    </message>
+    <message>
+        <source>Not added to the queue: %1</source>
+        <translation>Niet aan de wachtrij toegevoegd: %1</translation>
+    </message>
 </context>
 <context>
     <name>NgPost</name>

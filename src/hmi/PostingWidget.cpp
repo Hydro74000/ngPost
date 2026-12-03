@@ -491,6 +491,29 @@ void PostingWidget::postFiles(bool updateMainParams)
 }
 
 
+bool PostingWidget::draftOptions(PostingJobOptions *options, QString *error)
+{
+    QFileInfoList files;
+    bool hasFolder = false;
+    _buildFilesList(files, hasFolder);
+    if (files.isEmpty()) {
+        *error = tr("There are no existing files to post...");
+        return false;
+    }
+    if (hasFolder && !_ui->compressCB->isChecked()) {
+        *error = tr("You can't post folders without using compression...");
+        return false;
+    }
+    udatePostingParams();
+    *options = _ngPost->_baseJobOptions();
+    QString nzbPath = nzbFolder().isEmpty() ? _ngPost->nzbPath()
+                                            : QDir(nzbFolder()).filePath(_ngPost->_nzbName);
+    if (!nzbPath.endsWith(QLatin1String(".nzb")))
+        nzbPath += QLatin1String(".nzb");
+    _fillJobOptions(*options, nzbPath, files);
+    return true;
+}
+
 void PostingWidget::_fillJobOptions(PostingJobOptions &options,
                                     const QString &nzbPath,
                                     const QFileInfoList &files) const

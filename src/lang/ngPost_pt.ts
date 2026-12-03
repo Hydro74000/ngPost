@@ -2434,6 +2434,34 @@ O registo indica o motivo; retomar as publicações tenta novamente.</translatio
         <source>The changes made to the queued post %1 are not saved yet.</source>
         <translation>As alterações ao post em fila %1 ainda não foram guardadas.</translation>
     </message>
+    <message>
+        <source>Add to the queue</source>
+        <translation>Adicionar à fila</translation>
+    </message>
+    <message>
+        <source>One post with all</source>
+        <translation>Um post com tudo</translation>
+    </message>
+    <message>
+        <source>One post per item</source>
+        <translation>Um post por item</translation>
+    </message>
+    <message>
+        <source>Not added to the queue (%1): %2</source>
+        <translation>Não adicionado à fila (%1): %2</translation>
+    </message>
+    <message>
+        <source>%1 items were dropped on the queue: how should they be posted?</source>
+        <translation>%1 itens foram largados na fila: como publicá-los?</translation>
+    </message>
+    <message>
+        <source>Posts added to the queue: %1</source>
+        <translation>Posts adicionados à fila: %1</translation>
+    </message>
+    <message>
+        <source>Not added to the queue: %1</source>
+        <translation>Não adicionado à fila: %1</translation>
+    </message>
 </context>
 <context>
     <name>NgPost</name>

@@ -2423,6 +2423,34 @@ The log tells why; resuming the posts tries again.</translation>
         <source>The changes made to the queued post %1 are not saved yet.</source>
         <translation>The changes made to the queued post %1 are not saved yet.</translation>
     </message>
+    <message>
+        <source>Add to the queue</source>
+        <translation>Add to the queue</translation>
+    </message>
+    <message>
+        <source>One post with all</source>
+        <translation>One post with all</translation>
+    </message>
+    <message>
+        <source>One post per item</source>
+        <translation>One post per item</translation>
+    </message>
+    <message>
+        <source>Not added to the queue (%1): %2</source>
+        <translation>Not added to the queue (%1): %2</translation>
+    </message>
+    <message>
+        <source>%1 items were dropped on the queue: how should they be posted?</source>
+        <translation>%1 items were dropped on the queue: how should they be posted?</translation>
+    </message>
+    <message>
+        <source>Posts added to the queue: %1</source>
+        <translation>Posts added to the queue: %1</translation>
+    </message>
+    <message>
+        <source>Not added to the queue: %1</source>
+        <translation>Not added to the queue: %1</translation>
+    </message>
 </context>
 <context>
     <name>NgPost</name>

@@ -2425,6 +2425,34 @@ Le journal en donne la raison ; reprendre les posts réessaie.</translation>
         <source>The changes made to the queued post %1 are not saved yet.</source>
         <translation>Les modifications du post en file %1 ne sont pas encore enregistrées.</translation>
     </message>
+    <message>
+        <source>Add to the queue</source>
+        <translation>Ajouter à la file</translation>
+    </message>
+    <message>
+        <source>One post with all</source>
+        <translation>Un post avec tout</translation>
+    </message>
+    <message>
+        <source>One post per item</source>
+        <translation>Un post par élément</translation>
+    </message>
+    <message>
+        <source>Not added to the queue (%1): %2</source>
+        <translation>Non ajouté à la file (%1) : %2</translation>
+    </message>
+    <message>
+        <source>%1 items were dropped on the queue: how should they be posted?</source>
+        <translation>%1 éléments ont été déposés sur la file : comment les poster ?</translation>
+    </message>
+    <message>
+        <source>Posts added to the queue: %1</source>
+        <translation>Posts ajoutés à la file : %1</translation>
+    </message>
+    <message>
+        <source>Not added to the queue: %1</source>
+        <translation>Non ajouté à la file : %1</translation>
+    </message>
 </context>
 <context>
     <name>NgPost</name>
