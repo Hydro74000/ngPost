@@ -2504,6 +2504,10 @@ Retomá-la e publicar todos os separadores, ou adicioná-los à fila enquanto co
         <source>The queue stays paused: resume it to send them.</source>
         <translation>A fila continua em pausa: retome-a para as enviar.</translation>
     </message>
+    <message>
+        <source>%1 changed while this was open: look at it again before trying again.</source>
+        <translation>%1 mudou enquanto isto estava aberto: veja-o de novo antes de tentar novamente.</translation>
+    </message>
 </context>
 <context>
     <name>NgPost</name>
@@ -9387,6 +9391,10 @@ O seu ficheiro de configuração em &lt;configDir&gt;/vpn/ e as suas credenciais
     <message>
         <source>The &quot;Post now&quot; asked before ngPost stopped is not replayed.</source>
         <translation>O «Publicar agora» pedido antes de o ngPost parar não é repetido.</translation>
+    </message>
+    <message>
+        <source>One of these posts left the queue meanwhile: nothing was changed.</source>
+        <translation>Uma destas publicações saiu da fila entretanto: nada foi alterado.</translation>
     </message>
 </context>
 <context>

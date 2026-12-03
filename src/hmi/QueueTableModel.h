@@ -18,6 +18,9 @@
 #include <QHash>
 #include <QList>
 
+#include <optional>
+#include <utility>
+
 class QueueTableModel : public QAbstractTableModel
 {
     Q_OBJECT
@@ -94,22 +97,29 @@ public slots:
     void refresh();
 
 signals:
-    void moveRequested(const QList<qint64> &ids, int targetRow);
+    //! Rows dropped at targetRow, as the queue was when their drag began.
+    void moveRequested(const QList<qint64> &ids, int targetRow, const queue::QueueView &seen);
     void filesDropped(const QStringList &paths);
-    //! Emitted around a reset, so the panel can keep the selection by post id.
-    void aboutToReset();
-    void wasReset();
+    //! Around rows removed, moved and inserted by one refresh: the panel keeps
+    //! the post at the top of its view there (lot C7b.1).
+    void rowsAboutToShift();
+    void rowsShifted();
 
 private:
     void scheduleRefresh();
     void onProgress(qint64 postId, int percent, qint64 bytesPerSecond);
     void onStepProgress(qint64 postId, queue::PrepStep step, int percent);
     void updateRow(qint64 postId);
+    void removeRowsGone(const QSet<qint64> &kept);
+    void reorderRowsKept(const QList<queue::QueueEntry> &next);
+    void insertRowsNew(const QList<queue::QueueEntry> &next);
 
     queue::PostQueue *_queue;
     QList<queue::QueueEntry> _rows;
     queue::QueueView _view;
     QHash<qint64, Live> _live;
+    //! The queue as shown when a drag of rows began (lot C7b.1).
+    mutable std::optional<queue::QueueView> _dragView;
     bool _refreshScheduled = false;
     bool _reorderEnabled = true;
     bool _fileDropsEnabled = true;

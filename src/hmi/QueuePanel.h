@@ -20,6 +20,7 @@
 
 #include <functional>
 #include <memory>
+#include <optional>
 
 class QAction;
 class QLabel;
@@ -103,9 +104,17 @@ private:
     void report(const queue::QueueCommandResult &result);
     std::shared_ptr<void> holdShutdown() const;
 
-    void postNow();
+    //! What a command acts upon, and the queue as it was shown then: taken
+    //! before any question or menu, checked by the queue when it runs (C7b.1).
+    struct Targets
+    {
+        QList<qint64> ids;
+        queue::QueueView seen;
+    };
+    Targets targets() const;
+    void postNow(const Targets &on);
     void moveBy(int delta);
-    void moveTo(const QList<qint64> &ids, int targetRow);
+    void moveTo(const QList<qint64> &ids, int targetRow, const queue::QueueView &seen);
     void toggleHold();
     void removeSelected();
     bool confirm(const QString &title, const QString &text) const;
@@ -124,7 +133,8 @@ private:
     QHash<Command, QAction *> _actions;
     QSet<Command> _unavailable;
     std::function<std::shared_ptr<void>()> _guard;
-    QList<qint64> _selectionBeforeReset;
+    std::optional<Targets> _pinned; //!< while the context menu is open
+    qint64 _scrollAnchor = 0;       //!< the post at the top of the view, across a refresh
 };
 
 inline size_t qHash(QueuePanel::Command command, size_t seed = 0) noexcept

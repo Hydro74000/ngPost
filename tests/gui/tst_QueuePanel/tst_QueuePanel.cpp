@@ -13,8 +13,15 @@
 #include "queue/FakeQueueExecutor.h"
 #include "queue/InMemoryQueueStore.h"
 
+#include <QAbstractItemModelTester>
+#include <QAbstractButton>
 #include <QAction>
+#include <QApplication>
 #include <QLabel>
+#include <QMenu>
+#include <QMessageBox>
+#include <QSortFilterProxyModel>
+#include <QTimer>
 #include <QMimeData>
 #include <QSignalSpy>
 #include <QTableView>
@@ -25,6 +32,16 @@
 using namespace queue;
 using queuetest::makeOptions;
 using queuetest::settle;
+
+//! The queue's rows without their rank column, for QAbstractItemModelTester.
+class WithoutRank : public QSortFilterProxyModel
+{
+protected:
+    bool filterAcceptsColumn(int column, const QModelIndex &) const override
+    {
+        return column != QueueTableModel::RankColumn;
+    }
+};
 
 class tst_QueuePanel : public QObject
 {
@@ -192,6 +209,140 @@ private slots:
         f.panel->trigger(QueuePanel::Command::Bottom);        // before the view refreshed
         QVERIFY(f.panel->lastMessage().contains(QStringLiteral("changed meanwhile")));
         QCOMPARE(f.queue.order(), (QList<qint64>{ b, a }));
+    }
+
+    //! Arrivals, removals and moves are rows inserted, removed and moved, never
+    //! a reset: the selection, the current row and the scroll stay on their
+    //! posts (lot C7b.1).
+    void rowsChangeInPlaceKeepingSelectionAndScroll()
+    {
+        Fixture f;
+        // Checked without its rank column: the rank is the row, by design, and
+        // the tester expects a row to keep its data while others go (C7b.1).
+        WithoutRank checked;
+        checked.setSourceModel(f.model());
+        QAbstractItemModelTester tester(&checked,
+                                        QAbstractItemModelTester::FailureReportingMode::QtTest);
+        QList<qint64> ids;
+        for (int i = 0; i < 60; ++i)
+            ids << f.add(QStringLiteral("p%1").arg(i));
+        auto *table = f.panel->findChild<QTableView *>();
+        f.panel->resize(800, 320);
+        f.panel->show();
+        QVERIFY(QTest::qWaitForWindowExposed(f.panel.get()));
+        table->scrollTo(f.model()->index(30, 0), QAbstractItemView::PositionAtTop);
+        const qint64 top = f.model()->postIdAt(table->rowAt(0));
+        f.select({ ids.at(31), ids.at(33) });
+        table->selectionModel()->setCurrentIndex(f.model()->index(31, 0),
+                                                 QItemSelectionModel::NoUpdate);
+        const QString shots = qEnvironmentVariable("NGPOST_QUEUE_SHOT_DIR");
+        if (!shots.isEmpty())
+            QVERIFY(f.panel->grab().save(shots + "/c7b1-before.png"));
+        QSignalSpy resets(f.model(), &QAbstractItemModel::modelReset);
+        QSignalSpy inserted(f.model(), &QAbstractItemModel::rowsInserted);
+        QSignalSpy removed(f.model(), &QAbstractItemModel::rowsRemoved);
+
+        // Two arrivals, one removal below and one above the scrolled view.
+        f.add(QStringLiteral("late-1"));
+        f.add(QStringLiteral("late-2"));
+        QVERIFY(
+            f.queue.remove({ ids.at(50), ids.at(2) }, RemovePolicy::Default, f.queue.view()).ok());
+        settle();
+        // And a move that takes a selected post to the bottom.
+        QVERIFY(f.queue.moveToEdge({ ids.at(33) }, Edge::Bottom, f.queue.view()).ok());
+        settle();
+        QCOMPARE(resets.count(), 0);
+        QVERIFY(inserted.count() > 0 && removed.count() > 0);
+        QCOMPARE(f.model()->rowCount(), 60);
+        QCOMPARE(f.panel->selectedPostIds(), (QList<qint64>{ ids.at(31), ids.at(33) }));
+        QCOMPARE(f.model()->postIdAt(table->currentIndex().row()), ids.at(31));
+        // A row went away above it: the view still starts at the same post.
+        QCOMPARE(f.model()->postIdAt(table->rowAt(0)), top);
+        if (!shots.isEmpty())
+            QVERIFY(f.panel->grab().save(shots + "/c7b1-after.png"));
+    }
+
+    //! A removal asked about acts on what the question named, as shown then: a
+    //! post that left meanwhile refuses it whole (lot C7b.1).
+    void aRemovalAskedAboutIsRefusedIfItsPostsChanged()
+    {
+        Fixture f;
+        QList<qint64> ids;
+        for (int i = 0; i < 11; ++i) // more than 10: asked
+            ids << f.add(QStringLiteral("r%1").arg(i));
+        f.select(ids);
+        bool asked = false;
+        QTimer answer;
+        connect(&answer, &QTimer::timeout, this, [&] {
+            auto *box = qobject_cast<QMessageBox *>(QApplication::activeModalWidget());
+            if (!box)
+                return;
+            asked = true;
+            // One of them removed while the question is open.
+            QVERIFY(f.queue.remove({ ids.at(4) }, RemovePolicy::Default, f.queue.view()).ok());
+            settle();
+            box->button(QMessageBox::Yes)->click();
+        });
+        answer.start(5);
+        f.panel->trigger(QueuePanel::Command::Remove);
+        answer.stop();
+        settle();
+        QVERIFY(asked);
+        QCOMPARE(f.queue.order().size(), 10); // none of the others taken unseen
+        QVERIFY2(!f.panel->lastMessage().isEmpty(), "the refusal is said");
+    }
+
+    //! The context menu's commands act on the rows it was opened on, even if
+    //! the selection changes while it is open (lot C7b.1).
+    void theContextMenuActsOnWhatItWasOpenedOn()
+    {
+        Fixture f;
+        const qint64 a = f.add(QStringLiteral("a"));
+        const qint64 b = f.add(QStringLiteral("b"));
+        f.select({ a });
+        auto *table = f.panel->findChild<QTableView *>();
+        bool shown = false;
+        QTimer pick;
+        connect(&pick, &QTimer::timeout, this, [&] {
+            auto *menu = qobject_cast<QMenu *>(QApplication::activePopupWidget());
+            if (!menu)
+                return;
+            shown = true;
+            f.select({ b }); // changed while it is open
+            for (QAction *action : menu->actions())
+                if (action->text() == QStringLiteral("Hold"))
+                    action->trigger();
+            menu->close();
+        });
+        pick.start(5);
+        emit table->customContextMenuRequested(table->visualRect(f.model()->index(0, 0)).center());
+        pick.stop();
+        settle();
+        QVERIFY(shown);
+        QVERIFY(f.queue.find(a)->held);
+        QVERIFY(!f.queue.find(b)->held);
+    }
+
+    //! A drag of rows is checked at its drop against the queue it began on:
+    //! an order changed meanwhile refuses it (lot C7b.1).
+    void aDragIsCheckedAgainstTheQueueItBeganOn()
+    {
+        Fixture f;
+        const qint64 a = f.add(QStringLiteral("a"));
+        const qint64 b = f.add(QStringLiteral("b"));
+        const qint64 c = f.add(QStringLiteral("c"));
+        std::unique_ptr<QMimeData> mime(f.model()->mimeData({ f.model()->index(0, 0) }));
+        QVERIFY(f.queue.moveToEdge({ c }, Edge::Top, f.queue.view()).ok()); // during the drag
+        settle();
+        QVERIFY(!f.model()->dropMimeData(mime.get(), Qt::MoveAction, 3, 0, {}));
+        settle();
+        QCOMPARE(f.queue.order(), (QList<qint64>{ c, a, b }));
+        QVERIFY(f.panel->lastMessage().contains(QStringLiteral("changed meanwhile")));
+        // A drag that began on the queue as it is goes through.
+        mime.reset(f.model()->mimeData({ f.model()->index(1, 0) }));
+        QVERIFY(!f.model()->dropMimeData(mime.get(), Qt::MoveAction, 3, 0, {}));
+        settle();
+        QCOMPARE(f.queue.order(), (QList<qint64>{ c, b, a }));
     }
 
     void holdTogglesAndRemoveNeedsNoDialogForPlainEntries()

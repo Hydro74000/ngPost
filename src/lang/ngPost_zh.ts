@@ -2505,6 +2505,10 @@ Resume it and post all the tabs, or add them to the queue while it stays paused?
         <source>The queue stays paused: resume it to send them.</source>
         <translation>队列仍处于暂停状态：恢复队列即可发送。</translation>
     </message>
+    <message>
+        <source>%1 changed while this was open: look at it again before trying again.</source>
+        <translation>%1 在此窗口打开期间已更改：请重新查看后再重试。</translation>
+    </message>
 </context>
 <context>
     <name>NgPost</name>
@@ -9388,6 +9392,10 @@ Its config file under &lt;configDir&gt;/vpn/ and its credentials in the keychain
     <message>
         <source>The &quot;Post now&quot; asked before ngPost stopped is not replayed.</source>
         <translation>ngPost 停止前请求的“立即发布”不会重放。</translation>
+    </message>
+    <message>
+        <source>One of these posts left the queue meanwhile: nothing was changed.</source>
+        <translation>其中一个帖子在此期间已离开队列：未做任何更改。</translation>
     </message>
 </context>
 <context>

@@ -16,6 +16,7 @@
 #include <QMenu>
 #include <QMessageBox>
 #include <QPushButton>
+#include <QScopeGuard>
 #include <QSettings>
 #include <QTableView>
 #include <QToolButton>
@@ -35,6 +36,9 @@ QString commandError(const QueueCommandResult &result)
         { QStringLiteral("stale_view"),
           QT_TRANSLATE_NOOP("QueuePanel",
                             "The queue changed meanwhile: check the new order and try again.") },
+        { QStringLiteral("unknown_post"),
+          QT_TRANSLATE_NOOP("QueuePanel",
+                            "One of these posts left the queue meanwhile: nothing was changed.") },
         { QStringLiteral("store_failed"),
           QT_TRANSLATE_NOOP("QueuePanel", "The change could not be saved; nothing was changed.") },
         { QStringLiteral("before_active"),
@@ -92,11 +96,17 @@ QueuePanel::QueuePanel(PostQueue *queue, QueueExecutor *executor, QWidget *paren
     connect(_model, &QAbstractItemModel::dataChanged, this, &QueuePanel::updateActions);
     connect(_model, &QAbstractItemModel::layoutChanged, this, &QueuePanel::updateActions);
     connect(_model, &QAbstractItemModel::modelReset, this, &QueuePanel::updateActions);
-    connect(_model, &QueueTableModel::aboutToReset, this, [this] {
-        _selectionBeforeReset = selectedPostIds();
+    connect(_model, &QAbstractItemModel::rowsInserted, this, &QueuePanel::updateActions);
+    connect(_model, &QAbstractItemModel::rowsRemoved, this, &QueuePanel::updateActions);
+    // The post at the top of the view stays there while rows come and go.
+    connect(_model, &QueueTableModel::rowsAboutToShift, this, [this] {
+        const int top = _table->rowAt(0);
+        _scrollAnchor = top >= 0 ? _model->postIdAt(top) : 0;
     });
-    connect(_model, &QueueTableModel::wasReset, this, [this] {
-        selectPosts(_selectionBeforeReset);
+    connect(_model, &QueueTableModel::rowsShifted, this, [this] {
+        const int row = _scrollAnchor ? _model->rowOf(_scrollAnchor) : -1;
+        if (row > 0 && _table->rowAt(0) != row)
+            _table->scrollTo(_model->index(row, 0), QAbstractItemView::PositionAtTop);
     });
     connect(_queue, &PostQueue::changed, this, &QueuePanel::updateFooter);
     updateActions();
@@ -436,12 +446,18 @@ bool QueuePanel::confirm(const QString &title, const QString &text) const
 
 // --- commands ----------------------------------------------------------------------------------
 
+QueuePanel::Targets QueuePanel::targets() const
+{
+    return _pinned ? *_pinned : Targets{ selectedPostIds(), _model->shownView() };
+}
+
 void QueuePanel::trigger(Command command)
 {
-    const QList<qint64> ids = selectedPostIds();
-    const QueueView &seen = _model->shownView();
+    const Targets on = targets();
+    const QList<qint64> &ids = on.ids;
+    const QueueView &seen = on.seen;
     switch (command) {
-    case Command::PostNow: postNow(); return;
+    case Command::PostNow: postNow(on); return;
     case Command::PostNext: report(_queue->postNext(ids, seen)); return;
     case Command::Top: report(_queue->moveToEdge(ids, Edge::Top, seen)); return;
     case Command::Bottom: report(_queue->moveToEdge(ids, Edge::Bottom, seen)); return;
@@ -465,7 +481,7 @@ void QueuePanel::trigger(Command command)
     }
 }
 
-void QueuePanel::moveTo(const QList<qint64> &ids, int targetRow)
+void QueuePanel::moveTo(const QList<qint64> &ids, int targetRow, const QueueView &seen)
 {
     // The drop row counts the moving rows; PostQueue counts without them.
     int target = targetRow;
@@ -474,35 +490,39 @@ void QueuePanel::moveTo(const QList<qint64> &ids, int targetRow)
         if (row >= 0 && row < targetRow)
             --target;
     }
-    report(_queue->move(ids, std::max(0, target), _model->shownView()));
+    report(_queue->move(ids, std::max(0, target), seen));
 }
 
 void QueuePanel::moveBy(int delta)
 {
-    const QList<qint64> ids = selectedPostIds();
+    const Targets on = targets();
+    const QList<qint64> &ids = on.ids;
     if (ids.isEmpty())
         return;
     if (delta < 0) {
-        moveTo(ids, std::max(0, _model->rowOf(ids.first()) - 1));
+        moveTo(ids, std::max(0, _model->rowOf(ids.first()) - 1), on.seen);
         return;
     }
     const int last = _model->rowOf(ids.last());
     if (last + 1 < _model->rowCount())
-        moveTo(ids, last + 2);
+        moveTo(ids, last + 2, on.seen);
 }
 
 void QueuePanel::toggleHold()
 {
-    const QList<qint64> ids = selectedPostIds();
-    if (ids.isEmpty())
+    const Targets on = targets();
+    if (on.ids.isEmpty())
         return;
-    const QueueEntry *first = _queue->find(ids.first());
-    report(_queue->setHeld(ids, !(first && first->held), _model->shownView()));
+    const QueueEntry *first = _queue->find(on.ids.first());
+    report(_queue->setHeld(on.ids, !(first && first->held), on.seen));
 }
 
 void QueuePanel::removeSelected()
 {
-    const QList<qint64> ids = selectedPostIds();
+    // What the question names is what is removed, as shown then: a post that
+    // changed while it was open is refused, never taken unseen (C7b.1).
+    const Targets on = targets();
+    const QList<qint64> &ids = on.ids;
     if (ids.isEmpty())
         return;
     bool ask = ids.size() > 10;
@@ -515,12 +535,12 @@ void QueuePanel::removeSelected()
                        "Keep Archives.")
                         .arg(ids.size())))
         return;
-    report(_queue->remove(ids, RemovePolicy::Default, _model->shownView()));
+    report(_queue->remove(ids, RemovePolicy::Default, on.seen));
 }
 
-void QueuePanel::postNow()
+void QueuePanel::postNow(const Targets &on)
 {
-    const QList<qint64> ids = selectedPostIds();
+    const QList<qint64> &ids = on.ids;
     if (ids.size() != 1)
         return;
     const QueueEntry *target = _queue->find(ids.first());
@@ -553,14 +573,15 @@ void QueuePanel::postNow()
         const QueueEntry *now = _queue->activeEntry();
         if (now && now->lifecycle == Lifecycle::Posting
             && (now->postId != announcedId || now->runId != announcedRun)) {
-            postNow(); // another post is being sent now: asked about that one
+            // Another post is being sent now: asked about that one, against
+            // the queue as it is shown when asked again.
+            postNow({ ids, _model->shownView() });
             return;
         }
         if (dontAsk->isChecked())
             settings.setValue(QLatin1String(kConfirmPostNowKey), false);
     }
-    QueueView seen = _model->shownView();
-    report(_queue->postNow(ids.first(), seen, false));
+    report(_queue->postNow(ids.first(), on.seen, false));
 }
 
 void QueuePanel::showContextMenu(const QPoint &pos)
@@ -583,5 +604,8 @@ void QueuePanel::showContextMenu(const QPoint &pos)
     menu.addSeparator();
     menu.addAction(_actions[Command::Remove]);
     const auto hold = holdShutdown();
+    // Its commands act on what it was opened on, as shown then (C7b.1).
+    _pinned = targets();
+    const auto unpin = qScopeGuard([this] { _pinned.reset(); });
     menu.exec(_table->viewport()->mapToGlobal(pos));
 }

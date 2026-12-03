@@ -2505,6 +2505,10 @@ Sie fortsetzen und alle Tabs posten, oder sie zur Warteschlange hinzufügen, wä
         <source>The queue stays paused: resume it to send them.</source>
         <translation>Die Warteschlange bleibt pausiert: Setzen Sie sie fort, um sie zu senden.</translation>
     </message>
+    <message>
+        <source>%1 changed while this was open: look at it again before trying again.</source>
+        <translation>%1 hat sich geändert, während dies geöffnet war: Sehen Sie es sich erneut an, bevor Sie es noch einmal versuchen.</translation>
+    </message>
 </context>
 <context>
     <name>NgPost</name>
@@ -9387,6 +9391,10 @@ Seine Konfigurationsdatei unter &lt;configDir&gt;/vpn/ und seine Zugangsdaten im
     <message>
         <source>The &quot;Post now&quot; asked before ngPost stopped is not replayed.</source>
         <translation>Das vor dem Beenden von ngPost angeforderte „Jetzt posten“ wird nicht wiederholt.</translation>
+    </message>
+    <message>
+        <source>One of these posts left the queue meanwhile: nothing was changed.</source>
+        <translation>Einer dieser Beiträge hat die Warteschlange inzwischen verlassen: nichts wurde geändert.</translation>
     </message>
 </context>
 <context>

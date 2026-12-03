@@ -2506,6 +2506,10 @@ De wachtrij hervatten en alle tabbladen posten, of ze toevoegen terwijl de wacht
         <source>The queue stays paused: resume it to send them.</source>
         <translation>De wachtrij blijft gepauzeerd: hervat hem om ze te verzenden.</translation>
     </message>
+    <message>
+        <source>%1 changed while this was open: look at it again before trying again.</source>
+        <translation>%1 is gewijzigd terwijl dit open stond: bekijk het opnieuw voordat u het nogmaals probeert.</translation>
+    </message>
 </context>
 <context>
     <name>NgPost</name>
@@ -9392,6 +9396,10 @@ Zijn configuratiebestand onder &lt;configDir&gt;/vpn/ en zijn inloggegevens in d
     <message>
         <source>The &quot;Post now&quot; asked before ngPost stopped is not replayed.</source>
         <translation>Het „Nu posten” dat vóór het stoppen van ngPost werd gevraagd, wordt niet herhaald.</translation>
+    </message>
+    <message>
+        <source>One of these posts left the queue meanwhile: nothing was changed.</source>
+        <translation>Een van deze posts heeft de wachtrij intussen verlaten: er is niets gewijzigd.</translation>
     </message>
 </context>
 <context>

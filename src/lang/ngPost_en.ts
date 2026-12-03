@@ -2493,6 +2493,10 @@ Resume it and post all the tabs, or add them to the queue while it stays paused?
         <source>The queue stays paused: resume it to send them.</source>
         <translation>The queue stays paused: resume it to send them.</translation>
     </message>
+    <message>
+        <source>%1 changed while this was open: look at it again before trying again.</source>
+        <translation>%1 changed while this was open: look at it again before trying again.</translation>
+    </message>
 </context>
 <context>
     <name>NgPost</name>
@@ -9354,6 +9358,10 @@ Its config file under &lt;configDir&gt;/vpn/ and its credentials in the keychain
     <message>
         <source>The &quot;Post now&quot; asked before ngPost stopped is not replayed.</source>
         <translation>The &quot;Post now&quot; asked before ngPost stopped is not replayed.</translation>
+    </message>
+    <message>
+        <source>One of these posts left the queue meanwhile: nothing was changed.</source>
+        <translation>One of these posts left the queue meanwhile: nothing was changed.</translation>
     </message>
 </context>
 <context>

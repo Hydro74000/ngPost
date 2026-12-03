@@ -495,6 +495,9 @@ void MainWindow::_resolveQueuePost(qint64 postId)
     const QString name = entry->name;
     const QString why = QueueTableModel::blockText(entry->blocked);
     const QString detail = QueueTableModel::blockDetail(entry->blocked);
+    // What the box says, as shown when it opened: tried again only if the
+    // post is still that one when it is answered (lot C7b.1).
+    const queue::QueueView seen = _queuePanel->model()->shownView();
     const auto hold = _ngPost ? std::make_optional(_ngPost->holdShutdown()) : std::nullopt;
     QMessageBox box(QMessageBox::Warning,
                     tr("Blocked post"),
@@ -509,17 +512,19 @@ void MainWindow::_resolveQueuePost(qint64 postId)
     box.exec();
     if (box.clickedButton() != retry)
         return;
-    // Its entry may have changed while the box was open: asked as it is now.
-    const queue::QueueCommandResult result = queue->revalidate(postId, queue->view());
+    const queue::QueueCommandResult result = queue->revalidate(postId, seen);
     if (result.ok())
         return;
     const queue::QueueEntry *now = queue->find(postId);
-    QMessageBox::information(
-        this,
-        tr("Blocked post"),
-        now && now->blocked.isBlocked()
-            ? tr("%1 is still blocked: %2").arg(name, QueueTableModel::blockText(now->blocked))
-            : tr("%1 could not be tried again (%2).").arg(name, result.errorCode));
+    QString told;
+    if (result.errorCode == QLatin1String("stale_view") || !now)
+        told = tr("%1 changed while this was open: look at it again before trying again.")
+                   .arg(name);
+    else if (now->blocked.isBlocked())
+        told = tr("%1 is still blocked: %2").arg(name, QueueTableModel::blockText(now->blocked));
+    else
+        told = tr("%1 could not be tried again (%2).").arg(name, result.errorCode);
+    QMessageBox::information(this, tr("Blocked post"), told);
 }
 
 void MainWindow::_onQueueCounts(int total, int blocked)

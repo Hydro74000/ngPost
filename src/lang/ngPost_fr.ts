@@ -2495,6 +2495,10 @@ La reprendre et poster tous les onglets, ou les ajouter à la file en la laissan
         <source>The queue stays paused: resume it to send them.</source>
         <translation>La file reste en pause : reprenez-la pour les envoyer.</translation>
     </message>
+    <message>
+        <source>%1 changed while this was open: look at it again before trying again.</source>
+        <translation>%1 a changé pendant que cette fenêtre était ouverte : regardez-le de nouveau avant de réessayer.</translation>
+    </message>
 </context>
 <context>
     <name>NgPost</name>
@@ -9377,6 +9381,10 @@ Son fichier de configuration sous &lt;configDir&gt;/vpn/ et ses identifiants dan
     <message>
         <source>The &quot;Post now&quot; asked before ngPost stopped is not replayed.</source>
         <translation>Le « Poster maintenant » demandé avant l&apos;arrêt de ngPost n&apos;est pas rejoué.</translation>
+    </message>
+    <message>
+        <source>One of these posts left the queue meanwhile: nothing was changed.</source>
+        <translation>L’un de ces posts a quitté la file entre-temps : rien n’a été modifié.</translation>
     </message>
 </context>
 <context>

@@ -2504,6 +2504,10 @@ Resume it and post all the tabs, or add them to the queue while it stays paused?
         <source>The queue stays paused: resume it to send them.</source>
         <translation>La cola sigue en pausa: reanúdela para enviarlas.</translation>
     </message>
+    <message>
+        <source>%1 changed while this was open: look at it again before trying again.</source>
+        <translation>%1 cambió mientras esto estaba abierto: revíselo de nuevo antes de volver a intentarlo.</translation>
+    </message>
 </context>
 <context>
     <name>NgPost</name>
@@ -9388,6 +9392,10 @@ Se eliminarán su archivo de configuración bajo &lt;configDir&gt;/vpn/ y sus cr
     <message>
         <source>The &quot;Post now&quot; asked before ngPost stopped is not replayed.</source>
         <translation>El «Publicar ahora» pedido antes de que ngPost se detuviera no se repite.</translation>
+    </message>
+    <message>
+        <source>One of these posts left the queue meanwhile: nothing was changed.</source>
+        <translation>Una de estas publicaciones salió de la cola mientras tanto: no se cambió nada.</translation>
     </message>
 </context>
 <context>

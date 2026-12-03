@@ -64,31 +64,87 @@ void QueueTableModel::refresh()
     for (auto it = _live.begin(); it != _live.end();)
         it = newIds.contains(it.key()) ? std::next(it) : _live.erase(it);
 
-    if (oldIds == newIds) {
-        _rows = next;
-        if (!_rows.isEmpty())
-            emit dataChanged(index(0, 0),
-                             index(static_cast<int>(_rows.size()) - 1, ColumnCount - 1));
-        return;
+    // Rows removed, moved and inserted as such, never a reset: the view keeps
+    // its selection, current row and scroll by post id (lot C7b.1).
+    if (oldIds != newIds) {
+        emit rowsAboutToShift();
+        removeRowsGone(QSet<qint64>(newIds.cbegin(), newIds.cend()));
+        reorderRowsKept(next);
+        insertRowsNew(next);
+        emit rowsShifted();
     }
-    if (QSet<qint64>(oldIds.cbegin(), oldIds.cend())
-        == QSet<qint64>(newIds.cbegin(), newIds.cend())) {
-        // Same entries, new order: keep selection and current index by post id.
-        emit layoutAboutToBeChanged();
-        const QModelIndexList from = persistentIndexList();
-        _rows = next;
-        QModelIndexList to;
-        for (const QModelIndex &idx : from)
-            to << index(static_cast<int>(newIds.indexOf(oldIds.value(idx.row()))), idx.column());
-        changePersistentIndexList(from, to);
-        emit layoutChanged();
-        return;
+    _rows = next; // their states, fresh
+    if (!_rows.isEmpty())
+        emit dataChanged(index(0, 0), index(static_cast<int>(_rows.size()) - 1, ColumnCount - 1));
+}
+
+void QueueTableModel::removeRowsGone(const QSet<qint64> &kept)
+{
+    // From the bottom, one contiguous run at a time.
+    for (int last = static_cast<int>(_rows.size()) - 1; last >= 0;) {
+        if (kept.contains(_rows.at(last).postId)) {
+            --last;
+            continue;
+        }
+        int first = last;
+        while (first > 0 && !kept.contains(_rows.at(first - 1).postId))
+            --first;
+        beginRemoveRows({}, first, last);
+        _rows.remove(first, last - first + 1);
+        endRemoveRows();
+        last = first - 1;
     }
-    emit aboutToReset();
-    beginResetModel();
-    _rows = next;
-    endResetModel();
-    emit wasReset();
+}
+
+void QueueTableModel::reorderRowsKept(const QList<QueueEntry> &next)
+{
+    QSet<qint64> present;
+    for (const QueueEntry &e : std::as_const(_rows))
+        present.insert(e.postId);
+    QList<QueueEntry> ordered;
+    for (const QueueEntry &e : next)
+        if (present.contains(e.postId))
+            ordered << e;
+    bool same = true;
+    for (int i = 0; same && i < ordered.size(); ++i)
+        same = ordered.at(i).postId == _rows.at(i).postId;
+    if (same)
+        return;
+    // Same entries, new order: persistent indexes follow their post ids.
+    emit layoutAboutToBeChanged();
+    const QModelIndexList from = persistentIndexList();
+    QHash<qint64, int> rowOfId;
+    for (int i = 0; i < ordered.size(); ++i)
+        rowOfId.insert(ordered.at(i).postId, i);
+    QModelIndexList to;
+    for (const QModelIndex &idx : from)
+        to << index(rowOfId.value(_rows.at(idx.row()).postId), idx.column());
+    _rows = ordered;
+    changePersistentIndexList(from, to);
+    emit layoutChanged();
+}
+
+void QueueTableModel::insertRowsNew(const QList<QueueEntry> &next)
+{
+    QSet<qint64> present;
+    for (const QueueEntry &e : std::as_const(_rows))
+        present.insert(e.postId);
+    // In ascending order, one contiguous run at a time: each lands where it
+    // stays, the rows before it being in their final places already.
+    for (int first = 0; first < next.size();) {
+        if (present.contains(next.at(first).postId)) {
+            ++first;
+            continue;
+        }
+        int last = first;
+        while (last + 1 < next.size() && !present.contains(next.at(last + 1).postId))
+            ++last;
+        beginInsertRows({}, first, last);
+        for (int i = first; i <= last; ++i)
+            _rows.insert(i, next.at(i));
+        endInsertRows();
+        first = last + 1;
+    }
 }
 
 void QueueTableModel::onProgress(qint64 postId, int percent, qint64 bytesPerSecond)
@@ -352,6 +408,7 @@ QMimeData *QueueTableModel::mimeData(const QModelIndexList &indexes) const
         ids << QString::number(postIdAt(row));
     auto *mime = new QMimeData;
     mime->setData(kIdsMime, ids.join(QLatin1Char(',')).toLatin1());
+    _dragView = _view; // checked at the drop: the queue may change meanwhile
     return mime;
 }
 
@@ -384,7 +441,7 @@ bool QueueTableModel::dropMimeData(const QMimeData *data,
         for (const QByteArray &part : data->data(kIdsMime).split(','))
             ids << part.toLongLong();
         const int target = row >= 0 ? row : parent.isValid() ? parent.row() : rowCount();
-        emit moveRequested(ids, target);
+        emit moveRequested(ids, target, std::exchange(_dragView, std::nullopt).value_or(_view));
         return false; // the queue reorders itself; the view must not remove rows
     }
     QStringList paths;
