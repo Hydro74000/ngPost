@@ -6891,6 +6891,8 @@ void TestMainWindow::saving_the_config_keeps_the_nfo_default_of_a_queued_post()
     ngPost.postQueue()->setPaused(false);
     QTRY_VERIFY_WITH_TIMEOUT(!ngPost.hasPostingJobs(), 20000);
     QVERIFY(shown);
+    QVERIFY(shown->postSent()); // sent indeed, not failed
+    QVERIFY(shown->findChild<QCheckBox *>("copyNfoWithNzbCB")->isChecked()); // its choice still
     tabs->setCurrentWidget(shown);
     QVERIFY(saveConfig());
     QVERIFY(!defaultOfNewTabs());
