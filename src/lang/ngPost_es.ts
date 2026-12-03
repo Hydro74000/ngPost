@@ -7842,8 +7842,8 @@ Algunos índices de Usenet lo piden.</translation>
         <translation>%1 ya no está: vuelva a ponerlo, o quítelo de la lista, antes de guardar</translation>
     </message>
     <message>
-        <source>one of its files is no longer there</source>
-        <translation>uno de sus archivos ya no está</translation>
+        <source>%1 is no longer there</source>
+        <translation>%1 ya no está</translation>
     </message>
 </context>
 <context>

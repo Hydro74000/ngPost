@@ -6715,7 +6715,9 @@ void TestMainWindow::a_queued_post_edit_keeps_to_what_it_holds()
         if (!dialog)
             return;
         opened->discardQueueEdits(); // loaded again while it is open
-        dialog->selectFile(picked1);
+        // Typed in, as selectFile() leaves alone a name field that has the focus.
+        if (auto *name = dialog->findChild<QLineEdit *>("fileNameEdit"))
+            name->setText(picked1);
         static_cast<QDialog *>(dialog)->accept(); // QFileDialog's own, protected there
     });
     stalePick.start(5);
@@ -7107,6 +7109,14 @@ void TestMainWindow::files_dropped_on_the_queue_become_posts()
     emit panel->addFilesRequested({ kept, swapped });
     QCOMPARE(queue->order().size(), 6);
     QVERIFY(log->toPlainText().contains("changed while"));
+
+    // All in one, one of them gone while asked: refused, and that one named (91.1).
+    const QString gone = make("dropped-gone.bin");
+    answer = "One post with all";
+    whileAsked = [&gone] { QFile::remove(gone); };
+    emit panel->addFilesRequested({ make("dropped-stays.bin"), gone });
+    QCOMPARE(queue->order().size(), 6);
+    QVERIFY(log->toPlainText().contains(gone + " is no longer there"));
     modal.stop();
 
     // A folder, without compression by default: refused, and said.
@@ -7121,7 +7131,10 @@ void TestMainWindow::files_dropped_on_the_queue_become_posts()
     QTimer picker;
     connect(&picker, &QTimer::timeout, window, [&picked] {
         if (auto *dialog = qobject_cast<QFileDialog *>(QApplication::activeModalWidget())) {
-            dialog->selectFile(picked);
+            // Typed in, as selectFile() leaves alone a name field that has the focus.
+            auto *name = dialog->findChild<QLineEdit *>("fileNameEdit");
+            QVERIFY(name);
+            name->setText(picked);
             static_cast<QDialog *>(dialog)->accept();
         }
     });
@@ -7189,6 +7202,11 @@ void TestMainWindow::files_dropped_on_the_window_are_copied_never_moved()
     QDragEnterEvent moveOnly(QPoint(10, 10), Qt::MoveAction, &mime, Qt::LeftButton, Qt::NoModifier);
     static_cast<QObject *>(window)->event(&moveOnly);
     QVERIFY(!moveOnly.isAccepted());
+    // On the History tab, nothing takes them: never confirmed (91.2).
+    window->findChild<QTabWidget *>("postTabWidget")->setCurrentIndex(0);
+    QDragEnterEvent history(QPoint(10, 10), Qt::CopyAction, &mime, Qt::LeftButton, Qt::NoModifier);
+    static_cast<QObject *>(window)->event(&history);
+    QVERIFY(!history.isAccepted());
 }
 
 // A tab closed while its post information is open (its post ended, Auto

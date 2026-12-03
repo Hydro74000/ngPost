@@ -551,6 +551,8 @@ private:
     //! "Open" from the queue: the post's tab back in the bar, or a new one
     //! made from the post, following its progress (lot C7a.6).
     void _openQueuedPost(qint64 postId);
+    //! The tab in front does something with files dropped on the window.
+    bool _currentTabTakesDrops() const;
     //! Files dropped on the queue or picked by "Add files…" (lot C7a.7b): one
     //! post, or one per item, as asked, each admitted with a new tab's
     //! defaults, without a tab; the log says what was added or refused.

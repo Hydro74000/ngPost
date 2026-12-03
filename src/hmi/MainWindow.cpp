@@ -773,8 +773,7 @@ void MainWindow::resizeEvent(QResizeEvent *event)
 void MainWindow::dragEnterEvent(QDragEnterEvent *e)
 {
     // Refused up front, so the cursor says what the drop would not do.
-    auto *post = qobject_cast<PostingWidget *>(_ui->postTabWidget->currentWidget());
-    if (e->mimeData()->hasUrls() && (!post || post->takesFiles())
+    if (e->mimeData()->hasUrls() && _currentTabTakesDrops()
         && e->possibleActions().testFlag(Qt::CopyAction)) {
         // Read, never taken: a move would let the source delete them (90.1).
         e->setDropAction(Qt::CopyAction);
@@ -782,10 +781,21 @@ void MainWindow::dragEnterEvent(QDragEnterEvent *e)
     }
 }
 
+bool MainWindow::_currentTabTakesDrops() const
+{
+    // The Auto Posting tab, or a Quick Post tab taking files: nothing else
+    // here does anything with them (91.2).
+    if (_ui->postTabWidget->currentIndex() == kAutoPostTab)
+        return true;
+    auto *post = qobject_cast<PostingWidget *>(_ui->postTabWidget->currentWidget());
+    return post && post->takesFiles();
+}
+
 void MainWindow::dropEvent(QDropEvent *e)
 {
-    if (!e->possibleActions().testFlag(Qt::CopyAction))
-        return e->ignore(); // a move only: never what a drop here may be (90.1)
+    // A move only, or a tab that does nothing with them: never confirmed (90.1).
+    if (!e->possibleActions().testFlag(Qt::CopyAction) || !_currentTabTakesDrops())
+        return e->ignore();
     e->setDropAction(Qt::CopyAction);
     e->accept();
     int currentTabIdx = _ui->postTabWidget->currentIndex();

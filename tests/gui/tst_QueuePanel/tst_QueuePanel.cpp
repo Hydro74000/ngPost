@@ -152,6 +152,31 @@ private slots:
         QCOMPARE(dropped.count(), 0);
         QVERIFY(f.model()->dropMimeData(&mime, Qt::CopyAction, -1, 0, {}));
         QCOMPARE(dropped.count(), 1);
+        // Through the table itself, as a file manager's drag reaches it (91.3):
+        // the move and drop answers are what the source acts upon.
+        auto *table = f.panel->findChild<QTableView *>();
+        QVERIFY(table);
+        QSignalSpy requested(f.panel.get(), &QueuePanel::addFilesRequested);
+        const QPoint at = table->viewport()->rect().center();
+        const Qt::DropActions both = Qt::CopyAction | Qt::MoveAction;
+        // One whole drag, offered as `proposed`: what its move and its drop answer.
+        auto dragged = [&](Qt::DropAction proposed) {
+            QDragEnterEvent enter(at, both, &mime, Qt::LeftButton, {});
+            enter.setDropAction(proposed);
+            QCoreApplication::sendEvent(table->viewport(), &enter);
+            QDragMoveEvent move(at, both, &mime, Qt::LeftButton, {});
+            move.setDropAction(proposed);
+            QCoreApplication::sendEvent(table->viewport(), &move);
+            QDropEvent drop(QPointF(at), both, &mime, Qt::LeftButton, {});
+            drop.setDropAction(proposed);
+            QCoreApplication::sendEvent(table->viewport(), &drop);
+            return std::pair(move.isAccepted() ? move.dropAction() : Qt::IgnoreAction,
+                             drop.isAccepted() ? drop.dropAction() : Qt::IgnoreAction);
+        };
+        QCOMPARE(dragged(Qt::MoveAction), std::pair(Qt::IgnoreAction, Qt::IgnoreAction));
+        QCOMPARE(requested.count(), 0);
+        QCOMPARE(dragged(Qt::CopyAction), std::pair(Qt::CopyAction, Qt::CopyAction));
+        QCOMPARE(requested.count(), 1);
     }
 
     void aStaleViewIsReportedNotApplied()

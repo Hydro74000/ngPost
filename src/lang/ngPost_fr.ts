@@ -7831,8 +7831,8 @@ Certains index Usenet en demandent un.</translation>
         <translation>%1 n’est plus là : remettez-le, ou retirez-le de la liste, avant d’enregistrer</translation>
     </message>
     <message>
-        <source>one of its files is no longer there</source>
-        <translation>l’un de ses fichiers n’est plus là</translation>
+        <source>%1 is no longer there</source>
+        <translation>%1 n’est plus là</translation>
     </message>
 </context>
 <context>

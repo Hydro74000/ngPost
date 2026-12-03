@@ -7842,8 +7842,8 @@ Some Usenet indexes ask for one.</source>
         <translation>%1 已不存在：请在保存前将其放回，或从列表中移除</translation>
     </message>
     <message>
-        <source>one of its files is no longer there</source>
-        <translation>其中一个文件已不存在</translation>
+        <source>%1 is no longer there</source>
+        <translation>%1 已不存在</translation>
     </message>
 </context>
 <context>

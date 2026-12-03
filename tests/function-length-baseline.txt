@@ -1378,6 +1378,7 @@
 13	src/hmi/MainWindow.cpp	MainWindow::_connectPostingWidget( PostingWidget * post)
 37	src/hmi/MainWindow.cpp	MainWindow::_createUpdateDialog( const QString & tag , const QString & notes , const QUrl & releasePage , bool install)
 90	src/hmi/MainWindow.cpp	MainWindow::_createZoomPopup()
+9	src/hmi/MainWindow.cpp	MainWindow::_currentTabTakesDrops() const
 38	src/hmi/MainWindow.cpp	MainWindow::_downloadUpdate( UpdateChecker * uc)
 21	src/hmi/MainWindow.cpp	MainWindow::_fillTabContextMenu( QMenu & menu , int tabIndex)
 28	src/hmi/MainWindow.cpp	MainWindow::_fitHistoryColumns( bool toContents)
@@ -1458,8 +1459,8 @@
 17	src/hmi/MainWindow.cpp	MainWindow::clearJobTab( QWidget * postWidget)
 97	src/hmi/MainWindow.cpp	MainWindow::closeEvent( QCloseEvent * event)
 26	src/hmi/MainWindow.cpp	MainWindow::closeTab( PostingWidget * postWidget)
-11	src/hmi/MainWindow.cpp	MainWindow::dragEnterEvent( QDragEnterEvent * e)
-12	src/hmi/MainWindow.cpp	MainWindow::dropEvent( QDropEvent * e)
+10	src/hmi/MainWindow.cpp	MainWindow::dragEnterEvent( QDragEnterEvent * e)
+13	src/hmi/MainWindow.cpp	MainWindow::dropEvent( QDropEvent * e)
 17	src/hmi/MainWindow.cpp	MainWindow::eventFilter( QObject * obj , QEvent * event)
 4	src/hmi/MainWindow.cpp	MainWindow::fixedArchivePassword() const
 4	src/hmi/MainWindow.cpp	MainWindow::hasAutoCompress() const
@@ -1693,7 +1694,7 @@
 4	src/hmi/PostingWidget.cpp	PostingWidget::canSubmit() const
 17	src/hmi/PostingWidget.cpp	PostingWidget::dialogScope()
 8	src/hmi/PostingWidget.cpp	PostingWidget::discardQueueEdits()
-27	src/hmi/PostingWidget.cpp	PostingWidget::draftOptions( PostingJobOptions * options , QString * error)
+29	src/hmi/PostingWidget.cpp	PostingWidget::draftOptions( PostingJobOptions * options , QString * error)
 9	src/hmi/PostingWidget.cpp	PostingWidget::handleDropEvent( QDropEvent * e)
 55	src/hmi/PostingWidget.cpp	PostingWidget::handleKeyEvent( QKeyEvent * keyEvent)
 4	src/hmi/PostingWidget.cpp	PostingWidget::hasPar2PercentageOverride() const
