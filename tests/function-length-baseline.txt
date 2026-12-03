@@ -175,6 +175,8 @@
 91	src/NgPost.cpp	NgPost::maybeFinishApplication()
 7	src/NgPost.cpp	NgPost::monitoredPostOptionsForTest( const QFileInfo & file)
 4	src/NgPost.cpp	NgPost::nbMissingArticles() const
+4	src/NgPost.cpp	NgPost::nntpServerChecksNzbForTest( int index) const
+4	src/NgPost.cpp	NgPost::nntpServerHostForTest( int index) const
 4	src/NgPost.cpp	NgPost::nzbCheckExitCode() const
 18	src/NgPost.cpp	NgPost::nzbPath( const QString & monitorFolder)
 10	src/NgPost.cpp	NgPost::onConnectionRetry( const QString & server , const QString & detail)
@@ -1355,7 +1357,7 @@
 69	src/hmi/MainWindow.cpp	MainWindow::MainWindow( QWidget * parent)
 11	src/hmi/MainWindow.cpp	MainWindow::_addPostingControl( QHBoxLayout * layout , const char * name , const QIcon & icon)
 68	src/hmi/MainWindow.cpp	MainWindow::_addReleaseNotes( QDialog * dialog , const QString & notes)
-99	src/hmi/MainWindow.cpp	MainWindow::_addServer( NntpServerParams * serverParam)
+100	src/hmi/MainWindow.cpp	MainWindow::_addServer( NntpServerParams * serverParam)
 12	src/hmi/MainWindow.cpp	MainWindow::_applyLogCapacity( int debugLevel)
 5	src/hmi/MainWindow.cpp	MainWindow::_applyStartupTab()
 9	src/hmi/MainWindow.cpp	MainWindow::_applyVpnPlatformVisibility()
@@ -1513,7 +1515,7 @@
 41	src/hmi/MainWindow.cpp	MainWindow::updateParams()
 14	src/hmi/MainWindow.cpp	MainWindow::updatePostAllButton()
 27	src/hmi/MainWindow.cpp	MainWindow::updateProgressBar( uint nbArticlesTotal , uint nbArticlesUploaded , const QString & avgSpeed , const QString & immediateSpeed)
-38	src/hmi/MainWindow.cpp	MainWindow::updateServers()
+40	src/hmi/MainWindow.cpp	MainWindow::updateServers()
 8	src/hmi/MainWindow.cpp	MainWindow::useFixedPassword() const
 7	src/hmi/MainWindow.cpp	MainWindow::~MainWindow()
 6	src/hmi/MainWindow.cpp	ZoomPopupDismisser::ZoomPopupDismisser( QWidget * popup , QWidget * button)

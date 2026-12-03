@@ -3076,6 +3076,18 @@ bool NgPost::hasMonitoringPostingJobs() const
 }
 
 
+#ifdef NGPOST_TESTING
+QString NgPost::nntpServerHostForTest(int index) const
+{
+    return _nntpServers.at(index)->host;
+}
+
+bool NgPost::nntpServerChecksNzbForTest(int index) const
+{
+    return _nntpServers.at(index)->nzbCheck;
+}
+#endif
+
 void NgPost::retireNntpServers(const QList<NntpServerParams *> &servers)
 {
     _retiredServers << servers;

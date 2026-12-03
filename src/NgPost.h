@@ -1008,6 +1008,8 @@ public:
 #ifdef NGPOST_TESTING
     int retiredServersForTest() const { return int(_retiredServers.size()); }
     int nntpServerCountForTest() const { return int(_nntpServers.size()); }
+    QString nntpServerHostForTest(int index) const;
+    bool nntpServerChecksNzbForTest(int index) const;
 #endif
 
     inline QString randomFrom(ushort length = 13) const;

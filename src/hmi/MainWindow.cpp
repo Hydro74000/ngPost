@@ -1676,6 +1676,8 @@ void MainWindow::updateServers()
         srvParams->useVpn = vpnCb->isChecked();
         srvParams->nbCons = nbConsEdit->text().toInt();
         srvParams->enabled = isEnabled;
+        // Not shown in the table, kept with its row through rebuilds (87.1).
+        srvParams->nzbCheck = hostEdit->property("nzbCheck").toBool();
         QString user = userEdit->text();
         if (!user.isEmpty())
         {
@@ -2785,6 +2787,7 @@ void MainWindow::_addServer(NntpServerParams *serverParam)
     hostEdit->setObjectName(QStringLiteral("serverHostEdit") + suffix);
     if (serverParam)
         hostEdit->setText(serverParam->host);
+    hostEdit->setProperty("nzbCheck", serverParam && serverParam->nzbCheck);
     hostEdit->setFrame(false);
     _ui->serversTable->setCellWidget(nbRows, col++, hostEdit);
     connect(hostEdit, &QLineEdit::editingFinished,

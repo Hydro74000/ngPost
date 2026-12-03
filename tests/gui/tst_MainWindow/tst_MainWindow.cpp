@@ -6832,27 +6832,32 @@ void TestMainWindow::saving_the_config_keeps_the_nfo_default_of_a_queued_post()
     QVERIFY2(window, qPrintable(error));
     window->show();
     auto *tabs = window->findChild<QTabWidget *>("postTabWidget");
-    QFile file(root + "/nfo-kept.bin");
-    QVERIFY(file.open(QIODevice::WriteOnly));
-    file.write(QByteArray(32000, 'n'));
-    file.close();
-    PostingJobOptions options;
-    options.files = { QFileInfo(file.fileName()) };
-    options.inputPaths = { file.fileName() };
-    options.nzbFilePath = root + "/nfo-kept.nzb";
-    options.grpList = { "alt.binaries.test" };
-    options.from = "poster@example.invalid";
-    options.articleSizeBytes = 16384;
-    options.copyNfoWithNzb = true; // not what the configuration says
-    const NgPost::QueueAdmission admission = ngPost.admitPost(options, queue::Origin::Cli);
-    QVERIFY2(admission.accepted, qPrintable(admission.error));
+    auto admitted = [&ngPost, &root](const QString &name) {
+        QFile file(root + "/" + name + ".bin");
+        if (file.open(QIODevice::WriteOnly))
+            file.write(QByteArray(32000, 'n'));
+        file.close();
+        PostingJobOptions options;
+        options.files = { QFileInfo(file.fileName()) };
+        options.inputPaths = { file.fileName() };
+        options.nzbFilePath = root + "/" + name + ".nzb";
+        options.grpList = { "alt.binaries.test" };
+        options.from = "poster@example.invalid";
+        options.articleSizeBytes = 16384;
+        options.copyNfoWithNzb = true; // not what the configuration says
+        return ngPost.admitPost(options, queue::Origin::Cli);
+    };
+    const NgPost::QueueAdmission sent = admitted("nfo-sent");
+    QVERIFY2(sent.accepted, qPrintable(sent.error));
     ngPost.postQueue()->setPaused(true); // before anything starts
-    QTRY_COMPARE_WITH_TIMEOUT(window->queuePanel()->model()->rowCount(), 1, 5000);
-    window->queuePanel()->selectPosts({ admission.postId });
-    window->queuePanel()->trigger(QueuePanel::Command::Edit);
-    QPointer<PostingWidget> shown = qobject_cast<PostingWidget *>(tabs->currentWidget());
-    QVERIFY(shown && shown->queuedPostId() == admission.postId);
-    QVERIFY(shown->findChild<QCheckBox *>("copyNfoWithNzbCB")->isChecked());
+    const NgPost::QueueAdmission again = admitted("nfo-again");
+    QVERIFY2(again.accepted, qPrintable(again.error));
+    QTRY_COMPARE_WITH_TIMEOUT(window->queuePanel()->model()->rowCount(), 2, 5000);
+    auto open = [window, tabs](qint64 postId) {
+        window->queuePanel()->selectPosts({ postId });
+        window->queuePanel()->trigger(QueuePanel::Command::Edit);
+        return QPointer<PostingWidget>(qobject_cast<PostingWidget *>(tabs->currentWidget()));
+    };
     auto defaultOfNewTabs = [window, tabs] {
         PostingWidget *fresh = window->addNewQuickTab();
         const bool ticked = fresh->findChild<QCheckBox *>("copyNfoWithNzbCB")->isChecked();
@@ -6860,22 +6865,35 @@ void TestMainWindow::saving_the_config_keeps_the_nfo_default_of_a_queued_post()
         delete fresh;
         return ticked;
     };
-    QVERIFY(QMetaObject::invokeMethod(window, "onSaveConfig", Qt::DirectConnection));
+    auto saveConfig = [window] {
+        return QMetaObject::invokeMethod(window, "onSaveConfig", Qt::DirectConnection);
+    };
+    // Waiting, its tab in front.
+    QPointer<PostingWidget> shown = open(sent.postId);
+    QVERIFY(shown && shown->queuedPostId() == sent.postId);
+    QVERIFY(shown->findChild<QCheckBox *>("copyNfoWithNzbCB")->isChecked());
+    QVERIFY(saveConfig());
     QVERIFY(!defaultOfNewTabs());
     // Taken out from its tab, a draft again: still its choice, not the
     // default (85.4); posted again, that choice goes with it (86.2).
-    shown->findChild<QPushButton *>("postButton")->click(); // Cancel Posting
-    QTRY_VERIFY_WITH_TIMEOUT(shown->canSubmit(), 10000);
-    QVERIFY(shown->findChild<QCheckBox *>("copyNfoWithNzbCB")->isChecked());
-    QVERIFY(QMetaObject::invokeMethod(window, "onSaveConfig", Qt::DirectConnection));
+    QPointer<PostingWidget> back = open(again.postId);
+    QVERIFY(back && back->queuedPostId() == again.postId);
+    back->findChild<QPushButton *>("postButton")->click(); // Cancel Posting
+    QTRY_VERIFY_WITH_TIMEOUT(back->canSubmit(), 10000);
+    QVERIFY(back->findChild<QCheckBox *>("copyNfoWithNzbCB")->isChecked());
+    QVERIFY(saveConfig());
     QVERIFY(!defaultOfNewTabs());
-    shown->postFiles(true);
-    const QList<qint64> order = ngPost.postQueue()->order();
-    QCOMPARE(order.size(), 1);
-    QVERIFY(order.first() != admission.postId);
-    QVERIFY(ngPost.postQueue()->find(order.first())->options.job.copyNfoWithNzb);
+    back->postFiles(true);
+    const qint64 reposted = ngPost.postQueue()->order().last();
+    QVERIFY(reposted != again.postId && reposted != sent.postId);
+    QVERIFY(ngPost.postQueue()->find(reposted)->options.job.copyNfoWithNzb);
+    // Sent, its tab still in front: still its own choice (85.4, 87.4).
     ngPost.postQueue()->setPaused(false);
     QTRY_VERIFY_WITH_TIMEOUT(!ngPost.hasPostingJobs(), 20000);
+    QVERIFY(shown);
+    tabs->setCurrentWidget(shown);
+    QVERIFY(saveConfig());
+    QVERIFY(!defaultOfNewTabs());
 }
 
 // The server list rebuilt while a post is sent (Save Config, Post, Post All,
@@ -6903,7 +6921,8 @@ void TestMainWindow::servers_replaced_while_posting_stay_until_nothing_posts()
     auto *window = bootWindow(ngPost,
                               QString("GROUPS = alt.binaries.test\nthread = 1\nnzbPath = %1\n"
                                       "[server]\nhost = 127.0.0.1\nport = %2\nssl = false\n"
-                                      "user = someone\npass = secret\nconnection = 1\n")
+                                      "user = someone\npass = secret\nconnection = 1\n"
+                                      "nzbCheck = true\n")
                                   .arg(root)
                                   .arg(mock.port()),
                               &error);
@@ -6918,28 +6937,56 @@ void TestMainWindow::servers_replaced_while_posting_stay_until_nothing_posts()
     // Its connection made, with the servers it read then.
     QTRY_VERIFY_WITH_TIMEOUT(!mock.receivedArticles().isEmpty(), 20000);
     QVERIFY(ngPost.hasPostingJobs());
+    const qint64 rebuiltAt = QFileInfo(mock.logFile()).size();
     window->updateServers();                     // what Save Config, Post and Post All do
     QVERIFY(ngPost.retiredServersForTest() > 0); // still read by its connection
-    // It ends, success or not, never on a server freed under it.
+    // It ends, never on a server freed under it...
     QTRY_VERIFY_WITH_TIMEOUT(!ngPost.hasPostingJobs(), 60000);
+    // ...after a session opened since signed in with it and posted (87.2).
+    QFile log(mock.logFile());
+    QVERIFY(log.open(QIODevice::ReadOnly | QIODevice::Text));
+    QVERIFY(log.seek(rebuiltAt));
+    const QString after = QString::fromUtf8(log.readAll());
+    bool signedInAndPosted = false;
+    const QRegularExpression connected(QStringLiteral("\\[([^\\]]+)\\] connect "));
+    for (auto found = connected.globalMatch(after); found.hasNext();) {
+        const QRegularExpressionMatch match = found.next();
+        signedInAndPosted = signedInAndPosted
+            || after.indexOf("[" + match.captured(1) + "] article dumped", match.capturedEnd())
+                >= 0;
+    }
+    QVERIFY2(signedInAndPosted, qPrintable(after));
     window->updateServers(); // nothing posts: freed
     QCOMPARE(ngPost.retiredServersForTest(), 0);
 
-    // A server removed after a rebuild: from the table, never through the
-    // server its button was made with, replaced since (review 86.1).
+    // What the table does not show stays with its server through rebuilds:
+    // another one added then removed, the first keeps checking NZBs (87.1).
+    QVERIFY(ngPost.nntpServerChecksNzbForTest(0));
+    auto *table = window->findChild<QTableWidget *>("serversTable");
+    QVERIFY(table);
+    // Its rows' widgets by place, their names numbered at creation only.
+    auto hostOf = [table](int row) { return qobject_cast<QLineEdit *>(table->cellWidget(row, 1)); };
+    auto removeOf = [table](int row) {
+        return qobject_cast<QPushButton *>(table->cellWidget(row, table->columnCount() - 1));
+    };
     addServer(window);
-    auto *host = window->findChild<QLineEdit *>("serverHostEdit_1"); // the row added
-    QVERIFY(host);
-    host->setText("127.0.0.2");
+    QVERIFY(hostOf(1) && removeOf(1));
+    hostOf(1)->setText("127.0.0.2");
     window->updateServers();
     QCOMPARE(ngPost.nntpServerCountForTest(), 2);
-    QPushButton *remove = nullptr;
-    for (auto *button : window->findChildren<QPushButton *>())
-        if (button->objectName().startsWith("serverDelButton"))
-            remove = button;
-    QVERIFY(remove);
-    remove->click();
+    removeOf(1)->click();
     QCOMPARE(ngPost.nntpServerCountForTest(), 1);
+    QVERIFY(ngPost.nntpServerChecksNzbForTest(0));
+    // The server loaded at start removed after a rebuild replaced it: from
+    // the table, never through the server its button was made with (86.1,
+    // 87.3); the other one is what stays.
+    addServer(window);
+    QVERIFY(hostOf(1) && removeOf(0));
+    hostOf(1)->setText("127.0.0.3");
+    window->updateServers();
+    removeOf(0)->click();
+    QCOMPARE(ngPost.nntpServerCountForTest(), 1);
+    QCOMPARE(ngPost.nntpServerHostForTest(0), QString("127.0.0.3"));
     window->updateServers();
     QCOMPARE(ngPost.retiredServersForTest(), 0);
 }
