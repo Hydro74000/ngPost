@@ -406,9 +406,10 @@ QMimeData *QueueTableModel::mimeData(const QModelIndexList &indexes) const
     QStringList ids;
     for (int row : sorted)
         ids << QString::number(postIdAt(row));
-    auto *mime = new QMimeData;
+    // Each drag carries the queue as it was shown when it began: checked at
+    // its own drop, whatever other drag came meanwhile (review 101.4).
+    auto *mime = new RowsMimeData(_view);
     mime->setData(kIdsMime, ids.join(QLatin1Char(',')).toLatin1());
-    _dragView = _view; // checked at the drop: the queue may change meanwhile
     return mime;
 }
 
@@ -440,8 +441,11 @@ bool QueueTableModel::dropMimeData(const QMimeData *data,
         QList<qint64> ids;
         for (const QByteArray &part : data->data(kIdsMime).split(','))
             ids << part.toLongLong();
+        const auto *rows = dynamic_cast<const RowsMimeData *>(data);
+        if (!rows)
+            return false; // rows of no drag of this view: never moved as it is now
         const int target = row >= 0 ? row : parent.isValid() ? parent.row() : rowCount();
-        emit moveRequested(ids, target, std::exchange(_dragView, std::nullopt).value_or(_view));
+        emit moveRequested(ids, target, rows->seen);
         return false; // the queue reorders itself; the view must not remove rows
     }
     QStringList paths;

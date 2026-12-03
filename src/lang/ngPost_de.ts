@@ -9396,6 +9396,10 @@ Seine Konfigurationsdatei unter &lt;configDir&gt;/vpn/ und seine Zugangsdaten im
         <source>One of these posts left the queue meanwhile: nothing was changed.</source>
         <translation>Einer dieser Beiträge hat die Warteschlange inzwischen verlassen: nichts wurde geändert.</translation>
     </message>
+    <message>
+        <source>One of these posts started or changed meanwhile: nothing was removed.</source>
+        <translation>Einer dieser Beiträge hat inzwischen begonnen oder sich geändert: nichts wurde entfernt.</translation>
+    </message>
 </context>
 <context>
     <name>QueueTableModel</name>

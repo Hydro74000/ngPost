@@ -486,18 +486,26 @@ void MainWindow::_clearRestoredLot()
                              tr("The restored posts could not be taken out (%1).").arg(why));
 }
 
-void MainWindow::_resolveQueuePost(qint64 postId)
+void MainWindow::_resolveQueuePost(qint64 postId, const queue::QueueView &seen)
 {
     queue::PostQueue *queue = _queuePanel ? _queuePanel->queue() : nullptr;
     const queue::QueueEntry *entry = queue ? queue->find(postId) : nullptr;
     if (!entry || !entry->blocked.isBlocked())
         return;
     const QString name = entry->name;
+    // Changed since it was asked (from a menu left open, say): looked at
+    // again, never asked about as it is now unseen (review 101.3).
+    if (seen.recipeRevisions.value(postId, ~quint64(0)) != entry->recipeRevision) {
+        QMessageBox::information(
+            this,
+            tr("Blocked post"),
+            tr("%1 changed while this was open: look at it again before trying again.").arg(name));
+        return;
+    }
     const QString why = QueueTableModel::blockText(entry->blocked);
     const QString detail = QueueTableModel::blockDetail(entry->blocked);
-    // What the box says, as shown when it opened: tried again only if the
-    // post is still that one when it is answered (lot C7b.1).
-    const queue::QueueView seen = _queuePanel->model()->shownView();
+    // Tried again only if the post is still the one asked about when the box
+    // is answered (lot C7b.1).
     const auto hold = _ngPost ? std::make_optional(_ngPost->holdShutdown()) : std::nullopt;
     QMessageBox box(QMessageBox::Warning,
                     tr("Blocked post"),

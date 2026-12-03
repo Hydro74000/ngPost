@@ -60,6 +60,7 @@ namespace queue
 class QueuePreview;
 class PostQueue;
 class QueueExecutor;
+struct QueueView;
 }
 class QFrame;
 class QResizeEvent;
@@ -554,7 +555,7 @@ private:
     void _initEngineQueuePanel();
     void _attachQueuePanel(queue::PostQueue *queue, queue::QueueExecutor *executor);
     //! "Resolve…": why the post is blocked, and its retry (lot C7a.2).
-    void _resolveQueuePost(qint64 postId);
+    void _resolveQueuePost(qint64 postId, const queue::QueueView &seen);
     //! The restoration banner of the drawer and its answers (lot C7a.3).
     void _connectRestoreBanner();
     void _updateRestoreBanner();

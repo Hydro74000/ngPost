@@ -9397,6 +9397,10 @@ Se eliminarán su archivo de configuración bajo &lt;configDir&gt;/vpn/ y sus cr
         <source>One of these posts left the queue meanwhile: nothing was changed.</source>
         <translation>Una de estas publicaciones salió de la cola mientras tanto: no se cambió nada.</translation>
     </message>
+    <message>
+        <source>One of these posts started or changed meanwhile: nothing was removed.</source>
+        <translation>Una de estas publicaciones empezó o cambió mientras tanto: no se quitó nada.</translation>
+    </message>
 </context>
 <context>
     <name>QueueTableModel</name>

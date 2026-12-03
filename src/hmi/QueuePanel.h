@@ -80,7 +80,8 @@ signals:
     //! Empty list: let the user pick files.
     void addFilesRequested(const QStringList &paths);
     void editRequested(qint64 postId);
-    void resolveRequested(qint64 postId);
+    //! seen: the queue as shown when it was asked, checked before and after its box.
+    void resolveRequested(qint64 postId, const queue::QueueView &seen);
     void expandToggled();
     void detachRequested();
     void collapseRequested();

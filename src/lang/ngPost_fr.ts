@@ -9386,6 +9386,10 @@ Son fichier de configuration sous &lt;configDir&gt;/vpn/ et ses identifiants dan
         <source>One of these posts left the queue meanwhile: nothing was changed.</source>
         <translation>L’un de ces posts a quitté la file entre-temps : rien n’a été modifié.</translation>
     </message>
+    <message>
+        <source>One of these posts started or changed meanwhile: nothing was removed.</source>
+        <translation>L’un de ces posts a démarré ou changé entre-temps : rien n’a été retiré.</translation>
+    </message>
 </context>
 <context>
     <name>QueueTableModel</name>

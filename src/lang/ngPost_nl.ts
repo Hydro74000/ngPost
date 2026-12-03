@@ -9401,6 +9401,10 @@ Zijn configuratiebestand onder &lt;configDir&gt;/vpn/ en zijn inloggegevens in d
         <source>One of these posts left the queue meanwhile: nothing was changed.</source>
         <translation>Een van deze posts heeft de wachtrij intussen verlaten: er is niets gewijzigd.</translation>
     </message>
+    <message>
+        <source>One of these posts started or changed meanwhile: nothing was removed.</source>
+        <translation>Een van deze posts is intussen gestart of gewijzigd: er is niets verwijderd.</translation>
+    </message>
 </context>
 <context>
     <name>QueueTableModel</name>

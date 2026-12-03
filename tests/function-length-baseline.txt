@@ -1573,7 +1573,7 @@
 11	src/hmi/MainWindowQueue.cpp	MainWindow::_onQueueCounts( int total , int blocked)
 36	src/hmi/MainWindowQueue.cpp	MainWindow::_openQueuedPost( qint64 postId)
 19	src/hmi/MainWindowQueue.cpp	MainWindow::_replaceDefaultQuickTab()
-40	src/hmi/MainWindowQueue.cpp	MainWindow::_resolveQueuePost( qint64 postId)
+48	src/hmi/MainWindowQueue.cpp	MainWindow::_resolveQueuePost( qint64 postId , const queue :: QueueView & seen)
 18	src/hmi/MainWindowQueue.cpp	MainWindow::_retranslateQueueTab()
 6	src/hmi/MainWindowQueue.cpp	MainWindow::_setQueuePanelShown( bool shown)
 25	src/hmi/MainWindowQueue.cpp	MainWindow::_settleQueueEdits( PostingWidget * post)
@@ -1803,18 +1803,18 @@
 14	src/hmi/QueuePanel.cpp	QueuePanel::moveBy( int delta)
 11	src/hmi/QueuePanel.cpp	QueuePanel::moveTo( const QList<qint64> & ids , int targetRow , const QueueView & seen)
 45	src/hmi/QueuePanel.cpp	QueuePanel::postNow( const Targets & on)
-20	src/hmi/QueuePanel.cpp	QueuePanel::removeSelected()
+34	src/hmi/QueuePanel.cpp	QueuePanel::removeSelected()
 4	src/hmi/QueuePanel.cpp	QueuePanel::report( const QueueCommandResult & result)
 11	src/hmi/QueuePanel.cpp	QueuePanel::selectPosts( const QList<qint64> & postIds)
 12	src/hmi/QueuePanel.cpp	QueuePanel::selectedPostIds() const
 20	src/hmi/QueuePanel.cpp	QueuePanel::setRestoreBanner( int restored , int blocked , bool intentDropped)
 5	src/hmi/QueuePanel.cpp	QueuePanel::setTabbed()
 13	src/hmi/QueuePanel.cpp	QueuePanel::setUnavailable( const QList<Command> & commands)
-25	src/hmi/QueuePanel.cpp	QueuePanel::showContextMenu( const QPoint & pos)
+28	src/hmi/QueuePanel.cpp	QueuePanel::showContextMenu( const QPoint & pos)
 4	src/hmi/QueuePanel.cpp	QueuePanel::targets() const
 8	src/hmi/QueuePanel.cpp	QueuePanel::toggleHold()
 29	src/hmi/QueuePanel.cpp	QueuePanel::trigger( Command command)
-26	src/hmi/QueuePanel.cpp	QueuePanel::updateActions()
+28	src/hmi/QueuePanel.cpp	QueuePanel::updateActions()
 20	src/hmi/QueuePanel.cpp	QueuePanel::updateFooter()
 32	src/hmi/QueuePanel.cpp	commandError( const QueueCommandResult & result)
 8	src/hmi/QueuePanel.cpp	toolButton( QAction * action , bool withText)
@@ -1833,12 +1833,12 @@
 4	src/hmi/QueueTableModel.cpp	QueueTableModel::columnCount( const QModelIndex & parent) const
 41	src/hmi/QueueTableModel.cpp	QueueTableModel::data( const QModelIndex & index , int role) const
 29	src/hmi/QueueTableModel.cpp	QueueTableModel::detailText( const QueueEntry & entry) const
-24	src/hmi/QueueTableModel.cpp	QueueTableModel::dropMimeData( const QMimeData * data , Qt :: DropAction action , int row , int column , const QModelIndex & parent)
+27	src/hmi/QueueTableModel.cpp	QueueTableModel::dropMimeData( const QMimeData * data , Qt :: DropAction action , int row , int column , const QModelIndex & parent)
 4	src/hmi/QueueTableModel.cpp	QueueTableModel::entryAt( int row) const
 10	src/hmi/QueueTableModel.cpp	QueueTableModel::flags( const QModelIndex & index) const
 15	src/hmi/QueueTableModel.cpp	QueueTableModel::headerData( int section , Qt :: Orientation orientation , int role) const
 22	src/hmi/QueueTableModel.cpp	QueueTableModel::insertRowsNew( const QList<QueueEntry> & next)
-15	src/hmi/QueueTableModel.cpp	QueueTableModel::mimeData( const QModelIndexList & indexes) const
+16	src/hmi/QueueTableModel.cpp	QueueTableModel::mimeData( const QModelIndexList & indexes) const
 4	src/hmi/QueueTableModel.cpp	QueueTableModel::mimeTypes() const
 7	src/hmi/QueueTableModel.cpp	QueueTableModel::onProgress( qint64 postId , int percent , qint64 bytesPerSecond)
 7	src/hmi/QueueTableModel.cpp	QueueTableModel::onStepProgress( qint64 postId , PrepStep step , int percent)
@@ -1860,6 +1860,7 @@
 1	src/hmi/QueueTableModel.h	QueueTableModel::setFileDropsEnabled( bool enabled)
 1	src/hmi/QueueTableModel.h	QueueTableModel::setReorderEnabled( bool enabled)
 1	src/hmi/QueueTableModel.h	QueueTableModel::shownView() const
+4	src/hmi/QueueTableModel.h	RowsMimeData::RowsMimeData( queue :: QueueView shown)
 13	src/hmi/SignedListWidget.cpp	SignedListWidget::SignedListWidget( QWidget * parent)
 4	src/hmi/SignedListWidget.cpp	SignedListWidget::_isShown( const QModelIndex & index) const
 7	src/hmi/SignedListWidget.cpp	SignedListWidget::addPath( const QString & path , bool isDir)

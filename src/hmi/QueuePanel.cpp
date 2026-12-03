@@ -105,7 +105,7 @@ QueuePanel::QueuePanel(PostQueue *queue, QueueExecutor *executor, QWidget *paren
     });
     connect(_model, &QueueTableModel::rowsShifted, this, [this] {
         const int row = _scrollAnchor ? _model->rowOf(_scrollAnchor) : -1;
-        if (row > 0 && _table->rowAt(0) != row)
+        if (row >= 0 && _table->rowAt(0) != row)
             _table->scrollTo(_model->index(row, 0), QAbstractItemView::PositionAtTop);
     });
     connect(_queue, &PostQueue::changed, this, &QueuePanel::updateFooter);
@@ -363,7 +363,9 @@ QString QueuePanel::lastMessage() const
 
 void QueuePanel::updateActions()
 {
-    const QList<qint64> ids = selectedPostIds();
+    // While the context menu is open, its actions say what they do to its
+    // targets, not to a selection changed meanwhile (review 101.2).
+    const QList<qint64> ids = targets().ids;
     auto all = [this, &ids](Action a) {
         if (ids.isEmpty())
             return false;
@@ -475,7 +477,7 @@ void QueuePanel::trigger(Command command)
         return;
     case Command::Resolve:
         if (ids.size() == 1 && _actions[Command::Resolve]->isEnabled())
-            emit resolveRequested(ids.first());
+            emit resolveRequested(ids.first(), seen);
         return;
     case Command::AddFiles: emit addFilesRequested({}); return;
     }
@@ -525,6 +527,12 @@ void QueuePanel::removeSelected()
     const QList<qint64> &ids = on.ids;
     if (ids.isEmpty())
         return;
+    // What removing each one does depends on its stage: one that started
+    // meanwhile would be stopped, which the question never said (101.1).
+    QHash<qint64, QPair<Lifecycle, QString>> stages;
+    for (qint64 id : ids)
+        if (const QueueEntry *e = _queue->find(id))
+            stages.insert(id, { e->lifecycle, e->runId });
     bool ask = ids.size() > 10;
     for (qint64 id : ids)
         ask = ask || _queue->capabilityOf(Action::Remove, id).needsConfirmation;
@@ -535,6 +543,14 @@ void QueuePanel::removeSelected()
                        "Keep Archives.")
                         .arg(ids.size())))
         return;
+    for (qint64 id : ids) {
+        const QueueEntry *e = _queue->find(id);
+        if (e && stages.value(id) != qMakePair(e->lifecycle, e->runId)) {
+            _message->setText(tr("One of these posts started or changed meanwhile: nothing was "
+                                 "removed."));
+            return;
+        }
+    }
     report(_queue->remove(ids, RemovePolicy::Default, on.seen));
 }
 
@@ -606,6 +622,9 @@ void QueuePanel::showContextMenu(const QPoint &pos)
     const auto hold = holdShutdown();
     // Its commands act on what it was opened on, as shown then (C7b.1).
     _pinned = targets();
-    const auto unpin = qScopeGuard([this] { _pinned.reset(); });
+    const auto unpin = qScopeGuard([this] {
+        _pinned.reset();
+        updateActions(); // the selection's again
+    });
     menu.exec(_table->viewport()->mapToGlobal(pos));
 }

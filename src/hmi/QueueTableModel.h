@@ -17,9 +17,21 @@
 #include <QAbstractTableModel>
 #include <QHash>
 #include <QList>
+#include <QMimeData>
 
-#include <optional>
 #include <utility>
+
+//! Rows dragged out of the queue's view, with the queue as it was shown when
+//! the drag began (lot C7b.1).
+class RowsMimeData : public QMimeData
+{
+public:
+    explicit RowsMimeData(queue::QueueView shown)
+        : seen(std::move(shown))
+    {
+    }
+    const queue::QueueView seen;
+};
 
 class QueueTableModel : public QAbstractTableModel
 {
@@ -118,8 +130,6 @@ private:
     QList<queue::QueueEntry> _rows;
     queue::QueueView _view;
     QHash<qint64, Live> _live;
-    //! The queue as shown when a drag of rows began (lot C7b.1).
-    mutable std::optional<queue::QueueView> _dragView;
     bool _refreshScheduled = false;
     bool _reorderEnabled = true;
     bool _fileDropsEnabled = true;

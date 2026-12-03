@@ -258,6 +258,11 @@ private slots:
         QCOMPARE(f.model()->postIdAt(table->currentIndex().row()), ids.at(31));
         // A row went away above it: the view still starts at the same post.
         QCOMPARE(f.model()->postIdAt(table->rowAt(0)), top);
+        // Moved to the very top, it is still the first row shown (101.5).
+        QVERIFY(f.queue.moveToEdge({ top }, Edge::Top, f.queue.view()).ok());
+        settle();
+        QCOMPARE(table->rowAt(0), 0);
+        QCOMPARE(f.model()->postIdAt(0), top);
         if (!shots.isEmpty())
             QVERIFY(f.panel->grab().save(shots + "/c7b1-after.png"));
     }
@@ -292,6 +297,76 @@ private slots:
         QVERIFY2(!f.panel->lastMessage().isEmpty(), "the refusal is said");
     }
 
+    //! A removal asked about is refused whole if one of its posts started
+    //! meanwhile: removing it would stop it, which the question never said
+    //! (review 101.1).
+    void aRemovalIsRefusedIfOneOfItsPostsStartedMeanwhile()
+    {
+        Fixture f;
+        QList<qint64> ids{ f.add(QStringLiteral("packed"), true) };
+        for (int i = 1; i < 11; ++i)
+            ids << f.add(QStringLiteral("s%1").arg(i));
+        f.select(ids);
+        bool started = false;
+        QTimer answer;
+        connect(&answer, &QTimer::timeout, this, [&] {
+            auto *box = qobject_cast<QMessageBox *>(QApplication::activeModalWidget());
+            if (!box)
+                return;
+            started = f.queue.engineBeginPreparation(ids.first(),
+                                                     { QStringLiteral("s"), 1, 0, 0, QString() });
+            settle();
+            box->button(QMessageBox::Yes)->click();
+        });
+        answer.start(5);
+        f.panel->trigger(QueuePanel::Command::Remove);
+        answer.stop();
+        settle();
+        QVERIFY(started);
+        QCOMPARE(f.queue.order().size(), 11);
+        QVERIFY(f.panel->lastMessage().contains(QStringLiteral("started or changed meanwhile")));
+    }
+
+    //! "Resolve" from the context menu carries the queue as the menu showed it:
+    //! a block changed while the menu was open is not asked about unseen (101.3).
+    void resolveCarriesTheQueueItWasAskedOn()
+    {
+        Fixture f;
+        const qint64 a = f.add(QStringLiteral("a"));
+        QVERIFY(f.queue.engineBlock(a, { QStringLiteral("resources"), {} }, Lifecycle::Queued));
+        settle();
+        f.select({ a });
+        const quint64 shown = f.queue.find(a)->recipeRevision;
+        quint64 carried = 0;
+        connect(f.panel.get(),
+                &QueuePanel::resolveRequested,
+                this,
+                [&carried, a](qint64 id, const QueueView &seen) {
+            if (id == a)
+                carried = seen.recipeRevisions.value(a);
+        });
+        auto *table = f.panel->findChild<QTableView *>();
+        QTimer pick;
+        connect(&pick, &QTimer::timeout, this, [&] {
+            auto *menu = qobject_cast<QMenu *>(QApplication::activePopupWidget());
+            if (!menu)
+                return;
+            // Blocked again, for another reason, while the menu is open.
+            QVERIFY(
+                f.queue.engineBlock(a, { QStringLiteral("tool_missing"), {} }, Lifecycle::Queued));
+            settle();
+            for (QAction *action : menu->actions())
+                if (action == f.panel->action(QueuePanel::Command::Resolve))
+                    action->trigger();
+            menu->close();
+        });
+        pick.start(5);
+        emit table->customContextMenuRequested(table->visualRect(f.model()->index(0, 0)).center());
+        pick.stop();
+        QCOMPARE(carried, shown);
+        QVERIFY(f.queue.find(a)->recipeRevision != shown);
+    }
+
     //! The context menu's commands act on the rows it was opened on, even if
     //! the selection changes while it is open (lot C7b.1).
     void theContextMenuActsOnWhatItWasOpenedOn()
@@ -299,28 +374,30 @@ private slots:
         Fixture f;
         const qint64 a = f.add(QStringLiteral("a"));
         const qint64 b = f.add(QStringLiteral("b"));
+        QVERIFY(f.queue.setHeld({ b }, true, f.queue.view()).ok());
+        settle();
         f.select({ a });
         auto *table = f.panel->findChild<QTableView *>();
-        bool shown = false;
+        QAction *hold = f.panel->action(QueuePanel::Command::Hold);
+        QString saidWhileOpen;
         QTimer pick;
         connect(&pick, &QTimer::timeout, this, [&] {
             auto *menu = qobject_cast<QMenu *>(QApplication::activePopupWidget());
             if (!menu)
                 return;
-            shown = true;
-            f.select({ b }); // changed while it is open
-            for (QAction *action : menu->actions())
-                if (action->text() == QStringLiteral("Hold"))
-                    action->trigger();
+            f.select({ b });              // changed while it is open, to a held post
+            saidWhileOpen = hold->text(); // still what it does to a (101.2)
+            hold->trigger();
             menu->close();
         });
         pick.start(5);
         emit table->customContextMenuRequested(table->visualRect(f.model()->index(0, 0)).center());
         pick.stop();
         settle();
-        QVERIFY(shown);
+        QCOMPARE(saidWhileOpen, QStringLiteral("Hold"));
         QVERIFY(f.queue.find(a)->held);
-        QVERIFY(!f.queue.find(b)->held);
+        QVERIFY(f.queue.find(b)->held);                    // left as it was
+        QCOMPARE(hold->text(), QStringLiteral("Release")); // the selection's again
     }
 
     //! A drag of rows is checked at its drop against the queue it began on:
@@ -338,9 +415,22 @@ private slots:
         settle();
         QCOMPARE(f.queue.order(), (QList<qint64>{ c, a, b }));
         QVERIFY(f.panel->lastMessage().contains(QStringLiteral("changed meanwhile")));
-        // A drag that began on the queue as it is goes through.
-        mime.reset(f.model()->mimeData({ f.model()->index(1, 0) }));
+        // Each drag its own: an earlier one, still around, keeps its old view
+        // and a newer one, begun on the queue as it is, goes through (101.4).
+        std::unique_ptr<QMimeData> earlier(f.model()->mimeData({ f.model()->index(0, 0) }));
+        QVERIFY(f.queue.moveToEdge({ a }, Edge::Top, f.queue.view()).ok());
+        settle(); // a, c, b
+        mime.reset(f.model()->mimeData({ f.model()->index(0, 0) }));
+        QVERIFY(!f.model()->dropMimeData(earlier.get(), Qt::MoveAction, 3, 0, {}));
+        settle();
+        QCOMPARE(f.queue.order(), (QList<qint64>{ a, c, b }));
         QVERIFY(!f.model()->dropMimeData(mime.get(), Qt::MoveAction, 3, 0, {}));
+        settle();
+        QCOMPARE(f.queue.order(), (QList<qint64>{ c, b, a }));
+        // Row ids from no drag of this view are never moved.
+        QMimeData foreign;
+        foreign.setData(QStringLiteral("application/x-ngpost-queue-ids"), QByteArray::number(c));
+        QVERIFY(!f.model()->dropMimeData(&foreign, Qt::MoveAction, 3, 0, {}));
         settle();
         QCOMPARE(f.queue.order(), (QList<qint64>{ c, b, a }));
     }

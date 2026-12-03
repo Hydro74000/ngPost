@@ -9396,6 +9396,10 @@ O seu ficheiro de configuração em &lt;configDir&gt;/vpn/ e as suas credenciais
         <source>One of these posts left the queue meanwhile: nothing was changed.</source>
         <translation>Uma destas publicações saiu da fila entretanto: nada foi alterado.</translation>
     </message>
+    <message>
+        <source>One of these posts started or changed meanwhile: nothing was removed.</source>
+        <translation>Uma destas publicações começou ou mudou entretanto: nada foi removido.</translation>
+    </message>
 </context>
 <context>
     <name>QueueTableModel</name>

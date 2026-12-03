@@ -9363,6 +9363,10 @@ Its config file under &lt;configDir&gt;/vpn/ and its credentials in the keychain
         <source>One of these posts left the queue meanwhile: nothing was changed.</source>
         <translation>One of these posts left the queue meanwhile: nothing was changed.</translation>
     </message>
+    <message>
+        <source>One of these posts started or changed meanwhile: nothing was removed.</source>
+        <translation>One of these posts started or changed meanwhile: nothing was removed.</translation>
+    </message>
 </context>
 <context>
     <name>QueueTableModel</name>
