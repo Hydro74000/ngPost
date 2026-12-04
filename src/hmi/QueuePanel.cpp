@@ -377,13 +377,13 @@ void QueuePanel::buildFilters()
     _originButtons.value(-1)->setChecked(true);
     connect(origins, &QButtonGroup::idClicked, this, [this](int origin) {
         _origin = origin;
-        filterChanged();
+        applyFilter();
     });
     row->addSpacing(12);
     _blockedChip = filterButton(QStringLiteral("queueBlockedChip"), row);
     _heldChip = filterButton(QStringLiteral("queueHeldChip"), row);
     for (QToolButton *chip : { _blockedChip, _heldChip })
-        connect(chip, &QToolButton::toggled, this, &QueuePanel::filterChanged);
+        connect(chip, &QToolButton::toggled, this, &QueuePanel::applyFilter);
     row->addStretch(1);
     _filterNote = new QLabel(this);
     row->addWidget(_filterNote);
@@ -399,7 +399,7 @@ void QueuePanel::buildFilters()
     _search->setPlaceholderText(tr("Search (Ctrl+F)"));
 #endif
     _search->setMaximumWidth(QFontMetrics(font()).horizontalAdvance(QLatin1Char('x')) * 28);
-    connect(_search, &QLineEdit::textChanged, this, &QueuePanel::filterChanged);
+    connect(_search, &QLineEdit::textChanged, this, &QueuePanel::applyFilter);
     row->addWidget(_search);
     auto *find = new QShortcut(QKeySequence::Find, this);
     find->setContext(Qt::WidgetWithChildrenShortcut);
@@ -433,7 +433,7 @@ void QueuePanel::showBlocked()
     _heldChip->setChecked(false);
     _search->clear();
     _blockedChip->setChecked(true);
-    filterChanged();
+    applyFilter();
 }
 
 bool QueuePanel::shows(const QueueEntry &entry, const QString &needle) const
@@ -447,8 +447,11 @@ bool QueuePanel::shows(const QueueEntry &entry, const QString &needle) const
         return false;
     if (needle.isEmpty())
         return true;
-    // Its name, its sources' names and paths, its NZB, what the table says of it.
-    QStringList haystack{ entry.name, entry.options.job.nzbFilePath, _model->detailText(entry) };
+    // Its name, its sources' names and paths, its NZB, why it is blocked; never
+    // its live progress, which would show and hide it as it moves (111.1).
+    QStringList haystack{ entry.name, entry.options.job.nzbFilePath };
+    if (entry.blocked.isBlocked())
+        haystack << QueueTableModel::blockText(entry.blocked);
     for (const PersistedSource &source : entry.options.sources)
         haystack << source.path;
     for (const QString &text : std::as_const(haystack))
@@ -461,15 +464,17 @@ void QueuePanel::applyFilter()
 {
     const QString needle = _search->text().trimmed();
     int shown = 0;
-    // The selection is left alone here: a row hidden as its post changes is
-    // never a target (selectedPostIds), and the selection model never takes
-    // a hidden row; only the user's own filter change deselects (filterChanged).
+    bool selectedHidden = false;
     for (int row = 0; row < _model->rowCount(); ++row) {
         const QueueEntry *entry = _model->entryAt(row);
         const bool show = entry && shows(*entry, needle);
         _table->setRowHidden(row, !show);
         shown += show ? 1 : 0;
+        selectedHidden = selectedHidden
+            || (!show && _table->selectionModel()->isRowSelected(row, {}));
     }
+    if (selectedHidden)
+        dropHiddenFromSelection();
     const bool filtered = isFiltered();
     // Where a drop lands among hidden rows is ambiguous: no drag and drop.
     _model->setReorderEnabled(!filtered);
@@ -485,28 +490,20 @@ void QueuePanel::applyFilter()
     // dataChanged whose updateActions is connected after this (109.2).
 }
 
-void QueuePanel::filterChanged()
+void QueuePanel::dropHiddenFromSelection()
 {
-    // A row hidden leaves the selection, for good, when the user changes the
-    // filter: hidden before it (as its post changed) or by it. It never comes
-    // back selected with the filter cleared (107.1, 110.1). Done here, while
-    // the user is on the filter, never in the middle of a Shift range.
-    auto hiddenSelected = [this] {
-        QSet<qint64> ids;
-        for (const QModelIndex &idx : _table->selectionModel()->selectedRows())
-            if (_table->isRowHidden(idx.row()))
-                ids.insert(_model->postIdAt(idx.row()));
-        return ids;
-    };
-    QSet<qint64> leaving = hiddenSelected();
-    applyFilter();
-    leaving.unite(hiddenSelected());
-    QItemSelection out;
-    for (qint64 id : std::as_const(leaving))
-        if (const int row = _model->rowOf(id); row >= 0)
-            out.select(_model->index(row, 0), _model->index(row, QueueTableModel::ColumnCount - 1));
-    if (!out.isEmpty())
-        _table->selectionModel()->select(out, QItemSelectionModel::Deselect);
+    // A hidden row leaves the selection at once, for good (107.1, 110.1,
+    // 111.1). Written back as the current selection: a plain Deselect would
+    // freeze a Shift range in progress, which could no longer shrink
+    // (108.1, 109.1); the next Shift move recomputes it from its anchor.
+    QItemSelection kept;
+    for (const QModelIndex &idx : _table->selectionModel()->selectedRows())
+        if (!_table->isRowHidden(idx.row()))
+            kept.select(_model->index(idx.row(), 0),
+                        _model->index(idx.row(), QueueTableModel::ColumnCount - 1));
+    _table->selectionModel()->select(kept,
+                                     QItemSelectionModel::ClearAndSelect
+                                         | QItemSelectionModel::Current);
 }
 
 void QueuePanel::updateFilterCounts()

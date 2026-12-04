@@ -846,6 +846,54 @@ private slots:
         QCOMPARE(f.panel->selectedPostIds(), (QList<qint64>{ b }));
     }
 
+    //! A post hidden as it changes leaves the selection at once: shown again
+    //! by a later change, it is not selected (review 111.1).
+    void aPostShownAgainAsItChangesDoesNotComeBackSelected()
+    {
+        Fixture f;
+        const qint64 a = f.add(QStringLiteral("a"));
+        QVERIFY(f.queue.engineBlock(a, { QStringLiteral("resources"), {} }, Lifecycle::Queued));
+        settle();
+        f.panel->findChild<QLineEdit *>(QStringLiteral("queueSearch"))
+            ->setText(QStringLiteral("temporary space"));
+        f.select({ a });
+        QCOMPARE(f.panel->selectedPostIds(), (QList<qint64>{ a }));
+        QVERIFY(f.queue.engineUnblock(a, QStringLiteral("resources")));
+        settle(); // hidden: no longer matches
+        QVERIFY(f.panel->table()->isRowHidden(f.model()->rowOf(a)));
+        QVERIFY(f.queue.engineBlock(a, { QStringLiteral("resources"), {} }, Lifecycle::Queued));
+        settle(); // shown again
+        QVERIFY(!f.panel->table()->isRowHidden(f.model()->rowOf(a)));
+        QVERIFY(f.panel->selectedPostIds().isEmpty());
+    }
+
+    //! A selected row hidden in the middle of a Shift range leaves it, and
+    //! the range still shrinks as the user moves back (reviews 108.1, 111.1).
+    void aRowHiddenMidShiftRangeLetsTheRangeShrink()
+    {
+        Fixture f;
+        const qint64 a = f.add(QStringLiteral("a"));
+        const qint64 x = f.add(QStringLiteral("x"));
+        const qint64 b = f.add(QStringLiteral("b"));
+        QVERIFY(f.queue.setHeld({ a, x, b }, true, f.queue.view()).ok());
+        settle();
+        f.button(QStringLiteral("queueHeldChip"))->click();
+        f.panel->show();
+        f.panel->activateWindow();
+        QVERIFY(QTest::qWaitForWindowExposed(f.panel.get()));
+        QTableView *table = f.panel->table();
+        table->setFocus();
+        table->setCurrentIndex(f.model()->index(f.model()->rowOf(a), QueueTableModel::PostColumn));
+        QTest::keyClick(table, Qt::Key_Down, Qt::ShiftModifier);
+        QTest::keyClick(table, Qt::Key_Down, Qt::ShiftModifier);
+        QCOMPARE(f.panel->selectedPostIds(), (QList<qint64>{ a, x, b }));
+        QVERIFY(f.queue.setHeld({ x }, false, f.queue.view()).ok());
+        settle(); // x released: hidden, out of the selection
+        QCOMPARE(f.panel->selectedPostIds(), (QList<qint64>{ a, b }));
+        QTest::keyClick(table, Qt::Key_Up, Qt::ShiftModifier);
+        QCOMPARE(f.panel->selectedPostIds(), (QList<qint64>{ a }));
+    }
+
     //! A filter that leaves one target shown lets the commands for one post
     //! apply at once (review 109.2).
     void commandsFollowTheTargetsAFilterLeaves()
