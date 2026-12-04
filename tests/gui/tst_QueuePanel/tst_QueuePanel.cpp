@@ -894,6 +894,34 @@ private slots:
         QCOMPARE(f.panel->selectedPostIds(), (QList<qint64>{ a }));
     }
 
+    //! A Shift range whose anchor the filter hides shrinks from the nearest
+    //! shown row, never from the top of the table (review 112.1).
+    void aShiftRangeWhoseAnchorIsHiddenShrinksFromItsNeighbour()
+    {
+        Fixture f;
+        const qint64 a = f.add(QStringLiteral("a"));
+        const qint64 x = f.add(QStringLiteral("x"));
+        const qint64 b = f.add(QStringLiteral("b"));
+        const qint64 c = f.add(QStringLiteral("c"));
+        QVERIFY(f.queue.setHeld({ a, x, b, c }, true, f.queue.view()).ok());
+        settle();
+        f.button(QStringLiteral("queueHeldChip"))->click();
+        f.panel->show();
+        f.panel->activateWindow();
+        QVERIFY(QTest::qWaitForWindowExposed(f.panel.get()));
+        QTableView *table = f.panel->table();
+        table->setFocus();
+        table->setCurrentIndex(f.model()->index(f.model()->rowOf(x), QueueTableModel::PostColumn));
+        QTest::keyClick(table, Qt::Key_Down, Qt::ShiftModifier);
+        QTest::keyClick(table, Qt::Key_Down, Qt::ShiftModifier);
+        QCOMPARE(f.panel->selectedPostIds(), (QList<qint64>{ x, b, c }));
+        QVERIFY(f.queue.setHeld({ x }, false, f.queue.view()).ok());
+        settle(); // its anchor hidden
+        QCOMPARE(f.panel->selectedPostIds(), (QList<qint64>{ b, c }));
+        QTest::keyClick(table, Qt::Key_Up, Qt::ShiftModifier);
+        QCOMPARE(f.panel->selectedPostIds(), (QList<qint64>{ b })); // never a
+    }
+
     //! A filter that leaves one target shown lets the commands for one post
     //! apply at once (review 109.2).
     void commandsFollowTheTargetsAFilterLeaves()

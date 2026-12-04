@@ -1826,6 +1826,7 @@
 28	src/hmi/QueuePanel.cpp	QueuePanel::updateActions()
 30	src/hmi/QueuePanel.cpp	QueuePanel::updateFilterCounts()
 20	src/hmi/QueuePanel.cpp	QueuePanel::updateFooter()
+12	src/hmi/QueuePanel.cpp	QueueTableView::visualRect( const QModelIndex & index) const
 7	src/hmi/QueuePanel.cpp	ShownRowsSelectionModel::ShownRowsSelectionModel( QAbstractItemModel * model , std :: function<bool(int)> hidden , QObject * parent)
 20	src/hmi/QueuePanel.cpp	ShownRowsSelectionModel::select( const QItemSelection & selection , SelectionFlags command)
 32	src/hmi/QueuePanel.cpp	commandError( const QueueCommandResult & result)

@@ -114,6 +114,28 @@ private:
     std::function<bool(int)> _hidden;
 };
 
+//! A hidden row has no place on screen: Qt then takes the top left corner for
+//! it, and a Shift range anchored on a row the filter just hid would start
+//! at the top of the table (review 112.1). Such a row stands here for its
+//! nearest shown neighbour toward the current row.
+class QueueTableView : public QTableView
+{
+public:
+    using QTableView::QTableView;
+    QRect visualRect(const QModelIndex &index) const override
+    {
+        if (!index.isValid() || !isRowHidden(index.row()))
+            return QTableView::visualRect(index);
+        const int toward = currentIndex().row() >= index.row() ? 1 : -1;
+        for (int step : { toward, -toward })
+            for (int row = index.row() + step; row >= 0 && row < model()->rowCount(); row += step)
+                if (!isRowHidden(row))
+                    return QTableView::visualRect(
+                        model()->index(row, index.column(), index.parent()));
+        return QTableView::visualRect(index);
+    }
+};
+
 } // namespace
 
 QueuePanel::QueuePanel(PostQueue *queue, QueueExecutor *executor, QWidget *parent)
@@ -539,7 +561,7 @@ void QueuePanel::updateFilterCounts()
 
 void QueuePanel::buildTable()
 {
-    _table = new QTableView(this);
+    _table = new QueueTableView(this);
     for (QAction *action : std::as_const(_actions))
         _table->addAction(action); // their shortcuts work where the posts are
     _table->setModel(_model);
