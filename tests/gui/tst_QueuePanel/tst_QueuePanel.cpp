@@ -794,6 +794,50 @@ private slots:
         QCOMPARE(f.panel->selectedPostIds(), (QList<qint64>{ a, b }));
     }
 
+    //! A row shown again in the middle of a Shift range, as its post changes,
+    //! is not selected, and the range still shrinks (review 109.1).
+    void aRowShownDuringAShiftRangeStaysOut()
+    {
+        Fixture f;
+        const qint64 a = f.add(QStringLiteral("a"));
+        const qint64 x = f.add(QStringLiteral("x"));
+        const qint64 b = f.add(QStringLiteral("b"));
+        for (qint64 id : { a, b })
+            QVERIFY(
+                f.queue.engineBlock(id, { QStringLiteral("resources"), {} }, Lifecycle::Queued));
+        settle();
+        f.panel->showBlocked(); // x hidden
+        f.panel->show();
+        f.panel->activateWindow();
+        QVERIFY(QTest::qWaitForWindowExposed(f.panel.get()));
+        QTableView *table = f.panel->table();
+        table->setFocus();
+        table->setCurrentIndex(f.model()->index(f.model()->rowOf(a), QueueTableModel::PostColumn));
+        QTest::keyClick(table, Qt::Key_Down, Qt::ShiftModifier);
+        QCOMPARE(f.panel->selectedPostIds(), (QList<qint64>{ a, b }));
+        QVERIFY(f.queue.engineBlock(x, { QStringLiteral("resources"), {} }, Lifecycle::Queued));
+        settle(); // x shown, between them
+        QVERIFY(!table->isRowHidden(f.model()->rowOf(x)));
+        QCOMPARE(f.panel->selectedPostIds(), (QList<qint64>{ a, b }));
+        QTest::keyClick(table, Qt::Key_Up, Qt::ShiftModifier);
+        QTest::keyClick(table, Qt::Key_Up, Qt::ShiftModifier);
+        QCOMPARE(f.panel->selectedPostIds(), (QList<qint64>{ a }));
+    }
+
+    //! A filter that leaves one target shown lets the commands for one post
+    //! apply at once (review 109.2).
+    void commandsFollowTheTargetsAFilterLeaves()
+    {
+        Fixture f;
+        const qint64 a = f.addAs(QStringLiteral("a"), Origin::Auto);
+        const qint64 b = f.addAs(QStringLiteral("b"), Origin::Quick);
+        f.select({ a, b });
+        QVERIFY(!f.panel->action(QueuePanel::Command::Edit)->isEnabled());
+        f.button(QStringLiteral("queueOrigin_%1").arg(int(Origin::Quick)))->click();
+        QCOMPARE(f.panel->selectedPostIds(), (QList<qint64>{ b }));
+        QVERIFY(f.panel->action(QueuePanel::Command::Edit)->isEnabled());
+    }
+
     //! The queue's shortcuts are the table's: Enter or Ctrl+D typed in the
     //! search field never act on the selected post (review 107.2).
     void shortcutsAreTheTablesNotTheSearchFields()

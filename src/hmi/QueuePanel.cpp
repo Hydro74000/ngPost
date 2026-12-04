@@ -75,6 +75,45 @@ QToolButton *toolButton(QAction *action, bool withText)
     return button;
 }
 
+//! Never selects a row the filter hides: Ctrl+A and Shift ranges take the
+//! rows shown only, so a range keeps growing and shrinking as Qt recomputes
+//! it, whatever rows the filter hides or shows meanwhile (reviews 107–109).
+class ShownRowsSelectionModel : public QItemSelectionModel
+{
+public:
+    ShownRowsSelectionModel(QAbstractItemModel *model,
+                            std::function<bool(int)> hidden,
+                            QObject *parent)
+        : QItemSelectionModel(model, parent)
+        , _hidden(std::move(hidden))
+    {
+    }
+    using QItemSelectionModel::select;
+    void select(const QItemSelection &selection, SelectionFlags command) override
+    {
+        if (!(command & (Select | Toggle)))
+            return QItemSelectionModel::select(selection, command);
+        QItemSelection shown;
+        for (const QItemSelectionRange &range : selection) {
+            int first = -1;
+            for (int row = range.top(); row <= range.bottom() + 1; ++row) {
+                const bool keep = row <= range.bottom() && !_hidden(row);
+                if (keep && first < 0)
+                    first = row;
+                if (!keep && first >= 0) {
+                    shown.select(model()->index(first, range.left(), range.parent()),
+                                 model()->index(row - 1, range.right(), range.parent()));
+                    first = -1;
+                }
+            }
+        }
+        QItemSelectionModel::select(shown, command);
+    }
+
+private:
+    std::function<bool(int)> _hidden;
+};
+
 } // namespace
 
 QueuePanel::QueuePanel(PostQueue *queue, QueueExecutor *executor, QWidget *parent)
@@ -338,13 +377,13 @@ void QueuePanel::buildFilters()
     _originButtons.value(-1)->setChecked(true);
     connect(origins, &QButtonGroup::idClicked, this, [this](int origin) {
         _origin = origin;
-        applyFilter();
+        filterChanged();
     });
     row->addSpacing(12);
     _blockedChip = filterButton(QStringLiteral("queueBlockedChip"), row);
     _heldChip = filterButton(QStringLiteral("queueHeldChip"), row);
     for (QToolButton *chip : { _blockedChip, _heldChip })
-        connect(chip, &QToolButton::toggled, this, &QueuePanel::applyFilter);
+        connect(chip, &QToolButton::toggled, this, &QueuePanel::filterChanged);
     row->addStretch(1);
     _filterNote = new QLabel(this);
     row->addWidget(_filterNote);
@@ -360,7 +399,7 @@ void QueuePanel::buildFilters()
     _search->setPlaceholderText(tr("Search (Ctrl+F)"));
 #endif
     _search->setMaximumWidth(QFontMetrics(font()).horizontalAdvance(QLatin1Char('x')) * 28);
-    connect(_search, &QLineEdit::textChanged, this, &QueuePanel::applyFilter);
+    connect(_search, &QLineEdit::textChanged, this, &QueuePanel::filterChanged);
     row->addWidget(_search);
     auto *find = new QShortcut(QKeySequence::Find, this);
     find->setContext(Qt::WidgetWithChildrenShortcut);
@@ -394,7 +433,7 @@ void QueuePanel::showBlocked()
     _heldChip->setChecked(false);
     _search->clear();
     _blockedChip->setChecked(true);
-    applyFilter();
+    filterChanged();
 }
 
 bool QueuePanel::shows(const QueueEntry &entry, const QString &needle) const
@@ -422,26 +461,15 @@ void QueuePanel::applyFilter()
 {
     const QString needle = _search->text().trimmed();
     int shown = 0;
-    // A hidden row may stay in a selection range (Ctrl+A, Shift): it is never
-    // a target (selectedPostIds), and leaves the selection only once shown
-    // again, so a Shift range in progress still shrinks (reviews 107.1, 108.1).
-    QSet<qint64> hiddenNow;
-    QItemSelection reappearing;
+    // The selection is left alone here: a row hidden as its post changes is
+    // never a target (selectedPostIds), and the selection model never takes
+    // a hidden row; only the user's own filter change deselects (filterChanged).
     for (int row = 0; row < _model->rowCount(); ++row) {
         const QueueEntry *entry = _model->entryAt(row);
         const bool show = entry && shows(*entry, needle);
         _table->setRowHidden(row, !show);
         shown += show ? 1 : 0;
-        const qint64 id = _model->postIdAt(row);
-        if (!show)
-            hiddenNow.insert(id);
-        else if (_hiddenIds.contains(id) && _table->selectionModel()->isRowSelected(row, {}))
-            reappearing.select(_model->index(row, 0),
-                               _model->index(row, QueueTableModel::ColumnCount - 1));
     }
-    _hiddenIds = hiddenNow;
-    if (!reappearing.isEmpty())
-        _table->selectionModel()->select(reappearing, QItemSelectionModel::Deselect);
     const bool filtered = isFiltered();
     // Where a drop lands among hidden rows is ambiguous: no drag and drop.
     _model->setReorderEnabled(!filtered);
@@ -452,6 +480,22 @@ void QueuePanel::applyFilter()
                              ? tr("No post matches")
                              : tr("%1 of %2 shown").arg(shown).arg(_model->rowCount()));
     updateFilterCounts();
+    updateActions(); // fewer targets shown: Open or Duplicate may apply (109.2)
+}
+
+void QueuePanel::filterChanged()
+{
+    applyFilter();
+    // What the user's filter hides leaves the selection, for good: it never
+    // comes back selected with the filter cleared (107.1). Done here, while
+    // the user is on the filter, never in the middle of a Shift range.
+    QItemSelection hidden;
+    for (const QModelIndex &idx : _table->selectionModel()->selectedRows())
+        if (_table->isRowHidden(idx.row()))
+            hidden.select(_model->index(idx.row(), 0),
+                          _model->index(idx.row(), QueueTableModel::ColumnCount - 1));
+    if (!hidden.isEmpty())
+        _table->selectionModel()->select(hidden, QItemSelectionModel::Deselect);
 }
 
 void QueuePanel::updateFilterCounts()
@@ -491,6 +535,11 @@ void QueuePanel::buildTable()
     for (QAction *action : std::as_const(_actions))
         _table->addAction(action); // their shortcuts work where the posts are
     _table->setModel(_model);
+    QItemSelectionModel *byDefault = _table->selectionModel();
+    _table->setSelectionModel(new ShownRowsSelectionModel(_model, [this](int row) {
+        return _table->isRowHidden(row);
+    }, _table));
+    delete byDefault;
     _table->setItemDelegate(new QueueItemDelegate(_model, _table));
     _table->setShowGrid(false);
     _table->verticalHeader()->hide();

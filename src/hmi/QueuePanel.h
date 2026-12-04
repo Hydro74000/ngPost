@@ -111,6 +111,7 @@ private:
     void applyFilter();
     bool shows(const queue::QueueEntry &entry, const QString &needle) const;
     void updateFilterCounts();
+    void filterChanged(); //!< by the user: applies it, deselects what it hides
     void createActions();
     void updateActions();
     void updateFooter();
@@ -158,7 +159,6 @@ private:
     QToolButton *_heldChip = nullptr;
     QLineEdit *_search = nullptr;
     QLabel *_filterNote = nullptr;
-    QSet<qint64> _hiddenIds;        //!< the posts the filter hides, as of its last pass
     std::optional<Targets> _pinned; //!< while the context menu is open
     qint64 _scrollAnchor = 0;       //!< the post at the top of the view, across a refresh
 };

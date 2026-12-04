@@ -1792,16 +1792,17 @@
 28	src/hmi/QueueItemDelegate.cpp	paintRank( QPainter * p , const QRect & cell , const QueueEntry & e , int rank , const QColor & fg , bool selected)
 8	src/hmi/QueueItemDelegate.cpp	toneOf( const QueueEntry & e , const QPalette & palette)
 62	src/hmi/QueuePanel.cpp	QueuePanel::QueuePanel( PostQueue * queue , QueueExecutor * executor , QWidget * parent)
-35	src/hmi/QueuePanel.cpp	QueuePanel::applyFilter()
+25	src/hmi/QueuePanel.cpp	QueuePanel::applyFilter()
 55	src/hmi/QueuePanel.cpp	QueuePanel::buildFilters()
 32	src/hmi/QueuePanel.cpp	QueuePanel::buildHeader()
 41	src/hmi/QueuePanel.cpp	QueuePanel::buildRestoreBanner()
-43	src/hmi/QueuePanel.cpp	QueuePanel::buildTable()
+48	src/hmi/QueuePanel.cpp	QueuePanel::buildTable()
 14	src/hmi/QueuePanel.cpp	QueuePanel::buildToolbar()
 10	src/hmi/QueuePanel.cpp	QueuePanel::captured( const QList<qint64> & ids) const
 10	src/hmi/QueuePanel.cpp	QueuePanel::confirm( const QString & title , const QString & text) const
 55	src/hmi/QueuePanel.cpp	QueuePanel::createActions()
 9	src/hmi/QueuePanel.cpp	QueuePanel::filterButton( const QString & name , QHBoxLayout * row)
+14	src/hmi/QueuePanel.cpp	QueuePanel::filterChanged()
 4	src/hmi/QueuePanel.cpp	QueuePanel::holdShutdown() const
 5	src/hmi/QueuePanel.cpp	QueuePanel::isFiltered() const
 4	src/hmi/QueuePanel.cpp	QueuePanel::lastMessage() const
@@ -1825,6 +1826,8 @@
 28	src/hmi/QueuePanel.cpp	QueuePanel::updateActions()
 30	src/hmi/QueuePanel.cpp	QueuePanel::updateFilterCounts()
 20	src/hmi/QueuePanel.cpp	QueuePanel::updateFooter()
+7	src/hmi/QueuePanel.cpp	ShownRowsSelectionModel::ShownRowsSelectionModel( QAbstractItemModel * model , std :: function<bool(int)> hidden , QObject * parent)
+20	src/hmi/QueuePanel.cpp	ShownRowsSelectionModel::select( const QItemSelection & selection , SelectionFlags command)
 32	src/hmi/QueuePanel.cpp	commandError( const QueueCommandResult & result)
 8	src/hmi/QueuePanel.cpp	toolButton( QAction * action , bool withText)
 1	src/hmi/QueuePanel.h	QueuePanel::action( Command command) const
