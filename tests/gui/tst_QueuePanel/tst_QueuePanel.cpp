@@ -1165,6 +1165,103 @@ private slots:
         QCOMPARE(table->selectionModel()->selectedRows().size(), 2);
     }
 
+    //! A post dropped from a drag stays out of it whatever resets Qt's drag
+    //! (another row leaving the queue), even shown again (121.1).
+    void aDroppedPostStaysOutWhenAnotherRowLeaves()
+    {
+        Fixture f;
+        const qint64 a = f.add(QStringLiteral("a"));
+        const qint64 b = f.add(QStringLiteral("b"));
+        const qint64 c = f.add(QStringLiteral("c"));
+        const qint64 d = f.add(QStringLiteral("d"));
+        const qint64 x = f.add(QStringLiteral("x"));
+        QVERIFY(f.queue.setHeld({ a, b, c, d, x }, true, f.queue.view()).ok());
+        settle();
+        f.button(QStringLiteral("queueHeldChip"))->click();
+        f.panel->resize(800, 360);
+        f.panel->show();
+        QVERIFY(QTest::qWaitForWindowExposed(f.panel.get()));
+        QTableView *table = f.panel->table();
+        mouseOn(table, QEvent::MouseButtonPress, centreOf(f, a), Qt::LeftButton);
+        mouseOn(table, QEvent::MouseMove, centreOf(f, c), Qt::LeftButton);
+        QVERIFY(f.queue.setHeld({ b }, false, f.queue.view()).ok());
+        settle(); // b hidden: dropped
+        QVERIFY(f.queue.remove({ x }, RemovePolicy::Default, f.queue.view()).ok());
+        settle(); // another row leaves: Qt resets its drag state
+        QVERIFY(f.queue.setHeld({ b }, true, f.queue.view()).ok());
+        settle(); // b shown again
+        mouseOn(table, QEvent::MouseMove, centreOf(f, d), Qt::LeftButton);
+        QCOMPARE(table->selectionModel()->selectedRows().size(), 3); // never b again
+        mouseOn(table, QEvent::MouseButtonRelease, centreOf(f, d), Qt::NoButton);
+        settle();
+        QCOMPARE(f.panel->selectedPostIds(), (QList<qint64>{ a, c, d }));
+        // A fresh click may select it again.
+        mouseOn(table, QEvent::MouseButtonPress, centreOf(f, b), Qt::LeftButton);
+        mouseOn(table, QEvent::MouseButtonRelease, centreOf(f, b), Qt::NoButton);
+        QCOMPARE(f.panel->selectedPostIds(), (QList<qint64>{ b }));
+    }
+
+    //! Its anchor gone from the queue, a Shift drag extends from where Qt moved
+    //! it: the current row (121.2).
+    void aShiftDragWhoseAnchorLeftExtendsFromTheCurrentRow()
+    {
+        Fixture f;
+        const qint64 a = f.add(QStringLiteral("a"));
+        const qint64 b = f.add(QStringLiteral("b"));
+        const qint64 c = f.add(QStringLiteral("c"));
+        const qint64 d = f.add(QStringLiteral("d"));
+        const qint64 e = f.add(QStringLiteral("e"));
+        f.panel->findChild<QLineEdit *>(QStringLiteral("queueSearch"))
+            ->setText(QStringLiteral("ngpost")); // every row, reordering off
+        f.panel->resize(800, 360);
+        f.panel->show();
+        QVERIFY(QTest::qWaitForWindowExposed(f.panel.get()));
+        QTableView *table = f.panel->table();
+        mouseOn(table, QEvent::MouseButtonPress, centreOf(f, a), Qt::LeftButton);
+        mouseOn(table, QEvent::MouseButtonRelease, centreOf(f, a), Qt::NoButton);
+        QVERIFY(f.queue.remove({ a }, RemovePolicy::Default, f.queue.view()).ok());
+        settle(); // Qt moves the current row and its anchor to b
+        QTest::mousePress(table->viewport(), Qt::LeftButton, Qt::ShiftModifier, centreOf(f, d));
+        QCOMPARE(f.panel->selectedPostIds(), (QList<qint64>{ b, c, d }));
+        QTest::mouseMove(table->viewport(), centreOf(f, e));
+        QTest::mouseRelease(table->viewport(), Qt::LeftButton, Qt::ShiftModifier, centreOf(f, e));
+        QCOMPARE(f.panel->selectedPostIds(), (QList<qint64>{ b, c, d, e }));
+    }
+
+    //! The focus taken in the middle of a drag (Ctrl+F) settles it; the drag
+    //! that goes on never takes a dropped post back (121.3).
+    void aDragGoingOnAfterTheFocusLeftKeepsDroppedPostsOut()
+    {
+        Fixture f;
+        const qint64 a = f.add(QStringLiteral("a"));
+        const qint64 b = f.add(QStringLiteral("b"));
+        const qint64 c = f.add(QStringLiteral("c"));
+        const qint64 d = f.add(QStringLiteral("d"));
+        QVERIFY(f.queue.setHeld({ a, b, c, d }, true, f.queue.view()).ok());
+        settle();
+        f.button(QStringLiteral("queueHeldChip"))->click();
+        f.panel->resize(800, 360);
+        f.panel->show();
+        f.panel->activateWindow();
+        QVERIFY(QTest::qWaitForWindowExposed(f.panel.get()));
+        QTableView *table = f.panel->table();
+        table->setFocus();
+        mouseOn(table, QEvent::MouseButtonPress, centreOf(f, a), Qt::LeftButton);
+        mouseOn(table, QEvent::MouseMove, centreOf(f, c), Qt::LeftButton);
+        QVERIFY(f.queue.setHeld({ b }, false, f.queue.view()).ok());
+        settle(); // b hidden: dropped
+        f.panel->findChild<QLineEdit *>(QStringLiteral("queueSearch"))->setFocus();
+        QTRY_VERIFY(!table->hasFocus()); // as Ctrl+F does, the button still down
+        QVERIFY(f.queue.setHeld({ b }, true, f.queue.view()).ok());
+        settle();                                                          // b shown again
+        mouseOn(table, QEvent::MouseMove, centreOf(f, d), Qt::LeftButton); // the drag goes on
+        QCOMPARE(f.panel->selectedPostIds(), (QList<qint64>{ a, c, d }));
+        QCOMPARE(table->selectionModel()->selectedRows().size(), 3); // b not taken back
+        mouseOn(table, QEvent::MouseButtonRelease, centreOf(f, d), Qt::NoButton);
+        settle();
+        QCOMPARE(f.panel->selectedPostIds(), (QList<qint64>{ a, c, d }));
+    }
+
     //! After Shift+arrow, Qt keeps its anchor: a Shift drag extends that range
     //! (120.2).
     void aShiftDragAfterShiftArrowKeepsQtsAnchor()

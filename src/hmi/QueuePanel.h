@@ -159,7 +159,9 @@ private:
     QToolButton *_heldChip = nullptr;
     QLineEdit *_search = nullptr;
     QLabel *_filterNote = nullptr;
-    QSet<qint64> _hiddenDuringDrag; //!< selected, hidden while the mouse dragged
+    //! Posts hidden while selected: never selected again, nor targets, before
+    //! the user's next fresh gesture in the table (reviews 120.1, 121.1).
+    QSet<qint64> _dropped;
     std::optional<Targets> _pinned; //!< while the context menu is open
     qint64 _scrollAnchor = 0;       //!< the post at the top of the view, across a refresh
 };

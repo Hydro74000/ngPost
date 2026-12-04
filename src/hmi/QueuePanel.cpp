@@ -143,11 +143,14 @@ public:
     //! The mouse is selecting by dragging: what it selects is left as it is
     //! until its release (review 119.3).
     bool dragSelecting() const { return state() == DragSelectingState; }
-    std::function<void()> released; //!< after each left-button release
+    std::function<void()> released;     //!< after each left-button release
+    std::function<void()> freshGesture; //!< a new press or key: the user selects anew
 
 protected:
     void keyPressEvent(QKeyEvent *event) override
     {
+        if (freshGesture)
+            freshGesture();
         const QModelIndex before = currentIndex();
         {
             const QScopedValueRollback<bool> moving(_movingSelection, true);
@@ -167,11 +170,16 @@ protected:
         // The post a drag of the mouse selects from. A plain or Ctrl press:
         // the post pressed, or nothing (an empty place, 119.5). A Shift
         // press: the row the keyboard was on, where Qt anchors it (119.2).
+        if (event->button() == Qt::LeftButton && freshGesture)
+            freshGesture();
         if (!(event->modifiers() & Qt::ShiftModifier)) {
             _pressedPost = postAt(indexAt(event->position().toPoint()));
             _anchorPost = _pressedPost; // Qt's anchor too
         } else {
-            _pressedPost = _anchorPost ? _anchorPost : postAt(currentIndex());
+            // Its anchor gone from the queue, Qt moved it to the current row
+            // (121.2).
+            const bool anchored = _anchorPost && queueModel()->rowOf(_anchorPost) >= 0;
+            _pressedPost = anchored ? _anchorPost : postAt(currentIndex());
         }
         const QScopedValueRollback<bool> moving(_movingSelection, true);
         QTableView::mousePressEvent(event);
@@ -605,10 +613,12 @@ void QueuePanel::applyFilter()
         const bool show = entry && shows(*entry, needle);
         _table->setRowHidden(row, !show);
         shown += show ? 1 : 0;
-        selectedHidden = selectedHidden
-            || (!show && _table->selectionModel()->isRowSelected(row, {}));
+        if (!show && _table->selectionModel()->isRowSelected(row, {})) {
+            selectedHidden = true;
+            _dropped.insert(_model->postIdAt(row));
+        }
     }
-    if (selectedHidden || !_hiddenDuringDrag.isEmpty())
+    if (selectedHidden || !_dropped.isEmpty())
         dropHiddenFromSelection();
     const bool filtered = isFiltered();
     // Where a drop lands among hidden rows is ambiguous: no drag and drop.
@@ -634,21 +644,15 @@ void QueuePanel::dropHiddenFromSelection()
     // While the mouse drags a selection, its release does it: the rewrite
     // would drop what a Ctrl drag adds to (119.3); hidden, they are no
     // target meanwhile (selectedPostIds).
-    if (static_cast<QueueTableView *>(_table)->dragSelecting()) {
-        // Remembered, and no target meanwhile: shown again before the end,
-        // it still leaves the selection then (120.1).
-        for (const QModelIndex &idx : _table->selectionModel()->selectedRows())
-            if (_table->isRowHidden(idx.row()))
-                _hiddenDuringDrag.insert(_model->postIdAt(idx.row()));
+    // Correctness does not rest on it: a dropped post is no target, and the
+    // selection model never takes it again before a fresh gesture (_dropped).
+    if (static_cast<QueueTableView *>(_table)->dragSelecting())
         return;
-    }
     QItemSelection kept;
     for (const QModelIndex &idx : _table->selectionModel()->selectedRows())
-        if (!_table->isRowHidden(idx.row())
-            && !_hiddenDuringDrag.contains(_model->postIdAt(idx.row())))
+        if (!_table->isRowHidden(idx.row()) && !_dropped.contains(_model->postIdAt(idx.row())))
             kept.select(_model->index(idx.row(), 0),
                         _model->index(idx.row(), QueueTableModel::ColumnCount - 1));
-    _hiddenDuringDrag.clear();
     _table->selectionModel()->select(kept,
                                      QItemSelectionModel::ClearAndSelect
                                          | QItemSelectionModel::Current);
@@ -689,13 +693,14 @@ void QueuePanel::buildTable()
 {
     auto *view = new QueueTableView(this);
     view->released = [this] { applyFilter(); }; // what a drag left hidden
+    view->freshGesture = [this] { _dropped.clear(); }; // the user selects anew
     _table = view;
     for (QAction *action : std::as_const(_actions))
         _table->addAction(action); // their shortcuts work where the posts are
     _table->setModel(_model);
     QItemSelectionModel *byDefault = _table->selectionModel();
     _table->setSelectionModel(new ShownRowsSelectionModel(_model, [this](int row) {
-        return _table->isRowHidden(row);
+        return _table->isRowHidden(row) || _dropped.contains(_model->postIdAt(row));
     }, _table));
     delete byDefault;
     _table->setItemDelegate(new QueueItemDelegate(_model, _table));
@@ -748,13 +753,14 @@ QList<qint64> QueuePanel::selectedPostIds() const
     std::sort(sorted.begin(), sorted.end());
     for (int row : sorted)
         if (!_table->isRowHidden(row) // Ctrl+A selects them too (review 107.1)
-            && !_hiddenDuringDrag.contains(_model->postIdAt(row)))
+            && !_dropped.contains(_model->postIdAt(row)))
             ids << _model->postIdAt(row);
     return ids;
 }
 
 void QueuePanel::selectPosts(const QList<qint64> &postIds)
 {
+    _dropped.clear(); // asked for by name: a fresh selection
     QItemSelection selection;
     for (qint64 id : postIds) {
         const int row = _model->rowOf(id);
