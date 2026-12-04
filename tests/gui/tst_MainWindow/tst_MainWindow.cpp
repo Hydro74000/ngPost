@@ -294,6 +294,7 @@ private slots:
     void post_all_with_a_restored_paused_queue_asks_once_data();
     void post_all_with_a_restored_paused_queue_asks_once();
     void posts_not_restored_come_back_as_a_lot();
+    void an_abandoned_lot_keeps_what_a_resume_needs();
     void a_blocked_post_says_why_and_is_tried_again();
     void a_restored_queue_asks_in_the_drawer_data();
     void a_restored_queue_asks_in_the_drawer();
@@ -7342,6 +7343,115 @@ void TestMainWindow::posts_not_restored_come_back_as_a_lot()
     QSqlDatabase::removeDatabase(name);
     QCOMPARE(deferredRows, 0);
     QCOMPARE(mock.receivedArticles().size(), 0); // paused: nothing sent
+}
+
+// Abandoning a lot not restored (lot C7b.3, review 128.6): its post leaves the
+// queue, sends nothing more, and keeps in the history the articles already
+// confirmed, to be taken up again from there.
+void TestMainWindow::an_abandoned_lot_keeps_what_a_resume_needs()
+{
+    if (qEnvironmentVariable("NGPOST_QUEUE_ENGINE") != QLatin1String("1"))
+        QSKIP("posts not restored are the queue engine's");
+    HomeSandbox sandbox;
+    ngpost::tests::MockNntpServer mock;
+    QVERIFY(mock.start({ "--slow-mode-ms", "150" }));
+    const auto root = sandbox.rootPath();
+    const QString conf = QString("GROUPS = alt.binaries.test\nthread = 1\nnzbPath = %1\n"
+                                 "POST_DB = %1/history.sqlite\nQUEUE_RESTORE = never\n"
+                                 "[server]\nhost = 127.0.0.1\nport = %2\nssl = false\n"
+                                 "connection = 1\n")
+                             .arg(root)
+                             .arg(mock.port());
+    const auto count = [&root](const QString &sql) {
+        const QString name = QUuid::createUuid().toString();
+        int value = -1;
+        {
+            QSqlDatabase db = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), name);
+            db.setDatabaseName(root + "/history.sqlite");
+            if (db.open()) {
+                QSqlQuery query(db);
+                if (query.exec(sql) && query.next())
+                    value = query.value(0).toInt();
+            }
+        }
+        QSqlDatabase::removeDatabase(name);
+        return value;
+    };
+    const QString posted = QStringLiteral("SELECT COUNT(*) FROM post_articles "
+                                          "WHERE status='posted'");
+    int argc = 1;
+    QByteArray arg0("tst_MainWindow");
+    char *argv[] = { arg0.data(), nullptr };
+    qint64 postId = 0;
+    int sent = 0;
+    {
+        QFile file(PathHelper::configFilePath());
+        QVERIFY(file.open(QIODevice::WriteOnly | QIODevice::Text));
+        file.write(conf.toUtf8());
+        file.close();
+        auto earlier = std::make_unique<NgPost>(argc, argv);
+        QVERIFY(earlier->parseDefaultConfig().isEmpty());
+        QVERIFY(earlier->ensureHistoryStoreForTest());
+        const QString path = root + "/started.bin";
+        QFile source(path);
+        QVERIFY(source.open(QIODevice::WriteOnly));
+        source.write(QByteArray(2 * 1024 * 1024, 's'));
+        source.close();
+        PostingJobOptions options;
+        options.files = { QFileInfo(path) };
+        options.inputPaths = { path };
+        options.nzbFilePath = root + "/started.nzb";
+        options.grpList = { "alt.binaries.test" };
+        options.from = "poster@example.invalid";
+        options.articleSizeBytes = 16384;
+        const NgPost::QueueAdmission admission = earlier->admitPost(options, queue::Origin::Cli);
+        QVERIFY(admission.accepted);
+        postId = admission.postId;
+        QTRY_VERIFY_WITH_TIMEOUT(mock.receivedArticles().size() > 5, 20000);
+        QSignalSpy closed(earlier.get(), &NgPost::queueClosed);
+        earlier->closeQueueKeeping(); // the next session finds it started
+        QTRY_COMPARE_WITH_TIMEOUT(closed.count(), 1, 20000);
+        QVERIFY(closed.at(0).at(0).toBool());
+        QTest::qWait(500); // what was on its way has landed
+        sent = static_cast<int>(mock.receivedArticles().size());
+    }
+    const int confirmed = count(posted);
+    QVERIFY2(confirmed > 0, qPrintable(QString::number(confirmed)));
+    NgPost ngPost(argc, argv);
+    QString error;
+    auto *window = bootWindow(ngPost, conf, &error);
+    QVERIFY2(window, qPrintable(error));
+    ngPost.restorePersistedQueueForTest(true);
+    QTRY_VERIFY_WITH_TIMEOUT(window->queuePanel() != nullptr, 10000);
+    queue::PostQueue *queue = ngPost.postQueue();
+    QTRY_COMPARE_WITH_TIMEOUT(queue->order(queue::Domain::Deferred),
+                              (QList<qint64>{ postId }),
+                              5000);
+    QueuePanel *panel = window->queuePanel();
+    auto *deferred = panel->findChild<QToolButton *>("queueDomain_deferred");
+    QTRY_VERIFY_WITH_TIMEOUT(deferred && deferred->isVisibleTo(panel), 5000);
+    deferred->click();
+    QTimer answer;
+    connect(&answer, &QTimer::timeout, this, [] {
+        if (auto *box = qobject_cast<QMessageBox *>(QApplication::activeModalWidget()))
+            box->button(QMessageBox::Yes)->click();
+    });
+    answer.start(5);
+    panel->findChild<QPushButton *>("queueAbandonLot")->click();
+    answer.stop();
+    QTRY_VERIFY_WITH_TIMEOUT(queue->order(queue::Domain::Deferred).isEmpty(), 5000);
+    QVERIFY(!queue->find(postId));
+    QCOMPARE(count(QStringLiteral("SELECT COUNT(*) FROM post_queue")), 0);
+    QCOMPARE(count(QStringLiteral("SELECT COUNT(*) FROM posts WHERE id=%1").arg(postId)), 1);
+    QCOMPARE(count(posted), confirmed); // the articles confirmed are kept
+    QString why;
+    const auto candidates = ngPost.historyService()->resumeCandidates(&why);
+    QVERIFY2(why.isEmpty(), qPrintable(why));
+    QVERIFY(std::any_of(candidates.cbegin(), candidates.cend(), [postId](const auto &post) {
+        return post.id == postId;
+    })); // taken up again from the history
+    QTest::qWait(500);
+    QCOMPARE(static_cast<int>(mock.receivedArticles().size()), sent); // nothing more sent
 }
 
 // Post All while a restored queue is paused (lot C7a.7c, arbitrage 79.6-79.7):

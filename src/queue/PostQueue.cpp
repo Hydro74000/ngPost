@@ -335,8 +335,14 @@ bool PostQueue::apply(const QueueTransaction &transaction, QueueCommit *result)
         if (!ordersWritten)
             break;
         QList<qint64> ids;
-        for (qint64 id : o.ids)
+        for (qint64 id : o.ids) {
             ids << commit.assignedIds.value(id, id);
+            // An order places its entries, as the history writes it.
+            if (const auto entry = _entries.find(ids.last()); entry != _entries.end()) {
+                entry->domain = o.domain;
+                entry->queueId = o.queueId;
+            }
+        }
         _orders.insert(orderKey(o.queueId, o.domain), ids);
         _orderRevisions.insert(orderKey(o.queueId, o.domain), o.revision);
     }
@@ -869,17 +875,14 @@ QueueCommandResult PostQueue::restoreDeferred(const QList<qint64> &ids, const Qu
     QList<qint64> deferred = order(Domain::Deferred, seen.queueId);
     QList<qint64> session = order(Domain::Session);
     QueueTransaction tx;
-    // In the lot's own order, whatever order they were picked in.
+    // In the lot's own order, whatever order they were picked in. The orders
+    // alone place them: nothing of the entries is written again, so neither
+    // an unreadable recipe nor a recovery's run state is touched (128.2).
     for (qint64 id : order(Domain::Deferred, seen.queueId)) {
         if (!ids.contains(id))
             continue;
-        const QueueEntry *entry = find(id);
-        if (entry->hasRuntime())
+        if (find(id)->hasRuntime())
             return QueueCommandResult::rejected(QStringLiteral("running"));
-        QueueEntry back = *entry;
-        back.domain = Domain::Session;
-        back.queueId = _sessionQueueId;
-        tx.upserts << back;
         deferred.removeOne(id);
         session << id;
     }

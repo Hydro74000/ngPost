@@ -9444,8 +9444,8 @@ Its config file under &lt;configDir&gt;/vpn/ and its credentials in the keychain
         <translation>Not restored (%1)</translation>
     </message>
     <message>
-        <source>%1 posts kept from an earlier session, not restored: they never run until taken up again.</source>
-        <translation>%1 posts kept from an earlier session, not restored: they never run until taken up again.</translation>
+        <source>%1 posts kept from an earlier session (queue %2, since %3), not restored: they never run until taken up again.</source>
+        <translation>%1 posts kept from an earlier session (queue %2, since %3), not restored: they never run until taken up again.</translation>
     </message>
     <message>
         <source>The %1 posts not restored are back at the end of the queue.</source>
@@ -9458,6 +9458,10 @@ Its config file under &lt;configDir&gt;/vpn/ and its credentials in the keychain
     <message>
         <source>Abandon the %1 posts kept from an earlier session? They leave the queue for good; what they already sent stays resumable from History › Resume.</source>
         <translation>Abandon the %1 posts kept from an earlier session? They leave the queue for good; what they already sent stays resumable from History › Resume.</translation>
+    </message>
+    <message>
+        <source>The posts not restored changed meanwhile: nothing was abandoned.</source>
+        <translation>The posts not restored changed meanwhile: nothing was abandoned.</translation>
     </message>
 </context>
 <context>

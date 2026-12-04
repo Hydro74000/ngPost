@@ -12,11 +12,13 @@
 #include <QButtonGroup>
 #include <QCheckBox>
 #include <QCoreApplication>
+#include <QDateTime>
 #include <QHBoxLayout>
 #include <QHeaderView>
 #include <QItemSelectionModel>
 #include <QLabel>
 #include <QLineEdit>
+#include <QLocale>
 #include <QMenu>
 #include <QMessageBox>
 #include <QMouseEvent>
@@ -297,7 +299,9 @@ QueuePanel::QueuePanel(PostQueue *queue, QueueExecutor *executor, QWidget *paren
             &QueueTableModel::moveRequested,
             this,
             [this](const QList<qint64> &ids, int targetRow, const QueueView &seen) {
-        if (isFiltered()) { // a drop's place among hidden rows is ambiguous (C7b.2)
+        if (isFiltered()
+            || _model->domain()
+                != Domain::Session) { // a drop's place among hidden rows is ambiguous (C7b.2)
             _message->setText(tr("Dragging is off while a filter or a search is on: "
                                  "clear it to reorder."));
             return;
@@ -628,9 +632,16 @@ void QueuePanel::updateDomains()
     _sessionButton->setVisible(deferred > 0);
     _deferredButton->setVisible(deferred > 0);
     _lotBar->setVisible(_model->domain() == Domain::Deferred);
-    _lotText->setText(tr("%1 posts kept from an earlier session, not restored: they never run "
-                         "until taken up again.")
-                          .arg(deferred));
+    // The lot named: its queue and since when it waits (128.5).
+    QDateTime since;
+    for (const QueueEntry &entry : _queue->snapshot(Domain::Deferred))
+        if (entry.enqueuedAt.isValid() && (!since.isValid() || entry.enqueuedAt < since))
+            since = entry.enqueuedAt;
+    _lotText->setText(tr("%1 posts kept from an earlier session (queue %2, since %3), not "
+                         "restored: they never run until taken up again.")
+                          .arg(deferred)
+                          .arg(_queue->view(Domain::Deferred).queueId.left(8),
+                               QLocale().toString(since, QLocale::ShortFormat)));
 }
 
 QList<qint64> QueuePanel::shownLot() const
@@ -668,6 +679,12 @@ void QueuePanel::abandonLot()
                     "good; what they already sent stays resumable from History › Resume.")
                      .arg(static_cast<int>(ids.size()))))
         return;
+    // The lot as a whole, as asked about: changed meanwhile (an entry come or
+    // gone), nothing goes (128.3).
+    if (_queue->view(Domain::Deferred).orderRevision != seen.orderRevision) {
+        _message->setText(tr("The posts not restored changed meanwhile: nothing was abandoned."));
+        return;
+    }
     report(_queue->remove(ids, RemovePolicy::Default, seen));
 }
 
@@ -689,6 +706,8 @@ bool QueuePanel::isFiltered() const
 
 void QueuePanel::showBlocked()
 {
+    if (_model->domain() != Domain::Session)
+        showDomain(Domain::Session); // the blocked counted are the session's (128.4)
     _origin = -1;
     _originButtons.value(-1)->setChecked(true);
     _heldChip->setChecked(false);
@@ -739,10 +758,12 @@ void QueuePanel::applyFilter()
     if (selectedHidden || !_dropped.isEmpty())
         dropHiddenFromSelection();
     const bool filtered = isFiltered();
-    // Where a drop lands among hidden rows is ambiguous: no drag and drop.
-    _model->setReorderEnabled(!filtered);
-    _model->setFileDropsEnabled(!filtered && !_unavailable.contains(Command::AddFiles));
-    _table->setDragEnabled(!filtered);
+    // Where a drop lands among hidden rows is ambiguous: no drag and drop;
+    // nor among the posts not restored, which move nowhere (128.1).
+    const bool session = _model->domain() == Domain::Session;
+    _model->setReorderEnabled(!filtered && session);
+    _model->setFileDropsEnabled(!filtered && session && !_unavailable.contains(Command::AddFiles));
+    _table->setDragEnabled(!filtered && session);
     _filterNote->setText(!filtered ? QString()
                              : shown == 0
                              ? tr("No post matches")

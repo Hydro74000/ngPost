@@ -1212,7 +1212,7 @@
 13	src/history/PostHistoryStoreQueue.cpp	PostHistoryStore::_releaseQueuedPost( QSqlDatabase & db , qint64 postId , QString * error)
 55	src/history/PostHistoryStoreQueue.cpp	PostHistoryStore::_renewQueueRun( QSqlDatabase & db , qint64 postId , qint64 activeMs , QString * runId , int * runNo , QString * error , bool technical)
 46	src/history/PostHistoryStoreQueue.cpp	PostHistoryStore::_reserveOwnDestination( QSqlDatabase & db , const QueueEntry & entry , QString * error , bool destinationOnly)
-56	src/history/PostHistoryStoreQueue.cpp	PostHistoryStore::_retireQueueEntry( QSqlDatabase & db , qint64 postId , QString * error , bool discardRetained)
+57	src/history/PostHistoryStoreQueue.cpp	PostHistoryStore::_retireQueueEntry( QSqlDatabase & db , qint64 postId , QString * error , bool discardRetained)
 8	src/history/PostHistoryStoreQueue.cpp	PostHistoryStore::_retireRestoredEntry( QSqlDatabase & db , qint64 postId , QString * error)
 9	src/history/PostHistoryStoreQueue.cpp	PostHistoryStore::_strings( const QString & sql , const QVariantList & values , QString * error)
 22	src/history/PostHistoryStoreQueue.cpp	PostHistoryStore::_stringsIn( QSqlDatabase & db , const QString & sql , const QVariantList & values , QString * error)
@@ -1263,6 +1263,7 @@
 32	src/history/PostHistoryStoreQueue.cpp	readArtifacts( QSqlDatabase & db , QueueEntry & e , const QString & currentId , QString * error)
 4	src/history/PostHistoryStoreQueue.cpp	restoreState( Domain domain)
 15	src/history/PostHistoryStoreQueue.cpp	runState( const QueueEntry & entry)
+32	src/history/PostHistoryStoreQueue.cpp	settleUnfinishedPost( QSqlDatabase & db , qint64 postId , const QString & now , QString * error)
 57	src/history/PostHistoryStoreQueue.cpp	v6ArtifactStatements()
 87	src/history/PostHistoryStoreQueue.cpp	v6QueueStatements()
 6	src/history/PostHistoryStoreQueue.cpp	v6Statements()
@@ -1791,9 +1792,9 @@
 21	src/hmi/QueueItemDelegate.cpp	paintChip( QPainter * p , const QRect & cell , const QueueEntry & e , const QStyleOptionViewItem & opt)
 28	src/hmi/QueueItemDelegate.cpp	paintRank( QPainter * p , const QRect & cell , const QueueEntry & e , int rank , const QColor & fg , bool selected)
 8	src/hmi/QueueItemDelegate.cpp	toneOf( const QueueEntry & e , const QPalette & palette)
-66	src/hmi/QueuePanel.cpp	QueuePanel::QueuePanel( PostQueue * queue , QueueExecutor * executor , QWidget * parent)
-14	src/hmi/QueuePanel.cpp	QueuePanel::abandonLot()
-31	src/hmi/QueuePanel.cpp	QueuePanel::applyFilter()
+68	src/hmi/QueuePanel.cpp	QueuePanel::QueuePanel( PostQueue * queue , QueueExecutor * executor , QWidget * parent)
+20	src/hmi/QueuePanel.cpp	QueuePanel::abandonLot()
+33	src/hmi/QueuePanel.cpp	QueuePanel::applyFilter()
 66	src/hmi/QueuePanel.cpp	QueuePanel::buildFilters()
 32	src/hmi/QueuePanel.cpp	QueuePanel::buildHeader()
 22	src/hmi/QueuePanel.cpp	QueuePanel::buildLotBar()
@@ -1819,7 +1820,7 @@
 20	src/hmi/QueuePanel.cpp	QueuePanel::setRestoreBanner( int restored , int blocked , bool intentDropped)
 5	src/hmi/QueuePanel.cpp	QueuePanel::setTabbed()
 13	src/hmi/QueuePanel.cpp	QueuePanel::setUnavailable( const QList<Command> & commands)
-9	src/hmi/QueuePanel.cpp	QueuePanel::showBlocked()
+11	src/hmi/QueuePanel.cpp	QueuePanel::showBlocked()
 28	src/hmi/QueuePanel.cpp	QueuePanel::showContextMenu( const QPoint & pos)
 7	src/hmi/QueuePanel.cpp	QueuePanel::showDomain( Domain domain)
 8	src/hmi/QueuePanel.cpp	QueuePanel::shownLot() const
@@ -1829,7 +1830,7 @@
 8	src/hmi/QueuePanel.cpp	QueuePanel::toggleHold()
 45	src/hmi/QueuePanel.cpp	QueuePanel::trigger( Command command)
 34	src/hmi/QueuePanel.cpp	QueuePanel::updateActions()
-18	src/hmi/QueuePanel.cpp	QueuePanel::updateDomains()
+25	src/hmi/QueuePanel.cpp	QueuePanel::updateDomains()
 30	src/hmi/QueuePanel.cpp	QueuePanel::updateFilterCounts()
 20	src/hmi/QueuePanel.cpp	QueuePanel::updateFooter()
 1	src/hmi/QueuePanel.cpp	QueueTableView::anchorInQueue() const
@@ -2156,7 +2157,7 @@
 1	src/queue/FakeQueueExecutor.h	queue::FakeQueueExecutor::holdsUnsettledWork( qint64 postId) const
 7	src/queue/FakeQueueExecutor.h	queue::FakeQueueExecutor::setUnsettled( qint64 postId , bool unsettled = true)
 30	src/queue/InMemoryQueueStore.cpp	queue::InMemoryQueueStore::checkSwitch( const SwitchGuard & guard , bool * reorder , QueueCommit * commit) const
-83	src/queue/InMemoryQueueStore.cpp	queue::InMemoryQueueStore::commit( const QueueTransaction & transaction)
+90	src/queue/InMemoryQueueStore.cpp	queue::InMemoryQueueStore::commit( const QueueTransaction & transaction)
 5	src/queue/InMemoryQueueStore.cpp	queue::InMemoryQueueStore::failNextCommits( int count , const QString & error)
 23	src/queue/InMemoryQueueStore.cpp	queue::InMemoryQueueStore::loadSnapshot( const QString & queueId , QString * error) const
 4	src/queue/InMemoryQueueStore.cpp	queue::InMemoryQueueStore::orderKey( const QString & queueId , Domain domain)
@@ -2170,6 +2171,7 @@
 1	src/queue/InMemoryQueueStore.h	queue::InMemoryQueueStore::interruptionsRecorded( const QString & runId) const
 1	src/queue/InMemoryQueueStore.h	queue::InMemoryQueueStore::isReleased( qint64 postId) const
 1	src/queue/InMemoryQueueStore.h	queue::InMemoryQueueStore::keptActiveMs( const QString & runId) const
+1	src/queue/InMemoryQueueStore.h	queue::InMemoryQueueStore::lastUpserts() const
 1	src/queue/InMemoryQueueStore.h	queue::InMemoryQueueStore::outcomeOf( qint64 postId) const
 5	src/queue/InMemoryQueueStore.h	queue::InMemoryQueueStore::resultOf( const QString & runId) const
 4	src/queue/OwnerLock.cpp	queue::OwnerLock::OwnerLock( const QString & dbPath)
@@ -2186,7 +2188,7 @@
 4	src/queue/PostQueue.cpp	queue::PostQueue::activeEntry() const
 18	src/queue/PostQueue.cpp	queue::PostQueue::addLeaving( QueueTransaction & tx , const QList<qint64> & ids) const
 14	src/queue/PostQueue.cpp	queue::PostQueue::admitEntry( QueueEntry entry)
-79	src/queue/PostQueue.cpp	queue::PostQueue::apply( const QueueTransaction & transaction , QueueCommit * result)
+85	src/queue/PostQueue.cpp	queue::PostQueue::apply( const QueueTransaction & transaction , QueueCommit * result)
 15	src/queue/PostQueue.cpp	queue::PostQueue::cancelPostNow( const QString & intentId)
 7	src/queue/PostQueue.cpp	queue::PostQueue::capabilityOf( Action action , qint64 postId) const
 9	src/queue/PostQueue.cpp	queue::PostQueue::checkAction( Action action , const QList<qint64> & ids) const
@@ -2239,7 +2241,7 @@
 30	src/queue/PostQueue.cpp	queue::PostQueue::remove( const QList<qint64> & ids , RemovePolicy policy , const QueueView & seen)
 21	src/queue/PostQueue.cpp	queue::PostQueue::removeData( const QList<qint64> & ids , RemovePolicy policy , const QHash<qint64,RunOutcome> & outcomes)
 4	src/queue/PostQueue.cpp	queue::PostQueue::resolve( Domain domain , const QString & queueId) const
-31	src/queue/PostQueue.cpp	queue::PostQueue::restoreDeferred( const QList<qint64> & ids , const QueueView & seen)
+28	src/queue/PostQueue.cpp	queue::PostQueue::restoreDeferred( const QList<qint64> & ids , const QueueView & seen)
 10	src/queue/PostQueue.cpp	queue::PostQueue::retryFinalization( qint64 postId , const QueueView & seen)
 33	src/queue/PostQueue.cpp	queue::PostQueue::revalidate( qint64 postId , const QueueView & seen)
 9	src/queue/PostQueue.cpp	queue::PostQueue::setHeld( const QList<qint64> & ids , bool held , const QueueView & seen)

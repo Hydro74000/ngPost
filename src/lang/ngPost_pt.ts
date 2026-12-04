@@ -9477,8 +9477,8 @@ O seu ficheiro de configuração em &lt;configDir&gt;/vpn/ e as suas credenciais
         <translation>Não restauradas (%1)</translation>
     </message>
     <message>
-        <source>%1 posts kept from an earlier session, not restored: they never run until taken up again.</source>
-        <translation>%1 publicações guardadas de uma sessão anterior, não restauradas: nunca correm até serem retomadas.</translation>
+        <source>%1 posts kept from an earlier session (queue %2, since %3), not restored: they never run until taken up again.</source>
+        <translation>%1 publicações guardadas de uma sessão anterior (fila %2, desde %3), não restauradas: nunca correm até serem retomadas.</translation>
     </message>
     <message>
         <source>The %1 posts not restored are back at the end of the queue.</source>
@@ -9491,6 +9491,10 @@ O seu ficheiro de configuração em &lt;configDir&gt;/vpn/ e as suas credenciais
     <message>
         <source>Abandon the %1 posts kept from an earlier session? They leave the queue for good; what they already sent stays resumable from History › Resume.</source>
         <translation>Abandonar as %1 publicações guardadas de uma sessão anterior? Saem da fila de vez; o que já enviaram continua retomável em Histórico › Retomar.</translation>
+    </message>
+    <message>
+        <source>The posts not restored changed meanwhile: nothing was abandoned.</source>
+        <translation>As publicações não restauradas mudaram entretanto: nada foi abandonado.</translation>
     </message>
 </context>
 <context>

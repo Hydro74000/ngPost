@@ -619,6 +619,12 @@ private slots:
             f.panel->resize(860, 300);
             QVERIFY(f.panel->grab().save(shots + "/c7b3-not-restored.png"));
         }
+        QVERIFY(bar->findChild<QLabel *>()->text().contains(
+            QStringLiteral("since"))); // its date (128.5)
+        // Nothing moves there, by drag and drop either (128.1).
+        QVERIFY(!f.panel->table()->dragEnabled());
+        std::unique_ptr<QMimeData> rows(f.model()->mimeData({ f.model()->index(0, 0) }));
+        QVERIFY(!f.model()->canDropMimeData(rows.get(), Qt::MoveAction, 2, 0, {}));
         f.select({ b });
         for (QueuePanel::Command command : { QueuePanel::Command::PostNow,
                                              QueuePanel::Command::Hold,
@@ -684,6 +690,38 @@ private slots:
         settle();
         QVERIFY(f.queue.order(Domain::Deferred).isEmpty());
         QCOMPARE(f.queue.order(), (QList<qint64>{ a }));
+    }
+
+    //! Abandoned as asked about: a lot changed while the question was open is
+    //! refused whole (128.3); the badge's blocked view is the session's (128.4).
+    void anAbandonAskedAboutAChangedLotTakesNothing()
+    {
+        Fixture f;
+        const qint64 a = f.add(QStringLiteral("a"));
+        const qint64 b = f.add(QStringLiteral("b"));
+        const qint64 c = f.add(QStringLiteral("c"));
+        QVERIFY(f.queue.engineBlock(a, { QStringLiteral("resources"), {} }, Lifecycle::Queued));
+        QVERIFY(f.queue.deferEntries({ b }).ok());
+        settle();
+        f.button(QStringLiteral("queueDomain_deferred"))->click();
+        settle();
+        QTimer answer;
+        connect(&answer, &QTimer::timeout, this, [&] {
+            auto *box = qobject_cast<QMessageBox *>(QApplication::activeModalWidget());
+            if (!box)
+                return;
+            QVERIFY(f.queue.deferEntries({ c }).ok()); // joins the lot meanwhile
+            box->button(QMessageBox::Yes)->click();
+        });
+        answer.start(5);
+        f.panel->findChild<QPushButton *>(QStringLiteral("queueAbandonLot"))->click();
+        answer.stop();
+        settle();
+        QCOMPARE(f.queue.order(Domain::Deferred), (QList<qint64>{ b, c }));
+        QVERIFY(f.panel->lastMessage().contains(QStringLiteral("nothing was abandoned")));
+        f.panel->showBlocked(); // from the posts not restored
+        QVERIFY(f.button(QStringLiteral("queueDomain_session"))->isChecked());
+        QCOMPARE(f.shown(), (QList<qint64>{ a }));
     }
 
     //! A lot changed since it was shown is refused whole, and said.

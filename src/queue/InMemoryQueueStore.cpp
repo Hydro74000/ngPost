@@ -192,8 +192,14 @@ QueueCommit InMemoryQueueStore::commit(const QueueTransaction &transaction)
         if (transaction.switchGuard && !reorder)
             break; // its target no longer holds: the old active stays first
         QList<qint64> ids;
-        for (qint64 id : order.ids)
+        for (qint64 id : order.ids) {
             ids << result.assignedIds.value(id, id);
+            // An order places its entries, as the SQLite history does.
+            if (const auto entry = _entries.find(ids.last()); entry != _entries.end()) {
+                entry->domain = order.domain;
+                entry->queueId = order.queueId;
+            }
+        }
         _orders.insert(orderKey(order.queueId, order.domain), ids);
         _orderRevisions.insert(orderKey(order.queueId, order.domain), order.revision);
     }
@@ -204,6 +210,7 @@ QueueCommit InMemoryQueueStore::commit(const QueueTransaction &transaction)
     }
     if (transaction.setIntent)
         _intents.insert(transaction.setIntent->queueId, *transaction.setIntent);
+    _lastUpserts = static_cast<int>(transaction.upserts.size());
     ++_commits;
     return result;
 }

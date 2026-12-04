@@ -9478,8 +9478,8 @@ Its config file under &lt;configDir&gt;/vpn/ and its credentials in the keychain
         <translation>未恢复 (%1)</translation>
     </message>
     <message>
-        <source>%1 posts kept from an earlier session, not restored: they never run until taken up again.</source>
-        <translation>%1 个帖子保留自之前的会话，未恢复：重新接收前不会运行。</translation>
+        <source>%1 posts kept from an earlier session (queue %2, since %3), not restored: they never run until taken up again.</source>
+        <translation>%1 个帖子保留自之前的会话（队列 %2，自 %3 起），未恢复：重新接收前不会运行。</translation>
     </message>
     <message>
         <source>The %1 posts not restored are back at the end of the queue.</source>
@@ -9492,6 +9492,10 @@ Its config file under &lt;configDir&gt;/vpn/ and its credentials in the keychain
     <message>
         <source>Abandon the %1 posts kept from an earlier session? They leave the queue for good; what they already sent stays resumable from History › Resume.</source>
         <translation>放弃保留自之前会话的 %1 个帖子？它们将永久离开队列；已发送的部分仍可在 历史 › 续传 中继续。</translation>
+    </message>
+    <message>
+        <source>The posts not restored changed meanwhile: nothing was abandoned.</source>
+        <translation>未恢复的帖子在此期间已更改：未放弃任何内容。</translation>
     </message>
 </context>
 <context>

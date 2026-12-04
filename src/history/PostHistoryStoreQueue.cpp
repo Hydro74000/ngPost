@@ -1489,6 +1489,48 @@ bool PostHistoryStore::_recordRunOutcome(QSqlDatabase &db,
                error);
 }
 
+namespace
+{
+
+//! A post still 'posting' as it leaves the queue (kept at a close, then
+//! removed or abandoned) ended without an outcome: what it transferred makes it
+//! resumable from the history at once, as the next start would have found it;
+//! with nothing transferred, there is nothing to resume (review 128.6).
+bool settleUnfinishedPost(QSqlDatabase &db, qint64 postId, const QString &now, QString *error)
+{
+    const QString stopped = QStringLiteral("application stopped before confirmation");
+    const QString files = QStringLiteral("SELECT f.id FROM post_files f JOIN posts p ON "
+                                         "p.id=f.post_id WHERE p.id=? AND p.status='posting'");
+    return run(db,
+               QStringLiteral("UPDATE post_articles SET status='unknown', error=?, updated_at=? "
+                              "WHERE status='posting' AND file_id IN (%1)")
+                   .arg(files),
+               { stopped, now, postId },
+               error)
+        && run(db,
+               QStringLiteral("UPDATE post_article_attempts SET status='unknown', error=?, "
+                              "finished_at=? WHERE status='posting' AND file_id IN (%1)")
+                   .arg(files),
+               { stopped, now, postId },
+               error)
+        && run(db,
+               QStringLiteral("UPDATE posts SET status='resumable', resume_state='resumable', "
+                              "resume_reason='removed from the queue while posting' WHERE id=? "
+                              "AND status='posting' AND EXISTS (SELECT 1 FROM post_files WHERE "
+                              "post_id=posts.id)"),
+               { postId },
+               error)
+        && run(db,
+               QStringLiteral("UPDATE posts SET status='cancelled', resume_state=NULL, "
+                              "resume_reason='posting never started; nothing to resume', "
+                              "finished_at=COALESCE(finished_at, ?) WHERE id=? AND "
+                              "status='posting'"),
+               { now, postId },
+               error);
+}
+
+} // namespace
+
 //! The entry leaves the queue. A post that never started becomes 'cancelled'
 //! and is released; a started one keeps its history and its resumability.
 bool PostHistoryStore::_retireQueueEntry(QSqlDatabase &db,
@@ -1520,6 +1562,7 @@ bool PostHistoryStore::_retireQueueEntry(QSqlDatabase &db,
                               "status='queued'"),
                { _now(), postId },
                error)
+        && settleUnfinishedPost(db, postId, _now(), error)
         // Its prepared archives deleted though keepRar kept them, as asked:
         // those no resume needs (review 66d.5).
         && (!discardRetained

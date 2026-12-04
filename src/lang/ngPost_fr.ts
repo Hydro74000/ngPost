@@ -9467,8 +9467,8 @@ Son fichier de configuration sous &lt;configDir&gt;/vpn/ et ses identifiants dan
         <translation>Non restaurés (%1)</translation>
     </message>
     <message>
-        <source>%1 posts kept from an earlier session, not restored: they never run until taken up again.</source>
-        <translation>%1 posts gardés d’une session précédente, non restaurés : ils ne partent jamais avant d’être repris.</translation>
+        <source>%1 posts kept from an earlier session (queue %2, since %3), not restored: they never run until taken up again.</source>
+        <translation>%1 posts gardés d’une session précédente (file %2, depuis le %3), non restaurés : ils ne partent jamais avant d’être repris.</translation>
     </message>
     <message>
         <source>The %1 posts not restored are back at the end of the queue.</source>
@@ -9481,6 +9481,10 @@ Son fichier de configuration sous &lt;configDir&gt;/vpn/ et ses identifiants dan
     <message>
         <source>Abandon the %1 posts kept from an earlier session? They leave the queue for good; what they already sent stays resumable from History › Resume.</source>
         <translation>Abandonner les %1 posts gardés d’une session précédente ? Ils quittent la file pour de bon ; ce qu’ils ont déjà envoyé reste reprenable depuis Historique › Reprise.</translation>
+    </message>
+    <message>
+        <source>The posts not restored changed meanwhile: nothing was abandoned.</source>
+        <translation>Les posts non restaurés ont changé entre-temps : rien n’a été abandonné.</translation>
     </message>
 </context>
 <context>

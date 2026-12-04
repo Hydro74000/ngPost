@@ -43,6 +43,8 @@ public:
     }
 
     int commitCount() const { return _commits; }
+    //! Entries the last commit wrote again (tests: a reorder writes none).
+    int lastUpserts() const { return _lastUpserts; }
     //! Results ever recorded for a run: an interrupted run must appear once.
     int interruptionsRecorded(const QString &runId) const { return _interruptions.value(runId); }
     //! The outcome a removal recorded for @p postId, if any.
@@ -92,6 +94,7 @@ private:
     std::function<bool(const QueueTransaction &)> _refuse;
     QString _failureError;
     int _commits = 0;
+    int _lastUpserts = 0;
 };
 
 } // namespace queue

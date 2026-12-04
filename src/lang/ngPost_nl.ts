@@ -9482,8 +9482,8 @@ Zijn configuratiebestand onder &lt;configDir&gt;/vpn/ en zijn inloggegevens in d
         <translation>Niet hersteld (%1)</translation>
     </message>
     <message>
-        <source>%1 posts kept from an earlier session, not restored: they never run until taken up again.</source>
-        <translation>%1 posts bewaard uit een eerdere sessie, niet hersteld: ze lopen nooit tot ze weer worden opgenomen.</translation>
+        <source>%1 posts kept from an earlier session (queue %2, since %3), not restored: they never run until taken up again.</source>
+        <translation>%1 posts bewaard uit een eerdere sessie (wachtrij %2, sinds %3), niet hersteld: ze lopen nooit tot ze weer worden opgenomen.</translation>
     </message>
     <message>
         <source>The %1 posts not restored are back at the end of the queue.</source>
@@ -9496,6 +9496,10 @@ Zijn configuratiebestand onder &lt;configDir&gt;/vpn/ en zijn inloggegevens in d
     <message>
         <source>Abandon the %1 posts kept from an earlier session? They leave the queue for good; what they already sent stays resumable from History › Resume.</source>
         <translation>De %1 posts uit een eerdere sessie opgeven? Ze verlaten de wachtrij definitief; wat ze al verzonden hebben blijft hervatbaar via Geschiedenis › Hervatten.</translation>
+    </message>
+    <message>
+        <source>The posts not restored changed meanwhile: nothing was abandoned.</source>
+        <translation>De niet herstelde posts zijn intussen gewijzigd: er is niets opgegeven.</translation>
     </message>
 </context>
 <context>

@@ -313,12 +313,20 @@ private slots:
         const int commits = f.store.commitCount();
         QVERIFY(f.queue.restoreDeferred({ c, a, b }, shown).ok());
         QCOMPARE(f.store.commitCount(), commits + 1);
+        QCOMPARE(f.store.lastUpserts(), 0); // placed by the orders alone (128.2)
         QCOMPARE(f.queue.order(), (QList<qint64>{ s, a, b, c })); // the lot's order
         QVERIFY(f.queue.order(Domain::Deferred).isEmpty());
         QVERIFY(f.queue.find(b)->held);
         QVERIFY(f.queue.find(c)->blocked.isBlocked());
         QCOMPARE(f.queue.find(a)->domain, Domain::Session);
         QVERIFY(f.queue.isPaused()); // its pause left as it is
+        // So written: read again, they are the session's.
+        QString error;
+        const std::optional<QueueSnapshot> read = f.store.loadSnapshot(f.queue.view().queueId,
+                                                                       &error);
+        QVERIFY(read);
+        for (const QueueEntry &entry : read->entries)
+            QCOMPARE(entry.domain, Domain::Session);
         // A view of the lot older than a change is refused.
         QVERIFY(f.queue.deferEntries({ a }).ok());
         const QueueView before = f.queue.view(Domain::Deferred);

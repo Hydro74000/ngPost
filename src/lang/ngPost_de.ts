@@ -9477,8 +9477,8 @@ Seine Konfigurationsdatei unter &lt;configDir&gt;/vpn/ und seine Zugangsdaten im
         <translation>Nicht wiederhergestellt (%1)</translation>
     </message>
     <message>
-        <source>%1 posts kept from an earlier session, not restored: they never run until taken up again.</source>
-        <translation>%1 Beiträge aus einer früheren Sitzung, nicht wiederhergestellt: Sie laufen nie, bevor sie wieder aufgenommen werden.</translation>
+        <source>%1 posts kept from an earlier session (queue %2, since %3), not restored: they never run until taken up again.</source>
+        <translation>%1 Beiträge aus einer früheren Sitzung (Warteschlange %2, seit %3), nicht wiederhergestellt: Sie laufen nie, bevor sie wieder aufgenommen werden.</translation>
     </message>
     <message>
         <source>The %1 posts not restored are back at the end of the queue.</source>
@@ -9491,6 +9491,10 @@ Seine Konfigurationsdatei unter &lt;configDir&gt;/vpn/ und seine Zugangsdaten im
     <message>
         <source>Abandon the %1 posts kept from an earlier session? They leave the queue for good; what they already sent stays resumable from History › Resume.</source>
         <translation>Die %1 Beiträge aus einer früheren Sitzung aufgeben? Sie verlassen die Warteschlange endgültig; was sie bereits gesendet haben, bleibt über Verlauf › Fortsetzen fortsetzbar.</translation>
+    </message>
+    <message>
+        <source>The posts not restored changed meanwhile: nothing was abandoned.</source>
+        <translation>Die nicht wiederhergestellten Beiträge haben sich inzwischen geändert: nichts wurde aufgegeben.</translation>
     </message>
 </context>
 <context>
