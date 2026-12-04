@@ -30,6 +30,7 @@
 #include <QMimeData>
 #include <QMouseEvent>
 #include <QPushButton>
+#include <QScopeGuard>
 #include <QSettings>
 #include <QSignalSpy>
 #include <QTableView>
@@ -599,6 +600,16 @@ private slots:
     //! there are some: shown as a lot, they run nothing and move nowhere.
     void postsNotRestoredAreShownAsALot()
     {
+        // A local time away from UTC: a date left in UTC would show (129.3, 130.4).
+        const bool hadTz = qEnvironmentVariableIsSet("TZ");
+        const QByteArray tz = qgetenv("TZ");
+        qputenv("TZ", "JST-9");
+        const auto restoreTz = qScopeGuard([&] {
+            if (hadTz)
+                qputenv("TZ", tz);
+            else
+                qunsetenv("TZ");
+        });
         Fixture f;
         const qint64 a = f.add(QStringLiteral("a"));
         QVERIFY(!f.button(QStringLiteral("queueDomain_deferred"))->isVisibleTo(f.panel.get()));
@@ -626,6 +637,9 @@ private slots:
         const QString queueId = f.queue.view(Domain::Deferred).queueId;
         QVERIFY(!queueId.isEmpty());
         const QDateTime first = f.queue.find(b)->enqueuedAt;
+#ifdef Q_OS_LINUX
+        QVERIFY(first.toLocalTime().offsetFromUtc() != 0); // the zone above taken
+#endif
         QCOMPARE(bar->findChild<QLabel *>()->text(),
                  QStringLiteral("2 posts kept from an earlier session (queue %1, since %2), not "
                                 "restored: they never run until taken up again.")

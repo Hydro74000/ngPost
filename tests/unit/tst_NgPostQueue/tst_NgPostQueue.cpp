@@ -2362,6 +2362,36 @@ private slots:
         QCOMPARE(env.mock.receivedArticles().size(), 0);
     }
 
+    void aCancelAllEndsAFinalizationRestoredMeanwhile()
+    {
+        Env env;
+        QString error;
+        QVERIFY2(env.start(&error, { QStringLiteral("--slow-mode-ms"), QStringLiteral("20") }),
+                 qPrintable(error));
+        qint64 id = 0;
+        leaveFinalizing(env, QStringLiteral("restored"), &id); // the queue paused
+        if (QTest::currentTestFailed())
+            return;
+        PostQueue *queue = env.ngPost->postQueue();
+        // Not restored, while another post goes.
+        QVERIFY(queue->deferEntries({ id }).ok());
+        const NgPost::QueueAdmission other = env.ngPost->admitPost(env.post(QStringLiteral("other"),
+                                                                            2 * 1024 * 1024),
+                                                                   Origin::Cli);
+        QVERIFY(other.accepted);
+        env.ngPost->resume();
+        QTRY_VERIFY_WITH_TIMEOUT(env.mock.receivedArticles().size() > 3, 20000);
+        // Cancel all, then its lot restored while that transfer stops: its
+        // finalization is abandoned too, and the cancel ends (review 130.2).
+        env.ngPost->cancelAllPostingJobs();
+        QVERIFY(env.ngPost->cancelingAllForTest());
+        QVERIFY(queue->restoreDeferred({ id }, queue->view(Domain::Deferred)).ok());
+        QTRY_VERIFY_WITH_TIMEOUT(!queue->find(id), 10000);
+        QTRY_VERIFY_WITH_TIMEOUT(!env.ngPost->cancelingAllForTest(), 10000);
+        QVERIFY(!env.ngPost->hasPostingJobs());
+        QVERIFY(!QFileInfo::exists(env.root + QStringLiteral("/restored.nzb")));
+    }
+
     void aCancelAllEndsAFinalizationWhoseF2FailsMeanwhile()
     {
         Env env;

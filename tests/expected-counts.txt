@@ -51,7 +51,7 @@
 tst_CliParser                 68  Linux
 tst_FoldersMonitor            10  Linux
 tst_GoldenNzb                  4  Linux
-tst_MainWindow               255  Linux
+tst_MainWindow               256  Linux
 tst_MockNntp                   8  Linux
 tst_NntpFile                  29  Linux
 tst_OpenVpnConfigPolicy       74  Linux
@@ -71,7 +71,7 @@ tst_SourceMoves               24  Linux
 tst_PathKey                   11  Linux
 tst_AtomicPublish             11  Linux
 tst_ExternalToolProcess       18  Linux
-tst_NgPostQueue               94  Linux
+tst_NgPostQueue               95  Linux
 tst_RandomToken                3  Linux
 tst_SecretMasker              22  Linux
 tst_UpdateChecker             46  Linux
@@ -97,7 +97,7 @@ tst_Yenc                      30  Linux
 tst_CliParser                 63  Darwin
 tst_FoldersMonitor            10  Darwin
 tst_GoldenNzb                  4  Darwin
-tst_MainWindow               208  Darwin
+tst_MainWindow               209  Darwin
 tst_MockNntp                   8  Darwin
 tst_NntpFile                  29  Darwin
 tst_OpenVpnConfigPolicy       74  Darwin
@@ -117,7 +117,7 @@ tst_SourceMoves               24  Darwin
 tst_PathKey                   11  Darwin
 tst_AtomicPublish             11  Darwin
 tst_ExternalToolProcess       10  Darwin
-tst_NgPostQueue               91  Darwin
+tst_NgPostQueue               92  Darwin
 tst_RandomToken                3  Darwin
 tst_SecretMasker              22  Darwin
 tst_UpdateChecker             46  Darwin
@@ -142,7 +142,7 @@ tst_Yenc                      30  Darwin
 tst_CliParser                 65  Windows
 tst_FoldersMonitor            10  Windows
 tst_GoldenNzb                  4  Windows
-tst_MainWindow               232  Windows
+tst_MainWindow               233  Windows
 tst_MockNntp                   8  Windows
 tst_NntpFile                  29  Windows
 tst_OpenVpnConfigPolicy       74  Windows
@@ -162,7 +162,7 @@ tst_SourceMoves               23  Windows
 tst_PathKey                    7  Windows
 tst_AtomicPublish              8  Windows
 tst_ExternalToolProcess       17  Windows
-tst_NgPostQueue               86  Windows
+tst_NgPostQueue               87  Windows
 tst_RandomToken                3  Windows
 tst_SecretMasker              22  Windows
 tst_UpdateChecker             46  Windows

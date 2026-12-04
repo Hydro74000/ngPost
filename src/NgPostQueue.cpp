@@ -752,8 +752,17 @@ void NgPost::_connectQueueEvents()
     connect(_postQueue, &PostQueue::entryChanged, this, [this](qint64 postId) {
         const QueueEntry *entry = _postQueue->find(postId);
         if (!_cancelingAll || !entry || entry->domain != Domain::Session
-            || entry->slot != Slot::None
-            || !_postQueue->capabilityOf(Action::Remove, postId).allowed)
+            || entry->slot != Slot::None)
+            return;
+        // A finalization brought in meanwhile (a lot restored) waits for a
+        // queue the cancel paused: abandoned as those it found (review 130.2).
+        if (entry->lifecycle == Lifecycle::Finalizing) {
+            QMetaObject::invokeMethod(this,
+                                      &NgPost::_abandonFinalizationsForCancel,
+                                      Qt::QueuedConnection);
+            return;
+        }
+        if (!_postQueue->capabilityOf(Action::Remove, postId).allowed)
             return;
         QMetaObject::invokeMethod(this, [this] {
             if (!_cancelingAll || !_postQueue || _removeQueuedPosts(false))

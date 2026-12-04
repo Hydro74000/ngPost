@@ -193,6 +193,18 @@ constexpr int kNbFixedTabs = 3;
 //! tallest: a 2px border above and below, and a 2px top margin.
 constexpr int kTabFrameHeight = 2 + 2 + 2;
 
+//! The posts of the rows selected in \a table, read before any question: a
+//! history read arriving meanwhile rebuilds the table, and other posts may then
+//! be on those rows (review 130.1).
+QList<qint64> selectedPostIds(const QTableWidget *table)
+{
+    QList<qint64> ids;
+    for (const QModelIndex &idx : table->selectionModel()->selectedRows())
+        if (const QTableWidgetItem *item = table->item(idx.row(), 0))
+            ids << item->data(Qt::UserRole).toLongLong();
+    return ids;
+}
+
 //! How much taller than a corner widget of \a height the tab bar of \a tabs must
 //! be for the style to give that widget its whole height. Most styles stand it on
 //! the pane, which overlaps the bar (Fusion by 2px); QTabWidget also caps it at
@@ -2412,6 +2424,7 @@ void MainWindow::_refreshHistoryViews(bool rewindEmptyPage)
             return;
         if (!snapshot.error.isEmpty()) {
             statusBar()->showMessage(tr("History refresh failed: %1").arg(snapshot.error), 6000);
+            _historyStale = true; // still to read: tried again when shown (review 130.3)
             return;
         }
 
@@ -3731,6 +3744,9 @@ void MainWindow::_onHistoryCopyPassword()
 void MainWindow::_onHistoryPurgePassword()
 {
     if (!_selectedHistoryId || !_ngPost) return;
+    const auto shutdownHold = _ngPost->holdShutdown();
+    // Read before the question: a history read may select another row meanwhile.
+    const qint64 postId = _selectedHistoryId;
     const int res = QMessageBox::question(
         this, tr("Purge password"),
         tr("Remove the stored password for this post?\n"
@@ -3740,7 +3756,7 @@ void MainWindow::_onHistoryPurgePassword()
 
     PostHistoryService *history = _ngPost->historyService();
     QString err;
-    if (!history || !history->purgePassword(_selectedHistoryId, &err))
+    if (!history || !history->purgePassword(postId, &err))
         QMessageBox::warning(this, tr("Error"), err.isEmpty()
                              ? tr("Could not purge password.") : err);
     else
@@ -3997,20 +4013,21 @@ void MainWindow::_onResumePost()
 {
     if (!_resumeTable || !_ngPost) return;
     const auto shutdownHold = _ngPost->holdShutdown();
-    const QModelIndexList selected = _resumeTable->selectionModel()->selectedRows();
-    if (selected.isEmpty()) return;
-    const int res = QMessageBox::question(
-        this, tr("Resume post(s)"),
-        tr("Resume posting for %1 selected post(s)?\n"
-           "Only missing or failed articles will be re-sent.").arg(selected.size()),
-        QMessageBox::Yes, QMessageBox::No);
+    const QList<qint64> postIds = selectedPostIds(_resumeTable);
+    if (postIds.isEmpty())
+        return;
+    const int res = QMessageBox::question(this,
+                                          tr("Resume post(s)"),
+                                          tr("Resume posting for %1 selected post(s)?\n"
+                                             "Only missing or failed articles will be re-sent.")
+                                              .arg(postIds.size()),
+                                          QMessageBox::Yes,
+                                          QMessageBox::No);
     if (res != QMessageBox::Yes) return;
     int failed = 0;
-    for (const QModelIndex &idx : selected) {
-        QTableWidgetItem *item = _resumeTable->item(idx.row(), 0);
-        if (item && !_startResumePost(item->data(Qt::UserRole).toLongLong(), false))
+    for (const qint64 postId : postIds)
+        if (!_startResumePost(postId, false))
             ++failed;
-    }
     if (failed)
         QMessageBox::warning(this, tr("Resume failed"),
                              tr("%1 post(s) could not be resumed.\n"
@@ -4021,23 +4038,24 @@ void MainWindow::_onResumePost()
 void MainWindow::_onResumeAbandon()
 {
     if (!_resumeTable || !_ngPost) return;
-    const QModelIndexList selected = _resumeTable->selectionModel()->selectedRows();
-    if (selected.isEmpty()) return;
+    const auto shutdownHold = _ngPost->holdShutdown();
+    const QList<qint64> postIds = selectedPostIds(_resumeTable);
+    if (postIds.isEmpty())
+        return;
     const int res = QMessageBox::question(
-        this, tr("Abandon post(s)"),
+        this,
+        tr("Abandon post(s)"),
         tr("Mark %1 selected post(s) as abandoned?\n"
            "The history entries are kept but the posts will no longer be offered for resume.")
-            .arg(selected.size()),
-        QMessageBox::Yes, QMessageBox::No);
+            .arg(postIds.size()),
+        QMessageBox::Yes,
+        QMessageBox::No);
     if (res != QMessageBox::Yes) return;
     PostHistoryService *history = _ngPost->historyService();
     if (!history) return;
-    for (const QModelIndex &idx : selected) {
-        QTableWidgetItem *item = _resumeTable->item(idx.row(), 0);
-        if (item) {
-            QString err;
-            history->setPostAbandoned(item->data(Qt::UserRole).toLongLong(), &err);
-        }
+    for (const qint64 postId : postIds) {
+        QString err;
+        history->setPostAbandoned(postId, &err);
     }
     _refreshHistoryViews();
 }
@@ -4045,23 +4063,24 @@ void MainWindow::_onResumeAbandon()
 void MainWindow::_onResumePurge()
 {
     if (!_resumeTable || !_ngPost) return;
-    const QModelIndexList selected = _resumeTable->selectionModel()->selectedRows();
-    if (selected.isEmpty()) return;
+    const auto shutdownHold = _ngPost->holdShutdown();
+    const QList<qint64> postIds = selectedPostIds(_resumeTable);
+    if (postIds.isEmpty())
+        return;
     const int res = QMessageBox::question(
-        this, tr("Purge resume data"),
+        this,
+        tr("Purge resume data"),
         tr("Delete the technical resume data for %1 selected post(s)?\n"
            "The posts will no longer be resumable but the history entries are kept.")
-            .arg(selected.size()),
-        QMessageBox::Yes, QMessageBox::No);
+            .arg(postIds.size()),
+        QMessageBox::Yes,
+        QMessageBox::No);
     if (res != QMessageBox::Yes) return;
     PostHistoryService *history = _ngPost->historyService();
     if (!history) return;
-    for (const QModelIndex &idx : selected) {
-        QTableWidgetItem *item = _resumeTable->item(idx.row(), 0);
-        if (item) {
-            QString err;
-            history->purgeResumeData(item->data(Qt::UserRole).toLongLong(), &err);
-        }
+    for (const qint64 postId : postIds) {
+        QString err;
+        history->purgeResumeData(postId, &err);
     }
     _refreshHistoryViews();
 }
@@ -4069,34 +4088,32 @@ void MainWindow::_onResumePurge()
 void MainWindow::_onResumeIgnore()
 {
     if (!_resumeTable) return;
-    for (const QModelIndex &idx : _resumeTable->selectionModel()->selectedRows()) {
-        QTableWidgetItem *item = _resumeTable->item(idx.row(), 0);
-        if (item)
-            _ignoredResumeIds.insert(item->data(Qt::UserRole).toLongLong());
-    }
+    for (const qint64 postId : selectedPostIds(_resumeTable))
+        _ignoredResumeIds.insert(postId);
     _refreshHistoryViews();
 }
 
 void MainWindow::_onResumeDeleteEntries()
 {
     if (!_resumeTable || !_ngPost) return;
-    const QModelIndexList selected = _resumeTable->selectionModel()->selectedRows();
-    if (selected.isEmpty()) return;
+    const auto shutdownHold = _ngPost->holdShutdown();
+    const QList<qint64> postIds = selectedPostIds(_resumeTable);
+    if (postIds.isEmpty())
+        return;
     const int res = QMessageBox::question(
-        this, tr("Delete history entries"),
+        this,
+        tr("Delete history entries"),
         tr("Permanently delete %1 selected post(s) from the history database?\n"
            "This also removes all associated file and article records.")
-            .arg(selected.size()),
-        QMessageBox::Yes, QMessageBox::No);
+            .arg(postIds.size()),
+        QMessageBox::Yes,
+        QMessageBox::No);
     if (res != QMessageBox::Yes) return;
     PostHistoryService *history = _ngPost->historyService();
     if (!history) return;
-    for (const QModelIndex &idx : selected) {
-        QTableWidgetItem *item = _resumeTable->item(idx.row(), 0);
-        if (item) {
-            QString err;
-            history->deletePost(item->data(Qt::UserRole).toLongLong(), &err);
-        }
+    for (const qint64 postId : postIds) {
+        QString err;
+        history->deletePost(postId, &err);
     }
     _refreshHistoryViews();
 }

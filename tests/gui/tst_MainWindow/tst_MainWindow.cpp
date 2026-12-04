@@ -67,6 +67,7 @@
 #include <QScreen>
 #include <QScrollArea>
 #include <QSqlDatabase>
+#include <QSqlError>
 #include <QSqlQuery>
 #include <QUuid>
 #include <QScrollBar>
@@ -295,6 +296,7 @@ private slots:
     void post_all_with_a_restored_paused_queue_asks_once();
     void posts_not_restored_come_back_as_a_lot();
     void an_abandoned_lot_keeps_what_a_resume_needs();
+    void resume_actions_act_on_the_posts_asked_about();
     void a_blocked_post_says_why_and_is_tried_again();
     void a_restored_queue_asks_in_the_drawer_data();
     void a_restored_queue_asks_in_the_drawer();
@@ -7473,6 +7475,86 @@ void TestMainWindow::an_abandoned_lot_keeps_what_a_resume_needs()
     QTRY_VERIFY_WITH_TIMEOUT(resumeShows(), 5000);
     QTest::qWait(500);
     QCOMPARE(static_cast<int>(mock.receivedArticles().size()), sent); // nothing more sent
+}
+
+// The resume actions act on the posts selected when asked (review 130.1): a
+// history read rebuilding the table during the question changes nothing.
+void TestMainWindow::resume_actions_act_on_the_posts_asked_about()
+{
+    HomeSandbox sandbox;
+    const auto root = sandbox.rootPath();
+    const QString conf = QString("GROUPS = alt.binaries.test\nnzbPath = %1\n"
+                                 "POST_DB = %1/history.sqlite\n"
+                                 "[server]\nhost = 127.0.0.1\nport = 9\nssl = false\n"
+                                 "connection = 1\n")
+                             .arg(root);
+    int argc = 1;
+    QByteArray arg0("tst_MainWindow");
+    char *argv[] = { arg0.data(), nullptr };
+    NgPost ngPost(argc, argv);
+    QString error;
+    auto *window = bootWindow(ngPost, conf, &error);
+    QVERIFY2(window, qPrintable(error));
+    QVERIFY(ngPost.ensureHistoryStoreForTest()); // on POST_DB
+    PostHistoryService *history = ngPost.historyService();
+    QVERIFY(history);
+    // The read asked at start-up answered first: the worker goes in turn.
+    history->listPosts({}, &error);
+    QVERIFY2(error.isEmpty(), qPrintable(error));
+    QTest::qWait(200);
+    qint64 asked = 0;
+    qint64 other = 0;
+    QString why;
+    const QString name = QUuid::createUuid().toString();
+    {
+        QSqlDatabase db = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), name);
+        db.setDatabaseName(root + "/history.sqlite");
+        if (!db.open())
+            why = db.lastError().text();
+        else {
+            QSqlQuery query(db);
+            for (qint64 *id : { &asked, &other }) {
+                if (query.exec(QStringLiteral("INSERT INTO posts(created_at, nzb_name, status) "
+                                              "VALUES(datetime('now'), 'p', 'resumable')")))
+                    *id = query.lastInsertId().toLongLong();
+                else
+                    why = query.lastError().text();
+            }
+        }
+    }
+    QSqlDatabase::removeDatabase(name);
+    QVERIFY2(asked > 0 && other > 0, qPrintable(why));
+    QTableWidget *table = window->resumeTableForTest();
+    const auto showOn = [table](qint64 postId) { // as a history read leaves it
+        const QSignalBlocker quiet(table);
+        table->setRowCount(1);
+        auto *item = new QTableWidgetItem(QString::number(postId));
+        item->setData(Qt::UserRole, postId);
+        table->setItem(0, 0, item);
+        table->selectRow(0);
+    };
+    showOn(asked);
+    bool rebuilt = false;
+    QTimer answer;
+    connect(&answer, &QTimer::timeout, this, [&] {
+        auto *box = qobject_cast<QMessageBox *>(QApplication::activeModalWidget());
+        if (!box)
+            return;
+        answer.stop();
+        showOn(other); // read again while asked: another post on that row
+        rebuilt = true;
+        box->button(QMessageBox::Yes)->click();
+    });
+    answer.start(5);
+    QVERIFY(QMetaObject::invokeMethod(window, "_onResumeDeleteEntries", Qt::DirectConnection));
+    answer.stop();
+    QVERIFY(rebuilt);
+    QList<qint64> left;
+    for (const auto &post : history->listPosts({}, &error))
+        left << post.id;
+    QVERIFY2(error.isEmpty(), qPrintable(error));
+    QVERIFY(!left.contains(asked)); // the post asked about
+    QVERIFY(left.contains(other));  // never the one shown since
 }
 
 // Post All while a restored queue is paused (lot C7a.7c, arbitrage 79.6-79.7):
