@@ -72,6 +72,11 @@ void MainWindow::_initEngineQueuePanel()
             _tabsLeftQueue.insert(postId);
             _settleTabOutOfBar(postId);
         });
+        // Ended, removed or abandoned, a post changes what the history shows:
+        // read again when shown, its resume list included (review 129.2).
+        connect(_ngPost->postQueue(), &queue::PostQueue::entryRemoved, this, [this] {
+            _historyStale = true;
+        });
         _queuePanel->announceCounts(); // its blocked posts too, restored ones first
         _connectRestoreBanner();
     };

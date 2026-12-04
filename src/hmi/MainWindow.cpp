@@ -2321,6 +2321,9 @@ void MainWindow::_connectHistoryControls()
     };
     connect(_histRefreshBtn,      &QPushButton::clicked,  this, &MainWindow::_onHistoryRefresh);
     connect(_resumeRefreshBtn,    &QPushButton::clicked,  this, &MainWindow::_onHistoryRefresh);
+    connect(_innerHistoryTabs, &QTabWidget::currentChanged, this, [this] {
+        _refreshHistoryIfStale();
+    });
     connect(_histExportCsvBtn,    &QPushButton::clicked,  this, &MainWindow::_onHistoryExportCsv);
     connect(_historySearchEdit,   &QLineEdit::returnPressed, this, refreshFirstHistoryPage);
     connect(_historyStatusFilter, qOverload<int>(&QComboBox::currentIndexChanged),
@@ -3056,6 +3059,9 @@ void MainWindow::_buildPostingControls()
             &QTabWidget::currentChanged,
             this,
             &MainWindow::updatePostAllButton);
+    connect(_ui->postTabWidget, &QTabWidget::currentChanged, this, [this] {
+        _refreshHistoryIfStale();
+    });
     updatePostAllButton();
 }
 
@@ -3461,6 +3467,16 @@ void MainWindow::onPauseClicked()
 
 void MainWindow::_onHistoryRefresh()
 {
+    _refreshHistoryViews();
+}
+
+void MainWindow::_refreshHistoryIfStale()
+{
+    // Read again only once shown: a selection being made there is never reset
+    // under the user's eyes (review 129.2).
+    if (!_historyStale || _ui->postTabWidget->currentIndex() != kHistoryTab)
+        return;
+    _historyStale = false;
     _refreshHistoryViews();
 }
 

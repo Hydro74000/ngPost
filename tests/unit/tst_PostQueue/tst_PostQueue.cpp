@@ -13,6 +13,7 @@
 #include <QSignalSpy>
 #include <QtTest>
 
+#include <algorithm>
 #include <functional>
 
 using namespace queue;
@@ -311,9 +312,19 @@ private slots:
                  QStringLiteral("store_failed"));
         QCOMPARE(f.queue.order(Domain::Deferred), (QList<qint64>{ a, b, c }));
         const int commits = f.store.commitCount();
+        QSignalSpy changed(&f.queue, &PostQueue::entryChanged);
         QVERIFY(f.queue.restoreDeferred({ c, a, b }, shown).ok());
         QCOMPARE(f.store.commitCount(), commits + 1);
         QCOMPARE(f.store.lastUpserts(), 0); // placed by the orders alone (128.2)
+        // Each said changed, as a global cancel under way waits for (129.1);
+        // the session's own post, left in its place, is not.
+        QList<qint64> said;
+        for (const QList<QVariant> &signal : std::as_const(changed))
+            said << signal.at(0).toLongLong();
+        QList<qint64> lot{ a, b, c };
+        std::sort(said.begin(), said.end());
+        std::sort(lot.begin(), lot.end());
+        QCOMPARE(said, lot);
         QCOMPARE(f.queue.order(), (QList<qint64>{ s, a, b, c })); // the lot's order
         QVERIFY(f.queue.order(Domain::Deferred).isEmpty());
         QVERIFY(f.queue.find(b)->held);

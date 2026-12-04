@@ -233,6 +233,8 @@ private:
     QSet<qint64>  _ignoredResumeIds;
     int           _historyPageOffset  = 0;
     int           _historyRefreshGeneration = 0;
+    //! A post left the queue since the history was read: read again when shown.
+    bool _historyStale = false;
 
     //! The user dragged a history column: ngPost stops sizing them.
     bool          _historyColumnsResizedByUser = false;
@@ -502,6 +504,7 @@ private:
     QWidget *_buildHistoryTab();
     void     _retranslateHistoryTab();
     void _refreshHistoryViews(bool rewindEmptyPage = true);
+    void _refreshHistoryIfStale();
     //! Size the history columns to their content (\a toContents) and hand the
     //! name column the room the others leave. Does nothing once the user has
     //! resized a column themselves.

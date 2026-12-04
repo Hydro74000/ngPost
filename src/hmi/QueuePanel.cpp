@@ -641,7 +641,8 @@ void QueuePanel::updateDomains()
                          "restored: they never run until taken up again.")
                           .arg(deferred)
                           .arg(_queue->view(Domain::Deferred).queueId.left(8),
-                               QLocale().toString(since, QLocale::ShortFormat)));
+                               // local, as the Added column (review 129.3)
+                               QLocale().toString(since.toLocalTime(), QLocale::ShortFormat)));
 }
 
 QList<qint64> QueuePanel::shownLot() const

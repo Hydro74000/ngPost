@@ -17,8 +17,10 @@
 #include <QAbstractButton>
 #include <QAction>
 #include <QApplication>
+#include <QDateTime>
 #include <QLabel>
 #include <QLineEdit>
+#include <QLocale>
 #include <QToolButton>
 #include <QUrl>
 #include <QMenu>
@@ -619,8 +621,16 @@ private slots:
             f.panel->resize(860, 300);
             QVERIFY(f.panel->grab().save(shots + "/c7b3-not-restored.png"));
         }
-        QVERIFY(bar->findChild<QLabel *>()->text().contains(
-            QStringLiteral("since"))); // its date (128.5)
+        // Its queue and its date, the first admission's in local time as the
+        // Added column shows it (128.5, 129.3).
+        const QString queueId = f.queue.view(Domain::Deferred).queueId;
+        QVERIFY(!queueId.isEmpty());
+        const QDateTime first = f.queue.find(b)->enqueuedAt;
+        QCOMPARE(bar->findChild<QLabel *>()->text(),
+                 QStringLiteral("2 posts kept from an earlier session (queue %1, since %2), not "
+                                "restored: they never run until taken up again.")
+                     .arg(queueId.left(8),
+                          QLocale().toString(first.toLocalTime(), QLocale::ShortFormat)));
         // Nothing moves there, by drag and drop either (128.1).
         QVERIFY(!f.panel->table()->dragEnabled());
         std::unique_ptr<QMimeData> rows(f.model()->mimeData({ f.model()->index(0, 0) }));

@@ -337,11 +337,17 @@ bool PostQueue::apply(const QueueTransaction &transaction, QueueCommit *result)
         QList<qint64> ids;
         for (qint64 id : o.ids) {
             ids << commit.assignedIds.value(id, id);
-            // An order places its entries, as the history writes it.
-            if (const auto entry = _entries.find(ids.last()); entry != _entries.end()) {
-                entry->domain = o.domain;
-                entry->queueId = o.queueId;
-            }
+            // An order places its entries, as the history writes it; one taken
+            // into another list is said changed, as an upsert said it: a
+            // global cancel takes out a lot restored meanwhile (review 129.1).
+            const auto entry = _entries.find(ids.last());
+            if (entry == _entries.end()
+                || (entry->domain == o.domain && entry->queueId == o.queueId))
+                continue;
+            entry->domain = o.domain;
+            entry->queueId = o.queueId;
+            if (!changedIds.contains(entry.key()))
+                changedIds << entry.key();
         }
         _orders.insert(orderKey(o.queueId, o.domain), ids);
         _orderRevisions.insert(orderKey(o.queueId, o.domain), o.revision);

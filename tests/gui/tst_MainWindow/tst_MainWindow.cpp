@@ -7431,6 +7431,25 @@ void TestMainWindow::an_abandoned_lot_keeps_what_a_resume_needs()
     auto *deferred = panel->findChild<QToolButton *>("queueDomain_deferred");
     QTRY_VERIFY_WITH_TIMEOUT(deferred && deferred->isVisibleTo(panel), 5000);
     deferred->click();
+    // The history read before the abandon, the post not to resume there: the
+    // worker answers in turn, the read asked at start-up first.
+    QString before;
+    const auto earlierCandidates = ngPost.historyService()->resumeCandidates(&before);
+    QVERIFY2(before.isEmpty(), qPrintable(before));
+    QTest::qWait(200); // its answer delivered
+    const auto resumeShows = [window, postId] {
+        const QTableWidget *table = window->resumeTableForTest();
+        for (int row = 0; row < table->rowCount(); ++row)
+            if (table->item(row, 0) && table->item(row, 0)->data(Qt::UserRole) == postId)
+                return true;
+        return false;
+    };
+    QVERIFY(!resumeShows());
+    QVERIFY(std::none_of(earlierCandidates.cbegin(),
+                         earlierCandidates.cend(),
+                         [postId](const auto &post) { return post.id == postId; }));
+    auto *tabs = window->findChild<QTabWidget *>(QStringLiteral("postTabWidget"));
+    tabs->setCurrentIndex(2); // away from the history
     QTimer answer;
     connect(&answer, &QTimer::timeout, this, [] {
         if (auto *box = qobject_cast<QMessageBox *>(QApplication::activeModalWidget()))
@@ -7450,6 +7469,8 @@ void TestMainWindow::an_abandoned_lot_keeps_what_a_resume_needs()
     QVERIFY(std::any_of(candidates.cbegin(), candidates.cend(), [postId](const auto &post) {
         return post.id == postId;
     })); // taken up again from the history
+    tabs->setCurrentIndex(0); // shown there as soon as opened, without Refresh (129.2)
+    QTRY_VERIFY_WITH_TIMEOUT(resumeShows(), 5000);
     QTest::qWait(500);
     QCOMPARE(static_cast<int>(mock.receivedArticles().size()), sent); // nothing more sent
 }

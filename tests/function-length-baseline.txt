@@ -1374,11 +1374,11 @@
 63	src/hmi/MainWindow.cpp	MainWindow::_buildHistoryStats()
 66	src/hmi/MainWindow.cpp	MainWindow::_buildHistoryTab()
 51	src/hmi/MainWindow.cpp	MainWindow::_buildHistoryTable( QSplitter * histSplitter)
-46	src/hmi/MainWindow.cpp	MainWindow::_buildPostingControls()
+49	src/hmi/MainWindow.cpp	MainWindow::_buildPostingControls()
 35	src/hmi/MainWindow.cpp	MainWindow::_clearQueueThenClose()
 21	src/hmi/MainWindow.cpp	MainWindow::_configureWaylandSplitters()
 27	src/hmi/MainWindow.cpp	MainWindow::_confirmClearQueue()
-66	src/hmi/MainWindow.cpp	MainWindow::_connectHistoryControls()
+69	src/hmi/MainWindow.cpp	MainWindow::_connectHistoryControls()
 13	src/hmi/MainWindow.cpp	MainWindow::_connectPostingWidget( PostingWidget * post)
 37	src/hmi/MainWindow.cpp	MainWindow::_createUpdateDialog( const QString & tag , const QString & notes , const QUrl & releasePage , bool install)
 90	src/hmi/MainWindow.cpp	MainWindow::_createZoomPopup()
@@ -1431,6 +1431,7 @@
 17	src/hmi/MainWindow.cpp	MainWindow::_promptUpdate()
 5	src/hmi/MainWindow.cpp	MainWindow::_queueGrewSince( const QSet<qint64> & shown) const
 8	src/hmi/MainWindow.cpp	MainWindow::_queuedPostIds() const
+9	src/hmi/MainWindow.cpp	MainWindow::_refreshHistoryIfStale()
 134	src/hmi/MainWindow.cpp	MainWindow::_refreshHistoryViews( bool rewindEmptyPage)
 12	src/hmi/MainWindow.cpp	MainWindow::_refreshNewQuickTab()
 20	src/hmi/MainWindow.cpp	MainWindow::_refreshPostingControls()
@@ -1567,7 +1568,7 @@
 25	src/hmi/MainWindowQueue.cpp	MainWindow::_clearRestoredLot()
 31	src/hmi/MainWindowQueue.cpp	MainWindow::_connectRestoreBanner()
 22	src/hmi/MainWindowQueue.cpp	MainWindow::_ensureQueueTab()
-34	src/hmi/MainWindowQueue.cpp	MainWindow::_initEngineQueuePanel()
+39	src/hmi/MainWindowQueue.cpp	MainWindow::_initEngineQueuePanel()
 6	src/hmi/MainWindowQueue.cpp	MainWindow::_initQueuePanel()
 15	src/hmi/MainWindowQueue.cpp	MainWindow::_insertQuickTab( PostingWidget * post)
 13	src/hmi/MainWindowQueue.cpp	MainWindow::_keepTabOutOfBar( qint64 postId , PostingWidget * post)
@@ -1830,7 +1831,7 @@
 8	src/hmi/QueuePanel.cpp	QueuePanel::toggleHold()
 45	src/hmi/QueuePanel.cpp	QueuePanel::trigger( Command command)
 34	src/hmi/QueuePanel.cpp	QueuePanel::updateActions()
-25	src/hmi/QueuePanel.cpp	QueuePanel::updateDomains()
+26	src/hmi/QueuePanel.cpp	QueuePanel::updateDomains()
 30	src/hmi/QueuePanel.cpp	QueuePanel::updateFilterCounts()
 20	src/hmi/QueuePanel.cpp	QueuePanel::updateFooter()
 1	src/hmi/QueuePanel.cpp	QueueTableView::anchorInQueue() const
@@ -2188,7 +2189,7 @@
 4	src/queue/PostQueue.cpp	queue::PostQueue::activeEntry() const
 18	src/queue/PostQueue.cpp	queue::PostQueue::addLeaving( QueueTransaction & tx , const QList<qint64> & ids) const
 14	src/queue/PostQueue.cpp	queue::PostQueue::admitEntry( QueueEntry entry)
-85	src/queue/PostQueue.cpp	queue::PostQueue::apply( const QueueTransaction & transaction , QueueCommit * result)
+91	src/queue/PostQueue.cpp	queue::PostQueue::apply( const QueueTransaction & transaction , QueueCommit * result)
 15	src/queue/PostQueue.cpp	queue::PostQueue::cancelPostNow( const QString & intentId)
 7	src/queue/PostQueue.cpp	queue::PostQueue::capabilityOf( Action action , qint64 postId) const
 9	src/queue/PostQueue.cpp	queue::PostQueue::checkAction( Action action , const QList<qint64> & ids) const
