@@ -1159,6 +1159,9 @@ private slots:
         settle(); // shown again, before the release
         QVERIFY(!table->isRowHidden(f.model()->rowOf(b)));
         QCOMPARE(f.panel->selectedPostIds(), (QList<qint64>{ a, c })); // no target meanwhile
+        QTest::keyPress(table, Qt::Key_Shift); // a modifier alone selects nothing (122.1)
+        QTest::keyRelease(table, Qt::Key_Shift);
+        QCOMPARE(f.panel->selectedPostIds(), (QList<qint64>{ a, c }));
         mouseOn(table, QEvent::MouseButtonRelease, centreOf(f, c), Qt::NoButton);
         settle();
         QCOMPARE(f.panel->selectedPostIds(), (QList<qint64>{ a, c }));
@@ -1211,9 +1214,10 @@ private slots:
         const qint64 c = f.add(QStringLiteral("c"));
         const qint64 d = f.add(QStringLiteral("d"));
         const qint64 e = f.add(QStringLiteral("e"));
+        const qint64 g = f.add(QStringLiteral("g"));
         f.panel->findChild<QLineEdit *>(QStringLiteral("queueSearch"))
             ->setText(QStringLiteral("ngpost")); // every row, reordering off
-        f.panel->resize(800, 360);
+        f.panel->resize(800, 400);
         f.panel->show();
         QVERIFY(QTest::qWaitForWindowExposed(f.panel.get()));
         QTableView *table = f.panel->table();
@@ -1226,6 +1230,12 @@ private slots:
         QTest::mouseMove(table->viewport(), centreOf(f, e));
         QTest::mouseRelease(table->viewport(), Qt::LeftButton, Qt::ShiftModifier, centreOf(f, e));
         QCOMPARE(f.panel->selectedPostIds(), (QList<qint64>{ b, c, d, e }));
+        // The next Shift gesture keeps that anchor, as Qt does (122.2).
+        QTest::mousePress(table->viewport(), Qt::LeftButton, Qt::ShiftModifier, centreOf(f, d));
+        QCOMPARE(f.panel->selectedPostIds(), (QList<qint64>{ b, c, d }));
+        QTest::mouseMove(table->viewport(), centreOf(f, g));
+        QTest::mouseRelease(table->viewport(), Qt::LeftButton, Qt::ShiftModifier, centreOf(f, g));
+        QCOMPARE(f.panel->selectedPostIds(), (QList<qint64>{ b, c, d, e, g }));
     }
 
     //! The focus taken in the middle of a drag (Ctrl+F) settles it; the drag

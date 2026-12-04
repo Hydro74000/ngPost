@@ -149,7 +149,7 @@ public:
 protected:
     void keyPressEvent(QKeyEvent *event) override
     {
-        if (freshGesture)
+        if (selectsAnew(event) && freshGesture)
             freshGesture();
         const QModelIndex before = currentIndex();
         {
@@ -178,8 +178,9 @@ protected:
         } else {
             // Its anchor gone from the queue, Qt moved it to the current row
             // (121.2).
-            const bool anchored = _anchorPost && queueModel()->rowOf(_anchorPost) >= 0;
-            _pressedPost = anchored ? _anchorPost : postAt(currentIndex());
+            if (!_anchorPost || queueModel()->rowOf(_anchorPost) < 0)
+                _anchorPost = postAt(currentIndex()); // kept, as Qt keeps it (122.2)
+            _pressedPost = _anchorPost;
         }
         const QScopedValueRollback<bool> moving(_movingSelection, true);
         QTableView::mousePressEvent(event);
@@ -228,6 +229,24 @@ protected:
 
 private:
     QueueTableModel *queueModel() const { return static_cast<QueueTableModel *>(model()); }
+    //! A key that moves or selects: a new gesture. A modifier alone (Shift,
+    //! Ctrl…) or a key Qt ignores selects nothing (122.1).
+    static bool selectsAnew(const QKeyEvent *event)
+    {
+        switch (event->key()) {
+        case Qt::Key_Up:
+        case Qt::Key_Down:
+        case Qt::Key_Left:
+        case Qt::Key_Right:
+        case Qt::Key_Home:
+        case Qt::Key_End:
+        case Qt::Key_PageUp:
+        case Qt::Key_PageDown:
+        case Qt::Key_Space:
+        case Qt::Key_Select: return true;
+        default: return event->matches(QKeySequence::SelectAll);
+        }
+    }
     qint64 postAt(const QModelIndex &index) const
     {
         return index.isValid() ? queueModel()->postIdAt(index.row()) : 0;
