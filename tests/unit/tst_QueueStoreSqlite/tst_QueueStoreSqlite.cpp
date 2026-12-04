@@ -22,6 +22,7 @@
 #include <QLockFile>
 #include <QProcess>
 #include <QSet>
+#include <QSysInfo>
 
 #include <QSqlDatabase>
 #include <QSqlError>
@@ -3154,6 +3155,34 @@ private slots:
         QVERIFY(QFileInfo::exists(OwnerLock::lockPath(db, id)));         // left as it was
         QCOMPARE(QFileInfo(OwnerLock::lockPath(db, id)).size(), qint64(0));
         QCOMPARE(OwnerLock::peek(db, QStringLiteral("owner-B")), OwnerLock::Vitality::Unknown);
+        // Read as QLockFile reads it: its machine by its unique id first, a
+        // file of an earlier boot gone (review 136.3). This process's number.
+        auto write = [&](const QByteArray &contents) {
+            QFile lock(OwnerLock::lockPath(db, id));
+            QVERIFY(lock.open(QIODevice::WriteOnly | QIODevice::Truncate));
+            lock.write(contents);
+            lock.close();
+        };
+        const QByteArray pid = QByteArray::number(QCoreApplication::applicationPid());
+        const QByteArray boot = QSysInfo::bootUniqueId();
+        if (!boot.isEmpty()) { // this machine by its name, no unique id written
+            const QByteArray here = pid + "\ntst_QueueStoreSqlite\n"
+                + QSysInfo::machineHostName().toUtf8() + "\n\n";
+            write(here + "an-earlier-boot\n");
+            QCOMPARE(OwnerLock::peek(db, id), OwnerLock::Vitality::Dead);
+            write(here + boot + "\n");
+            QCOMPARE(OwnerLock::peek(db, id), OwnerLock::Vitality::Alive);
+        }
+        const QByteArray mine = pid + "\ntst_QueueStoreSqlite\nanother-host-name\n";
+        const QByteArray machine = QSysInfo::machineUniqueId();
+        if (!machine.isEmpty()) {
+            write(mine + machine + "\n");
+            QCOMPARE(OwnerLock::peek(db, id), OwnerLock::Vitality::Alive); // whatever its name
+            write(mine + "not-this-machine\n");
+            QCOMPARE(OwnerLock::peek(db, id), OwnerLock::Vitality::Unknown);
+        }
+        write(mine); // no id: by its name, another one
+        QCOMPARE(OwnerLock::peek(db, id), OwnerLock::Vitality::Unknown);
     }
 
     //! A history not open yet is not opened by a view's read: nothing is
@@ -3167,6 +3196,20 @@ private slots:
         QVERIFY(!store.foreignQueues(QStringLiteral("queue-A"), &error));
         QCOMPARE(error, QStringLiteral("the history is not open"));
         QVERIFY(!QFileInfo::exists(db));
+        // Opened, then its connection closed: not opened again either (135.3).
+        const QStringList before = QSqlDatabase::connectionNames();
+        PostHistoryStore opened(dir.filePath(QStringLiteral("opened.sqlite")), true);
+        QVERIFY2(opened.initialize(&error), qPrintable(error));
+        QString connection;
+        for (const QString &name : QSqlDatabase::connectionNames())
+            if (!before.contains(name))
+                connection = name;
+        QVERIFY(!connection.isEmpty());
+        QSqlDatabase::database(connection, false).close();
+        error.clear();
+        QVERIFY(!opened.foreignQueues(QStringLiteral("queue-A"), &error));
+        QCOMPARE(error, QStringLiteral("the history is not open"));
+        QVERIFY(!QSqlDatabase::database(connection, false).isOpen());
     }
 
     void aTransferredRunEndsWithItsPostOutcome()

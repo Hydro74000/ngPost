@@ -10,6 +10,9 @@
 #include <QSysInfo>
 #include <QUuid>
 
+#include <optional>
+#include <string>
+
 #ifdef Q_OS_WIN
 #ifndef NOMINMAX
 #define NOMINMAX
@@ -141,14 +144,40 @@ bool processExists(qint64 pid)
 #endif
 }
 
-//! The process and machine a lock file names, read without locking it.
-bool readLockInfo(const QString &path, qint64 *pid, QString *host)
+//! What a lock file names, as QLockFile writes it: its process, its name, its
+//! machine, that machine's unique id, its boot's unique id (the last two
+//! absent from older files).
+struct LockInfo
 {
+    qint64 pid = 0;
+    QString host;
+    QByteArray machineId;
+    QByteArray bootId;
+};
+
 #ifdef Q_OS_WIN
-    // Read with every sharing allowed: an instance removing a stale lock
-    // meanwhile is never refused, as QFile's opening would (review 135.1).
-    const HANDLE handle = ::CreateFileW(reinterpret_cast<const wchar_t *>(
-                                            QDir::toNativeSeparators(path).utf16()),
+//! @p path as Win32 takes it whatever its length, as Qt's own file engine
+//! passes it (review 136.2).
+std::wstring extendedPath(const QString &path)
+{
+    QString native = QDir::toNativeSeparators(QDir::cleanPath(QFileInfo(path).absoluteFilePath()));
+    if (!native.startsWith(QLatin1String("\\\\?\\"))) {
+        native = native.startsWith(QLatin1String("\\\\"))
+            ? QLatin1String("\\\\?\\UNC\\") + native.mid(2)
+            : QLatin1String("\\\\?\\") + native;
+    }
+    return native.toStdWString();
+}
+#endif
+
+//! A lock file read once without locking it, nor keeping it open past the read.
+std::optional<LockInfo> readLockInfo(const QString &path)
+{
+    QByteArray contents;
+#ifdef Q_OS_WIN
+    // Every sharing allowed: an instance removing a stale lock meanwhile is
+    // never refused, as QFile's opening would (review 135.1).
+    const HANDLE handle = ::CreateFileW(extendedPath(path).c_str(),
                                         GENERIC_READ,
                                         FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
                                         nullptr,
@@ -156,42 +185,56 @@ bool readLockInfo(const QString &path, qint64 *pid, QString *host)
                                         FILE_ATTRIBUTE_NORMAL,
                                         nullptr);
     if (handle == INVALID_HANDLE_VALUE)
-        return false;
+        return std::nullopt;
     char buffer[1024];
     DWORD size = 0;
     const bool read = ::ReadFile(handle, buffer, sizeof buffer, &size, nullptr);
     ::CloseHandle(handle);
-    // QLockFile's own lines: its process, its name, its machine.
-    const QList<QByteArray> lines = QByteArray(buffer, read ? static_cast<int>(size) : 0)
-                                        .split('\n');
-    if (lines.size() < 3)
-        return false;
-    bool number = false;
-    *pid = lines.at(0).trimmed().toLongLong(&number);
-    *host = QString::fromUtf8(lines.at(2).trimmed());
-    return number;
+    if (!read)
+        return std::nullopt;
+    contents = QByteArray(buffer, static_cast<int>(size));
 #else
     // POSIX: an open reader never keeps a file from being removed.
-    QString app;
-    return QLockFile(path).getLockInfo(pid, host, &app);
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly))
+        return std::nullopt;
+    contents = file.read(1024);
 #endif
+    const QList<QByteArray> lines = contents.split('\n');
+    if (lines.size() < 3)
+        return std::nullopt;
+    LockInfo info;
+    bool number = false;
+    info.pid = lines.at(0).trimmed().toLongLong(&number);
+    if (!number || info.pid <= 0)
+        return std::nullopt;
+    info.host = QString::fromUtf8(lines.at(2).trimmed());
+    if (lines.size() > 3)
+        info.machineId = lines.at(3).trimmed();
+    if (lines.size() > 4)
+        info.bootId = lines.at(4).trimmed();
+    return info;
 }
 
-//! Whether a lock file's machine is this one.
-bool isThisMachine(const QString &host)
+//! Whether a lock file was written on this machine, as QLockFile tells it: by
+//! the machine's unique id when both have one, by its name otherwise.
+bool isThisMachine(const LockInfo &info)
 {
-    if (host.isEmpty())
+    const QByteArray here = QSysInfo::machineUniqueId();
+    if (!info.machineId.isEmpty() && !here.isEmpty())
+        return info.machineId == here; // review 136.3
+    if (info.host.isEmpty())
         return false;
 #ifdef Q_OS_WIN
     // QLockFile writes COMPUTERNAME there, QSysInfo reads the DNS name: either
     // one is this machine (review 135.2).
     for (const QString &name :
          { qEnvironmentVariable("COMPUTERNAME"), QSysInfo::machineHostName() })
-        if (!name.isEmpty() && host.compare(name, Qt::CaseInsensitive) == 0)
+        if (!name.isEmpty() && info.host.compare(name, Qt::CaseInsensitive) == 0)
             return true;
     return false;
 #else
-    return host == QSysInfo::machineHostName();
+    return info.host == QSysInfo::machineHostName();
 #endif
 }
 
@@ -204,13 +247,17 @@ OwnerLock::Vitality OwnerLock::peek(const QString &lockSpace, const QString &own
     const QString path = lockPath(lockSpace, ownerId);
     if (!QFileInfo::exists(path))
         return Vitality::Dead; // a running owner holds its file
-    qint64 pid = 0;
-    QString host;
-    if (!readLockInfo(path, &pid, &host) || pid <= 0)
+    const std::optional<LockInfo> info = readLockInfo(path);
+    if (!info)
         return Vitality::Unknown; // unreadable or empty
-    if (!isThisMachine(host))
+    if (!isThisMachine(*info))
         return Vitality::Unknown; // another machine's process cannot be told
-    return processExists(pid) ? Vitality::Alive : Vitality::Dead;
+    // Written before this machine last started: its process is gone, as
+    // QLockFile judges it too.
+    const QByteArray boot = QSysInfo::bootUniqueId();
+    if (!info->bootId.isEmpty() && !boot.isEmpty() && info->bootId != boot)
+        return Vitality::Dead;
+    return processExists(info->pid) ? Vitality::Alive : Vitality::Dead;
 }
 
 } // namespace queue
