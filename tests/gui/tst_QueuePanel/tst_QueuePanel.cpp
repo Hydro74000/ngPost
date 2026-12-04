@@ -1374,6 +1374,71 @@ private slots:
         QCOMPARE(f.panel->selectedPostIds(), (QList<qint64>{ a, b, c }));
     }
 
+    //! Ctrl+A brings back only dropped posts it can select: one still hidden
+    //! stays out, even shown again later in the drag (126.1); the commands
+    //! follow the targets it brings back (126.2).
+    void selectAllBringsBackOnlyShownPostsAndUpdatesTheCommands()
+    {
+        Fixture f;
+        const qint64 a = f.add(QStringLiteral("a"));
+        const qint64 b = f.add(QStringLiteral("b"));
+        const qint64 c = f.add(QStringLiteral("c"));
+        const qint64 d = f.add(QStringLiteral("d"));
+        QVERIFY(f.queue.setHeld({ a, b, c, d }, true, f.queue.view()).ok());
+        settle();
+        f.button(QStringLiteral("queueHeldChip"))->click();
+        f.panel->resize(800, 360);
+        f.panel->show();
+        f.panel->activateWindow();
+        QVERIFY(QTest::qWaitForWindowExposed(f.panel.get()));
+        QTableView *table = f.panel->table();
+        table->setFocus();
+        mouseOn(table, QEvent::MouseButtonPress, centreOf(f, a), Qt::LeftButton);
+        mouseOn(table, QEvent::MouseMove, centreOf(f, c), Qt::LeftButton);
+        QVERIFY(f.queue.setHeld({ b }, false, f.queue.view()).ok());
+        settle(); // b hidden, dropped
+        QTRY_VERIFY(table->hasFocus());
+        QTest::keyClick(table, Qt::Key_A, Qt::ControlModifier); // while b is hidden
+        QCOMPARE(f.panel->selectedPostIds(), (QList<qint64>{ a, c, d }));
+        QVERIFY(f.queue.setHeld({ b }, true, f.queue.view()).ok());
+        settle(); // shown again
+        mouseOn(table, QEvent::MouseMove, centreOf(f, d), Qt::LeftButton);
+        mouseOn(table, QEvent::MouseButtonRelease, centreOf(f, d), Qt::NoButton);
+        settle();
+        QCOMPARE(f.panel->selectedPostIds(), (QList<qint64>{ a, c, d }));
+
+        // Two posts: b dropped from {a, b}, "Open" applies to a alone; Ctrl+A
+        // brings b back without changing Qt's selection: "Open" no longer.
+        Fixture g;
+        const qint64 x = g.add(QStringLiteral("x"));
+        const qint64 y = g.add(QStringLiteral("y"));
+        QVERIFY(g.queue.setHeld({ x, y }, true, g.queue.view()).ok());
+        settle();
+        g.button(QStringLiteral("queueHeldChip"))->click();
+        g.panel->resize(800, 320);
+        g.panel->show();
+        g.panel->activateWindow();
+        QVERIFY(QTest::qWaitForWindowExposed(g.panel.get()));
+        QTableView *view = g.panel->table();
+        view->setFocus();
+        mouseOn(view, QEvent::MouseButtonPress, centreOf(g, x), Qt::LeftButton);
+        mouseOn(view, QEvent::MouseMove, centreOf(g, y), Qt::LeftButton);
+        QVERIFY(g.queue.setHeld({ y }, false, g.queue.view()).ok());
+        settle();
+        QVERIFY(g.queue.setHeld({ y }, true, g.queue.view()).ok());
+        settle();
+        QCOMPARE(g.panel->selectedPostIds(), (QList<qint64>{ x }));
+        QVERIFY(g.panel->action(QueuePanel::Command::Edit)->isEnabled());
+        QTRY_VERIFY(view->hasFocus());
+        QTest::keyClick(view, Qt::Key_A, Qt::ControlModifier);
+        QCOMPARE(g.panel->selectedPostIds(), (QList<qint64>{ x, y }));
+        QVERIFY(!g.panel->action(QueuePanel::Command::Edit)->isEnabled());
+        mouseOn(view, QEvent::MouseButtonRelease, centreOf(g, y), Qt::NoButton);
+        settle();
+        QVERIFY(!g.panel->action(QueuePanel::Command::Edit)->isEnabled());
+        Q_UNUSED(b)
+    }
+
     //! Its anchor gone from the queue, a Shift+arrow starts from the row it
     //! moves from, which a Shift drag then keeps, as Qt does (123.2).
     void aShiftArrowAfterTheAnchorLeftAnchorsWhereItStarts()

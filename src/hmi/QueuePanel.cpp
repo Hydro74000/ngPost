@@ -725,9 +725,15 @@ void QueuePanel::buildTable()
     rows->requested = [this](const QItemSelection &asked) {
         if (!static_cast<QueueTableView *>(_table)->keySelecting())
             return; // only a key, or a fresh press, brings a dropped post back
+        bool back = false;
         for (const QItemSelectionRange &range : asked)
             for (int row = range.top(); row <= range.bottom(); ++row)
-                _dropped.remove(_model->postIdAt(row));
+                // Shown rows only: one still hidden is not selected (126.1).
+                back = (!_table->isRowHidden(row) && _dropped.remove(_model->postIdAt(row)))
+                    || back;
+        // The targets changed even if Qt's selection does not (126.2).
+        if (back)
+            updateActions();
     };
     _table->setSelectionModel(rows);
     delete byDefault;
