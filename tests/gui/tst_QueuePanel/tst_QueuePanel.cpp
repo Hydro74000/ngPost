@@ -967,8 +967,10 @@ private slots:
         Fixture f;
         const qint64 a = f.add(QStringLiteral("a"));
         const qint64 x = f.add(QStringLiteral("x"));
-        f.add(QStringLiteral("b"));
+        const qint64 b = f.add(QStringLiteral("b"));
         const qint64 c = f.add(QStringLiteral("c"));
+        // Every row shown, reordering off: the mouse selects (116.2).
+        f.button(QStringLiteral("queueOrigin_%1").arg(int(Origin::Auto)))->click();
         f.panel->resize(800, 320);
         f.panel->show();
         QVERIFY(QTest::qWaitForWindowExposed(f.panel.get()));
@@ -981,6 +983,7 @@ private slots:
         const QPoint onX = centre(x);
         QTest::mousePress(table->viewport(), Qt::LeftButton, {}, onX);
         QTest::mouseMove(table->viewport(), centre(c));
+        QCOMPARE(f.panel->selectedPostIds(), (QList<qint64>{ x, b, c }));
         QVERIFY(f.queue.remove({ a }, RemovePolicy::Default, f.queue.view()).ok()); // a ended
         settle();
         QCOMPARE(f.model()->rowCount(), 4); // held back under the gesture
@@ -989,6 +992,32 @@ private slots:
         settle();
         QCOMPARE(f.model()->rowCount(), 3); // applied at the release
         QCOMPARE(f.panel->selectedPostIds(), (QList<qint64>{ x }));
+    }
+
+    //! A release the table never gets (here, over the search field) still
+    //! ends the gesture: nothing stays held back (review 116.1).
+    void aReleaseElsewhereEndsTheGesture()
+    {
+        Fixture f;
+        const qint64 a = f.addAs(QStringLiteral("a"), Origin::Auto);
+        const qint64 x = f.addAs(QStringLiteral("x"), Origin::Auto);
+        f.button(QStringLiteral("queueOrigin_%1").arg(int(Origin::Auto)))->click();
+        f.panel->show();
+        QVERIFY(QTest::qWaitForWindowExposed(f.panel.get()));
+        QTableView *table = f.panel->table();
+        QTest::mousePress(table->viewport(),
+                          Qt::LeftButton,
+                          {},
+                          table->visualRect(f.model()->index(f.model()->rowOf(x), 1)).center());
+        QVERIFY(f.queue.remove({ a }, RemovePolicy::Default, f.queue.view()).ok());
+        settle();
+        QCOMPARE(f.model()->rowCount(), 2); // held back under the gesture
+        QTest::mouseRelease(f.panel->findChild<QLineEdit *>(QStringLiteral("queueSearch")),
+                            Qt::LeftButton);
+        QTRY_COMPARE(f.model()->rowCount(), 1);
+        // The filter works again too.
+        f.button(QStringLiteral("queueOrigin_%1").arg(int(Origin::Quick)))->click();
+        QVERIFY(table->isRowHidden(f.model()->rowOf(x)));
     }
 
     //! A right click opens the menu, which gets its release: the filter is
@@ -1004,16 +1033,21 @@ private slots:
         f.panel->show();
         QVERIFY(QTest::qWaitForWindowExposed(f.panel.get()));
         QTableView *table = f.panel->table();
+        bool menuSeen = false;
         QTimer closer;
-        connect(&closer, &QTimer::timeout, this, [] {
-            if (QWidget *popup = QApplication::activePopupWidget())
-                popup->close();
+        connect(&closer, &QTimer::timeout, this, [&menuSeen] {
+            if (auto *menu = qobject_cast<QMenu *>(QApplication::activePopupWidget())) {
+                menuSeen = true;
+                menu->close();
+            }
         });
         closer.start(5);
-        QTest::mousePress(table->viewport(),
-                          Qt::RightButton,
-                          {},
-                          table->visualRect(f.model()->index(0, 1)).center());
+        // The right press reaches the table, then its menu opens, as Qt does
+        // on a press; the menu gets the release.
+        const QPoint at = table->visualRect(f.model()->index(0, 1)).center();
+        QTest::mousePress(table->viewport(), Qt::RightButton, {}, at);
+        emit table->customContextMenuRequested(at);
+        QVERIFY(menuSeen); // its menu opened (116.3)
         closer.stop();
         f.button(QStringLiteral("queueHeldChip"))->click(); // no release seen by the table
         QVERIFY(table->isRowHidden(f.model()->rowOf(a)));

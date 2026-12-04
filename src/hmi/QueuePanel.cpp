@@ -7,6 +7,8 @@
 #include "QueueTableModel.h"
 
 #include <QAction>
+#include <QTimer>
+#include <QApplication>
 #include <QButtonGroup>
 #include <QCheckBox>
 #include <QCoreApplication>
@@ -125,7 +127,13 @@ private:
 class QueueTableView : public QTableView
 {
 public:
-    using QTableView::QTableView;
+    explicit QueueTableView(QWidget *parent)
+        : QTableView(parent)
+    {
+        // A release the table never gets (a drag and drop that took the
+        // mouse, a window that grabbed it) still ends a gesture (116.1).
+        qApp->installEventFilter(this);
+    }
     QRect visualRect(const QModelIndex &index) const override
     {
         if (!_movingSelection || !index.isValid() || !isRowHidden(index.row()))
@@ -157,7 +165,24 @@ protected:
     void mouseReleaseEvent(QMouseEvent *event) override
     {
         QTableView::mouseReleaseEvent(event);
-        if (event->button() == Qt::LeftButton && std::exchange(_pressing, false) && gesture)
+        if (event->button() == Qt::LeftButton)
+            endGesture();
+    }
+    void startDrag(Qt::DropActions supportedActions) override
+    {
+        endGesture(); // moving rows, not selecting them: nothing to hold
+        QTableView::startDrag(supportedActions);
+    }
+    bool eventFilter(QObject *watched, QEvent *event) override
+    {
+        if (_pressing && event->type() == QEvent::MouseButtonRelease
+            && static_cast<QMouseEvent *>(event)->button() == Qt::LeftButton)
+            QTimer::singleShot(0, this, [this] { endGesture(); }); // after it is handled
+        return QTableView::eventFilter(watched, event);
+    }
+    void endGesture()
+    {
+        if (std::exchange(_pressing, false) && gesture)
             gesture(false);
     }
     void mouseMoveEvent(QMouseEvent *event) override
