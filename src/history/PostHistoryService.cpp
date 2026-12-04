@@ -2075,6 +2075,25 @@ void PostHistoryService::requestStatsSnapshot(const QString &dateFrom,
     });
 }
 
+void PostHistoryService::requestForeignQueues(const QString &localQueueId,
+                                              QObject *receiver,
+                                              const ForeignQueuesCallback &callback)
+{
+    if (!receiver || !callback)
+        return;
+    QPointer<QObject> guard(receiver);
+    _invokeQueued([=](PostHistoryWorker *worker) {
+        QString error;
+        const auto queues = worker->store().foreignQueues(localQueueId, &error);
+        if (!guard)
+            return;
+        QMetaObject::invokeMethod(guard.data(), [guard, callback, queues, error]() {
+            if (guard)
+                callback(queues, error);
+        }, Qt::QueuedConnection);
+    });
+}
+
 void PostHistoryService::requestPostDetails(qint64 postId,
                                             QObject *receiver,
                                             const DetailsCallback &callback)

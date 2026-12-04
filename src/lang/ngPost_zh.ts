@@ -9497,6 +9497,10 @@ Its config file under &lt;configDir&gt;/vpn/ and its credentials in the keychain
         <source>The posts not restored changed meanwhile: nothing was abandoned.</source>
         <translation>未恢复的帖子在此期间已更改：未放弃任何内容。</translation>
     </message>
+    <message>
+        <source>Other instances (%1)</source>
+        <translation>其他实例（%1）</translation>
+    </message>
 </context>
 <context>
     <name>QueueTableModel</name>
@@ -9715,6 +9719,85 @@ Its config file under &lt;configDir&gt;/vpn/ and its credentials in the keychain
     <message>
         <source>Its archiver arguments are to be entered again</source>
         <translation>需要重新输入其压缩工具参数</translation>
+    </message>
+</context>
+<context>
+    <name>ForeignQueuesView</name>
+    <message>
+        <source>Refresh</source>
+        <translation>刷新</translation>
+    </message>
+    <message>
+        <source>#</source>
+        <translation>序号</translation>
+    </message>
+    <message>
+        <source>Post</source>
+        <translation>发布</translation>
+    </message>
+    <message>
+        <source>State</source>
+        <translation>状态</translation>
+    </message>
+    <message>
+        <source>Origin</source>
+        <translation>来源</translation>
+    </message>
+    <message>
+        <source>Size</source>
+        <translation>大小</translation>
+    </message>
+    <message>
+        <source>Added</source>
+        <translation>添加时间</translation>
+    </message>
+    <message>
+        <source>the history could not be read</source>
+        <translation>无法读取历史记录</translation>
+    </message>
+    <message>
+        <source>Reading the queues of the other ngPost instances…</source>
+        <translation>正在读取其他 ngPost 实例的队列…</translation>
+    </message>
+    <message>
+        <source>The queues of the other ngPost instances could not be read (%1): %2</source>
+        <translation>无法读取其他 ngPost 实例的队列（%1）：%2</translation>
+    </message>
+    <message>
+        <source>No other ngPost instance sharing this history has a queue (read at %1).</source>
+        <translation>共享此历史记录的其他 ngPost 实例都没有队列（读取于 %1）。</translation>
+    </message>
+    <message>
+        <source>Queues of the other ngPost instances sharing this history, read at %1: shown only, they run there.</source>
+        <translation>共享此历史记录的其他 ngPost 实例的队列，读取于 %1：仅供查看，它们在各自实例中运行。</translation>
+    </message>
+    <message>
+        <source>Reading them again failed (%1): %2. Shown as they were then.</source>
+        <translation>重新读取失败（%1）：%2。显示的是当时的状态。</translation>
+    </message>
+    <message>
+        <source>Instance %1, running</source>
+        <translation>实例 %1，运行中</translation>
+    </message>
+    <message>
+        <source>Instance %1, ended: the next start of ngPost takes it up</source>
+        <translation>实例 %1，已结束：下次启动 ngPost 时将接管</translation>
+    </message>
+    <message>
+        <source>Instance %1, whether it still runs is unknown</source>
+        <translation>实例 %1，无法确定是否仍在运行</translation>
+    </message>
+    <message>
+        <source>Queue %1, nobody&apos;s: the next start of ngPost takes it up</source>
+        <translation>队列 %1，无所属实例：下次启动 ngPost 时将接管</translation>
+    </message>
+    <message>
+        <source>%1 (posts it did not restore)</source>
+        <translation>%1（其未恢复的发布）</translation>
+    </message>
+    <message>
+        <source>%1 · %2 posts since %3</source>
+        <translation>%1 · 自 %3 起 %2 个发布</translation>
     </message>
 </context>
 </TS>

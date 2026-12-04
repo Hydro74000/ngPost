@@ -9497,6 +9497,10 @@ Se eliminarán su archivo de configuración bajo &lt;configDir&gt;/vpn/ y sus cr
         <source>The posts not restored changed meanwhile: nothing was abandoned.</source>
         <translation>Las publicaciones no restauradas cambiaron mientras tanto: no se abandonó nada.</translation>
     </message>
+    <message>
+        <source>Other instances (%1)</source>
+        <translation>Otras instancias (%1)</translation>
+    </message>
 </context>
 <context>
     <name>QueueTableModel</name>
@@ -9715,6 +9719,85 @@ Se eliminarán su archivo de configuración bajo &lt;configDir&gt;/vpn/ y sus cr
     <message>
         <source>Its archiver arguments are to be entered again</source>
         <translation>Hay que volver a introducir los argumentos de su compresor</translation>
+    </message>
+</context>
+<context>
+    <name>ForeignQueuesView</name>
+    <message>
+        <source>Refresh</source>
+        <translation>Actualizar</translation>
+    </message>
+    <message>
+        <source>#</source>
+        <translation>N.º</translation>
+    </message>
+    <message>
+        <source>Post</source>
+        <translation>Post</translation>
+    </message>
+    <message>
+        <source>State</source>
+        <translation>Estado</translation>
+    </message>
+    <message>
+        <source>Origin</source>
+        <translation>Origen</translation>
+    </message>
+    <message>
+        <source>Size</source>
+        <translation>Tamaño</translation>
+    </message>
+    <message>
+        <source>Added</source>
+        <translation>Añadido</translation>
+    </message>
+    <message>
+        <source>the history could not be read</source>
+        <translation>no se pudo leer el historial</translation>
+    </message>
+    <message>
+        <source>Reading the queues of the other ngPost instances…</source>
+        <translation>Leyendo las colas de las otras instancias de ngPost…</translation>
+    </message>
+    <message>
+        <source>The queues of the other ngPost instances could not be read (%1): %2</source>
+        <translation>No se pudieron leer las colas de las otras instancias de ngPost (%1): %2</translation>
+    </message>
+    <message>
+        <source>No other ngPost instance sharing this history has a queue (read at %1).</source>
+        <translation>Ninguna otra instancia de ngPost que comparte este historial tiene una cola (leído a las %1).</translation>
+    </message>
+    <message>
+        <source>Queues of the other ngPost instances sharing this history, read at %1: shown only, they run there.</source>
+        <translation>Colas de las otras instancias de ngPost que comparten este historial, leídas a las %1: solo se muestran, se ejecutan allí.</translation>
+    </message>
+    <message>
+        <source>Reading them again failed (%1): %2. Shown as they were then.</source>
+        <translation>La nueva lectura falló (%1): %2. Se muestran tal como estaban entonces.</translation>
+    </message>
+    <message>
+        <source>Instance %1, running</source>
+        <translation>Instancia %1, en ejecución</translation>
+    </message>
+    <message>
+        <source>Instance %1, ended: the next start of ngPost takes it up</source>
+        <translation>Instancia %1, terminada: el próximo inicio de ngPost la retoma</translation>
+    </message>
+    <message>
+        <source>Instance %1, whether it still runs is unknown</source>
+        <translation>Instancia %1, se desconoce si sigue en ejecución</translation>
+    </message>
+    <message>
+        <source>Queue %1, nobody&apos;s: the next start of ngPost takes it up</source>
+        <translation>Cola %1, sin propietario: el próximo inicio de ngPost la retoma</translation>
+    </message>
+    <message>
+        <source>%1 (posts it did not restore)</source>
+        <translation>%1 (posts que no restauró)</translation>
+    </message>
+    <message>
+        <source>%1 · %2 posts since %3</source>
+        <translation>%1 · %2 posts desde %3</translation>
     </message>
 </context>
 </TS>

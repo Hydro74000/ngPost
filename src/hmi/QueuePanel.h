@@ -11,6 +11,7 @@
 #ifndef HMI_QUEUEPANEL_H
 #define HMI_QUEUEPANEL_H
 
+#include "queue/ForeignQueues.h"
 #include "queue/PostQueue.h"
 #include "queue/QueueExecutor.h"
 
@@ -30,6 +31,7 @@ class QLineEdit;
 class QTableView;
 class QToolButton;
 class QueueTableModel;
+class ForeignQueuesView;
 
 class QueuePanel : public QFrame
 {
@@ -79,6 +81,13 @@ public:
     void showBlocked();
     //! An origin, an attention chip or a search hides some posts.
     bool isFiltered() const;
+    //! Asks the other instances' queues again (foreignQueuesRequested()).
+    void requestForeignQueues();
+    //! The answer to request @p generation: the lists read, or nothing and
+    //! why; an answer to an earlier request is dropped (lot C7b.4).
+    void showForeignQueues(int generation,
+                           const std::optional<QList<queue::ForeignQueue>> &queues,
+                           const QString &error);
 
 public slots:
     void trigger(QueuePanel::Command command);
@@ -99,6 +108,12 @@ signals:
     void restoreDeferRequested();
     void restoreClearRequested();
     void restoreBannerClosed();
+    //! To answer with showForeignQueues(@p generation, ...): asked each time
+    //! the panel is shown, and by "Refresh" (lot C7b.4).
+    void foreignQueuesRequested(int generation);
+
+protected:
+    void showEvent(QShowEvent *event) override;
 
 private:
     void buildHeader();
@@ -109,6 +124,8 @@ private:
     void buildLotBar();
     void showDomain(queue::Domain domain);
     void updateDomains();
+    //! This session's posts in the table: no other list over it.
+    bool showsSession() const;
     QList<qint64> shownLot() const;
     void restoreLot();
     void abandonLot();
@@ -169,6 +186,10 @@ private:
     QToolButton *_deferredButton = nullptr;
     QFrame *_lotBar = nullptr;
     QLabel *_lotText = nullptr;
+    QToolButton *_foreignButton = nullptr;
+    ForeignQueuesView *_foreign = nullptr; //!< over the table while shown
+    bool _foreignShown = false;
+    int _foreignGeneration = 0; //!< of the last request
     //! Posts hidden while selected: never selected again, nor targets, before
     //! the user's next fresh gesture in the table (reviews 120.1, 121.1).
     QSet<qint64> _dropped;

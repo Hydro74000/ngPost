@@ -2985,6 +2985,122 @@ private slots:
             QStringLiteral("cancelled"));
     }
 
+    //! The other instances' lists, as the queue tab shows them (lot C7b.4):
+    //! never this session's, display columns only, each with what its owner's
+    //! lock tells, and nothing written by the read.
+    void foreignQueuesAreTheOtherInstancesListsOnly()
+    {
+        Fixture f;
+        const qint64 mine = f.add(QStringLiteral("mine"));
+        const QString db = f.dir.filePath(QStringLiteral("history.sqlite"));
+        // This session's owner in another list too: still not another instance.
+        PostQueue mineElsewhere(f.adapter.get(), QStringLiteral("queue-A2"));
+        const qint64 mine2 = mineElsewhere
+                                 .submit(makeOptions(QStringLiteral("mine2")), Origin::Quick, 0)
+                                 .postIds.value(0);
+        auto secret = [](const QString &name) {
+            PersistedQueueOptions o = makeOptions(name);
+            o.job.rarPass = QStringLiteral("secret-%1").arg(name);
+            o.passwordOrigin = PasswordOrigin::Generated;
+            return o;
+        };
+        // A running instance, its lock held: its queue and a lot it set aside.
+        OwnerLock live(db);
+        QVERIFY(live.acquire());
+        PostHistoryStore liveStore(db, true);
+        liveStore.setOwnerId(live.ownerId());
+        HistoryQueueStore liveAdapter(&liveStore);
+        PostQueue liveQueue(&liveAdapter, QStringLiteral("queue-B"));
+        const qint64 b1 = liveQueue.submit(secret(QStringLiteral("b1")), Origin::Auto, 0)
+                              .postIds.value(0);
+        const qint64 b2 = liveQueue.submit(secret(QStringLiteral("b2")), Origin::Cli, 0)
+                              .postIds.value(0);
+        const qint64 b3 = liveQueue.submit(secret(QStringLiteral("b3")), Origin::Quick, 2)
+                              .postIds.value(0);
+        QVERIFY(liveQueue.setHeld({ b2 }, true, liveQueue.view()).ok());
+        QVERIFY(liveQueue.deferEntries({ b3 }).ok());
+        // An instance that ended without closing: its lock free again.
+        qint64 c1 = 0;
+        {
+            OwnerLock gone(db);
+            QVERIFY(gone.acquire());
+            PostHistoryStore goneStore(db, true);
+            goneStore.setOwnerId(gone.ownerId());
+            HistoryQueueStore goneAdapter(&goneStore);
+            PostQueue goneQueue(&goneAdapter, QStringLiteral("queue-C"));
+            c1 = goneQueue.submit(secret(QStringLiteral("c1")), Origin::Drop, 0).postIds.value(0);
+        }
+        // A list nobody holds.
+        qint64 d1 = 0;
+        {
+            PostHistoryStore nobodyStore(db, true);
+            nobodyStore.setOwnerId(QStringLiteral("owner-D"));
+            HistoryQueueStore nobodyAdapter(&nobodyStore);
+            PostQueue nobodyQueue(&nobodyAdapter, QStringLiteral("queue-D"));
+            d1 = nobodyQueue.submit(secret(QStringLiteral("d1")), Origin::Resume, 0)
+                     .postIds.value(0);
+        }
+        f.scalar(QStringLiteral("UPDATE posts SET owner_id=NULL WHERE id=?"), { d1 });
+        // This session's queue, whoever its posts' owner: never another instance's.
+        f.scalar(QStringLiteral("UPDATE posts SET owner_id=NULL WHERE id=?"), { mine });
+        QVERIFY(mine > 0 && mine2 > 0 && b1 > 0 && b2 > 0 && b3 > 0 && c1 > 0 && d1 > 0);
+        const auto written = [&f] {
+            return f.scalar(QStringLiteral("SELECT group_concat(post_id || ':' || queue_id || ':' "
+                                           "|| restore_state || ':' || position || ':' || "
+                                           "updated_at, '|') FROM post_queue"))
+                       .toString()
+                + f.scalar(QStringLiteral("SELECT group_concat(id || ':' || COALESCE(owner_id, "
+                                          "'') || ':' || status, '|') FROM posts"))
+                      .toString()
+                + f.scalar(QStringLiteral("SELECT group_concat(queue_id || restore_state || "
+                                          "order_revision, '|') FROM post_queue_orders"))
+                      .toString();
+        };
+        const QString before = written();
+        QString error;
+        const auto lists = f.store->foreignQueues(QStringLiteral("queue-A"), &error);
+        QVERIFY2(lists, qPrintable(error));
+        QCOMPARE(written(), before); // read only
+        QCOMPARE(lists->size(), 4);
+        const ForeignQueue &running = lists->at(0);
+        QCOMPARE(running.queueId, QStringLiteral("queue-B"));
+        QVERIFY(!running.deferred);
+        QCOMPARE(running.owner, ForeignQueue::Owner::Alive);
+        QCOMPARE(running.rows.size(), 2);
+        QCOMPARE(running.rows.at(0).postId, b1);
+        QCOMPARE(running.rows.at(0).rank, 1);
+        QCOMPARE(running.rows.at(0).origin, QStringLiteral("auto"));
+        QCOMPARE(running.rows.at(0).stage, QStringLiteral("queued"));
+        QCOMPARE(
+            running.rows.at(0).name,
+            f.scalar(QStringLiteral("SELECT nzb_name FROM posts WHERE id=?"), { b1 }).toString());
+        QVERIFY(running.rows.at(0).enqueuedAt.isValid());
+        QCOMPARE(running.rows.at(0).sourceBytes, qint64(1000));
+        QCOMPARE(running.rows.at(1).postId, b2);
+        QCOMPARE(running.rows.at(1).rank, 2);
+        QVERIFY(running.rows.at(1).held);
+        QCOMPARE(running.rows.at(1).origin, QStringLiteral("cli"));
+        const ForeignQueue &setAside = lists->at(1);
+        QCOMPARE(setAside.queueId, QStringLiteral("queue-B"));
+        QVERIFY(setAside.deferred);
+        QCOMPARE(setAside.owner, ForeignQueue::Owner::Alive);
+        QCOMPARE(setAside.rows.size(), 1);
+        QCOMPARE(setAside.rows.at(0).postId, b3);
+        QCOMPARE(lists->at(2).queueId, QStringLiteral("queue-C"));
+        QCOMPARE(lists->at(2).owner, ForeignQueue::Owner::Ended);
+        QCOMPARE(lists->at(2).rows.at(0).postId, c1);
+        QCOMPARE(lists->at(3).queueId, QStringLiteral("queue-D"));
+        QCOMPARE(lists->at(3).owner, ForeignQueue::Owner::Nobody);
+        QCOMPARE(lists->at(3).rows.at(0).postId, d1);
+        // Emptied there: gone from the next read.
+        QVERIFY(liveQueue.remove({ b1, b2 }, RemovePolicy::Default, liveQueue.view()).ok());
+        const auto again = f.store->foreignQueues(QStringLiteral("queue-A"), &error);
+        QVERIFY2(again, qPrintable(error));
+        QCOMPARE(again->size(), 3);
+        QCOMPARE(again->at(0).queueId, QStringLiteral("queue-B"));
+        QVERIFY(again->at(0).deferred);
+    }
+
     void aTransferredRunEndsWithItsPostOutcome()
     {
         Fixture f;

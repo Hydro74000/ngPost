@@ -21,6 +21,7 @@ SOURCES += \
 HEADERS += \
     $$PWD/../PostingJobOptionsCodec.h \
     $$PWD/FakeQueueExecutor.h \
+    $$PWD/ForeignQueues.h \
     $$PWD/InMemoryQueueStore.h \
     $$PWD/OwnerLock.h \
     $$PWD/PostQueue.h \

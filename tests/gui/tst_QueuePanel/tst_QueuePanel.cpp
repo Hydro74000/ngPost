@@ -27,6 +27,7 @@
 #include <QMessageBox>
 #include <QSortFilterProxyModel>
 #include <QTimer>
+#include <QTreeWidget>
 #include <QMimeData>
 #include <QMouseEvent>
 #include <QPushButton>
@@ -41,6 +42,44 @@
 using namespace queue;
 using queuetest::makeOptions;
 using queuetest::settle;
+
+namespace
+{
+
+//! Two lists of other instances: a running one, an ended one.
+QList<ForeignQueue> twoOtherInstances()
+{
+    ForeignQueue running;
+    running.queueId = QStringLiteral("b1b2b3b4-running");
+    running.owner = ForeignQueue::Owner::Alive;
+    for (int i = 1; i <= 2; ++i) {
+        ForeignRow row;
+        row.postId = 100 + i;
+        row.rank = i;
+        row.name = QStringLiteral("theirs-%1").arg(i);
+        row.stage = i == 1 ? QStringLiteral("posting") : QStringLiteral("queued");
+        row.origin = QStringLiteral("auto");
+        row.held = i == 2;
+        row.sourceBytes = 1 << 20;
+        row.enqueuedAt = QDateTime::currentDateTimeUtc().addSecs(-60 * i);
+        running.rows << row;
+    }
+    ForeignQueue ended;
+    ended.queueId = QStringLiteral("c1c2c3c4-ended");
+    ended.owner = ForeignQueue::Owner::Ended;
+    ForeignRow left;
+    left.postId = 200;
+    left.rank = 1;
+    left.name = QStringLiteral("left-1");
+    left.stage = QStringLiteral("queued");
+    left.origin = QStringLiteral("cli");
+    left.blocked = true;
+    left.enqueuedAt = QDateTime::currentDateTimeUtc();
+    ended.rows << left;
+    return { running, ended };
+}
+
+} // namespace
 
 //! The queue's rows without their rank column, for QAbstractItemModelTester.
 class WithoutRank : public QSortFilterProxyModel
@@ -764,6 +803,188 @@ private slots:
         QCOMPARE(f.queue.order(Domain::Deferred), (QList<qint64>{ b, c }));
         QCOMPARE(f.queue.order(), (QList<qint64>{ a }));
         QVERIFY(f.panel->lastMessage().contains(QStringLiteral("changed meanwhile")));
+    }
+
+    // --- other instances (lot C7b.4) ------------------------------------------------------
+
+    //! The other instances' queues: asked when the panel shows, offered once
+    //! known, shown in a view of their own where nothing is a command.
+    void otherInstancesAreShownReadOnly()
+    {
+        Fixture f;
+        const qint64 a = f.add(QStringLiteral("a"));
+        QList<int> asked;
+        connect(f.panel.get(), &QueuePanel::foreignQueuesRequested, this, [&asked](int g) {
+            asked << g;
+        });
+        f.panel->show();
+        settle();
+        QCOMPARE(asked.size(), 1); // read when looked at
+        QToolButton *other = f.button(QStringLiteral("queueDomain_foreign"));
+        QVERIFY(!other->isVisibleTo(f.panel.get())); // nothing known yet
+        f.panel->showForeignQueues(asked.last(), twoOtherInstances(), {});
+        QVERIFY(other->isVisibleTo(f.panel.get()));
+        QCOMPARE(other->text(), QStringLiteral("Other instances (3)"));
+        QVERIFY(f.button(QStringLiteral("queueDomain_session"))->isVisibleTo(f.panel.get()));
+        QVERIFY(f.panel->table()->isVisible()); // this session still shown
+        f.select({ a }); // selected there: none of its commands reaches the other view
+        other->click();
+        settle();
+        auto *tree = f.panel->findChild<QTreeWidget *>(QStringLiteral("queueForeignTree"));
+        QVERIFY(tree && tree->isVisible());
+        QVERIFY(!f.panel->table()->isVisible());
+        QCOMPARE(tree->topLevelItemCount(), 2);
+        const QTreeWidgetItem *running = tree->topLevelItem(0);
+        QVERIFY2(running->text(0).startsWith(
+                     QStringLiteral("Instance b1b2b3b4, running · 2 posts since ")),
+                 qPrintable(running->text(0)));
+        QCOMPARE(running->childCount(), 2);
+        QCOMPARE(running->child(0)->text(0), QStringLiteral("1"));
+        QCOMPARE(running->child(0)->text(1), QStringLiteral("theirs-1"));
+        QCOMPARE(running->child(0)->text(2), QStringLiteral("Posting"));
+        QCOMPARE(running->child(0)->text(3), QStringLiteral("Auto"));
+        QCOMPARE(running->child(1)->text(2), QStringLiteral("Held"));
+        const QTreeWidgetItem *ended = tree->topLevelItem(1);
+        QVERIFY2(ended->text(0).startsWith(QStringLiteral(
+                     "Instance c1c2c3c4, ended: the next start of ngPost takes it up · 1 posts")),
+                 qPrintable(ended->text(0)));
+        QCOMPARE(ended->child(0)->text(2), QStringLiteral("Blocked"));
+        QVERIFY(f.panel->findChild<QLabel *>(QStringLiteral("queueForeignText"))
+                    ->text()
+                    .contains(QStringLiteral("shown only, they run there")));
+        // Nothing there is a command: no selection, menu, drag nor row command.
+        QCOMPARE(tree->selectionMode(), QAbstractItemView::NoSelection);
+        QCOMPARE(tree->contextMenuPolicy(), Qt::NoContextMenu);
+        QVERIFY(!tree->dragEnabled());
+        for (QueuePanel::Command c : { QueuePanel::Command::PostNow,
+                                       QueuePanel::Command::PostNext,
+                                       QueuePanel::Command::Top,
+                                       QueuePanel::Command::Up,
+                                       QueuePanel::Command::Down,
+                                       QueuePanel::Command::Bottom,
+                                       QueuePanel::Command::Hold,
+                                       QueuePanel::Command::Edit,
+                                       QueuePanel::Command::Duplicate,
+                                       QueuePanel::Command::Remove,
+                                       QueuePanel::Command::Resolve })
+            QVERIFY(!f.enabled(c));
+        QVERIFY(!f.panel->findChild<QLineEdit *>(QStringLiteral("queueSearch"))->isEnabled());
+        QVERIFY(!f.button(QStringLiteral("queueOrigin_all"))->isEnabled());
+        QVERIFY(!f.panel->findChild<QFrame *>(QStringLiteral("queueLotBar"))->isVisible());
+        const QString shots = qEnvironmentVariable("NGPOST_QUEUE_SHOT_DIR");
+        if (!shots.isEmpty()) {
+            f.panel->resize(860, 320);
+            settle();
+            QVERIFY(f.panel->grab().save(shots + "/c7b4-other-instances.png"));
+        }
+        // Back to this session: its table, its commands, its filters.
+        f.button(QStringLiteral("queueDomain_session"))->click();
+        settle();
+        QVERIFY(f.panel->table()->isVisible() && !tree->isVisible());
+        f.select({ a });
+        QVERIFY(f.enabled(QueuePanel::Command::Hold));
+        QVERIFY(f.panel->findChild<QLineEdit *>(QStringLiteral("queueSearch"))->isEnabled());
+    }
+
+    //! A read that fails keeps the lists last read, said to be as they were.
+    void aFailedReadKeepsTheListsShownAsOld()
+    {
+        Fixture f;
+        QList<int> asked;
+        connect(f.panel.get(), &QueuePanel::foreignQueuesRequested, this, [&asked](int g) {
+            asked << g;
+        });
+        f.panel->show();
+        settle();
+        f.panel->showForeignQueues(asked.last(), twoOtherInstances(), {});
+        f.button(QStringLiteral("queueDomain_foreign"))->click();
+        settle();
+        auto *tree = f.panel->findChild<QTreeWidget *>(QStringLiteral("queueForeignTree"));
+        auto *text = f.panel->findChild<QLabel *>(QStringLiteral("queueForeignText"));
+        f.panel->findChild<QPushButton *>(QStringLiteral("queueForeignRefresh"))->click();
+        QCOMPARE(asked.size(), 2);
+        f.panel->showForeignQueues(asked.last(),
+                                   std::nullopt,
+                                   QStringLiteral("database is locked"));
+        QCOMPARE(tree->topLevelItemCount(), 2); // kept
+        QCOMPARE(f.button(QStringLiteral("queueDomain_foreign"))->text(),
+                 QStringLiteral("Other instances (3)"));
+        QVERIFY2(text->text().contains(QStringLiteral("Reading them again failed"))
+                     && text->text().contains(QStringLiteral("database is locked"))
+                     && text->text().contains(QStringLiteral("Shown as they were then.")),
+                 qPrintable(text->text()));
+        const QString shots = qEnvironmentVariable("NGPOST_QUEUE_SHOT_DIR");
+        if (!shots.isEmpty()) {
+            f.panel->resize(860, 320);
+            settle();
+            QVERIFY(f.panel->grab().save(shots + "/c7b4-other-instances-old.png"));
+        }
+        // Read again: no longer said old.
+        f.panel->findChild<QPushButton *>(QStringLiteral("queueForeignRefresh"))->click();
+        f.panel->showForeignQueues(asked.last(),
+                                   QList<ForeignQueue>{ twoOtherInstances().first() },
+                                   {});
+        QCOMPARE(tree->topLevelItemCount(), 1);
+        QVERIFY(!text->text().contains(QStringLiteral("failed")));
+    }
+
+    //! An answer comes when it comes: an earlier request's is dropped, and
+    //! none changes the list being looked at.
+    void aLateAnswerLeavesTheShownListAlone()
+    {
+        Fixture f;
+        f.add(QStringLiteral("a"));
+        const qint64 b = f.add(QStringLiteral("b"));
+        QVERIFY(f.queue.deferEntries({ b }).ok());
+        settle();
+        QList<int> asked;
+        connect(f.panel.get(), &QueuePanel::foreignQueuesRequested, this, [&asked](int g) {
+            asked << g;
+        });
+        f.panel->show();
+        settle();
+        f.button(QStringLiteral("queueDomain_deferred"))->click();
+        settle();
+        f.panel->requestForeignQueues(); // asked again before any answer
+        QCOMPARE(asked.size(), 2);
+        f.panel->showForeignQueues(asked.first(), twoOtherInstances(), {});
+        QVERIFY(!f.button(QStringLiteral("queueDomain_foreign"))->isVisibleTo(f.panel.get()));
+        f.panel->showForeignQueues(asked.last(), twoOtherInstances(), {});
+        QVERIFY(f.button(QStringLiteral("queueDomain_foreign"))->isVisibleTo(f.panel.get()));
+        QVERIFY(f.button(QStringLiteral("queueDomain_deferred"))->isChecked());
+        QVERIFY(f.panel->table()->isVisible());
+        QCOMPARE(f.shown(), (QList<qint64>{ b }));
+        QVERIFY(f.panel->findChild<QFrame *>(QStringLiteral("queueLotBar"))->isVisible());
+    }
+
+    //! Their queues gone: said in their view while it is looked at, then no
+    //! longer offered.
+    void otherInstancesGoneAreSaidThenNoLongerOffered()
+    {
+        Fixture f;
+        QList<int> asked;
+        connect(f.panel.get(), &QueuePanel::foreignQueuesRequested, this, [&asked](int g) {
+            asked << g;
+        });
+        f.panel->show();
+        settle();
+        f.panel->showForeignQueues(asked.last(), twoOtherInstances(), {});
+        f.button(QStringLiteral("queueDomain_foreign"))->click();
+        settle();
+        f.panel->findChild<QPushButton *>(QStringLiteral("queueForeignRefresh"))->click();
+        f.panel->showForeignQueues(asked.last(), QList<ForeignQueue>{}, {});
+        auto *tree = f.panel->findChild<QTreeWidget *>(QStringLiteral("queueForeignTree"));
+        QVERIFY(tree->isVisible());
+        QCOMPARE(tree->topLevelItemCount(), 0);
+        QVERIFY(f.panel->findChild<QLabel *>(QStringLiteral("queueForeignText"))
+                    ->text()
+                    .startsWith(QStringLiteral("No other ngPost instance sharing this history has "
+                                               "a queue")));
+        QVERIFY(f.button(QStringLiteral("queueDomain_foreign"))->isVisibleTo(f.panel.get()));
+        f.button(QStringLiteral("queueDomain_session"))->click();
+        settle();
+        QVERIFY(!f.button(QStringLiteral("queueDomain_foreign"))->isVisibleTo(f.panel.get()));
+        QVERIFY(!f.button(QStringLiteral("queueDomain_session"))->isVisibleTo(f.panel.get()));
     }
 
     // --- filters and search (lot C7b.2) ------------------------------------------------

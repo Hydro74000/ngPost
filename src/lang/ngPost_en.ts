@@ -9463,6 +9463,10 @@ Its config file under &lt;configDir&gt;/vpn/ and its credentials in the keychain
         <source>The posts not restored changed meanwhile: nothing was abandoned.</source>
         <translation>The posts not restored changed meanwhile: nothing was abandoned.</translation>
     </message>
+    <message>
+        <source>Other instances (%1)</source>
+        <translation>Other instances (%1)</translation>
+    </message>
 </context>
 <context>
     <name>QueueTableModel</name>
@@ -9681,6 +9685,85 @@ Its config file under &lt;configDir&gt;/vpn/ and its credentials in the keychain
     <message>
         <source>Its archiver arguments are to be entered again</source>
         <translation>Its archiver arguments are to be entered again</translation>
+    </message>
+</context>
+<context>
+    <name>ForeignQueuesView</name>
+    <message>
+        <source>Refresh</source>
+        <translation>Refresh</translation>
+    </message>
+    <message>
+        <source>#</source>
+        <translation>#</translation>
+    </message>
+    <message>
+        <source>Post</source>
+        <translation>Post</translation>
+    </message>
+    <message>
+        <source>State</source>
+        <translation>State</translation>
+    </message>
+    <message>
+        <source>Origin</source>
+        <translation>Origin</translation>
+    </message>
+    <message>
+        <source>Size</source>
+        <translation>Size</translation>
+    </message>
+    <message>
+        <source>Added</source>
+        <translation>Added</translation>
+    </message>
+    <message>
+        <source>the history could not be read</source>
+        <translation>the history could not be read</translation>
+    </message>
+    <message>
+        <source>Reading the queues of the other ngPost instances…</source>
+        <translation>Reading the queues of the other ngPost instances…</translation>
+    </message>
+    <message>
+        <source>The queues of the other ngPost instances could not be read (%1): %2</source>
+        <translation>The queues of the other ngPost instances could not be read (%1): %2</translation>
+    </message>
+    <message>
+        <source>No other ngPost instance sharing this history has a queue (read at %1).</source>
+        <translation>No other ngPost instance sharing this history has a queue (read at %1).</translation>
+    </message>
+    <message>
+        <source>Queues of the other ngPost instances sharing this history, read at %1: shown only, they run there.</source>
+        <translation>Queues of the other ngPost instances sharing this history, read at %1: shown only, they run there.</translation>
+    </message>
+    <message>
+        <source>Reading them again failed (%1): %2. Shown as they were then.</source>
+        <translation>Reading them again failed (%1): %2. Shown as they were then.</translation>
+    </message>
+    <message>
+        <source>Instance %1, running</source>
+        <translation>Instance %1, running</translation>
+    </message>
+    <message>
+        <source>Instance %1, ended: the next start of ngPost takes it up</source>
+        <translation>Instance %1, ended: the next start of ngPost takes it up</translation>
+    </message>
+    <message>
+        <source>Instance %1, whether it still runs is unknown</source>
+        <translation>Instance %1, whether it still runs is unknown</translation>
+    </message>
+    <message>
+        <source>Queue %1, nobody&apos;s: the next start of ngPost takes it up</source>
+        <translation>Queue %1, nobody&apos;s: the next start of ngPost takes it up</translation>
+    </message>
+    <message>
+        <source>%1 (posts it did not restore)</source>
+        <translation>%1 (posts it did not restore)</translation>
+    </message>
+    <message>
+        <source>%1 · %2 posts since %3</source>
+        <translation>%1 · %2 posts since %3</translation>
     </message>
 </context>
 </TS>

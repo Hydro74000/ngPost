@@ -9486,6 +9486,10 @@ Son fichier de configuration sous &lt;configDir&gt;/vpn/ et ses identifiants dan
         <source>The posts not restored changed meanwhile: nothing was abandoned.</source>
         <translation>Les posts non restaurés ont changé entre-temps : rien n’a été abandonné.</translation>
     </message>
+    <message>
+        <source>Other instances (%1)</source>
+        <translation>Autres instances (%1)</translation>
+    </message>
 </context>
 <context>
     <name>QueueTableModel</name>
@@ -9704,6 +9708,85 @@ Son fichier de configuration sous &lt;configDir&gt;/vpn/ et ses identifiants dan
     <message>
         <source>Its archiver arguments are to be entered again</source>
         <translation>Ses arguments d&apos;archiveur sont à saisir de nouveau</translation>
+    </message>
+</context>
+<context>
+    <name>ForeignQueuesView</name>
+    <message>
+        <source>Refresh</source>
+        <translation>Actualiser</translation>
+    </message>
+    <message>
+        <source>#</source>
+        <translation>N°</translation>
+    </message>
+    <message>
+        <source>Post</source>
+        <translation>Post</translation>
+    </message>
+    <message>
+        <source>State</source>
+        <translation>État</translation>
+    </message>
+    <message>
+        <source>Origin</source>
+        <translation>Origine</translation>
+    </message>
+    <message>
+        <source>Size</source>
+        <translation>Taille</translation>
+    </message>
+    <message>
+        <source>Added</source>
+        <translation>Ajouté</translation>
+    </message>
+    <message>
+        <source>the history could not be read</source>
+        <translation>l&apos;historique n&apos;a pas pu être lu</translation>
+    </message>
+    <message>
+        <source>Reading the queues of the other ngPost instances…</source>
+        <translation>Lecture des files des autres instances de ngPost…</translation>
+    </message>
+    <message>
+        <source>The queues of the other ngPost instances could not be read (%1): %2</source>
+        <translation>Les files des autres instances de ngPost n&apos;ont pas pu être lues (%1) : %2</translation>
+    </message>
+    <message>
+        <source>No other ngPost instance sharing this history has a queue (read at %1).</source>
+        <translation>Aucune autre instance de ngPost partageant cet historique n&apos;a de file (lu à %1).</translation>
+    </message>
+    <message>
+        <source>Queues of the other ngPost instances sharing this history, read at %1: shown only, they run there.</source>
+        <translation>Files des autres instances de ngPost partageant cet historique, lues à %1 : affichées seulement, elles s&apos;exécutent là-bas.</translation>
+    </message>
+    <message>
+        <source>Reading them again failed (%1): %2. Shown as they were then.</source>
+        <translation>La nouvelle lecture a échoué (%1) : %2. Affichées telles qu&apos;elles étaient alors.</translation>
+    </message>
+    <message>
+        <source>Instance %1, running</source>
+        <translation>Instance %1, en cours</translation>
+    </message>
+    <message>
+        <source>Instance %1, ended: the next start of ngPost takes it up</source>
+        <translation>Instance %1, terminée : le prochain démarrage de ngPost la reprend</translation>
+    </message>
+    <message>
+        <source>Instance %1, whether it still runs is unknown</source>
+        <translation>Instance %1, on ne sait pas si elle s&apos;exécute encore</translation>
+    </message>
+    <message>
+        <source>Queue %1, nobody&apos;s: the next start of ngPost takes it up</source>
+        <translation>File %1, à personne : le prochain démarrage de ngPost la reprend</translation>
+    </message>
+    <message>
+        <source>%1 (posts it did not restore)</source>
+        <translation>%1 (posts qu&apos;elle n&apos;a pas restaurés)</translation>
+    </message>
+    <message>
+        <source>%1 · %2 posts since %3</source>
+        <translation>%1 · %2 posts depuis %3</translation>
     </message>
 </context>
 </TS>

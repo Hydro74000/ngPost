@@ -98,14 +98,18 @@
 #include <QPointer>
 #include "utils/PathHelper.h"
 #include "NgPost.h"
+#include "queue/OwnerLock.h"
 #include "queue/PostQueue.h"
 #include "PostingJob.h"
 #include "PostingJobOptions.h"
+#include "history/HistoryQueueStore.h"
 #include "history/PostHistoryService.h"
 #include "vpn/VpnManager.h"
+#include "QueueTestHelpers.h"
 #include "TestEnv.h"
 
 #include <QBoxLayout>
+#include <QTreeWidget>
 
 using ngpost::tests::HomeSandbox;
 
@@ -298,6 +302,7 @@ private slots:
     void an_abandoned_lot_keeps_what_a_resume_needs();
     void resume_actions_act_on_the_posts_asked_about();
     void regenerating_an_nzb_keeps_the_post_asked_about();
+    void other_instances_queues_are_shown_read_only();
     void a_blocked_post_says_why_and_is_tried_again();
     void a_restored_queue_asks_in_the_drawer_data();
     void a_restored_queue_asks_in_the_drawer();
@@ -7648,6 +7653,88 @@ void TestMainWindow::regenerating_an_nzb_keeps_the_post_asked_about()
     QVERIFY(nzb.open(QIODevice::ReadOnly));
     const QByteArray written = nzb.readAll();
     QVERIFY(written.contains("asked1@x") && written.contains("asked2@x"));
+}
+
+// Another instance's queue on the same history (lot C7b.4): offered and shown
+// read only in the queue tab, read again by Refresh, never claimed.
+void TestMainWindow::other_instances_queues_are_shown_read_only()
+{
+    if (qEnvironmentVariable("NGPOST_QUEUE_ENGINE") != QLatin1String("1"))
+        QSKIP("other instances' queues are the queue engine's");
+    HomeSandbox sandbox;
+    const auto root = sandbox.rootPath();
+    const QString conf = QString("GROUPS = alt.binaries.test\nnzbPath = %1\n"
+                                 "POST_DB = %1/history.sqlite\n"
+                                 "[server]\nhost = 127.0.0.1\nport = 9\nssl = false\n"
+                                 "connection = 1\n")
+                             .arg(root);
+    int argc = 1;
+    QByteArray arg0("tst_MainWindow");
+    char *argv[] = { arg0.data(), nullptr };
+    NgPost ngPost(argc, argv);
+    QString error;
+    auto *window = bootWindow(ngPost, conf, &error);
+    QVERIFY2(window, qPrintable(error));
+    ngPost.restorePersistedQueueForTest(true);
+    QTRY_VERIFY_WITH_TIMEOUT(window->queuePanel() != nullptr, 10000);
+    QueuePanel *panel = window->queuePanel();
+    // Another instance, running: its lock held, a post in its own queue.
+    const QString db = root + "/history.sqlite";
+    queue::OwnerLock live(db);
+    QVERIFY(live.acquire());
+    PostHistoryStore theirStore(db, true);
+    theirStore.setOwnerId(live.ownerId());
+    HistoryQueueStore theirAdapter(&theirStore);
+    const QString theirQueue = QStringLiteral("e7e7e7e7-their-queue");
+    queue::PostQueue theirs(&theirAdapter, theirQueue);
+    const qint64 post = theirs
+                            .submit(queuetest::makeOptions(QStringLiteral("theirs")),
+                                    queue::Origin::Auto,
+                                    0)
+                            .postIds.value(0);
+    QVERIFY(post > 0);
+    // Looked at: read, then offered.
+    window->show();
+    auto *tabs = window->findChild<QTabWidget *>(QStringLiteral("postTabWidget"));
+    tabs->setCurrentIndex(2);
+    tabs->setCurrentWidget(window->queueTab());
+    auto *other = panel->findChild<QToolButton *>(QStringLiteral("queueDomain_foreign"));
+    QTRY_VERIFY_WITH_TIMEOUT(other->isVisibleTo(panel), 5000);
+    QCOMPARE(other->text(), QString("Other instances (1)"));
+    other->click();
+    auto *tree = panel->findChild<QTreeWidget *>(QStringLiteral("queueForeignTree"));
+    QVERIFY(tree && tree->isVisible());
+    QCOMPARE(tree->topLevelItemCount(), 1);
+    QVERIFY2(tree->topLevelItem(0)->text(0).startsWith(QString("Instance e7e7e7e7, running")),
+             qPrintable(tree->topLevelItem(0)->text(0)));
+    QCOMPARE(tree->topLevelItem(0)->child(0)->data(0, Qt::UserRole).toLongLong(), post);
+    // Never claimed: in no list of this session, its owner and queue as they were.
+    QVERIFY(!ngPost.postQueue()->find(post));
+    const auto stored = [&root, post](const QString &column) {
+        const QString name = QUuid::createUuid().toString();
+        QString value;
+        {
+            QSqlDatabase base = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), name);
+            base.setDatabaseName(root + "/history.sqlite");
+            if (base.open()) {
+                QSqlQuery query(base);
+                if (query.exec(QStringLiteral("SELECT %1 FROM posts p JOIN post_queue q ON "
+                                              "q.post_id=p.id WHERE p.id=%2")
+                                   .arg(column)
+                                   .arg(post))
+                    && query.next())
+                    value = query.value(0).toString();
+            }
+        }
+        QSqlDatabase::removeDatabase(name);
+        return value;
+    };
+    QCOMPARE(stored(QStringLiteral("p.owner_id")), live.ownerId());
+    QCOMPARE(stored(QStringLiteral("q.queue_id")), theirQueue);
+    // Emptied there: Refresh says so.
+    QVERIFY(theirs.remove({ post }, queue::RemovePolicy::Default, theirs.view()).ok());
+    panel->findChild<QPushButton *>(QStringLiteral("queueForeignRefresh"))->click();
+    QTRY_COMPARE_WITH_TIMEOUT(tree->topLevelItemCount(), 0, 5000);
 }
 
 // Post All while a restored queue is paused (lot C7a.7c, arbitrage 79.6-79.7):

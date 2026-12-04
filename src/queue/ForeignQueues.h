@@ -1,0 +1,53 @@
+// Copyright (C) 2026 Hydro74000 <acymap@gmail.com>
+//========================================================================
+//
+// The lists of the other ngPost instances sharing a history database, as a
+// read-only view shows them (plan_queue.md §4.3, lot C7b.4). Display columns
+// only: never a post's options, archives or secrets, which stay for the
+// reconstruction of a queue its own instance runs.
+//
+//========================================================================
+
+#ifndef QUEUE_FOREIGNQUEUES_H
+#define QUEUE_FOREIGNQUEUES_H
+
+#include <QDateTime>
+#include <QList>
+#include <QString>
+
+namespace queue
+{
+
+//! A post of another instance's list, as its history records it.
+struct ForeignRow
+{
+    qint64 postId = 0;
+    int rank = 0;   //!< 1-based, in its own list
+    QString name;   //!< posts.nzb_name
+    QString stage;  //!< as recorded: queued, preparing, prepared, posting...
+    QString origin; //!< quick, auto, cli, resume, drop
+    bool held = false;
+    bool blocked = false;
+    qint64 sourceBytes = 0;
+    QDateTime enqueuedAt; //!< UTC
+};
+
+//! One list of another instance: its queue, or a lot it set aside.
+struct ForeignQueue
+{
+    //! Whether the instance holding it still runs, as its lock tells.
+    enum class Owner {
+        Alive,   //!< its lock is held
+        Ended,   //!< its lock is free: the next start takes the list up
+        Unknown, //!< its lock cannot be told, or several owners share the list
+        Nobody   //!< no owner recorded: the next start takes the list up
+    };
+    QString queueId;
+    bool deferred = false; //!< a lot that instance did not restore
+    Owner owner = Owner::Unknown;
+    QList<ForeignRow> rows;
+};
+
+} // namespace queue
+
+#endif // QUEUE_FOREIGNQUEUES_H

@@ -9496,6 +9496,10 @@ Seine Konfigurationsdatei unter &lt;configDir&gt;/vpn/ und seine Zugangsdaten im
         <source>The posts not restored changed meanwhile: nothing was abandoned.</source>
         <translation>Die nicht wiederhergestellten Beiträge haben sich inzwischen geändert: nichts wurde aufgegeben.</translation>
     </message>
+    <message>
+        <source>Other instances (%1)</source>
+        <translation>Andere Instanzen (%1)</translation>
+    </message>
 </context>
 <context>
     <name>QueueTableModel</name>
@@ -9714,6 +9718,85 @@ Seine Konfigurationsdatei unter &lt;configDir&gt;/vpn/ und seine Zugangsdaten im
     <message>
         <source>Its archiver arguments are to be entered again</source>
         <translation>Seine Archivierer-Argumente müssen neu eingegeben werden</translation>
+    </message>
+</context>
+<context>
+    <name>ForeignQueuesView</name>
+    <message>
+        <source>Refresh</source>
+        <translation>Aktualisieren</translation>
+    </message>
+    <message>
+        <source>#</source>
+        <translation>Nr.</translation>
+    </message>
+    <message>
+        <source>Post</source>
+        <translation>Post</translation>
+    </message>
+    <message>
+        <source>State</source>
+        <translation>Status</translation>
+    </message>
+    <message>
+        <source>Origin</source>
+        <translation>Herkunft</translation>
+    </message>
+    <message>
+        <source>Size</source>
+        <translation>Größe</translation>
+    </message>
+    <message>
+        <source>Added</source>
+        <translation>Hinzugefügt</translation>
+    </message>
+    <message>
+        <source>the history could not be read</source>
+        <translation>der Verlauf konnte nicht gelesen werden</translation>
+    </message>
+    <message>
+        <source>Reading the queues of the other ngPost instances…</source>
+        <translation>Die Warteschlangen der anderen ngPost-Instanzen werden gelesen…</translation>
+    </message>
+    <message>
+        <source>The queues of the other ngPost instances could not be read (%1): %2</source>
+        <translation>Die Warteschlangen der anderen ngPost-Instanzen konnten nicht gelesen werden (%1): %2</translation>
+    </message>
+    <message>
+        <source>No other ngPost instance sharing this history has a queue (read at %1).</source>
+        <translation>Keine andere ngPost-Instanz, die diesen Verlauf teilt, hat eine Warteschlange (gelesen um %1).</translation>
+    </message>
+    <message>
+        <source>Queues of the other ngPost instances sharing this history, read at %1: shown only, they run there.</source>
+        <translation>Warteschlangen der anderen ngPost-Instanzen, die diesen Verlauf teilen, gelesen um %1: nur angezeigt, sie laufen dort.</translation>
+    </message>
+    <message>
+        <source>Reading them again failed (%1): %2. Shown as they were then.</source>
+        <translation>Das erneute Lesen ist fehlgeschlagen (%1): %2. Angezeigt wie zu jenem Zeitpunkt.</translation>
+    </message>
+    <message>
+        <source>Instance %1, running</source>
+        <translation>Instanz %1, läuft</translation>
+    </message>
+    <message>
+        <source>Instance %1, ended: the next start of ngPost takes it up</source>
+        <translation>Instanz %1, beendet: der nächste Start von ngPost übernimmt sie</translation>
+    </message>
+    <message>
+        <source>Instance %1, whether it still runs is unknown</source>
+        <translation>Instanz %1, unbekannt, ob sie noch läuft</translation>
+    </message>
+    <message>
+        <source>Queue %1, nobody&apos;s: the next start of ngPost takes it up</source>
+        <translation>Warteschlange %1, niemandem zugeordnet: der nächste Start von ngPost übernimmt sie</translation>
+    </message>
+    <message>
+        <source>%1 (posts it did not restore)</source>
+        <translation>%1 (Posts, die sie nicht wiederhergestellt hat)</translation>
+    </message>
+    <message>
+        <source>%1 · %2 posts since %3</source>
+        <translation>%1 · %2 Posts seit %3</translation>
     </message>
 </context>
 </TS>

@@ -16,6 +16,7 @@
 
 #include "PostingJobOptionsCodec.h"
 #include "history/PostHistorySql.h"
+#include "queue/OwnerLock.h"
 #include "queue/QueueStore.h"
 #include "utils/PathKey.h"
 
@@ -2048,6 +2049,90 @@ QHash<QString, int> PostHistoryStore::queueIds(QString *error)
     while (q.next())
         ids.insert(q.value(0).toString(), q.value(1).toInt());
     return ids;
+}
+
+std::optional<QList<queue::ForeignQueue>> PostHistoryStore::foreignQueues(
+    const QString &localQueueId,
+    QString *error)
+{
+    if (!initialize(error))
+        return std::nullopt;
+    QSqlDatabase db = _database(error);
+    // One read transaction: every list as one commit left it.
+    if (!db.isOpen() || !db.transaction()) {
+        if (error && db.isOpen())
+            *error = db.lastError().text();
+        return std::nullopt;
+    }
+    QSqlQuery q(db);
+    q.prepare(QStringLiteral(
+        "SELECT q.queue_id, q.restore_state, q.post_id, q.stage, q.origin, q.held,"
+        "COALESCE(q.blocked_reason, '') <> '', q.source_bytes, q.enqueued_at, p.nzb_name,"
+        "COALESCE(p.owner_id, '') FROM post_queue q JOIN posts p ON p.id = q.post_id "
+        "WHERE q.queue_id <> ? AND (? = '' OR p.owner_id IS NULL OR p.owner_id <> ?) "
+        "ORDER BY q.queue_id, q.restore_state DESC, q.position, q.post_id"));
+    q.addBindValue(localQueueId);
+    q.addBindValue(_ownerId);
+    q.addBindValue(_ownerId);
+    if (!q.exec()) {
+        _setQueryError(error, q);
+        db.rollback();
+        return std::nullopt;
+    }
+    QList<queue::ForeignQueue> queues;
+    QList<QSet<QString>> owners; // of each list, as read
+    while (q.next()) {
+        const bool deferred = q.value(1).toString() == QLatin1String("deferred");
+        if (queues.isEmpty() || queues.last().queueId != q.value(0).toString()
+            || queues.last().deferred != deferred) {
+            queue::ForeignQueue list;
+            list.queueId = q.value(0).toString();
+            list.deferred = deferred;
+            queues << list;
+            owners << QSet<QString>{};
+        }
+        queue::ForeignRow row;
+        row.postId = q.value(2).toLongLong();
+        row.rank = static_cast<int>(queues.last().rows.size()) + 1;
+        row.stage = q.value(3).toString();
+        row.origin = q.value(4).toString();
+        row.held = q.value(5).toInt() == 1;
+        row.blocked = q.value(6).toBool();
+        row.sourceBytes = q.value(7).toLongLong();
+        row.enqueuedAt = QDateTime::fromString(q.value(8).toString(), Qt::ISODate);
+        row.name = q.value(9).toString();
+        queues.last().rows << row;
+        owners.last() << q.value(10).toString();
+    }
+    const bool readWhole = !q.lastError().isValid();
+    if (!readWhole)
+        _setQueryError(error, q);
+    q.finish();
+    db.rollback(); // nothing written
+    if (!readWhole)
+        return std::nullopt;
+    // What each owner's lock tells, after the read: no lock is taken during it.
+    for (int i = 0; i < queues.size(); ++i) {
+        QSet<QString> held = owners.at(i);
+        held.remove(QString());
+        if (held.isEmpty() && owners.at(i).contains(QString()))
+            queues[i].owner = queue::ForeignQueue::Owner::Nobody;
+        else if (held.size() == 1 && owners.at(i).size() == 1) {
+            switch (queue::OwnerLock::probe(_dbPath, *held.cbegin())) {
+            case queue::OwnerLock::Vitality::Alive:
+                queues[i].owner = queue::ForeignQueue::Owner::Alive;
+                break;
+            case queue::OwnerLock::Vitality::Dead:
+                queues[i].owner = queue::ForeignQueue::Owner::Ended;
+                break;
+            case queue::OwnerLock::Vitality::Unknown:
+                queues[i].owner = queue::ForeignQueue::Owner::Unknown;
+                break;
+            }
+        } else
+            queues[i].owner = queue::ForeignQueue::Owner::Unknown; // several, or mixed
+    }
+    return queues;
 }
 
 // --- ownership ---------------------------------------------------------------------------------

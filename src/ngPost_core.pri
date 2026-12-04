@@ -274,6 +274,7 @@ SOURCES += \
     $$PWD/hmi/SignedListWidget.cpp \
     $$PWD/hmi/StartupTabBar.cpp \
     $$PWD/hmi/MainWindow.cpp \
+    $$PWD/hmi/ForeignQueuesView.cpp \
     $$PWD/hmi/MainWindowQueue.cpp \
     $$PWD/hmi/QueueIcons.cpp \
     $$PWD/hmi/QueueItemDelegate.cpp \
@@ -294,6 +295,7 @@ HEADERS += \
     $$PWD/hmi/PostingWidget.h \
     $$PWD/hmi/SignedListWidget.h \
     $$PWD/hmi/StartupTabBar.h \
+    $$PWD/hmi/ForeignQueuesView.h \
     $$PWD/hmi/MainWindow.h \
     $$PWD/hmi/QueueIcons.h \
     $$PWD/hmi/QueueItemDelegate.h \

@@ -947,6 +947,7 @@
 16	src/history/PostHistoryService.cpp	PostHistoryService::recoverPost( qint64 postId , bool * released , QString * error)
 15	src/history/PostHistoryService.cpp	PostHistoryService::regenerateNzb( qint64 postId , QTextStream & stream , bool includePassword , QStringList * warnings , QString * error)
 21	src/history/PostHistoryService.cpp	PostHistoryService::regenerateNzbToFile( qint64 postId , const QString & outPath , bool includePassword , QStringList * warnings , QString * error , const QString & passwordOverride)
+18	src/history/PostHistoryService.cpp	PostHistoryService::requestForeignQueues( const QString & localQueueId , QObject * receiver , const ForeignQueuesCallback & callback)
 18	src/history/PostHistoryService.cpp	PostHistoryService::requestHistorySnapshot( const PostHistoryStore :: ListFilter & filter , const QSet<qint64> & ignoredResumeIds , QObject * receiver , const HistorySnapshotCallback & callback)
 19	src/history/PostHistoryService.cpp	PostHistoryService::requestPostDetails( qint64 postId , QObject * receiver , const DetailsCallback & callback)
 19	src/history/PostHistoryService.cpp	PostHistoryService::requestStatsSnapshot( const QString & dateFrom , const QString & dateTo , const QString & groupFilter , QObject * receiver , const StatsSnapshotCallback & callback)
@@ -1233,6 +1234,7 @@
 18	src/history/PostHistoryStoreQueue.cpp	PostHistoryStore::cleanupInvalidResumePosts( const QStringList & liveOwners , QString * error)
 24	src/history/PostHistoryStoreQueue.cpp	PostHistoryStore::commitQueueTransaction( const QueueTransaction & transaction)
 34	src/history/PostHistoryStoreQueue.cpp	PostHistoryStore::deliverableFacts( qint64 postId , const QString & runId , QString * error)
+83	src/history/PostHistoryStoreQueue.cpp	PostHistoryStore::foreignQueues( const QString & localQueueId , QString * error)
 10	src/history/PostHistoryStoreQueue.cpp	PostHistoryStore::hasFinalizedRun( qint64 postId , QString * error)
 33	src/history/PostHistoryStoreQueue.cpp	PostHistoryStore::heldArtifactSets( QString * error)
 7	src/history/PostHistoryStoreQueue.cpp	PostHistoryStore::historyOwners( QString * error)
@@ -1357,6 +1359,14 @@
 9	src/hmi/ExternalToolPathWidget.cpp	ExternalToolPathWidget::selectTool( const QString & tool)
 5	src/hmi/ExternalToolPathWidget.cpp	ExternalToolPathWidget::setTool( const QString & tool)
 1	src/hmi/ExternalToolPathWidget.h	ExternalToolPathWidget::editor() const
+37	src/hmi/ForeignQueuesView.cpp	ForeignQueuesView::ForeignQueuesView( QWidget * parent)
+7	src/hmi/ForeignQueuesView.cpp	ForeignQueuesView::postCount() const
+31	src/hmi/ForeignQueuesView.cpp	ForeignQueuesView::render()
+27	src/hmi/ForeignQueuesView.cpp	ForeignQueuesView::sectionText( const ForeignQueue & list)
+7	src/hmi/ForeignQueuesView.cpp	ForeignQueuesView::showFailure( const QString & error , const QDateTime & failedAt)
+8	src/hmi/ForeignQueuesView.cpp	ForeignQueuesView::showRead( const QList<ForeignQueue> & queues , const QDateTime & readAt)
+22	src/hmi/ForeignQueuesView.cpp	ForeignQueuesView::updateText()
+8	src/hmi/ForeignQueuesView.cpp	ForeignQueuesView::when( const QDateTime & at)
 69	src/hmi/MainWindow.cpp	MainWindow::MainWindow( QWidget * parent)
 11	src/hmi/MainWindow.cpp	MainWindow::_addPostingControl( QHBoxLayout * layout , const char * name , const QIcon & icon)
 68	src/hmi/MainWindow.cpp	MainWindow::_addReleaseNotes( QDialog * dialog , const QString & notes)
@@ -1566,7 +1576,7 @@
 1	src/hmi/MainWindow.h	MainWindow::zoomSlider() const
 51	src/hmi/MainWindowQueue.cpp	MainWindow::_addFilesToQueue( QStringList paths)
 27	src/hmi/MainWindowQueue.cpp	MainWindow::_admitDroppedPost( const QStringList & paths , const QHash<QString,PathIdentity> & arrived , QString * why)
-58	src/hmi/MainWindowQueue.cpp	MainWindow::_attachQueuePanel( queue :: PostQueue * queue , queue :: QueueExecutor * executor)
+74	src/hmi/MainWindowQueue.cpp	MainWindow::_attachQueuePanel( queue :: PostQueue * queue , queue :: QueueExecutor * executor)
 25	src/hmi/MainWindowQueue.cpp	MainWindow::_clearRestoredLot()
 31	src/hmi/MainWindowQueue.cpp	MainWindow::_connectRestoreBanner()
 22	src/hmi/MainWindowQueue.cpp	MainWindow::_ensureQueueTab()
@@ -1795,14 +1805,14 @@
 21	src/hmi/QueueItemDelegate.cpp	paintChip( QPainter * p , const QRect & cell , const QueueEntry & e , const QStyleOptionViewItem & opt)
 28	src/hmi/QueueItemDelegate.cpp	paintRank( QPainter * p , const QRect & cell , const QueueEntry & e , int rank , const QColor & fg , bool selected)
 8	src/hmi/QueueItemDelegate.cpp	toneOf( const QueueEntry & e , const QPalette & palette)
-68	src/hmi/QueuePanel.cpp	QueuePanel::QueuePanel( PostQueue * queue , QueueExecutor * executor , QWidget * parent)
+67	src/hmi/QueuePanel.cpp	QueuePanel::QueuePanel( PostQueue * queue , QueueExecutor * executor , QWidget * parent)
 20	src/hmi/QueuePanel.cpp	QueuePanel::abandonLot()
 33	src/hmi/QueuePanel.cpp	QueuePanel::applyFilter()
-66	src/hmi/QueuePanel.cpp	QueuePanel::buildFilters()
+69	src/hmi/QueuePanel.cpp	QueuePanel::buildFilters()
 32	src/hmi/QueuePanel.cpp	QueuePanel::buildHeader()
 22	src/hmi/QueuePanel.cpp	QueuePanel::buildLotBar()
 41	src/hmi/QueuePanel.cpp	QueuePanel::buildRestoreBanner()
-70	src/hmi/QueuePanel.cpp	QueuePanel::buildTable()
+78	src/hmi/QueuePanel.cpp	QueuePanel::buildTable()
 14	src/hmi/QueuePanel.cpp	QueuePanel::buildToolbar()
 10	src/hmi/QueuePanel.cpp	QueuePanel::captured( const QList<qint64> & ids) const
 10	src/hmi/QueuePanel.cpp	QueuePanel::confirm( const QString & title , const QString & text) const
@@ -1817,6 +1827,7 @@
 49	src/hmi/QueuePanel.cpp	QueuePanel::postNow( const Targets & on)
 23	src/hmi/QueuePanel.cpp	QueuePanel::removeSelected()
 4	src/hmi/QueuePanel.cpp	QueuePanel::report( const QueueCommandResult & result)
+4	src/hmi/QueuePanel.cpp	QueuePanel::requestForeignQueues()
 13	src/hmi/QueuePanel.cpp	QueuePanel::restoreLot()
 12	src/hmi/QueuePanel.cpp	QueuePanel::selectPosts( const QList<qint64> & postIds)
 14	src/hmi/QueuePanel.cpp	QueuePanel::selectedPostIds() const
@@ -1825,15 +1836,18 @@
 13	src/hmi/QueuePanel.cpp	QueuePanel::setUnavailable( const QList<Command> & commands)
 11	src/hmi/QueuePanel.cpp	QueuePanel::showBlocked()
 28	src/hmi/QueuePanel.cpp	QueuePanel::showContextMenu( const QPoint & pos)
-7	src/hmi/QueuePanel.cpp	QueuePanel::showDomain( Domain domain)
+17	src/hmi/QueuePanel.cpp	QueuePanel::showDomain( Domain domain)
+8	src/hmi/QueuePanel.cpp	QueuePanel::showEvent( QShowEvent * event)
+12	src/hmi/QueuePanel.cpp	QueuePanel::showForeignQueues( int generation , const std :: optional<QList<ForeignQueue>> & queues , const QString & error)
 8	src/hmi/QueuePanel.cpp	QueuePanel::shownLot() const
 23	src/hmi/QueuePanel.cpp	QueuePanel::shows( const QueueEntry & entry , const QString & needle) const
+4	src/hmi/QueuePanel.cpp	QueuePanel::showsSession() const
 27	src/hmi/QueuePanel.cpp	QueuePanel::stillAsShown( const Targets & on)
 4	src/hmi/QueuePanel.cpp	QueuePanel::targets() const
 8	src/hmi/QueuePanel.cpp	QueuePanel::toggleHold()
 45	src/hmi/QueuePanel.cpp	QueuePanel::trigger( Command command)
 34	src/hmi/QueuePanel.cpp	QueuePanel::updateActions()
-26	src/hmi/QueuePanel.cpp	QueuePanel::updateDomains()
+38	src/hmi/QueuePanel.cpp	QueuePanel::updateDomains()
 30	src/hmi/QueuePanel.cpp	QueuePanel::updateFilterCounts()
 20	src/hmi/QueuePanel.cpp	QueuePanel::updateFooter()
 1	src/hmi/QueuePanel.cpp	QueueTableView::anchorInQueue() const

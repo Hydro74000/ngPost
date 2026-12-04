@@ -9,6 +9,7 @@
 #define POSTHISTORYSTORE_H
 
 #include "postinfo/PostInfoData.h"
+#include "queue/ForeignQueues.h"
 #include "queue/QueueTypes.h"
 
 #include <QDateTime>
@@ -569,6 +570,13 @@ public:
     std::optional<QString> queueFirstEnqueued(const QString &queueId, QString *error = nullptr);
     //! Queue ids present in the database, with their entry count.
     QHash<QString, int> queueIds(QString *error = nullptr);
+    //! The lists of the other instances sharing this database, as one read
+    //! transaction found them (lot C7b.4): neither this session's queue
+    //! (@p localQueueId) nor a post of this session's owner. Display columns
+    //! only, each list with what its owner's lock tells. Nothing and an error
+    //! when it cannot be read; never writes.
+    std::optional<QList<queue::ForeignQueue>> foreignQueues(const QString &localQueueId,
+                                                            QString *error = nullptr);
 
     // --- recoverable preparation (plan_queue.md §5.5, lot C5), PostHistoryStorePreparation.cpp ---
     //! Where a set of archives is prepared: recorded before anything is created

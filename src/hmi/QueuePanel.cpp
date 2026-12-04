@@ -2,6 +2,7 @@
 
 #include "QueuePanel.h"
 
+#include "ForeignQueuesView.h"
 #include "QueueIcons.h"
 #include "QueueItemDelegate.h"
 #include "QueueTableModel.h"
@@ -300,8 +301,7 @@ QueuePanel::QueuePanel(PostQueue *queue, QueueExecutor *executor, QWidget *paren
             this,
             [this](const QList<qint64> &ids, int targetRow, const QueueView &seen) {
         if (isFiltered()
-            || _model->domain()
-                != Domain::Session) { // a drop's place among hidden rows is ambiguous (C7b.2)
+            || !showsSession()) { // a drop's place among hidden rows is ambiguous (C7b.2)
             _message->setText(tr("Dragging is off while a filter or a search is on: "
                                  "clear it to reorder."));
             return;
@@ -530,11 +530,14 @@ void QueuePanel::buildFilters()
     domains->setExclusive(true);
     _sessionButton = filterButton(QStringLiteral("queueDomain_session"), row);
     _deferredButton = filterButton(QStringLiteral("queueDomain_deferred"), row);
+    _foreignButton = filterButton(QStringLiteral("queueDomain_foreign"), row);
     domains->addButton(_sessionButton);
     domains->addButton(_deferredButton);
+    domains->addButton(_foreignButton);
     _sessionButton->setChecked(true);
     connect(_sessionButton, &QToolButton::clicked, this, [this] { showDomain(Domain::Session); });
     connect(_deferredButton, &QToolButton::clicked, this, [this] { showDomain(Domain::Deferred); });
+    connect(_foreignButton, &QToolButton::clicked, this, [this] { showDomain(Domain::Foreign); });
     row->addSpacing(12);
     auto *origins = new QButtonGroup(this);
     origins->setExclusive(true);
@@ -612,26 +615,80 @@ void QueuePanel::buildLotBar()
 
 void QueuePanel::showDomain(Domain domain)
 {
-    _model->setDomain(domain);
-    (domain == Domain::Deferred ? _deferredButton : _sessionButton)->setChecked(true);
+    // The other instances' queues are a view of their own: the table keeps
+    // this process's lists, and none of its commands reach those (C7b.4).
+    _foreignShown = domain == Domain::Foreign;
+    if (!_foreignShown)
+        _model->setDomain(domain);
+    _table->setVisible(!_foreignShown);
+    _foreign->setVisible(_foreignShown);
+    (domain == Domain::Deferred      ? _deferredButton
+         : domain == Domain::Foreign ? _foreignButton
+                                     : _sessionButton)
+        ->setChecked(true);
     updateDomains();
+    applyFilter();
     updateActions();
+}
+
+bool QueuePanel::showsSession() const
+{
+    return !_foreignShown && _model->domain() == Domain::Session;
+}
+
+void QueuePanel::requestForeignQueues()
+{
+    emit foreignQueuesRequested(++_foreignGeneration);
+}
+
+void QueuePanel::showForeignQueues(int generation,
+                                   const std::optional<QList<ForeignQueue>> &queues,
+                                   const QString &error)
+{
+    if (generation != _foreignGeneration)
+        return; // a later request answers for now
+    if (queues)
+        _foreign->showRead(*queues, QDateTime::currentDateTime());
+    else
+        _foreign->showFailure(error, QDateTime::currentDateTime());
+    updateDomains(); // its count; whatever is shown stays shown
+}
+
+void QueuePanel::showEvent(QShowEvent *event)
+{
+    QFrame::showEvent(event);
+    // Read again whenever the queue is looked at: the button is offered only
+    // when another instance has a queue. After the turn, so that whoever
+    // answers is connected (lot C7b.4).
+    QMetaObject::invokeMethod(this, &QueuePanel::requestForeignQueues, Qt::QueuedConnection);
 }
 
 void QueuePanel::updateDomains()
 {
     const int deferred = static_cast<int>(_queue->order(Domain::Deferred).size());
-    if (deferred == 0 && _model->domain() == Domain::Deferred) {
+    if (deferred == 0 && !_foreignShown && _model->domain() == Domain::Deferred) {
         showDomain(Domain::Session); // nothing left to show there
         return;
     }
+    const int foreign = _foreign->postCount();
     _sessionButton->setText(
         tr("This session (%1)").arg(static_cast<int>(_queue->order(Domain::Session).size())));
     _deferredButton->setText(tr("Not restored (%1)").arg(deferred));
-    // Offered only when there is a lot not restored.
-    _sessionButton->setVisible(deferred > 0);
+    _foreignButton->setText(tr("Other instances (%1)").arg(foreign));
+    // Offered only when there is something else than this session to show;
+    // the other instances' view stays while it is looked at, even emptied.
+    const bool offerForeign = foreign > 0 || _foreignShown;
     _deferredButton->setVisible(deferred > 0);
-    _lotBar->setVisible(_model->domain() == Domain::Deferred);
+    _foreignButton->setVisible(offerForeign);
+    _sessionButton->setVisible(deferred > 0 || offerForeign);
+    _lotBar->setVisible(!_foreignShown && _model->domain() == Domain::Deferred);
+    // Their filters are this process's lists'.
+    for (QToolButton *button : std::as_const(_originButtons))
+        button->setEnabled(!_foreignShown);
+    for (QWidget *filter : { static_cast<QWidget *>(_blockedChip),
+                             static_cast<QWidget *>(_heldChip),
+                             static_cast<QWidget *>(_search) })
+        filter->setEnabled(!_foreignShown);
     // The lot named: its queue and since when it waits (128.5).
     QDateTime since;
     for (const QueueEntry &entry : _queue->snapshot(Domain::Deferred))
@@ -657,7 +714,7 @@ QList<qint64> QueuePanel::shownLot() const
 void QueuePanel::restoreLot()
 {
     const QList<qint64> ids = shownLot();
-    if (ids.isEmpty() || _model->domain() != Domain::Deferred)
+    if (ids.isEmpty() || _foreignShown || _model->domain() != Domain::Deferred)
         return;
     const QueueCommandResult result = _queue->restoreDeferred(ids, _model->shownView());
     report(result);
@@ -673,7 +730,7 @@ void QueuePanel::abandonLot()
     // What the question names is what goes, as shown then (C7b.1).
     const QList<qint64> ids = shownLot();
     const QueueView seen = _model->shownView();
-    if (ids.isEmpty() || _model->domain() != Domain::Deferred)
+    if (ids.isEmpty() || _foreignShown || _model->domain() != Domain::Deferred)
         return;
     if (!confirm(tr("Abandon the posts not restored"),
                  tr("Abandon the %1 posts kept from an earlier session? They leave the queue for "
@@ -707,7 +764,7 @@ bool QueuePanel::isFiltered() const
 
 void QueuePanel::showBlocked()
 {
-    if (_model->domain() != Domain::Session)
+    if (!showsSession())
         showDomain(Domain::Session); // the blocked counted are the session's (128.4)
     _origin = -1;
     _originButtons.value(-1)->setChecked(true);
@@ -761,7 +818,7 @@ void QueuePanel::applyFilter()
     const bool filtered = isFiltered();
     // Where a drop lands among hidden rows is ambiguous: no drag and drop;
     // nor among the posts not restored, which move nowhere (128.1).
-    const bool session = _model->domain() == Domain::Session;
+    const bool session = showsSession();
     _model->setReorderEnabled(!filtered && session);
     _model->setFileDropsEnabled(!filtered && session && !_unavailable.contains(Command::AddFiles));
     _table->setDragEnabled(!filtered && session);
@@ -898,6 +955,14 @@ void QueuePanel::buildTable()
         trigger(_actions[Command::Resolve]->isEnabled() ? Command::Resolve : Command::Edit);
     });
     static_cast<QVBoxLayout *>(layout())->addWidget(_table, 1);
+    // The other instances' queues take the table's place while shown (C7b.4).
+    _foreign = new ForeignQueuesView(this);
+    _foreign->hide();
+    connect(_foreign,
+            &ForeignQueuesView::refreshRequested,
+            this,
+            &QueuePanel::requestForeignQueues);
+    static_cast<QVBoxLayout *>(layout())->addWidget(_foreign, 1);
 }
 
 // --- selection and state ---------------------------------------------------------------------
@@ -962,7 +1027,7 @@ void QueuePanel::updateActions()
     _actions[Command::Resolve]->setEnabled(single && all(Action::Revalidate));
     // The posts not restored run nothing, nor move: only their lot's own
     // commands apply (lot C7b.3).
-    if (_model->domain() != Domain::Session)
+    if (!showsSession())
         for (auto it = _actions.cbegin(); it != _actions.cend(); ++it)
             if (it.key() != Command::AddFiles)
                 it.value()->setEnabled(false);

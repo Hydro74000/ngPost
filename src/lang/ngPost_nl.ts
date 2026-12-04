@@ -9501,6 +9501,10 @@ Zijn configuratiebestand onder &lt;configDir&gt;/vpn/ en zijn inloggegevens in d
         <source>The posts not restored changed meanwhile: nothing was abandoned.</source>
         <translation>De niet herstelde posts zijn intussen gewijzigd: er is niets opgegeven.</translation>
     </message>
+    <message>
+        <source>Other instances (%1)</source>
+        <translation>Andere instanties (%1)</translation>
+    </message>
 </context>
 <context>
     <name>QueueTableModel</name>
@@ -9719,6 +9723,85 @@ Zijn configuratiebestand onder &lt;configDir&gt;/vpn/ en zijn inloggegevens in d
     <message>
         <source>Its archiver arguments are to be entered again</source>
         <translation>Zijn archiveerderargumenten moeten opnieuw worden ingevoerd</translation>
+    </message>
+</context>
+<context>
+    <name>ForeignQueuesView</name>
+    <message>
+        <source>Refresh</source>
+        <translation>Vernieuwen</translation>
+    </message>
+    <message>
+        <source>#</source>
+        <translation>Nr.</translation>
+    </message>
+    <message>
+        <source>Post</source>
+        <translation>Post</translation>
+    </message>
+    <message>
+        <source>State</source>
+        <translation>Status</translation>
+    </message>
+    <message>
+        <source>Origin</source>
+        <translation>Herkomst</translation>
+    </message>
+    <message>
+        <source>Size</source>
+        <translation>Grootte</translation>
+    </message>
+    <message>
+        <source>Added</source>
+        <translation>Toegevoegd</translation>
+    </message>
+    <message>
+        <source>the history could not be read</source>
+        <translation>de geschiedenis kon niet worden gelezen</translation>
+    </message>
+    <message>
+        <source>Reading the queues of the other ngPost instances…</source>
+        <translation>De wachtrijen van de andere ngPost-instanties worden gelezen…</translation>
+    </message>
+    <message>
+        <source>The queues of the other ngPost instances could not be read (%1): %2</source>
+        <translation>De wachtrijen van de andere ngPost-instanties konden niet worden gelezen (%1): %2</translation>
+    </message>
+    <message>
+        <source>No other ngPost instance sharing this history has a queue (read at %1).</source>
+        <translation>Geen andere ngPost-instantie die deze geschiedenis deelt heeft een wachtrij (gelezen om %1).</translation>
+    </message>
+    <message>
+        <source>Queues of the other ngPost instances sharing this history, read at %1: shown only, they run there.</source>
+        <translation>Wachtrijen van de andere ngPost-instanties die deze geschiedenis delen, gelezen om %1: alleen getoond, ze draaien daar.</translation>
+    </message>
+    <message>
+        <source>Reading them again failed (%1): %2. Shown as they were then.</source>
+        <translation>Opnieuw lezen is mislukt (%1): %2. Getoond zoals ze toen waren.</translation>
+    </message>
+    <message>
+        <source>Instance %1, running</source>
+        <translation>Instantie %1, actief</translation>
+    </message>
+    <message>
+        <source>Instance %1, ended: the next start of ngPost takes it up</source>
+        <translation>Instantie %1, beëindigd: de volgende start van ngPost neemt haar over</translation>
+    </message>
+    <message>
+        <source>Instance %1, whether it still runs is unknown</source>
+        <translation>Instantie %1, onbekend of ze nog draait</translation>
+    </message>
+    <message>
+        <source>Queue %1, nobody&apos;s: the next start of ngPost takes it up</source>
+        <translation>Wachtrij %1, van niemand: de volgende start van ngPost neemt haar over</translation>
+    </message>
+    <message>
+        <source>%1 (posts it did not restore)</source>
+        <translation>%1 (posts die ze niet heeft hersteld)</translation>
+    </message>
+    <message>
+        <source>%1 · %2 posts since %3</source>
+        <translation>%1 · %2 posts sinds %3</translation>
     </message>
 </context>
 </TS>

@@ -4,11 +4,13 @@ TARGET = tst_QueuePanel
 include(../../unit/queue_tests.pri)
 QT += widgets
 SOURCES += tst_QueuePanel.cpp \
+           ../../../src/hmi/ForeignQueuesView.cpp \
            ../../../src/hmi/QueueIcons.cpp \
            ../../../src/hmi/QueueItemDelegate.cpp \
            ../../../src/hmi/QueuePanel.cpp \
            ../../../src/hmi/QueueTableModel.cpp
-HEADERS += ../../../src/hmi/QueueIcons.h \
+HEADERS += ../../../src/hmi/ForeignQueuesView.h \
+           ../../../src/hmi/QueueIcons.h \
            ../../../src/hmi/QueueItemDelegate.h \
            ../../../src/hmi/QueuePanel.h \
            ../../../src/hmi/QueueTableModel.h

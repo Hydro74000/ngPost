@@ -29,6 +29,7 @@
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QMessageBox>
+#include <QPointer>
 #include <QPushButton>
 #include <QTabBar>
 #include <QToolButton>
@@ -285,6 +286,22 @@ void MainWindow::_attachQueuePanel(queue::PostQueue *queue, queue::QueueExecutor
             return nullptr;
         using Hold = decltype(std::declval<NgPost &>().holdShutdown());
         return std::make_shared<Hold>(_ngPost->holdShutdown());
+    });
+    // The other instances' queues, read on the history worker and answered
+    // to the request that asked (lot C7b.4): never this session's queue.
+    connect(_queuePanel, &QueuePanel::foreignQueuesRequested, this, [this, queue](int generation) {
+        PostHistoryService *history = _ngPost ? _ngPost->historyService() : nullptr;
+        QPointer<QueuePanel> panel = _queuePanel;
+        if (!history || !panel)
+            return;
+        history->requestForeignQueues(
+            queue->view(queue::Domain::Session).queueId,
+            panel,
+            [panel, generation](const std::optional<QList<queue::ForeignQueue>> &queues,
+                                const QString &error) {
+            if (panel)
+                panel->showForeignQueues(generation, queues, error);
+        });
     });
     if (auto *waiting = _queueTab->findChild<QLabel *>(QStringLiteral("queueTabWaiting")))
         waiting->deleteLater();

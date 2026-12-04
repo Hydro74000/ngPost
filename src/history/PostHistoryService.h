@@ -60,6 +60,9 @@ public:
 
     using HistorySnapshotCallback = std::function<void(const HistorySnapshot &)>;
     using StatsSnapshotCallback = std::function<void(const StatsSnapshot &)>;
+    //! The other instances' lists, or nothing and why (lot C7b.4).
+    using ForeignQueuesCallback =
+        std::function<void(const std::optional<QList<queue::ForeignQueue>> &, const QString &)>;
     using DetailsCallback =
         std::function<void(bool, const PostHistoryStore::PostDetails &, const QString &)>;
 
@@ -315,6 +318,11 @@ public:
                               QObject *receiver,
                               const StatsSnapshotCallback &callback);
     void requestPostDetails(qint64 postId, QObject *receiver, const DetailsCallback &callback);
+    //! PostHistoryStore::foreignQueues on the worker; @p callback runs on
+    //! @p receiver's thread, never once it is gone.
+    void requestForeignQueues(const QString &localQueueId,
+                              QObject *receiver,
+                              const ForeignQueuesCallback &callback);
 
 signals:
     void error(QString msg);
