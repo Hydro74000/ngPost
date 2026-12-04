@@ -2612,8 +2612,9 @@ void MainWindow::_resetHistoryColumns()
 
 void MainWindow::_onHistoryHeaderContextMenu(const QPoint &pos)
 {
-    if (!_historyTable)
+    if (!_historyTable || !_ngPost)
         return;
+    const auto shutdownHold = _ngPost->holdShutdown(); // through the menu (review 132.1)
 
     QMenu    menu(this);
     QAction *reset = menu.addAction(tr("Reset column widths"));

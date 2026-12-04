@@ -1407,7 +1407,7 @@
 45	src/hmi/MainWindow.cpp	MainWindow::_onHistoryDeleteEntry()
 24	src/hmi/MainWindow.cpp	MainWindow::_onHistoryExportCsv()
 5	src/hmi/MainWindow.cpp	MainWindow::_onHistoryExportInfo()
-11	src/hmi/MainWindow.cpp	MainWindow::_onHistoryHeaderContextMenu( const QPoint & pos)
+12	src/hmi/MainWindow.cpp	MainWindow::_onHistoryHeaderContextMenu( const QPoint & pos)
 5	src/hmi/MainWindow.cpp	MainWindow::_onHistoryNextPage()
 17	src/hmi/MainWindow.cpp	MainWindow::_onHistoryOpenNzb()
 5	src/hmi/MainWindow.cpp	MainWindow::_onHistoryPreviousPage()
