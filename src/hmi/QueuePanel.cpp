@@ -118,22 +118,20 @@ private:
     std::function<bool(int)> _hidden;
 };
 
-//! A hidden row has no place on screen: Qt then takes the top left corner for
-//! it, and a Shift range anchored on a row the filter just hid would start
-//! at the top of the table (review 112.1). While a key or the mouse moves
-//! the selection, and only then, such a row stands for its nearest shown
-//! neighbour toward the current row; elsewhere (repaints, accessibility) it
-//! keeps its empty place (review 113).
+//! The queue's table. Rows may come and go, or be hidden, while a key or
+//! the mouse extends a selection; the range always runs from the post it
+//! started on, wherever it is now, to the post under the pointer or the
+//! current one (reviews 112–118).
 class QueueTableView : public QTableView
 {
 public:
-    explicit QueueTableView(QWidget *parent)
-        : QTableView(parent)
-    {
-        // A release the table never gets (a drag and drop that took the
-        // mouse, a window that grabbed it) still ends a gesture (116.1).
-        qApp->installEventFilter(this);
-    }
+    using QTableView::QTableView;
+
+    //! A hidden row has no place on screen: Qt would take the top left corner
+    //! for it, and a range anchored there would start at the top of the
+    //! table (112.1). While the selection moves, and only then, it stands for
+    //! its nearest shown neighbour toward the current row; elsewhere
+    //! (repaints, accessibility) it keeps its empty place (113).
     QRect visualRect(const QModelIndex &index) const override
     {
         if (!_movingSelection || !index.isValid() || !isRowHidden(index.row()))
@@ -155,80 +153,42 @@ protected:
     }
     void mousePressEvent(QMouseEvent *event) override
     {
-        // The left button selects: rows stay where they are under it. The
-        // right one opens a menu, which gets its release (review 115.1).
-        if (event->button() == Qt::LeftButton) {
-            ++_gestureSerial; // a release seen for an earlier one never ends it (117.1)
-            if (!std::exchange(_pressing, true) && gesture)
-                gesture(true);
+        // Qt keeps where a plain or Ctrl press was made, and drags the
+        // selection from that point; the post pressed there is kept here.
+        if (!(event->modifiers() & Qt::ShiftModifier)) {
+            const QModelIndex pressed = indexAt(event->position().toPoint());
+            _pressedPost = pressed.isValid() ? queueModel()->postIdAt(pressed.row()) : 0;
         }
         const QScopedValueRollback<bool> moving(_movingSelection, true);
         QTableView::mousePressEvent(event);
     }
-    // The window minimized or left, or the table hidden: the release may
-    // never come back to ngPost, the gesture ends here (117.2).
-    void focusOutEvent(QFocusEvent *event) override
-    {
-        endGesture();
-        QTableView::focusOutEvent(event);
-    }
-    void hideEvent(QHideEvent *event) override
-    {
-        endGesture();
-        QTableView::hideEvent(event);
-    }
-    void mouseReleaseEvent(QMouseEvent *event) override
-    {
-        QTableView::mouseReleaseEvent(event);
-        if (event->button() == Qt::LeftButton)
-            endGesture();
-    }
-    void startDrag(Qt::DropActions supportedActions) override
-    {
-        endGesture(); // moving rows, not selecting them: nothing to hold
-        QTableView::startDrag(supportedActions);
-    }
-    bool eventFilter(QObject *watched, QEvent *event) override
-    {
-        if (_pressing && event->type() == QEvent::MouseButtonRelease
-            && static_cast<QMouseEvent *>(event)->button() == Qt::LeftButton) {
-            // After it is handled, and only for the gesture it ends (117.1).
-            const quint64 serial = _gestureSerial;
-            QTimer::singleShot(0, this, [this, serial] {
-                if (serial == _gestureSerial)
-                    endGesture();
-            });
-        }
-        return QTableView::eventFilter(watched, event);
-    }
-    void endGesture()
-    {
-        if (std::exchange(_pressing, false) && gesture)
-            gesture(false);
-    }
     void mouseMoveEvent(QMouseEvent *event) override
     {
         const QScopedValueRollback<bool> moving(_movingSelection, true);
+        const QScopedValueRollback<bool> dragging(_mouseMoving, true);
         QTableView::mouseMoveEvent(event);
     }
-
-public:
-    //! A left-button gesture is going on: Qt selects from where it was
-    //! pressed, so neither the filter nor the queue moves a row under the
-    //! pointer until its release (reviews 114.1, 115.2).
-    bool pressing() const { return _pressing; }
-    std::function<void(bool)> gesture; //!< true when it starts, false when it ends
+    //! Qt selects from the point the mouse was pressed: a row that slid there
+    //! since (one hidden, removed or moved above it) would join the range.
+    //! The range starts from the pressed post itself, wherever it is now;
+    //! gone, only the post under the pointer is taken (114.1, 115.2, 118).
+    void setSelection(const QRect &rect, QItemSelectionModel::SelectionFlags command) override
+    {
+        if (!_mouseMoving || !_pressedPost)
+            return QTableView::setSelection(rect, command);
+        const int row = queueModel()->rowOf(_pressedPost);
+        const QPoint from = row < 0
+            ? rect.bottomRight()
+            : QPoint(rect.left(), visualRect(model()->index(row, 0)).center().y());
+        QTableView::setSelection(QRect(from, rect.bottomRight()), command);
+    }
 
 private:
+    QueueTableModel *queueModel() const { return static_cast<QueueTableModel *>(model()); }
     bool _movingSelection = false;
-    bool _pressing = false;
-    quint64 _gestureSerial = 0;
+    bool _mouseMoving = false;
+    qint64 _pressedPost = 0;
 };
-
-QueueTableView *queueView(QTableView *table)
-{
-    return static_cast<QueueTableView *>(table);
-}
 
 } // namespace
 
@@ -578,8 +538,6 @@ bool QueuePanel::shows(const QueueEntry &entry, const QString &needle) const
 
 void QueuePanel::applyFilter()
 {
-    if (queueView(_table)->pressing())
-        return; // applied once the mouse is released
     const QString needle = _search->text().trimmed();
     int shown = 0;
     bool selectedHidden = false;
@@ -657,13 +615,7 @@ void QueuePanel::updateFilterCounts()
 
 void QueuePanel::buildTable()
 {
-    auto *view = new QueueTableView(this);
-    view->gesture = [this](bool started) {
-        _model->holdRefresh(started);
-        if (!started)
-            applyFilter(); // what it held back
-    };
-    _table = view;
+    _table = new QueueTableView(this);
     for (QAction *action : std::as_const(_actions))
         _table->addAction(action); // their shortcuts work where the posts are
     _table->setModel(_model);

@@ -51,20 +51,9 @@ void QueueTableModel::scheduleRefresh()
     QTimer::singleShot(0, this, &QueueTableModel::refresh);
 }
 
-void QueueTableModel::holdRefresh(bool held)
-{
-    _refreshHeld = held;
-    if (!held && std::exchange(_refreshPending, false))
-        scheduleRefresh();
-}
-
 void QueueTableModel::refresh()
 {
     _refreshScheduled = false;
-    if (_refreshHeld) { // rows stay put under a mouse gesture (review 115.2)
-        _refreshPending = true;
-        return;
-    }
     QList<QueueEntry> next = _queue->snapshot(Domain::Session);
     QList<qint64> oldIds, newIds;
     for (const QueueEntry &e : _rows)

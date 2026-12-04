@@ -105,11 +105,6 @@ public:
     static QString sizeText(qint64 bytes);
     QString detailText(const queue::QueueEntry &entry) const;
 
-    //! While a mouse gesture selects rows, Qt selects from where it was
-    //! pressed: no row is removed, moved or added meanwhile; the refresh held
-    //! back runs once it ends (review 115.2).
-    void holdRefresh(bool held);
-
 public slots:
     void refresh();
 
@@ -136,8 +131,6 @@ private:
     queue::QueueView _view;
     QHash<qint64, Live> _live;
     bool _refreshScheduled = false;
-    bool _refreshHeld = false;    //!< a mouse gesture is going on in the view
-    bool _refreshPending = false; //!< a refresh it held back
     bool _reorderEnabled = true;
     bool _fileDropsEnabled = true;
 };

@@ -925,9 +925,9 @@ private slots:
         QCOMPARE(f.panel->selectedPostIds(), (QList<qint64>{ b })); // never a
     }
 
-    //! A row the filter hides while the mouse drags a selection stays in place
-    //! until the release: no other post takes its place under the pointer and
-    //! into the range (review 114.1).
+    //! A row the filter hides while the mouse drags a selection: the post
+    //! sliding to where it was pressed never joins the range, which runs from
+    //! the pressed post's neighbour (reviews 114.1, 118).
     void aDragSelectionNeverTakesARowThatSlidUnderThePointer()
     {
         Fixture f;
@@ -948,21 +948,23 @@ private slots:
                 .center();
         };
         const QPoint onB = centre(b);
-        QTest::mousePress(table->viewport(), Qt::LeftButton, {}, centre(x));
+        const QPoint pressedAt = centre(x);
+        QTest::mousePress(table->viewport(), Qt::LeftButton, {}, pressedAt);
         QTest::mouseMove(table->viewport(), centre(a));
         QVERIFY(f.queue.setHeld({ x }, false, f.queue.view()).ok());
-        settle(); // x released: the filter waits for the mouse
-        QVERIFY(!table->isRowHidden(f.model()->rowOf(x)));
+        settle(); // x released: hidden at once, c slides where it was pressed
+        QVERIFY(table->isRowHidden(f.model()->rowOf(x)));
+        QCOMPARE(centre(c), pressedAt);
         QTest::mouseMove(table->viewport(), onB);
         QTest::mouseRelease(table->viewport(), Qt::LeftButton, {}, onB);
         settle();
-        QVERIFY(table->isRowHidden(f.model()->rowOf(x)));
         QCOMPARE(f.panel->selectedPostIds(), (QList<qint64>{ b })); // never c
     }
 
-    //! A row the queue removes while the mouse drags a selection stays until
-    //! the release: no other post slides under the pointer (review 115.2).
-    void aRowRemovedDuringADragSelectionWaitsForTheRelease()
+    //! A row the queue removes while the mouse drags a selection: the range
+    //! still runs from the pressed post, wherever it moved, never from the
+    //! post that slid to where it was pressed (reviews 115.2, 118).
+    void aDragSelectionRunsFromThePressedPost()
     {
         Fixture f;
         const qint64 a = f.add(QStringLiteral("a"));
@@ -985,87 +987,14 @@ private slots:
         QTest::mouseMove(table->viewport(), centre(c));
         QCOMPARE(f.panel->selectedPostIds(), (QList<qint64>{ x, b, c }));
         QVERIFY(f.queue.remove({ a }, RemovePolicy::Default, f.queue.view()).ok()); // a ended
+        settle(); // the rows move up at once: b now where x was pressed
+        QCOMPARE(f.model()->rowCount(), 3);
+        QCOMPARE(centre(b), onX);
+        const QPoint onXNow = centre(x);
+        QTest::mouseMove(table->viewport(), onXNow); // back on x, where it is now
+        QTest::mouseRelease(table->viewport(), Qt::LeftButton, {}, onXNow);
         settle();
-        QCOMPARE(f.model()->rowCount(), 4); // held back under the gesture
-        QTest::mouseMove(table->viewport(), onX);
-        QTest::mouseRelease(table->viewport(), Qt::LeftButton, {}, onX);
-        settle();
-        QCOMPARE(f.model()->rowCount(), 3); // applied at the release
         QCOMPARE(f.panel->selectedPostIds(), (QList<qint64>{ x }));
-    }
-
-    //! A release the table never gets (here, over the search field) still
-    //! ends the gesture: nothing stays held back (review 116.1).
-    void aReleaseElsewhereEndsTheGesture()
-    {
-        Fixture f;
-        const qint64 a = f.addAs(QStringLiteral("a"), Origin::Auto);
-        const qint64 x = f.addAs(QStringLiteral("x"), Origin::Auto);
-        f.button(QStringLiteral("queueOrigin_%1").arg(int(Origin::Auto)))->click();
-        f.panel->show();
-        QVERIFY(QTest::qWaitForWindowExposed(f.panel.get()));
-        QTableView *table = f.panel->table();
-        QTest::mousePress(table->viewport(),
-                          Qt::LeftButton,
-                          {},
-                          table->visualRect(f.model()->index(f.model()->rowOf(x), 1)).center());
-        QVERIFY(f.queue.remove({ a }, RemovePolicy::Default, f.queue.view()).ok());
-        settle();
-        QCOMPARE(f.model()->rowCount(), 2); // held back under the gesture
-        QTest::mouseRelease(f.panel->findChild<QLineEdit *>(QStringLiteral("queueSearch")),
-                            Qt::LeftButton);
-        QTRY_COMPARE(f.model()->rowCount(), 1);
-        // The filter works again too.
-        f.button(QStringLiteral("queueOrigin_%1").arg(int(Origin::Quick)))->click();
-        QVERIFY(table->isRowHidden(f.model()->rowOf(x)));
-    }
-
-    //! A release seen for an earlier gesture never ends a new one (117.1); a
-    //! table hidden (its window minimized) ends the gesture (117.2).
-    void aGestureEndsOnlyWithItsOwnReleaseOrWhenHidden()
-    {
-        Fixture f;
-        const qint64 a = f.addAs(QStringLiteral("a"), Origin::Auto);
-        const qint64 x = f.addAs(QStringLiteral("x"), Origin::Auto);
-        const qint64 y = f.addAs(QStringLiteral("y"), Origin::Auto);
-        f.button(QStringLiteral("queueOrigin_%1").arg(int(Origin::Auto)))->click();
-        f.panel->show();
-        QVERIFY(QTest::qWaitForWindowExposed(f.panel.get()));
-        QTableView *table = f.panel->table();
-        const QPoint onX = table->visualRect(f.model()->index(f.model()->rowOf(x), 1)).center();
-        // A click, then at once a new press: the first release's late call
-        // must leave the new gesture alone.
-        QMouseEvent press(QEvent::MouseButtonPress,
-                          onX,
-                          table->viewport()->mapToGlobal(onX),
-                          Qt::LeftButton,
-                          Qt::LeftButton,
-                          {});
-        QMouseEvent release(QEvent::MouseButtonRelease,
-                            onX,
-                            table->viewport()->mapToGlobal(onX),
-                            Qt::LeftButton,
-                            Qt::NoButton,
-                            {});
-        QMouseEvent again(QEvent::MouseButtonPress,
-                          onX,
-                          table->viewport()->mapToGlobal(onX),
-                          Qt::LeftButton,
-                          Qt::LeftButton,
-                          {});
-        QApplication::sendEvent(table->viewport(), &press);
-        QApplication::sendEvent(table->viewport(), &release);
-        QApplication::sendEvent(table->viewport(), &again); // before the event loop runs
-        QVERIFY(f.queue.remove({ a }, RemovePolicy::Default, f.queue.view()).ok());
-        settle();
-        QCOMPARE(f.model()->rowCount(), 3); // still held: the new gesture goes on
-        // Hidden (its window minimized): no release may ever come.
-        f.panel->hide();
-        settle();
-        QCOMPARE(f.model()->rowCount(), 2);
-        QVERIFY(f.queue.remove({ y }, RemovePolicy::Default, f.queue.view()).ok());
-        settle();
-        QCOMPARE(f.model()->rowCount(), 1); // nothing held any more
     }
 
     //! A right click opens the menu, which gets its release: the filter is
