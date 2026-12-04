@@ -136,14 +136,14 @@ public:
     {
         if (!_movingSelection || !index.isValid() || !isRowHidden(index.row()))
             return QTableView::visualRect(index);
-        const int toward = currentIndex().row() >= index.row() ? 1 : -1;
-        for (int step : { toward, -toward })
-            for (int row = index.row() + step; row >= 0 && row < model()->rowCount(); row += step)
-                if (!isRowHidden(row))
-                    return QTableView::visualRect(
-                        model()->index(row, index.column(), index.parent()));
-        return QTableView::visualRect(index);
+        const int shown = shownNear(index.row(), currentIndex().row());
+        return shown < 0 ? QTableView::visualRect(index)
+                         : QTableView::visualRect(model()->index(shown, index.column()));
     }
+    //! The mouse is selecting by dragging: what it selects is left as it is
+    //! until its release (review 119.3).
+    bool dragSelecting() const { return state() == DragSelectingState; }
+    std::function<void()> released; //!< after each left-button release
 
 protected:
     void keyPressEvent(QKeyEvent *event) override
@@ -153,11 +153,14 @@ protected:
     }
     void mousePressEvent(QMouseEvent *event) override
     {
-        // Qt keeps where a plain or Ctrl press was made, and drags the
-        // selection from that point; the post pressed there is kept here.
+        // The post a drag of the mouse selects from. A plain or Ctrl press:
+        // the post pressed, or nothing (an empty place, 119.5). A Shift
+        // press: the row the keyboard was on, where Qt anchors it (119.2).
         if (!(event->modifiers() & Qt::ShiftModifier)) {
             const QModelIndex pressed = indexAt(event->position().toPoint());
             _pressedPost = pressed.isValid() ? queueModel()->postIdAt(pressed.row()) : 0;
+        } else if (currentIndex().isValid()) {
+            _pressedPost = queueModel()->postIdAt(currentIndex().row());
         }
         const QScopedValueRollback<bool> moving(_movingSelection, true);
         QTableView::mousePressEvent(event);
@@ -168,23 +171,60 @@ protected:
         const QScopedValueRollback<bool> dragging(_mouseMoving, true);
         QTableView::mouseMoveEvent(event);
     }
+    void mouseReleaseEvent(QMouseEvent *event) override
+    {
+        QTableView::mouseReleaseEvent(event);
+        if (event->button() == Qt::LeftButton && released)
+            released();
+    }
+    // Minimized, or the focus gone: a release may never come, and Qt's auto
+    // scroll would keep extending the selection (119.4).
+    void hideEvent(QHideEvent *event) override
+    {
+        stopDragSelecting();
+        QTableView::hideEvent(event);
+    }
+    void focusOutEvent(QFocusEvent *event) override
+    {
+        stopDragSelecting();
+        QTableView::focusOutEvent(event);
+    }
     //! Qt selects from the point the mouse was pressed: a row that slid there
-    //! since (one hidden, removed or moved above it) would join the range.
-    //! The range starts from the pressed post itself, wherever it is now;
-    //! gone, only the post under the pointer is taken (114.1, 115.2, 118).
+    //! since would join the range. It starts from the pressed post itself,
+    //! wherever it is now, or its nearest shown neighbour toward the pointer
+    //! if hidden; nothing pressed or gone: the post under the pointer alone
+    //! (114.1, 115.2, 118, 119.1, 119.5).
     void setSelection(const QRect &rect, QItemSelectionModel::SelectionFlags command) override
     {
-        if (!_mouseMoving || !_pressedPost)
+        if (!_mouseMoving)
             return QTableView::setSelection(rect, command);
-        const int row = queueModel()->rowOf(_pressedPost);
+        int row = _pressedPost ? queueModel()->rowOf(_pressedPost) : -1;
+        if (row >= 0 && isRowHidden(row))
+            row = shownNear(row, rowAt(rect.bottom()) < 0 ? row + 1 : rowAt(rect.bottom()));
         const QPoint from = row < 0
             ? rect.bottomRight()
-            : QPoint(rect.left(), visualRect(model()->index(row, 0)).center().y());
+            : QPoint(rect.left(), QTableView::visualRect(model()->index(row, 0)).center().y());
         QTableView::setSelection(QRect(from, rect.bottomRight()), command);
     }
 
 private:
     QueueTableModel *queueModel() const { return static_cast<QueueTableModel *>(model()); }
+    //! The shown row nearest to @p row, looking toward @p toward first.
+    int shownNear(int row, int toward) const
+    {
+        const int first = toward >= row ? 1 : -1;
+        for (int step : { first, -first })
+            for (int r = row + step; r >= 0 && r < model()->rowCount(); r += step)
+                if (!isRowHidden(r))
+                    return r;
+        return -1;
+    }
+    void stopDragSelecting()
+    {
+        stopAutoScroll();
+        if (state() == DragSelectingState)
+            setState(NoState);
+    }
     bool _movingSelection = false;
     bool _mouseMoving = false;
     qint64 _pressedPost = 0;
@@ -572,6 +612,11 @@ void QueuePanel::dropHiddenFromSelection()
     // 111.1). Written back as the current selection: a plain Deselect would
     // freeze a Shift range in progress, which could no longer shrink
     // (108.1, 109.1); the next Shift move recomputes it from its anchor.
+    // While the mouse drags a selection, its release does it: the rewrite
+    // would drop what a Ctrl drag adds to (119.3); hidden, they are no
+    // target meanwhile (selectedPostIds).
+    if (static_cast<QueueTableView *>(_table)->dragSelecting())
+        return;
     QItemSelection kept;
     for (const QModelIndex &idx : _table->selectionModel()->selectedRows())
         if (!_table->isRowHidden(idx.row()))
@@ -615,7 +660,9 @@ void QueuePanel::updateFilterCounts()
 
 void QueuePanel::buildTable()
 {
-    _table = new QueueTableView(this);
+    auto *view = new QueueTableView(this);
+    view->released = [this] { applyFilter(); }; // what a drag left hidden
+    _table = view;
     for (QAction *action : std::as_const(_actions))
         _table->addAction(action); // their shortcuts work where the posts are
     _table->setModel(_model);

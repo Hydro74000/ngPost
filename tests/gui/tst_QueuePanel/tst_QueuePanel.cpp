@@ -26,6 +26,7 @@
 #include <QSortFilterProxyModel>
 #include <QTimer>
 #include <QMimeData>
+#include <QMouseEvent>
 #include <QSettings>
 #include <QSignalSpy>
 #include <QTableView>
@@ -995,6 +996,168 @@ private slots:
         QTest::mouseRelease(table->viewport(), Qt::LeftButton, {}, onXNow);
         settle();
         QCOMPARE(f.panel->selectedPostIds(), (QList<qint64>{ x }));
+    }
+
+    // --- mouse selection while the queue changes (review 119) ---------------------
+
+    //! Sends a mouse event to the table, buttons and keys as given.
+    static void mouseOn(QTableView *table,
+                        QEvent::Type type,
+                        const QPoint &at,
+                        Qt::MouseButtons buttons,
+                        Qt::KeyboardModifiers keys = {})
+    {
+        const Qt::MouseButton button = type == QEvent::MouseMove ? Qt::NoButton : Qt::LeftButton;
+        QMouseEvent event(type, at, table->viewport()->mapToGlobal(at), button, buttons, keys);
+        QApplication::sendEvent(table->viewport(), &event);
+    }
+    static QPoint centreOf(const Fixture &f, qint64 id)
+    {
+        return f.panel->table()
+            ->visualRect(f.model()->index(f.model()->rowOf(id), QueueTableModel::PostColumn))
+            .center();
+    }
+
+    //! Past an anchor the filter hid, the range starts from its neighbour on
+    //! the pointer's side, never the other one (119.1).
+    void aDragPastAHiddenAnchorStartsOnThePointersSide()
+    {
+        Fixture f;
+        const qint64 a = f.add(QStringLiteral("a"));
+        const qint64 x = f.add(QStringLiteral("x"));
+        const qint64 b = f.add(QStringLiteral("b"));
+        const qint64 c = f.add(QStringLiteral("c"));
+        QVERIFY(f.queue.setHeld({ a, x, b, c }, true, f.queue.view()).ok());
+        settle();
+        f.button(QStringLiteral("queueHeldChip"))->click();
+        f.panel->resize(800, 320);
+        f.panel->show();
+        QVERIFY(QTest::qWaitForWindowExposed(f.panel.get()));
+        QTableView *table = f.panel->table();
+        mouseOn(table, QEvent::MouseButtonPress, centreOf(f, x), Qt::LeftButton);
+        mouseOn(table, QEvent::MouseMove, centreOf(f, a), Qt::LeftButton);
+        QVERIFY(f.queue.setHeld({ x }, false, f.queue.view()).ok());
+        settle();                                                          // x hidden
+        mouseOn(table, QEvent::MouseMove, centreOf(f, b), Qt::LeftButton); // straight to b
+        mouseOn(table, QEvent::MouseButtonRelease, centreOf(f, b), Qt::NoButton);
+        settle();
+        QCOMPARE(f.panel->selectedPostIds(), (QList<qint64>{ b }));
+        Q_UNUSED(c)
+    }
+
+    //! A Shift drag starts where the keyboard was, as Qt's Shift anchor (119.2).
+    void aShiftDragStartsWhereTheKeyboardWas()
+    {
+        Fixture f;
+        const qint64 a = f.add(QStringLiteral("a"));
+        const qint64 b = f.add(QStringLiteral("b"));
+        const qint64 c = f.add(QStringLiteral("c"));
+        const qint64 d = f.add(QStringLiteral("d"));
+        f.panel->findChild<QLineEdit *>(QStringLiteral("queueSearch"))
+            ->setText(QStringLiteral("ngpost")); // every row, reordering off
+        f.panel->resize(800, 320);
+        f.panel->show();
+        f.panel->activateWindow();
+        QVERIFY(QTest::qWaitForWindowExposed(f.panel.get()));
+        QTableView *table = f.panel->table();
+        table->setFocus();
+        mouseOn(table, QEvent::MouseButtonPress, centreOf(f, a), Qt::LeftButton);
+        mouseOn(table, QEvent::MouseButtonRelease, centreOf(f, a), Qt::NoButton);
+        QTest::keyClick(table, Qt::Key_Down); // on b
+        QTest::mousePress(table->viewport(), Qt::LeftButton, Qt::ShiftModifier, centreOf(f, c));
+        QCOMPARE(f.panel->selectedPostIds(), (QList<qint64>{ b, c }));
+        QTest::mouseMove(table->viewport(), centreOf(f, d));
+        QTest::mouseRelease(table->viewport(), Qt::LeftButton, Qt::ShiftModifier, centreOf(f, d));
+        QCOMPARE(f.panel->selectedPostIds(), (QList<qint64>{ b, c, d }));
+    }
+
+    //! A Ctrl drag keeps what was selected before it, even when a row it took
+    //! is hidden meanwhile (119.3).
+    void aCtrlDragKeepsTheEarlierSelectionWhenARowHides()
+    {
+        Fixture f;
+        const qint64 a = f.add(QStringLiteral("a"));
+        const qint64 m = f.add(QStringLiteral("m"));
+        const qint64 x = f.add(QStringLiteral("x"));
+        const qint64 b = f.add(QStringLiteral("b"));
+        const qint64 c = f.add(QStringLiteral("c"));
+        QVERIFY(f.queue.setHeld({ a, m, x, b, c }, true, f.queue.view()).ok());
+        settle();
+        f.button(QStringLiteral("queueHeldChip"))->click();
+        f.panel->resize(800, 320);
+        f.panel->show();
+        QVERIFY(QTest::qWaitForWindowExposed(f.panel.get()));
+        QTableView *table = f.panel->table();
+        f.select({ a });
+        mouseOn(table,
+                QEvent::MouseButtonPress,
+                centreOf(f, x),
+                Qt::LeftButton,
+                Qt::ControlModifier);
+        mouseOn(table, QEvent::MouseMove, centreOf(f, b), Qt::LeftButton, Qt::ControlModifier);
+        QCOMPARE(f.panel->selectedPostIds(), (QList<qint64>{ a, x, b }));
+        QVERIFY(f.queue.setHeld({ x }, false, f.queue.view()).ok());
+        settle(); // x hidden in the middle of the drag
+        mouseOn(table, QEvent::MouseMove, centreOf(f, c), Qt::LeftButton, Qt::ControlModifier);
+        mouseOn(table,
+                QEvent::MouseButtonRelease,
+                centreOf(f, c),
+                Qt::NoButton,
+                Qt::ControlModifier);
+        settle();
+        QCOMPARE(f.panel->selectedPostIds(), (QList<qint64>{ a, b, c }));
+        QCOMPARE(table->selectionModel()->selectedRows().size(), 3); // x out, for good
+        Q_UNUSED(m)
+    }
+
+    //! Hidden in the middle of a drag (its window minimized), the table stops
+    //! selecting: a row hidden afterwards leaves the selection at once (119.4).
+    void hidingTheTableStopsItsDragSelection()
+    {
+        Fixture f;
+        const qint64 a = f.add(QStringLiteral("a"));
+        const qint64 b = f.add(QStringLiteral("b"));
+        const qint64 c = f.add(QStringLiteral("c"));
+        QVERIFY(f.queue.setHeld({ a, b, c }, true, f.queue.view()).ok());
+        settle();
+        f.button(QStringLiteral("queueHeldChip"))->click();
+        f.panel->resize(800, 320);
+        f.panel->show();
+        QVERIFY(QTest::qWaitForWindowExposed(f.panel.get()));
+        QTableView *table = f.panel->table();
+        mouseOn(table, QEvent::MouseButtonPress, centreOf(f, a), Qt::LeftButton);
+        mouseOn(table, QEvent::MouseMove, centreOf(f, c), Qt::LeftButton);
+        f.panel->hide(); // no release will come
+        QVERIFY(f.queue.setHeld({ b }, false, f.queue.view()).ok());
+        settle();
+        QCOMPARE(table->selectionModel()->selectedRows().size(), 2); // b out at once
+    }
+
+    //! A press on an empty place selects from nothing: posts appearing there
+    //! afterwards never join the range (119.5).
+    void aPressOnNothingNeverAnchorsOnAPostAppearingThere()
+    {
+        Fixture f;
+        f.add(QStringLiteral("a"));
+        const qint64 c = f.add(QStringLiteral("c"));
+        const qint64 d = f.add(QStringLiteral("d"));
+        const qint64 a = f.queue.order().first();
+        QVERIFY(f.queue.setHeld({ a }, true, f.queue.view()).ok());
+        settle();
+        f.button(QStringLiteral("queueHeldChip"))->click(); // a alone
+        f.panel->resize(800, 320);
+        f.panel->show();
+        QVERIFY(QTest::qWaitForWindowExposed(f.panel.get()));
+        QTableView *table = f.panel->table();
+        const QPoint below = centreOf(f, a) + QPoint(0, table->rowHeight(0));
+        QVERIFY(!table->indexAt(below).isValid());
+        mouseOn(table, QEvent::MouseButtonPress, below, Qt::LeftButton);
+        QVERIFY(f.queue.setHeld({ c, d }, true, f.queue.view()).ok());
+        settle(); // c now where the press was, d below it
+        QCOMPARE(centreOf(f, c), below);
+        mouseOn(table, QEvent::MouseMove, centreOf(f, d), Qt::LeftButton);
+        mouseOn(table, QEvent::MouseButtonRelease, centreOf(f, d), Qt::NoButton);
+        QCOMPARE(f.panel->selectedPostIds(), (QList<qint64>{ d }));
     }
 
     //! A right click opens the menu, which gets its release: the filter is
