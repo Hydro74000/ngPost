@@ -960,6 +960,66 @@ private slots:
         QCOMPARE(f.panel->selectedPostIds(), (QList<qint64>{ b })); // never c
     }
 
+    //! A row the queue removes while the mouse drags a selection stays until
+    //! the release: no other post slides under the pointer (review 115.2).
+    void aRowRemovedDuringADragSelectionWaitsForTheRelease()
+    {
+        Fixture f;
+        const qint64 a = f.add(QStringLiteral("a"));
+        const qint64 x = f.add(QStringLiteral("x"));
+        f.add(QStringLiteral("b"));
+        const qint64 c = f.add(QStringLiteral("c"));
+        f.panel->resize(800, 320);
+        f.panel->show();
+        QVERIFY(QTest::qWaitForWindowExposed(f.panel.get()));
+        QTableView *table = f.panel->table();
+        auto centre = [&](qint64 id) {
+            return table
+                ->visualRect(f.model()->index(f.model()->rowOf(id), QueueTableModel::PostColumn))
+                .center();
+        };
+        const QPoint onX = centre(x);
+        QTest::mousePress(table->viewport(), Qt::LeftButton, {}, onX);
+        QTest::mouseMove(table->viewport(), centre(c));
+        QVERIFY(f.queue.remove({ a }, RemovePolicy::Default, f.queue.view()).ok()); // a ended
+        settle();
+        QCOMPARE(f.model()->rowCount(), 4); // held back under the gesture
+        QTest::mouseMove(table->viewport(), onX);
+        QTest::mouseRelease(table->viewport(), Qt::LeftButton, {}, onX);
+        settle();
+        QCOMPARE(f.model()->rowCount(), 3); // applied at the release
+        QCOMPARE(f.panel->selectedPostIds(), (QList<qint64>{ x }));
+    }
+
+    //! A right click opens the menu, which gets its release: the filter is
+    //! never held back after it (review 115.1).
+    void aRightClickNeverHoldsTheFilterBack()
+    {
+        Fixture f;
+        const qint64 a = f.add(QStringLiteral("a"));
+        const qint64 b = f.add(QStringLiteral("b"));
+        QVERIFY(f.queue.setHeld({ b }, true, f.queue.view()).ok());
+        settle();
+        f.select({ a });
+        f.panel->show();
+        QVERIFY(QTest::qWaitForWindowExposed(f.panel.get()));
+        QTableView *table = f.panel->table();
+        QTimer closer;
+        connect(&closer, &QTimer::timeout, this, [] {
+            if (QWidget *popup = QApplication::activePopupWidget())
+                popup->close();
+        });
+        closer.start(5);
+        QTest::mousePress(table->viewport(),
+                          Qt::RightButton,
+                          {},
+                          table->visualRect(f.model()->index(0, 1)).center());
+        closer.stop();
+        f.button(QStringLiteral("queueHeldChip"))->click(); // no release seen by the table
+        QVERIFY(table->isRowHidden(f.model()->rowOf(a)));
+        QVERIFY(!table->isRowHidden(f.model()->rowOf(b)));
+    }
+
     //! A filter that leaves one target shown lets the commands for one post
     //! apply at once (review 109.2).
     void commandsFollowTheTargetsAFilterLeaves()

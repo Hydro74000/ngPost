@@ -17,6 +17,7 @@
 #include <QLineEdit>
 #include <QMenu>
 #include <QMessageBox>
+#include <QMouseEvent>
 #include <QPushButton>
 #include <QScopeGuard>
 #include <QScopedValueRollback>
@@ -146,16 +147,18 @@ protected:
     }
     void mousePressEvent(QMouseEvent *event) override
     {
-        _pressing = true; // rows stay where they are under the pointer
+        // The left button selects: rows stay where they are under it. The
+        // right one opens a menu, which gets its release (review 115.1).
+        if (event->button() == Qt::LeftButton && !std::exchange(_pressing, true) && gesture)
+            gesture(true);
         const QScopedValueRollback<bool> moving(_movingSelection, true);
         QTableView::mousePressEvent(event);
     }
     void mouseReleaseEvent(QMouseEvent *event) override
     {
         QTableView::mouseReleaseEvent(event);
-        _pressing = false;
-        if (std::exchange(_filterPending, false) && released)
-            released();
+        if (event->button() == Qt::LeftButton && std::exchange(_pressing, false) && gesture)
+            gesture(false);
     }
     void mouseMoveEvent(QMouseEvent *event) override
     {
@@ -164,20 +167,15 @@ protected:
     }
 
 public:
-    //! A mouse gesture is going on: Qt selects from where it was pressed, so
-    //! the filter waits for its release, never hiding a row under the pointer
-    //! (review 114.1).
-    bool deferFilter()
-    {
-        _filterPending = _filterPending || _pressing;
-        return _pressing;
-    }
-    std::function<void()> released; //!< the filter left waiting, applied now
+    //! A left-button gesture is going on: Qt selects from where it was
+    //! pressed, so neither the filter nor the queue moves a row under the
+    //! pointer until its release (reviews 114.1, 115.2).
+    bool pressing() const { return _pressing; }
+    std::function<void(bool)> gesture; //!< true when it starts, false when it ends
 
 private:
     bool _movingSelection = false;
     bool _pressing = false;
-    bool _filterPending = false;
 };
 
 QueueTableView *queueView(QTableView *table)
@@ -533,7 +531,7 @@ bool QueuePanel::shows(const QueueEntry &entry, const QString &needle) const
 
 void QueuePanel::applyFilter()
 {
-    if (queueView(_table)->deferFilter())
+    if (queueView(_table)->pressing())
         return; // applied once the mouse is released
     const QString needle = _search->text().trimmed();
     int shown = 0;
@@ -613,7 +611,11 @@ void QueuePanel::updateFilterCounts()
 void QueuePanel::buildTable()
 {
     auto *view = new QueueTableView(this);
-    view->released = [this] { applyFilter(); };
+    view->gesture = [this](bool started) {
+        _model->holdRefresh(started);
+        if (!started)
+            applyFilter(); // what it held back
+    };
     _table = view;
     for (QAction *action : std::as_const(_actions))
         _table->addAction(action); // their shortcuts work where the posts are
