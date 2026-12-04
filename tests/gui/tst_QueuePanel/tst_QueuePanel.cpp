@@ -824,6 +824,28 @@ private slots:
         QCOMPARE(f.panel->selectedPostIds(), (QList<qint64>{ a }));
     }
 
+    //! A post hidden as it changes (released under "Held") does not come back
+    //! selected when the user clears the filter (review 110.1); meanwhile the
+    //! commands follow the one target left (110.2).
+    void aPostHiddenAsItChangesLeavesTheSelectionWithTheFilter()
+    {
+        Fixture f;
+        const qint64 a = f.add(QStringLiteral("a"));
+        const qint64 b = f.add(QStringLiteral("b"));
+        QVERIFY(f.queue.setHeld({ a, b }, true, f.queue.view()).ok());
+        settle();
+        f.button(QStringLiteral("queueHeldChip"))->click();
+        f.select({ a, b });
+        QVERIFY(!f.panel->action(QueuePanel::Command::Edit)->isEnabled());
+        QVERIFY(f.queue.setHeld({ a }, false, f.queue.view()).ok()); // released: hidden
+        settle();
+        QVERIFY(f.panel->table()->isRowHidden(f.model()->rowOf(a)));
+        QCOMPARE(f.panel->selectedPostIds(), (QList<qint64>{ b }));
+        QVERIFY(f.panel->action(QueuePanel::Command::Edit)->isEnabled()); // one target
+        f.button(QStringLiteral("queueHeldChip"))->click();               // cleared by the user
+        QCOMPARE(f.panel->selectedPostIds(), (QList<qint64>{ b }));
+    }
+
     //! A filter that leaves one target shown lets the commands for one post
     //! apply at once (review 109.2).
     void commandsFollowTheTargetsAFilterLeaves()

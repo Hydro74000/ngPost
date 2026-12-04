@@ -480,22 +480,33 @@ void QueuePanel::applyFilter()
                              ? tr("No post matches")
                              : tr("%1 of %2 shown").arg(shown).arg(_model->rowCount()));
     updateFilterCounts();
-    updateActions(); // fewer targets shown: Open or Duplicate may apply (109.2)
+    // The commands follow: a user's filter deselects what it hides (a
+    // selection change), and a post hidden as it changes comes with a
+    // dataChanged whose updateActions is connected after this (109.2).
 }
 
 void QueuePanel::filterChanged()
 {
-    applyFilter();
-    // What the user's filter hides leaves the selection, for good: it never
-    // comes back selected with the filter cleared (107.1). Done here, while
+    // A row hidden leaves the selection, for good, when the user changes the
+    // filter: hidden before it (as its post changed) or by it. It never comes
+    // back selected with the filter cleared (107.1, 110.1). Done here, while
     // the user is on the filter, never in the middle of a Shift range.
-    QItemSelection hidden;
-    for (const QModelIndex &idx : _table->selectionModel()->selectedRows())
-        if (_table->isRowHidden(idx.row()))
-            hidden.select(_model->index(idx.row(), 0),
-                          _model->index(idx.row(), QueueTableModel::ColumnCount - 1));
-    if (!hidden.isEmpty())
-        _table->selectionModel()->select(hidden, QItemSelectionModel::Deselect);
+    auto hiddenSelected = [this] {
+        QSet<qint64> ids;
+        for (const QModelIndex &idx : _table->selectionModel()->selectedRows())
+            if (_table->isRowHidden(idx.row()))
+                ids.insert(_model->postIdAt(idx.row()));
+        return ids;
+    };
+    QSet<qint64> leaving = hiddenSelected();
+    applyFilter();
+    leaving.unite(hiddenSelected());
+    QItemSelection out;
+    for (qint64 id : std::as_const(leaving))
+        if (const int row = _model->rowOf(id); row >= 0)
+            out.select(_model->index(row, 0), _model->index(row, QueueTableModel::ColumnCount - 1));
+    if (!out.isEmpty())
+        _table->selectionModel()->select(out, QItemSelectionModel::Deselect);
 }
 
 void QueuePanel::updateFilterCounts()
