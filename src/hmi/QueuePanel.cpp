@@ -97,6 +97,7 @@ public:
     {
         if (!(command & (Select | Toggle)))
             return QItemSelectionModel::select(selection, command);
+        ++_selectRequests;
         QItemSelection shown;
         for (const QItemSelectionRange &range : selection) {
             int first = -1;
@@ -113,8 +114,12 @@ public:
         }
         QItemSelectionModel::select(shown, command);
     }
+    //! How many times rows were asked to be selected: a key that asks it is
+    //! a new selection gesture, one that only moves does not (124).
+    quint64 selectRequests() const { return _selectRequests; }
 
 private:
+    quint64 _selectRequests = 0;
     std::function<bool(int)> _hidden;
 };
 
@@ -151,19 +156,23 @@ public:
 protected:
     void keyPressEvent(QKeyEvent *event) override
     {
-        // A key is a new gesture by what it does, not by what it is: one that
-        // moves the current row or changes the selection (arrows, Tab, Space,
-        // Ctrl+A…) may select a post dropped earlier; one that does nothing
-        // (a modifier alone, an arrow at the end) keeps it out (123.1, 123.3).
+        // A key is a new gesture by what it asks, not by what it is: one that
+        // asks rows to be selected may select a post dropped earlier; one that
+        // does not (a modifier alone, an arrow at the end, Ctrl+arrow) keeps it
+        // out (123.1, 123.3, 124.2).
         const QModelIndex before = currentIndex();
-        const QItemSelection selected = selectionModel()->selection();
+        const auto *rows = static_cast<const ShownRowsSelectionModel *>(selectionModel());
+        const quint64 requests = rows->selectRequests();
         {
             const QScopedValueRollback<bool> moving(_movingSelection, true);
             const QScopedValueRollback<bool> keyed(_keySelecting, true);
             QTableView::keyPressEvent(event);
         }
         const bool moved = currentIndex() != before;
-        if ((moved || selectionModel()->selection() != selected) && freshGesture)
+        // Asked rows to be selected (Tab, Space, Ctrl+A, an arrow that
+        // selects), whatever came of it; a move alone (Ctrl+arrow) does not
+        // (124.2, 124.3).
+        if (rows->selectRequests() != requests && freshGesture)
             freshGesture();
         // Qt's anchor, mirrored by post: a move without Shift sets it to the
         // new row; a Shift move keeps it, or, gone from the queue, takes the
@@ -706,7 +715,10 @@ void QueuePanel::buildTable()
 {
     auto *view = new QueueTableView(this);
     view->released = [this] { applyFilter(); }; // what a drag left hidden
-    view->freshGesture = [this] { _dropped.clear(); }; // the user selects anew
+    view->freshGesture = [this] {               // the user selects anew
+        _dropped.clear();
+        updateActions(); // what was out of the targets may be in again (124.1)
+    };
     _table = view;
     for (QAction *action : std::as_const(_actions))
         _table->addAction(action); // their shortcuts work where the posts are

@@ -1274,6 +1274,74 @@ private slots:
         QCOMPARE(f.panel->selectedPostIds(), (QList<qint64>{ a, c, d }));
     }
 
+    //! A key that only moves the current row (Ctrl+arrow) is no new selection:
+    //! a dropped post stays out; Ctrl+A asks for every row, it is (124.2, 124.3).
+    void onlyKeysThatSelectTakeDroppedPostsBack()
+    {
+        Fixture f;
+        const qint64 a = f.add(QStringLiteral("a"));
+        const qint64 b = f.add(QStringLiteral("b"));
+        const qint64 c = f.add(QStringLiteral("c"));
+        const qint64 d = f.add(QStringLiteral("d"));
+        QVERIFY(f.queue.setHeld({ a, b, c, d }, true, f.queue.view()).ok());
+        settle();
+        f.button(QStringLiteral("queueHeldChip"))->click();
+        f.panel->resize(800, 360);
+        f.panel->show();
+        f.panel->activateWindow();
+        QVERIFY(QTest::qWaitForWindowExposed(f.panel.get()));
+        QTableView *table = f.panel->table();
+        table->setFocus();
+        mouseOn(table, QEvent::MouseButtonPress, centreOf(f, a), Qt::LeftButton);
+        mouseOn(table, QEvent::MouseMove, centreOf(f, c), Qt::LeftButton);
+        QVERIFY(f.queue.setHeld({ b }, false, f.queue.view()).ok());
+        settle();
+        QVERIFY(f.queue.setHeld({ b }, true, f.queue.view()).ok());
+        settle(); // b dropped, shown again
+        QTRY_VERIFY(table->hasFocus());
+        const QModelIndex current = table->currentIndex();
+        QTest::keyClick(table, Qt::Key_Down, Qt::ControlModifier);
+        QVERIFY(table->currentIndex() != current);                     // it moved
+        QCOMPARE(f.panel->selectedPostIds(), (QList<qint64>{ a, c })); // b still out
+        QTest::keyClick(table, Qt::Key_A, Qt::ControlModifier);        // every row asked for
+        QCOMPARE(f.panel->selectedPostIds(), (QList<qint64>{ a, b, c, d }));
+        mouseOn(table, QEvent::MouseButtonRelease, centreOf(f, c), Qt::NoButton);
+        settle();
+        QCOMPARE(f.panel->selectedPostIds(), (QList<qint64>{ a, b, c, d }));
+    }
+
+    //! Ctrl+A asks for every row even when the selection already holds them:
+    //! a dropped post shown again is taken back (124.3).
+    void selectAllTakesADroppedPostBackEvenWithNothingToAdd()
+    {
+        Fixture f;
+        const qint64 a = f.add(QStringLiteral("a"));
+        const qint64 b = f.add(QStringLiteral("b"));
+        const qint64 c = f.add(QStringLiteral("c"));
+        QVERIFY(f.queue.setHeld({ a, b, c }, true, f.queue.view()).ok());
+        settle();
+        f.button(QStringLiteral("queueHeldChip"))->click();
+        f.panel->resize(800, 320);
+        f.panel->show();
+        f.panel->activateWindow();
+        QVERIFY(QTest::qWaitForWindowExposed(f.panel.get()));
+        QTableView *table = f.panel->table();
+        table->setFocus();
+        mouseOn(table, QEvent::MouseButtonPress, centreOf(f, a), Qt::LeftButton);
+        mouseOn(table, QEvent::MouseMove, centreOf(f, c), Qt::LeftButton);
+        QVERIFY(f.queue.setHeld({ b }, false, f.queue.view()).ok());
+        settle();
+        QVERIFY(f.queue.setHeld({ b }, true, f.queue.view()).ok());
+        settle(); // b dropped, shown again, still in Qt's range
+        QCOMPARE(f.panel->selectedPostIds(), (QList<qint64>{ a, c }));
+        QTRY_VERIFY(table->hasFocus());
+        QTest::keyClick(table, Qt::Key_A, Qt::ControlModifier);
+        QCOMPARE(f.panel->selectedPostIds(), (QList<qint64>{ a, b, c }));
+        mouseOn(table, QEvent::MouseButtonRelease, centreOf(f, c), Qt::NoButton);
+        settle();
+        QCOMPARE(f.panel->selectedPostIds(), (QList<qint64>{ a, b, c }));
+    }
+
     //! Its anchor gone from the queue, a Shift+arrow starts from the row it
     //! moves from, which a Shift drag then keeps, as Qt does (123.2).
     void aShiftArrowAfterTheAnchorLeftAnchorsWhereItStarts()
@@ -1333,6 +1401,8 @@ private slots:
         QTRY_VERIFY(table->hasFocus());
         QTest::keyClick(table, Qt::Key_Tab); // to the next cell of b
         QCOMPARE(f.panel->selectedPostIds(), (QList<qint64>{ b }));
+        QVERIFY(
+            f.panel->action(QueuePanel::Command::Edit)->isEnabled()); // its commands too (124.1)
         Q_UNUSED(a)
     }
 
