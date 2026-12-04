@@ -9423,6 +9423,10 @@ Its config file under &lt;configDir&gt;/vpn/ and its credentials in the keychain
         <source>Held (%1)</source>
         <translation>Held (%1)</translation>
     </message>
+    <message>
+        <source>Search (Ctrl+F)</source>
+        <translation>Search (Ctrl+F)</translation>
+    </message>
 </context>
 <context>
     <name>QueueTableModel</name>

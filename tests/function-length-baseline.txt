@@ -1792,8 +1792,8 @@
 28	src/hmi/QueueItemDelegate.cpp	paintRank( QPainter * p , const QRect & cell , const QueueEntry & e , int rank , const QColor & fg , bool selected)
 8	src/hmi/QueueItemDelegate.cpp	toneOf( const QueueEntry & e , const QPalette & palette)
 62	src/hmi/QueuePanel.cpp	QueuePanel::QueuePanel( PostQueue * queue , QueueExecutor * executor , QWidget * parent)
-23	src/hmi/QueuePanel.cpp	QueuePanel::applyFilter()
-49	src/hmi/QueuePanel.cpp	QueuePanel::buildFilters()
+35	src/hmi/QueuePanel.cpp	QueuePanel::applyFilter()
+55	src/hmi/QueuePanel.cpp	QueuePanel::buildFilters()
 32	src/hmi/QueuePanel.cpp	QueuePanel::buildHeader()
 41	src/hmi/QueuePanel.cpp	QueuePanel::buildRestoreBanner()
 43	src/hmi/QueuePanel.cpp	QueuePanel::buildTable()
@@ -1801,7 +1801,6 @@
 10	src/hmi/QueuePanel.cpp	QueuePanel::captured( const QList<qint64> & ids) const
 10	src/hmi/QueuePanel.cpp	QueuePanel::confirm( const QString & title , const QString & text) const
 55	src/hmi/QueuePanel.cpp	QueuePanel::createActions()
-12	src/hmi/QueuePanel.cpp	QueuePanel::dropHiddenFromSelection()
 9	src/hmi/QueuePanel.cpp	QueuePanel::filterButton( const QString & name , QHBoxLayout * row)
 4	src/hmi/QueuePanel.cpp	QueuePanel::holdShutdown() const
 5	src/hmi/QueuePanel.cpp	QueuePanel::isFiltered() const

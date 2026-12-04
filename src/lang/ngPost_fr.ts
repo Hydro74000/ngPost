@@ -9446,6 +9446,10 @@ Son fichier de configuration sous &lt;configDir&gt;/vpn/ et ses identifiants dan
         <source>Held (%1)</source>
         <translation>Suspendus (%1)</translation>
     </message>
+    <message>
+        <source>Search (Ctrl+F)</source>
+        <translation>Rechercher (Ctrl+F)</translation>
+    </message>
 </context>
 <context>
     <name>QueueTableModel</name>

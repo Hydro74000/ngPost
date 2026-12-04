@@ -9461,6 +9461,10 @@ Zijn configuratiebestand onder &lt;configDir&gt;/vpn/ en zijn inloggegevens in d
         <source>Held (%1)</source>
         <translation>Vastgehouden (%1)</translation>
     </message>
+    <message>
+        <source>Search (Ctrl+F)</source>
+        <translation>Zoeken (Ctrl+F)</translation>
+    </message>
 </context>
 <context>
     <name>QueueTableModel</name>

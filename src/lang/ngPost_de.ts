@@ -9456,6 +9456,10 @@ Seine Konfigurationsdatei unter &lt;configDir&gt;/vpn/ und seine Zugangsdaten im
         <source>Held (%1)</source>
         <translation>Angehalten (%1)</translation>
     </message>
+    <message>
+        <source>Search (Ctrl+F)</source>
+        <translation>Suchen (Strg+F)</translation>
+    </message>
 </context>
 <context>
     <name>QueueTableModel</name>

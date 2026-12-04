@@ -765,9 +765,33 @@ private slots:
         f.button(QStringLiteral("queueOrigin_%1").arg(int(Origin::Quick)))->click();
         f.panel->table()->selectAll();
         QCOMPARE(f.panel->selectedPostIds(), (QList<qint64>{ b }));
-        QCOMPARE(f.panel->table()->selectionModel()->selectedRows().size(), 1);
         f.button(QStringLiteral("queueOrigin_all"))->click();
         QCOMPARE(f.panel->selectedPostIds(), (QList<qint64>{ b }));
+    }
+
+    //! A Shift range across a hidden row grows and shrinks as the user moves,
+    //! and the hidden row never comes back selected (review 108.1).
+    void aShiftRangeShrinksAcrossAHiddenRow()
+    {
+        Fixture f;
+        const qint64 a = f.addAs(QStringLiteral("a"), Origin::Auto);
+        f.addAs(QStringLiteral("x"), Origin::Quick);
+        const qint64 b = f.addAs(QStringLiteral("b"), Origin::Auto);
+        f.button(QStringLiteral("queueOrigin_%1").arg(int(Origin::Auto)))->click();
+        f.panel->show();
+        f.panel->activateWindow();
+        QVERIFY(QTest::qWaitForWindowExposed(f.panel.get()));
+        QTableView *table = f.panel->table();
+        table->setFocus();
+        table->setCurrentIndex(f.model()->index(f.model()->rowOf(a), QueueTableModel::PostColumn));
+        QCOMPARE(f.panel->selectedPostIds(), (QList<qint64>{ a }));
+        QTest::keyClick(table, Qt::Key_Down, Qt::ShiftModifier);
+        QCOMPARE(f.panel->selectedPostIds(), (QList<qint64>{ a, b }));
+        QTest::keyClick(table, Qt::Key_Up, Qt::ShiftModifier);
+        QCOMPARE(f.panel->selectedPostIds(), (QList<qint64>{ a }));
+        QTest::keyClick(table, Qt::Key_Down, Qt::ShiftModifier);
+        f.button(QStringLiteral("queueOrigin_all"))->click(); // x shown again, unselected
+        QCOMPARE(f.panel->selectedPostIds(), (QList<qint64>{ a, b }));
     }
 
     //! The queue's shortcuts are the table's: Enter or Ctrl+D typed in the

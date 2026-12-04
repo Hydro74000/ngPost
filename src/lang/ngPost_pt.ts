@@ -9456,6 +9456,10 @@ O seu ficheiro de configuração em &lt;configDir&gt;/vpn/ e as suas credenciais
         <source>Held (%1)</source>
         <translation>Retidas (%1)</translation>
     </message>
+    <message>
+        <source>Search (Ctrl+F)</source>
+        <translation>Pesquisar (Ctrl+F)</translation>
+    </message>
 </context>
 <context>
     <name>QueueTableModel</name>

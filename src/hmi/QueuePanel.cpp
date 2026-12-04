@@ -351,8 +351,14 @@ void QueuePanel::buildFilters()
     _search = new QLineEdit(this);
     _search->setObjectName(QStringLiteral("queueSearch"));
     _search->setClearButtonEnabled(true);
+#ifdef Q_OS_MACOS
+    // ⌘F there; elsewhere the translated "Ctrl+F" ("Strg+F"), Qt's own
+    // modifier names not being in ngPost's catalogs (review 108.2).
     _search->setPlaceholderText(
         tr("Search (%1)").arg(QKeySequence(QKeySequence::Find).toString(QKeySequence::NativeText)));
+#else
+    _search->setPlaceholderText(tr("Search (Ctrl+F)"));
+#endif
     _search->setMaximumWidth(QFontMetrics(font()).horizontalAdvance(QLatin1Char('x')) * 28);
     connect(_search, &QLineEdit::textChanged, this, &QueuePanel::applyFilter);
     row->addWidget(_search);
@@ -416,14 +422,26 @@ void QueuePanel::applyFilter()
 {
     const QString needle = _search->text().trimmed();
     int shown = 0;
+    // A hidden row may stay in a selection range (Ctrl+A, Shift): it is never
+    // a target (selectedPostIds), and leaves the selection only once shown
+    // again, so a Shift range in progress still shrinks (reviews 107.1, 108.1).
+    QSet<qint64> hiddenNow;
+    QItemSelection reappearing;
     for (int row = 0; row < _model->rowCount(); ++row) {
         const QueueEntry *entry = _model->entryAt(row);
         const bool show = entry && shows(*entry, needle);
         _table->setRowHidden(row, !show);
         shown += show ? 1 : 0;
+        const qint64 id = _model->postIdAt(row);
+        if (!show)
+            hiddenNow.insert(id);
+        else if (_hiddenIds.contains(id) && _table->selectionModel()->isRowSelected(row, {}))
+            reappearing.select(_model->index(row, 0),
+                               _model->index(row, QueueTableModel::ColumnCount - 1));
     }
-    // Hidden rows leave the selection, and never come back with the filter.
-    dropHiddenFromSelection();
+    _hiddenIds = hiddenNow;
+    if (!reappearing.isEmpty())
+        _table->selectionModel()->select(reappearing, QItemSelectionModel::Deselect);
     const bool filtered = isFiltered();
     // Where a drop lands among hidden rows is ambiguous: no drag and drop.
     _model->setReorderEnabled(!filtered);
@@ -501,10 +519,10 @@ void QueuePanel::buildTable()
     _table->setColumnWidth(QueueTableModel::SizeColumn,
                            fm.horizontalAdvance(QueueTableModel::sizeText(999LL << 30)) + 24);
     connect(_table, &QWidget::customContextMenuRequested, this, &QueuePanel::showContextMenu);
-    connect(_table->selectionModel(), &QItemSelectionModel::selectionChanged, this, [this] {
-        dropHiddenFromSelection();
-        updateActions();
-    });
+    connect(_table->selectionModel(),
+            &QItemSelectionModel::selectionChanged,
+            this,
+            &QueuePanel::updateActions);
     connect(_table, &QAbstractItemView::doubleClicked, this, [this] {
         trigger(_actions[Command::Resolve]->isEnabled() ? Command::Resolve : Command::Edit);
     });
@@ -525,19 +543,6 @@ QList<qint64> QueuePanel::selectedPostIds() const
         if (!_table->isRowHidden(row)) // Ctrl+A selects them too (review 107.1)
             ids << _model->postIdAt(row);
     return ids;
-}
-
-void QueuePanel::dropHiddenFromSelection()
-{
-    // A row hidden by the filter never stays selected: it would come back
-    // selected with the filter cleared, and a command could take it (107.1).
-    QItemSelection hidden;
-    for (const QModelIndex &idx : _table->selectionModel()->selectedRows())
-        if (_table->isRowHidden(idx.row()))
-            hidden.select(_model->index(idx.row(), 0),
-                          _model->index(idx.row(), QueueTableModel::ColumnCount - 1));
-    if (!hidden.isEmpty())
-        _table->selectionModel()->select(hidden, QItemSelectionModel::Deselect);
 }
 
 void QueuePanel::selectPosts(const QList<qint64> &postIds)
