@@ -146,8 +146,16 @@ protected:
     }
     void mousePressEvent(QMouseEvent *event) override
     {
+        _pressing = true; // rows stay where they are under the pointer
         const QScopedValueRollback<bool> moving(_movingSelection, true);
         QTableView::mousePressEvent(event);
+    }
+    void mouseReleaseEvent(QMouseEvent *event) override
+    {
+        QTableView::mouseReleaseEvent(event);
+        _pressing = false;
+        if (std::exchange(_filterPending, false) && released)
+            released();
     }
     void mouseMoveEvent(QMouseEvent *event) override
     {
@@ -155,9 +163,27 @@ protected:
         QTableView::mouseMoveEvent(event);
     }
 
+public:
+    //! A mouse gesture is going on: Qt selects from where it was pressed, so
+    //! the filter waits for its release, never hiding a row under the pointer
+    //! (review 114.1).
+    bool deferFilter()
+    {
+        _filterPending = _filterPending || _pressing;
+        return _pressing;
+    }
+    std::function<void()> released; //!< the filter left waiting, applied now
+
 private:
     bool _movingSelection = false;
+    bool _pressing = false;
+    bool _filterPending = false;
 };
+
+QueueTableView *queueView(QTableView *table)
+{
+    return static_cast<QueueTableView *>(table);
+}
 
 } // namespace
 
@@ -507,6 +533,8 @@ bool QueuePanel::shows(const QueueEntry &entry, const QString &needle) const
 
 void QueuePanel::applyFilter()
 {
+    if (queueView(_table)->deferFilter())
+        return; // applied once the mouse is released
     const QString needle = _search->text().trimmed();
     int shown = 0;
     bool selectedHidden = false;
@@ -584,7 +612,9 @@ void QueuePanel::updateFilterCounts()
 
 void QueuePanel::buildTable()
 {
-    _table = new QueueTableView(this);
+    auto *view = new QueueTableView(this);
+    view->released = [this] { applyFilter(); };
+    _table = view;
     for (QAction *action : std::as_const(_actions))
         _table->addAction(action); // their shortcuts work where the posts are
     _table->setModel(_model);

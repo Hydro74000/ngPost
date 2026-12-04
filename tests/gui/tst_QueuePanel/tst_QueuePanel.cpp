@@ -925,6 +925,41 @@ private slots:
         QCOMPARE(f.panel->selectedPostIds(), (QList<qint64>{ b })); // never a
     }
 
+    //! A row the filter hides while the mouse drags a selection stays in place
+    //! until the release: no other post takes its place under the pointer and
+    //! into the range (review 114.1).
+    void aDragSelectionNeverTakesARowThatSlidUnderThePointer()
+    {
+        Fixture f;
+        const qint64 a = f.add(QStringLiteral("a"));
+        const qint64 b = f.add(QStringLiteral("b"));
+        const qint64 x = f.add(QStringLiteral("x"));
+        const qint64 c = f.add(QStringLiteral("c"));
+        QVERIFY(f.queue.setHeld({ a, b, x, c }, true, f.queue.view()).ok());
+        settle();
+        f.button(QStringLiteral("queueHeldChip"))->click();
+        f.panel->resize(800, 320);
+        f.panel->show();
+        QVERIFY(QTest::qWaitForWindowExposed(f.panel.get()));
+        QTableView *table = f.panel->table();
+        auto centre = [&](qint64 id) {
+            return table
+                ->visualRect(f.model()->index(f.model()->rowOf(id), QueueTableModel::PostColumn))
+                .center();
+        };
+        const QPoint onB = centre(b);
+        QTest::mousePress(table->viewport(), Qt::LeftButton, {}, centre(x));
+        QTest::mouseMove(table->viewport(), centre(a));
+        QVERIFY(f.queue.setHeld({ x }, false, f.queue.view()).ok());
+        settle(); // x released: the filter waits for the mouse
+        QVERIFY(!table->isRowHidden(f.model()->rowOf(x)));
+        QTest::mouseMove(table->viewport(), onB);
+        QTest::mouseRelease(table->viewport(), Qt::LeftButton, {}, onB);
+        settle();
+        QVERIFY(table->isRowHidden(f.model()->rowOf(x)));
+        QCOMPARE(f.panel->selectedPostIds(), (QList<qint64>{ b })); // never c
+    }
+
     //! A filter that leaves one target shown lets the commands for one post
     //! apply at once (review 109.2).
     void commandsFollowTheTargetsAFilterLeaves()
