@@ -1422,6 +1422,104 @@ private slots:
         }
     }
 
+    //! The key held since before a menu opened chooses nothing in it, however
+    //! the platform reports its next press (Windows sends a fresh one when a
+    //! modifier is pressed meanwhile), until the menu sees it released (143.1).
+    void aKeyHeldSinceBeforeAMenuChoosesNothingInIt()
+    {
+        Fixture f;
+        QList<qint64> ids;
+        for (int i = 0; i < 13; ++i)
+            ids << f.add(QStringLiteral("p%1").arg(i));
+        f.select({ ids[2] });
+        QVERIFY(f.enabled(QueuePanel::Command::Top));
+        QTableView *table = f.panel->table();
+        table->selectionModel()->setCurrentIndex(f.model()->index(3, 1),
+                                                 QItemSelectionModel::NoUpdate);
+        QTest::keyPress(table, Qt::Key_Return); // unfolds, held down
+        settle();
+        QCOMPARE(f.shown().size(), 13);
+        QList<qint64> unmoved;
+        QTimer pick;
+        connect(&pick, &QTimer::timeout, this, [&] {
+            auto *menu = qobject_cast<QMenu *>(QApplication::activePopupWidget());
+            if (!menu)
+                return;
+            pick.stop();
+            const auto closing = qScopeGuard([menu] { menu->close(); });
+            QMenu *move = nullptr;
+            for (QAction *action : menu->actions())
+                if (action->menu())
+                    move = action->menu();
+            QVERIFY(move);
+            move->setActiveAction(f.panel->action(QueuePanel::Command::Top));
+            QKeyEvent fresh(QEvent::KeyPress,
+                            Qt::Key_Return,
+                            Qt::ShiftModifier,
+                            QStringLiteral("\\r"));
+            QApplication::sendEvent(move, &fresh);
+            unmoved = f.queue.order();
+            QKeyEvent release(QEvent::KeyRelease,
+                              Qt::Key_Return,
+                              Qt::NoModifier,
+                              QStringLiteral("\\r"));
+            QApplication::sendEvent(move, &release);
+            QKeyEvent chosen(QEvent::KeyPress,
+                             Qt::Key_Return,
+                             Qt::NoModifier,
+                             QStringLiteral("\\r"));
+            QApplication::sendEvent(move, &chosen); // pressed for the menu, the witness
+        });
+        pick.start(5);
+        emit table->customContextMenuRequested(table->visualRect(f.model()->index(2, 1)).center());
+        settle();
+        QCOMPARE(unmoved, ids); // nothing moved while it was held
+        QCOMPARE(f.queue.order().first(), ids[2]);
+    }
+
+    //! Released elsewhere, the key that unfolded is a key of its own when
+    //! pressed again: its repeats act as a press's do (143.2).
+    void aFreshPressAfterAReleaseElsewhereIsAKeyOfItsOwn()
+    {
+        Fixture f;
+        QList<qint64> ids;
+        for (int i = 0; i < 13; ++i)
+            ids << f.add(QStringLiteral("p%1").arg(i));
+        f.panel->show();
+        f.panel->activateWindow();
+        QVERIFY(QTest::qWaitForWindowActive(f.panel.get()));
+        f.select({ ids[0] });
+        QTableView *table = f.panel->table();
+        table->setFocus();
+        table->selectionModel()->setCurrentIndex(f.model()->index(3, 1),
+                                                 QItemSelectionModel::NoUpdate);
+        QTest::keyPress(table, Qt::Key_Space); // unfolds; its release goes elsewhere
+        settle();
+        QCOMPARE(f.shown().size(), 13);
+        table->selectionModel()->setCurrentIndex(f.model()->index(5, 1),
+                                                 QItemSelectionModel::NoUpdate);
+        QTest::keyPress(table, Qt::Key_Space); // pressed anew: holds
+        settle();
+        QVERIFY(f.queue.find(ids[0])->held);
+        if (!qt_sendShortcutOverrideEvent(table,
+                                          0,
+                                          Qt::Key_Space,
+                                          {},
+                                          QStringLiteral(" "),
+                                          true,
+                                          1)) {
+            QKeyEvent repeat(QEvent::KeyPress,
+                             Qt::Key_Space,
+                             Qt::NoModifier,
+                             QStringLiteral(" "),
+                             true);
+            QApplication::sendEvent(table, &repeat);
+        }
+        settle();
+        QVERIFY(!f.queue.find(ids[0])->held); // its repeat acts too, as a press's does
+        QTest::keyRelease(table, Qt::Key_Space);
+    }
+
     //! The guard on the key that unfolded ends once that key leaves: pressed
     //! anew, or its release gone elsewhere with the focus (141.2).
     void theUnfoldingKeyGuardEndsWhenTheKeyLeaves()

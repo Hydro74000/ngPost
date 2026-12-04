@@ -1841,7 +1841,7 @@
 5	src/hmi/QueuePanel.cpp	QueuePanel::setTabbed()
 13	src/hmi/QueuePanel.cpp	QueuePanel::setUnavailable( const QList<Command> & commands)
 11	src/hmi/QueuePanel.cpp	QueuePanel::showBlocked()
-49	src/hmi/QueuePanel.cpp	QueuePanel::showContextMenu( const QPoint & pos)
+52	src/hmi/QueuePanel.cpp	QueuePanel::showContextMenu( const QPoint & pos)
 17	src/hmi/QueuePanel.cpp	QueuePanel::showDomain( Domain domain)
 8	src/hmi/QueuePanel.cpp	QueuePanel::showEvent( QShowEvent * event)
 12	src/hmi/QueuePanel.cpp	QueuePanel::showForeignQueues( int generation , const std :: optional<QList<ForeignQueue>> & queues , const QString & error)
@@ -1860,7 +1860,7 @@
 20	src/hmi/QueuePanel.cpp	QueuePanel::updateFooter()
 1	src/hmi/QueuePanel.cpp	QueueTableView::anchorInQueue() const
 1	src/hmi/QueuePanel.cpp	QueueTableView::dragSelecting() const
-13	src/hmi/QueuePanel.cpp	QueueTableView::event( QEvent * event)
+17	src/hmi/QueuePanel.cpp	QueueTableView::event( QEvent * event)
 9	src/hmi/QueuePanel.cpp	QueueTableView::focusOutEvent( QFocusEvent * event)
 6	src/hmi/QueuePanel.cpp	QueueTableView::hideEvent( QHideEvent * event)
 35	src/hmi/QueuePanel.cpp	QueueTableView::keyPressEvent( QKeyEvent * event)
@@ -1875,9 +1875,11 @@
 12	src/hmi/QueuePanel.cpp	QueueTableView::setSelection( const QRect & rect , QItemSelectionModel :: SelectionFlags command)
 9	src/hmi/QueuePanel.cpp	QueueTableView::shownNear( int row , int toward) const
 9	src/hmi/QueuePanel.cpp	QueueTableView::stopDragSelecting()
+1	src/hmi/QueuePanel.cpp	QueueTableView::unfoldingKey() const
 8	src/hmi/QueuePanel.cpp	QueueTableView::unfolds( const QKeyEvent * event) const
 8	src/hmi/QueuePanel.cpp	QueueTableView::visualRect( const QModelIndex & index) const
-12	src/hmi/QueuePanel.cpp	RepeatsIgnored::eventFilter( QObject * watched , QEvent * event)
+5	src/hmi/QueuePanel.cpp	RepeatsIgnored::RepeatsIgnored( QObject * menu , std :: shared_ptr<int> held)
+16	src/hmi/QueuePanel.cpp	RepeatsIgnored::eventFilter( QObject * watched , QEvent * event)
 7	src/hmi/QueuePanel.cpp	ShownRowsSelectionModel::ShownRowsSelectionModel( QAbstractItemModel * model , std :: function<bool(int)> hidden , QObject * parent)
 22	src/hmi/QueuePanel.cpp	ShownRowsSelectionModel::select( const QItemSelection & selection , SelectionFlags command)
 32	src/hmi/QueuePanel.cpp	commandError( const QueueCommandResult & result)

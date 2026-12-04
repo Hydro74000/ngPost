@@ -129,24 +129,38 @@ private:
     std::function<bool(int)> _hidden;
 };
 
-//! A key held down before a menu opened sends it repeats: none of them is a
-//! choice made in it (review 141.1).
+//! A key held down before a menu opened chooses nothing in it: neither its
+//! repeats, nor, until the menu sees it released, any press of it, however
+//! the platform reports one (a modifier pressed meanwhile makes Windows send a
+//! fresh press, review 143.1). No command's shortcut fires on them either,
+//! their shortcut override being taken (141.1, 142.1).
 class RepeatsIgnored : public QObject
 {
 public:
-    using QObject::QObject;
+    RepeatsIgnored(QObject *menu, std::shared_ptr<int> held)
+        : QObject(menu)
+        , _held(std::move(held))
+    {
+    }
     bool eventFilter(QObject *watched, QEvent *event) override
     {
-        // Its shortcut override taken too: no command's shortcut fires on a
-        // repeat while the menu is open, the menu having the focus (142.1).
-        const bool key = event->type() == QEvent::KeyPress
-            || event->type() == QEvent::ShortcutOverride;
-        if (key && static_cast<QKeyEvent *>(event)->isAutoRepeat()) {
-            event->accept();
-            return true;
+        const QEvent::Type type = event->type();
+        if (type == QEvent::KeyPress || type == QEvent::ShortcutOverride
+            || type == QEvent::KeyRelease) {
+            const auto *key = static_cast<QKeyEvent *>(event);
+            if (type == QEvent::KeyRelease) {
+                if (!key->isAutoRepeat() && key->key() == *_held)
+                    *_held = 0; // released: its next press is one for the menu
+            } else if (key->isAutoRepeat() || (*_held != 0 && key->key() == *_held)) {
+                event->accept();
+                return true;
+            }
         }
         return QObject::eventFilter(watched, event);
     }
+
+private:
+    std::shared_ptr<int> _held; //!< shared by a menu and its submenus
 };
 
 //! The queue's table. Rows may come and go, or be hidden, while a key or
@@ -180,6 +194,8 @@ public:
     std::function<void()> freshGesture; //!< a new left press: the user selects anew
     std::function<bool(int)> foldHead;  //!< the row sums up a folded run (lot C7b.5)
     std::function<void(int)> unfoldRow; //!< shows the run that row sums up
+    //! The key that unfolded a run, still held down; 0 otherwise.
+    int unfoldingKey() const { return _unfoldingKey; }
 
 protected:
     //! On a folded run's row, Enter, Space or Right shows its posts.
@@ -203,6 +219,10 @@ protected:
         // which would act on a selection the summary row is not (139.2).
         if (event->type() == QEvent::ShortcutOverride) {
             const auto *key = static_cast<QKeyEvent *>(event);
+            // Pressed anew, released elsewhere (a menu, 143.2): a shortcut may
+            // take this press before keyPressEvent() sees it.
+            if (!key->isAutoRepeat() && key->key() == _unfoldingKey)
+                _unfoldingKey = 0;
             if (unfolds(key) || repeatsUnfolding(key)) {
                 event->accept();
                 return true;
@@ -1543,7 +1563,9 @@ void QueuePanel::showContextMenu(const QPoint &pos)
     if (const QModelIndex at = _table->indexAt(pos); at.isValid() && isFoldHead(at.row())) {
         const QList<qint64> run = _folds.value(_model->postIdAt(at.row())).ids;
         QMenu menu(this);
-        menu.installEventFilter(new RepeatsIgnored(&menu));
+        menu.installEventFilter(new RepeatsIgnored(
+            &menu,
+            std::make_shared<int>(static_cast<QueueTableView *>(_table)->unfoldingKey())));
         int chosen = 0; // 1 show, 2 show and select
         connect(menu.addAction(tr("Show them")), &QAction::triggered, &menu, [&chosen] {
             chosen = 1;
@@ -1560,7 +1582,8 @@ void QueuePanel::showContextMenu(const QPoint &pos)
     if (selectedPostIds().isEmpty())
         return;
     QMenu menu(this);
-    menu.installEventFilter(new RepeatsIgnored(&menu));
+    const auto held = std::make_shared<int>(static_cast<QueueTableView *>(_table)->unfoldingKey());
+    menu.installEventFilter(new RepeatsIgnored(&menu, held));
     menu.addAction(_actions[Command::PostNow]);
     menu.addAction(_actions[Command::PostNext]);
     menu.addSeparator();
@@ -1568,7 +1591,7 @@ void QueuePanel::showContextMenu(const QPoint &pos)
     if (_actions[Command::Resolve]->isEnabled())
         menu.addAction(_actions[Command::Resolve]);
     QMenu *move = menu.addMenu(tr("Move"));
-    move->installEventFilter(new RepeatsIgnored(move)); // a menu of its own (142.2)
+    move->installEventFilter(new RepeatsIgnored(move, held)); // a menu of its own (142.2)
     for (Command c : { Command::Top, Command::Up, Command::Down, Command::Bottom })
         move->addAction(_actions[c]);
     menu.addSeparator();
