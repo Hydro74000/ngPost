@@ -1127,10 +1127,70 @@ private slots:
         QTableView *table = f.panel->table();
         mouseOn(table, QEvent::MouseButtonPress, centreOf(f, a), Qt::LeftButton);
         mouseOn(table, QEvent::MouseMove, centreOf(f, c), Qt::LeftButton);
-        f.panel->hide(); // no release will come
         QVERIFY(f.queue.setHeld({ b }, false, f.queue.view()).ok());
+        settle(); // b hidden in the middle of the drag: left for its end
+        QCOMPARE(table->selectionModel()->selectedRows().size(), 3);
+        QCOMPARE(f.panel->selectedPostIds(), (QList<qint64>{ a, c })); // no target meanwhile
+        f.panel->hide(); // no release will come: the drag ends here (120.3)
+        QCOMPARE(table->selectionModel()->selectedRows().size(), 2);
+    }
+
+    //! A post hidden and shown again during a drag does not come back selected
+    //! at its end, nor is it a target meanwhile (120.1).
+    void aPostHiddenAndShownDuringADragLeavesTheSelection()
+    {
+        Fixture f;
+        const qint64 a = f.add(QStringLiteral("a"));
+        const qint64 b = f.add(QStringLiteral("b"));
+        const qint64 c = f.add(QStringLiteral("c"));
+        QVERIFY(f.queue.setHeld({ a, b, c }, true, f.queue.view()).ok());
         settle();
-        QCOMPARE(table->selectionModel()->selectedRows().size(), 2); // b out at once
+        f.button(QStringLiteral("queueHeldChip"))->click();
+        f.panel->resize(800, 320);
+        f.panel->show();
+        QVERIFY(QTest::qWaitForWindowExposed(f.panel.get()));
+        QTableView *table = f.panel->table();
+        mouseOn(table, QEvent::MouseButtonPress, centreOf(f, a), Qt::LeftButton);
+        mouseOn(table, QEvent::MouseMove, centreOf(f, c), Qt::LeftButton);
+        QCOMPARE(f.panel->selectedPostIds(), (QList<qint64>{ a, b, c }));
+        QVERIFY(f.queue.setHeld({ b }, false, f.queue.view()).ok());
+        settle(); // hidden
+        QVERIFY(f.queue.setHeld({ b }, true, f.queue.view()).ok());
+        settle(); // shown again, before the release
+        QVERIFY(!table->isRowHidden(f.model()->rowOf(b)));
+        QCOMPARE(f.panel->selectedPostIds(), (QList<qint64>{ a, c })); // no target meanwhile
+        mouseOn(table, QEvent::MouseButtonRelease, centreOf(f, c), Qt::NoButton);
+        settle();
+        QCOMPARE(f.panel->selectedPostIds(), (QList<qint64>{ a, c }));
+        QCOMPARE(table->selectionModel()->selectedRows().size(), 2);
+    }
+
+    //! After Shift+arrow, Qt keeps its anchor: a Shift drag extends that range
+    //! (120.2).
+    void aShiftDragAfterShiftArrowKeepsQtsAnchor()
+    {
+        Fixture f;
+        const qint64 a = f.add(QStringLiteral("a"));
+        const qint64 b = f.add(QStringLiteral("b"));
+        const qint64 c = f.add(QStringLiteral("c"));
+        const qint64 d = f.add(QStringLiteral("d"));
+        f.panel->findChild<QLineEdit *>(QStringLiteral("queueSearch"))
+            ->setText(QStringLiteral("ngpost")); // every row, reordering off
+        f.panel->resize(800, 320);
+        f.panel->show();
+        f.panel->activateWindow();
+        QVERIFY(QTest::qWaitForWindowExposed(f.panel.get()));
+        QTableView *table = f.panel->table();
+        table->setFocus();
+        mouseOn(table, QEvent::MouseButtonPress, centreOf(f, a), Qt::LeftButton);
+        mouseOn(table, QEvent::MouseButtonRelease, centreOf(f, a), Qt::NoButton);
+        QTest::keyClick(table, Qt::Key_Down, Qt::ShiftModifier);
+        QCOMPARE(f.panel->selectedPostIds(), (QList<qint64>{ a, b }));
+        QTest::mousePress(table->viewport(), Qt::LeftButton, Qt::ShiftModifier, centreOf(f, c));
+        QCOMPARE(f.panel->selectedPostIds(), (QList<qint64>{ a, b, c }));
+        QTest::mouseMove(table->viewport(), centreOf(f, d));
+        QTest::mouseRelease(table->viewport(), Qt::LeftButton, Qt::ShiftModifier, centreOf(f, d));
+        QCOMPARE(f.panel->selectedPostIds(), (QList<qint64>{ a, b, c, d }));
     }
 
     //! A press on an empty place selects from nothing: posts appearing there

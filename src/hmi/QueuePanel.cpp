@@ -148,8 +148,19 @@ public:
 protected:
     void keyPressEvent(QKeyEvent *event) override
     {
-        const QScopedValueRollback<bool> moving(_movingSelection, true);
-        QTableView::keyPressEvent(event);
+        const QModelIndex before = currentIndex();
+        {
+            const QScopedValueRollback<bool> moving(_movingSelection, true);
+            QTableView::keyPressEvent(event);
+        }
+        // Qt's anchor, mirrored by post: a move without Shift sets it to the
+        // new row; a Shift move keeps it (120.2).
+        if (currentIndex() != before && currentIndex().isValid()) {
+            if (!(event->modifiers() & Qt::ShiftModifier))
+                _anchorPost = postAt(currentIndex());
+            else if (!_anchorPost && before.isValid())
+                _anchorPost = postAt(before);
+        }
     }
     void mousePressEvent(QMouseEvent *event) override
     {
@@ -157,10 +168,10 @@ protected:
         // the post pressed, or nothing (an empty place, 119.5). A Shift
         // press: the row the keyboard was on, where Qt anchors it (119.2).
         if (!(event->modifiers() & Qt::ShiftModifier)) {
-            const QModelIndex pressed = indexAt(event->position().toPoint());
-            _pressedPost = pressed.isValid() ? queueModel()->postIdAt(pressed.row()) : 0;
-        } else if (currentIndex().isValid()) {
-            _pressedPost = queueModel()->postIdAt(currentIndex().row());
+            _pressedPost = postAt(indexAt(event->position().toPoint()));
+            _anchorPost = _pressedPost; // Qt's anchor too
+        } else {
+            _pressedPost = _anchorPost ? _anchorPost : postAt(currentIndex());
         }
         const QScopedValueRollback<bool> moving(_movingSelection, true);
         QTableView::mousePressEvent(event);
@@ -209,6 +220,10 @@ protected:
 
 private:
     QueueTableModel *queueModel() const { return static_cast<QueueTableModel *>(model()); }
+    qint64 postAt(const QModelIndex &index) const
+    {
+        return index.isValid() ? queueModel()->postIdAt(index.row()) : 0;
+    }
     //! The shown row nearest to @p row, looking toward @p toward first.
     int shownNear(int row, int toward) const
     {
@@ -222,12 +237,16 @@ private:
     void stopDragSelecting()
     {
         stopAutoScroll();
-        if (state() == DragSelectingState)
-            setState(NoState);
+        if (state() != DragSelectingState)
+            return;
+        setState(NoState);
+        if (released)
+            released(); // what it left waiting, now (120.3)
     }
     bool _movingSelection = false;
     bool _mouseMoving = false;
     qint64 _pressedPost = 0;
+    qint64 _anchorPost = 0; //!< the post Qt anchors a Shift range on
 };
 
 } // namespace
@@ -589,7 +608,7 @@ void QueuePanel::applyFilter()
         selectedHidden = selectedHidden
             || (!show && _table->selectionModel()->isRowSelected(row, {}));
     }
-    if (selectedHidden)
+    if (selectedHidden || !_hiddenDuringDrag.isEmpty())
         dropHiddenFromSelection();
     const bool filtered = isFiltered();
     // Where a drop lands among hidden rows is ambiguous: no drag and drop.
@@ -615,13 +634,21 @@ void QueuePanel::dropHiddenFromSelection()
     // While the mouse drags a selection, its release does it: the rewrite
     // would drop what a Ctrl drag adds to (119.3); hidden, they are no
     // target meanwhile (selectedPostIds).
-    if (static_cast<QueueTableView *>(_table)->dragSelecting())
+    if (static_cast<QueueTableView *>(_table)->dragSelecting()) {
+        // Remembered, and no target meanwhile: shown again before the end,
+        // it still leaves the selection then (120.1).
+        for (const QModelIndex &idx : _table->selectionModel()->selectedRows())
+            if (_table->isRowHidden(idx.row()))
+                _hiddenDuringDrag.insert(_model->postIdAt(idx.row()));
         return;
+    }
     QItemSelection kept;
     for (const QModelIndex &idx : _table->selectionModel()->selectedRows())
-        if (!_table->isRowHidden(idx.row()))
+        if (!_table->isRowHidden(idx.row())
+            && !_hiddenDuringDrag.contains(_model->postIdAt(idx.row())))
             kept.select(_model->index(idx.row(), 0),
                         _model->index(idx.row(), QueueTableModel::ColumnCount - 1));
+    _hiddenDuringDrag.clear();
     _table->selectionModel()->select(kept,
                                      QItemSelectionModel::ClearAndSelect
                                          | QItemSelectionModel::Current);
@@ -720,7 +747,8 @@ QList<qint64> QueuePanel::selectedPostIds() const
         sorted << idx.row();
     std::sort(sorted.begin(), sorted.end());
     for (int row : sorted)
-        if (!_table->isRowHidden(row)) // Ctrl+A selects them too (review 107.1)
+        if (!_table->isRowHidden(row) // Ctrl+A selects them too (review 107.1)
+            && !_hiddenDuringDrag.contains(_model->postIdAt(row)))
             ids << _model->postIdAt(row);
     return ids;
 }

@@ -159,6 +159,7 @@ private:
     QToolButton *_heldChip = nullptr;
     QLineEdit *_search = nullptr;
     QLabel *_filterNote = nullptr;
+    QSet<qint64> _hiddenDuringDrag; //!< selected, hidden while the mouse dragged
     std::optional<Targets> _pinned; //!< while the context menu is open
     qint64 _scrollAnchor = 0;       //!< the post at the top of the view, across a refresh
 };

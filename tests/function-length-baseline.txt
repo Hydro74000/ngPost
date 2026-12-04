@@ -1801,7 +1801,7 @@
 10	src/hmi/QueuePanel.cpp	QueuePanel::captured( const QList<qint64> & ids) const
 10	src/hmi/QueuePanel.cpp	QueuePanel::confirm( const QString & title , const QString & text) const
 55	src/hmi/QueuePanel.cpp	QueuePanel::createActions()
-20	src/hmi/QueuePanel.cpp	QueuePanel::dropHiddenFromSelection()
+28	src/hmi/QueuePanel.cpp	QueuePanel::dropHiddenFromSelection()
 9	src/hmi/QueuePanel.cpp	QueuePanel::filterButton( const QString & name , QHBoxLayout * row)
 4	src/hmi/QueuePanel.cpp	QueuePanel::holdShutdown() const
 5	src/hmi/QueuePanel.cpp	QueuePanel::isFiltered() const
@@ -1812,7 +1812,7 @@
 23	src/hmi/QueuePanel.cpp	QueuePanel::removeSelected()
 4	src/hmi/QueuePanel.cpp	QueuePanel::report( const QueueCommandResult & result)
 11	src/hmi/QueuePanel.cpp	QueuePanel::selectPosts( const QList<qint64> & postIds)
-13	src/hmi/QueuePanel.cpp	QueuePanel::selectedPostIds() const
+14	src/hmi/QueuePanel.cpp	QueuePanel::selectedPostIds() const
 20	src/hmi/QueuePanel.cpp	QueuePanel::setRestoreBanner( int restored , int blocked , bool intentDropped)
 5	src/hmi/QueuePanel.cpp	QueuePanel::setTabbed()
 13	src/hmi/QueuePanel.cpp	QueuePanel::setUnavailable( const QList<Command> & commands)
@@ -1829,14 +1829,15 @@
 1	src/hmi/QueuePanel.cpp	QueueTableView::dragSelecting() const
 5	src/hmi/QueuePanel.cpp	QueueTableView::focusOutEvent( QFocusEvent * event)
 5	src/hmi/QueuePanel.cpp	QueueTableView::hideEvent( QHideEvent * event)
-5	src/hmi/QueuePanel.cpp	QueueTableView::keyPressEvent( QKeyEvent * event)
+16	src/hmi/QueuePanel.cpp	QueueTableView::keyPressEvent( QKeyEvent * event)
 6	src/hmi/QueuePanel.cpp	QueueTableView::mouseMoveEvent( QMouseEvent * event)
 14	src/hmi/QueuePanel.cpp	QueueTableView::mousePressEvent( QMouseEvent * event)
 6	src/hmi/QueuePanel.cpp	QueueTableView::mouseReleaseEvent( QMouseEvent * event)
+4	src/hmi/QueuePanel.cpp	QueueTableView::postAt( const QModelIndex & index) const
 1	src/hmi/QueuePanel.cpp	QueueTableView::queueModel() const
 12	src/hmi/QueuePanel.cpp	QueueTableView::setSelection( const QRect & rect , QItemSelectionModel :: SelectionFlags command)
 9	src/hmi/QueuePanel.cpp	QueueTableView::shownNear( int row , int toward) const
-6	src/hmi/QueuePanel.cpp	QueueTableView::stopDragSelecting()
+9	src/hmi/QueuePanel.cpp	QueueTableView::stopDragSelecting()
 8	src/hmi/QueuePanel.cpp	QueueTableView::visualRect( const QModelIndex & index) const
 7	src/hmi/QueuePanel.cpp	ShownRowsSelectionModel::ShownRowsSelectionModel( QAbstractItemModel * model , std :: function<bool(int)> hidden , QObject * parent)
 20	src/hmi/QueuePanel.cpp	ShownRowsSelectionModel::select( const QItemSelection & selection , SelectionFlags command)
