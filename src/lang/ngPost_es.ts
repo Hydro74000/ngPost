@@ -9398,8 +9398,8 @@ Se eliminarán su archivo de configuración bajo &lt;configDir&gt;/vpn/ y sus cr
         <translation>Una de estas publicaciones salió de la cola mientras tanto: no se cambió nada.</translation>
     </message>
     <message>
-        <source>One of these posts started or changed meanwhile: nothing was removed.</source>
-        <translation>Una de estas publicaciones empezó o cambió mientras tanto: no se quitó nada.</translation>
+        <source>One of these posts started or changed meanwhile: nothing was done.</source>
+        <translation>Una de estas publicaciones empezó o cambió mientras tanto: no se hizo nada.</translation>
     </message>
 </context>
 <context>

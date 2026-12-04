@@ -9364,8 +9364,8 @@ Its config file under &lt;configDir&gt;/vpn/ and its credentials in the keychain
         <translation>One of these posts left the queue meanwhile: nothing was changed.</translation>
     </message>
     <message>
-        <source>One of these posts started or changed meanwhile: nothing was removed.</source>
-        <translation>One of these posts started or changed meanwhile: nothing was removed.</translation>
+        <source>One of these posts started or changed meanwhile: nothing was done.</source>
+        <translation>One of these posts started or changed meanwhile: nothing was done.</translation>
     </message>
 </context>
 <context>

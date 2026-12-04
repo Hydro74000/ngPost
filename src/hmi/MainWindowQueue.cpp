@@ -493,6 +493,8 @@ void MainWindow::_resolveQueuePost(qint64 postId, const queue::QueueView &seen)
     if (!entry || !entry->blocked.isBlocked())
         return;
     const QString name = entry->name;
+    // Before any box, the refusal's too (review 102.2).
+    const auto hold = _ngPost ? std::make_optional(_ngPost->holdShutdown()) : std::nullopt;
     // Changed since it was asked (from a menu left open, say): looked at
     // again, never asked about as it is now unseen (review 101.3).
     if (seen.recipeRevisions.value(postId, ~quint64(0)) != entry->recipeRevision) {
@@ -506,7 +508,6 @@ void MainWindow::_resolveQueuePost(qint64 postId, const queue::QueueView &seen)
     const QString detail = QueueTableModel::blockDetail(entry->blocked);
     // Tried again only if the post is still the one asked about when the box
     // is answered (lot C7b.1).
-    const auto hold = _ngPost ? std::make_optional(_ngPost->holdShutdown()) : std::nullopt;
     QMessageBox box(QMessageBox::Warning,
                     tr("Blocked post"),
                     tr("%1 is blocked: %2").arg(name, why),

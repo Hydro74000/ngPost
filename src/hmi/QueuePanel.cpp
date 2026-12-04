@@ -450,7 +450,32 @@ bool QueuePanel::confirm(const QString &title, const QString &text) const
 
 QueuePanel::Targets QueuePanel::targets() const
 {
-    return _pinned ? *_pinned : Targets{ selectedPostIds(), _model->shownView() };
+    return _pinned ? *_pinned : captured(selectedPostIds());
+}
+
+QueuePanel::Targets QueuePanel::captured(const QList<qint64> &ids) const
+{
+    Targets on{ ids, _model->shownView(), {} };
+    for (qint64 id : ids)
+        if (const QueueEntry *e = _queue->find(id))
+            on.stages.insert(id, { e->lifecycle, e->runId });
+    return on;
+}
+
+bool QueuePanel::stillAsShown(const Targets &on)
+{
+    // A post that started, or ran again, meanwhile would not be acted upon
+    // as shown: holding it would interrupt it, removing it would stop it
+    // (reviews 101.1, 102.1). Gone or changed otherwise, the queue refuses.
+    for (qint64 id : on.ids) {
+        const QueueEntry *e = _queue->find(id);
+        if (e && on.stages.value(id) != qMakePair(e->lifecycle, e->runId)) {
+            _message->setText(
+                tr("One of these posts started or changed meanwhile: nothing was done."));
+            return false;
+        }
+    }
+    return true;
 }
 
 void QueuePanel::trigger(Command command)
@@ -458,6 +483,8 @@ void QueuePanel::trigger(Command command)
     const Targets on = targets();
     const QList<qint64> &ids = on.ids;
     const QueueView &seen = on.seen;
+    if (!stillAsShown(on)) // a menu left open while one of them started
+        return;
     switch (command) {
     case Command::PostNow: postNow(on); return;
     case Command::PostNext: report(_queue->postNext(ids, seen)); return;
@@ -527,12 +554,6 @@ void QueuePanel::removeSelected()
     const QList<qint64> &ids = on.ids;
     if (ids.isEmpty())
         return;
-    // What removing each one does depends on its stage: one that started
-    // meanwhile would be stopped, which the question never said (101.1).
-    QHash<qint64, QPair<Lifecycle, QString>> stages;
-    for (qint64 id : ids)
-        if (const QueueEntry *e = _queue->find(id))
-            stages.insert(id, { e->lifecycle, e->runId });
     bool ask = ids.size() > 10;
     for (qint64 id : ids)
         ask = ask || _queue->capabilityOf(Action::Remove, id).needsConfirmation;
@@ -543,14 +564,9 @@ void QueuePanel::removeSelected()
                        "Keep Archives.")
                         .arg(ids.size())))
         return;
-    for (qint64 id : ids) {
-        const QueueEntry *e = _queue->find(id);
-        if (e && stages.value(id) != qMakePair(e->lifecycle, e->runId)) {
-            _message->setText(tr("One of these posts started or changed meanwhile: nothing was "
-                                 "removed."));
-            return;
-        }
-    }
+    // One that started while asked would be stopped, which it never said (101.1).
+    if (!stillAsShown(on))
+        return;
     report(_queue->remove(ids, RemovePolicy::Default, on.seen));
 }
 
@@ -591,11 +607,13 @@ void QueuePanel::postNow(const Targets &on)
             && (now->postId != announcedId || now->runId != announcedRun)) {
             // Another post is being sent now: asked about that one, against
             // the queue as it is shown when asked again.
-            postNow({ ids, _model->shownView() });
+            postNow(captured(ids));
             return;
         }
         if (dontAsk->isChecked())
             settings.setValue(QLatin1String(kConfirmPostNowKey), false);
+        if (!stillAsShown(on)) // its target started or changed while asked
+            return;
     }
     report(_queue->postNow(ids.first(), on.seen, false));
 }

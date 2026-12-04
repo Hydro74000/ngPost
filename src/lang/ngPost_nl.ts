@@ -9402,8 +9402,8 @@ Zijn configuratiebestand onder &lt;configDir&gt;/vpn/ en zijn inloggegevens in d
         <translation>Een van deze posts heeft de wachtrij intussen verlaten: er is niets gewijzigd.</translation>
     </message>
     <message>
-        <source>One of these posts started or changed meanwhile: nothing was removed.</source>
-        <translation>Een van deze posts is intussen gestart of gewijzigd: er is niets verwijderd.</translation>
+        <source>One of these posts started or changed meanwhile: nothing was done.</source>
+        <translation>Een van deze posts is intussen gestart of gewijzigd: er is niets gedaan.</translation>
     </message>
 </context>
 <context>

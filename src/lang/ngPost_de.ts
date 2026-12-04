@@ -9397,8 +9397,8 @@ Seine Konfigurationsdatei unter &lt;configDir&gt;/vpn/ und seine Zugangsdaten im
         <translation>Einer dieser Beiträge hat die Warteschlange inzwischen verlassen: nichts wurde geändert.</translation>
     </message>
     <message>
-        <source>One of these posts started or changed meanwhile: nothing was removed.</source>
-        <translation>Einer dieser Beiträge hat inzwischen begonnen oder sich geändert: nichts wurde entfernt.</translation>
+        <source>One of these posts started or changed meanwhile: nothing was done.</source>
+        <translation>Einer dieser Beiträge hat inzwischen begonnen oder sich geändert: es wurde nichts getan.</translation>
     </message>
 </context>
 <context>

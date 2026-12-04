@@ -5821,6 +5821,32 @@ void TestMainWindow::a_blocked_post_says_why_and_is_tried_again()
                                  && ngPost.postQueue()->find(id)->recipeRevision > revision,
                              20000);
     QCOMPARE(mock.receivedArticles().size(), 0);
+
+    // Asked from a view older than the post (a menu left open while it was
+    // blocked again): said so, and no "Try again" offered (reviews 101.3, 102.3).
+    queue::QueueView stale = panel->model()->shownView();
+    stale.recipeRevisions.insert(id, revision);
+    bool refused = false, retryOffered = false;
+    QTimer told;
+    connect(&told, &QTimer::timeout, window, [&] {
+        for (auto *widget : QApplication::topLevelWidgets()) {
+            auto *box = qobject_cast<QMessageBox *>(widget);
+            if (!box || !box->isVisible())
+                continue;
+            if (box->objectName() == QLatin1String("queueResolveBox")) {
+                retryOffered = true;
+                box->reject();
+            } else if (box->text().contains("changed while this was open")) {
+                refused = true;
+                box->button(QMessageBox::Ok)->click();
+            }
+        }
+    });
+    told.start(5);
+    emit panel->resolveRequested(id, stale);
+    told.stop();
+    QVERIFY(refused);
+    QVERIFY(!retryOffered);
 }
 
 void TestMainWindow::a_restored_queue_asks_in_the_drawer_data()

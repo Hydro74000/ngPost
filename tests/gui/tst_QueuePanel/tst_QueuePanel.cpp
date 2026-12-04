@@ -327,6 +327,35 @@ private slots:
         QVERIFY(f.panel->lastMessage().contains(QStringLiteral("started or changed meanwhile")));
     }
 
+    //! A command from a menu left open while its post started does nothing:
+    //! holding it would now interrupt it (review 102.1).
+    void aMenuLeftOpenWhileItsPostStartedDoesNothing()
+    {
+        Fixture f;
+        const qint64 a = f.add(QStringLiteral("a"), true);
+        f.select({ a });
+        auto *table = f.panel->findChild<QTableView *>();
+        bool started = false;
+        QTimer pick;
+        connect(&pick, &QTimer::timeout, this, [&] {
+            auto *menu = qobject_cast<QMenu *>(QApplication::activePopupWidget());
+            if (!menu)
+                return;
+            started = f.queue.engineBeginPreparation(a,
+                                                     { QStringLiteral("s"), 1, 0, 0, QString() });
+            settle();
+            f.panel->action(QueuePanel::Command::Hold)->trigger();
+            menu->close();
+        });
+        pick.start(5);
+        emit table->customContextMenuRequested(table->visualRect(f.model()->index(0, 0)).center());
+        pick.stop();
+        settle();
+        QVERIFY(started);
+        QVERIFY(!f.queue.find(a)->held);
+        QVERIFY(f.panel->lastMessage().contains(QStringLiteral("started or changed meanwhile")));
+    }
+
     //! "Resolve" from the context menu carries the queue as the menu showed it:
     //! a block changed while the menu was open is not asked about unseen (101.3).
     void resolveCarriesTheQueueItWasAskedOn()

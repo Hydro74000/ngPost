@@ -9398,8 +9398,8 @@ Its config file under &lt;configDir&gt;/vpn/ and its credentials in the keychain
         <translation>其中一个帖子在此期间已离开队列：未做任何更改。</translation>
     </message>
     <message>
-        <source>One of these posts started or changed meanwhile: nothing was removed.</source>
-        <translation>其中一个帖子在此期间已开始或已更改：未移除任何内容。</translation>
+        <source>One of these posts started or changed meanwhile: nothing was done.</source>
+        <translation>其中一个帖子在此期间已开始或已更改：未执行任何操作。</translation>
     </message>
 </context>
 <context>

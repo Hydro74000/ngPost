@@ -111,8 +111,13 @@ private:
     {
         QList<qint64> ids;
         queue::QueueView seen;
+        //! Each one's stage then: what a command does to it depends on it.
+        QHash<qint64, QPair<queue::Lifecycle, QString>> stages;
     };
     Targets targets() const;
+    Targets captured(const QList<qint64> &ids) const; //!< as shown now
+    //! Still at the stage they were shown at; said and false otherwise (102.1).
+    bool stillAsShown(const Targets &on);
     void postNow(const Targets &on);
     void moveBy(int delta);
     void moveTo(const QList<qint64> &ids, int targetRow, const queue::QueueView &seen);
