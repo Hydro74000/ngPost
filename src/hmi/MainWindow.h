@@ -505,6 +505,7 @@ private:
     void     _retranslateHistoryTab();
     void _refreshHistoryViews(bool rewindEmptyPage = true);
     void _refreshHistoryIfStale();
+    void _exportPostInfo(qint64 postId);
     //! Size the history columns to their content (\a toContents) and hand the
     //! name column the room the others leave. Does nothing once the user has
     //! resized a column themselves.

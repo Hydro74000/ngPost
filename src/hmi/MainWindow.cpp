@@ -2399,6 +2399,7 @@ void MainWindow::_refreshHistoryViews(bool rewindEmptyPage)
     PostHistoryService *history = _ngPost ? _ngPost->historyService() : nullptr;
     if (!history)
         return;
+    _historyStale = false; // what leaves the queue from now on marks it again
 
     PostHistoryStore::ListFilter filter;
     if (_historyStatusFilter && _historyStatusFilter->currentIndex() > 0)
@@ -3489,7 +3490,6 @@ void MainWindow::_refreshHistoryIfStale()
     // under the user's eyes (review 129.2).
     if (!_historyStale || _ui->postTabWidget->currentIndex() != kHistoryTab)
         return;
-    _historyStale = false;
     _refreshHistoryViews();
 }
 
@@ -3609,13 +3609,17 @@ void MainWindow::_showHistoryDetails(const PostHistoryStore::PostDetails &detail
 void MainWindow::_onHistoryRegenNzb()
 {
     if (!_selectedHistoryId || !_ngPost) return;
+    const auto shutdownHold = _ngPost->holdShutdown();
+    // Read once: a history read during its dialogs may select another row (review 131.1).
+    const qint64 postId = _selectedHistoryId;
 
     PostHistoryService *history = _ngPost->historyService();
     if (!history) return;
 
     PostHistoryStore::PostDetails details;
     QString err;
-    if (!history->loadPostDetails(_selectedHistoryId, &details, &err)) return;
+    if (!history->loadPostDetails(postId, &details, &err))
+        return;
 
     bool includePassword = false;
     if (details.post.hasPassword && details.post.passwordStored) {
@@ -3634,7 +3638,7 @@ void MainWindow::_onHistoryRegenNzb()
         tr("NZB files (*.nzb)"));
     if (outPath.isEmpty()) return;
 
-    if (_ngPost->regenerateNzbGui(_selectedHistoryId, outPath, includePassword))
+    if (_ngPost->regenerateNzbGui(postId, outPath, includePassword))
         QMessageBox::information(this, tr("NZB regenerated"),
                                  tr("NZB written to:\n%1").arg(outPath));
     else
@@ -3645,7 +3649,15 @@ void MainWindow::_onHistoryRegenNzb()
 
 void MainWindow::_onHistoryExportInfo()
 {
-    if (!_selectedHistoryId || !_ngPost) return;
+    if (_selectedHistoryId && _ngPost)
+        _exportPostInfo(_selectedHistoryId);
+}
+
+void MainWindow::_exportPostInfo(qint64 postId)
+{
+    // The post read before its dialogs: a history read meanwhile may select
+    // another row (review 131.1).
+    const auto shutdownHold = _ngPost->holdShutdown();
 
     // The model can be the configured one, or any file the user picks: it is
     // the index that decides the format, not ngPost.
@@ -3685,8 +3697,13 @@ void MainWindow::_onHistoryExportInfo()
     QString error;
     bool incomplete = false;
     QStringList warnings;
-    if (_ngPost->exportPostInfoGui(_selectedHistoryId, templatePath, outPath, includePassword,
-                                   &error, &incomplete, &warnings)) {
+    if (_ngPost->exportPostInfoGui(postId,
+                                   templatePath,
+                                   outPath,
+                                   includePassword,
+                                   &error,
+                                   &incomplete,
+                                   &warnings)) {
         QString msg = tr("Post info file written to:\n%1").arg(outPath);
         if (!warnings.isEmpty())
             msg += QStringLiteral("\n\n") + warnings.join(QStringLiteral("\n"));
@@ -3706,6 +3723,7 @@ void MainWindow::_onHistoryExportCsv()
 {
     PostHistoryService *history = _ngPost ? _ngPost->historyService() : nullptr;
     if (!history) return;
+    const auto shutdownHold = _ngPost->holdShutdown();
 
     const QString path = QFileDialog::getSaveFileName(
         this, tr("Export history as CSV"), QString(), tr("CSV files (*.csv)"));
@@ -3777,6 +3795,7 @@ void MainWindow::_onHistoryDeleteEntry()
     if (postIds.isEmpty() && _selectedHistoryId)
         postIds << _selectedHistoryId;
     if (postIds.isEmpty()) return;
+    const auto shutdownHold = _ngPost->holdShutdown(); // review 131.2
 
     const int res = QMessageBox::question(
         this, tr("Delete history entries"),
@@ -3811,6 +3830,7 @@ void MainWindow::_onHistoryDeleteEntry()
 void MainWindow::_onHistoryOpenNzb()
 {
     if (!_selectedHistoryId || !_ngPost) return;
+    const auto shutdownHold = _ngPost->holdShutdown();
     PostHistoryService *history = _ngPost->historyService();
     if (!history) return;
     PostHistoryStore::PostDetails details;
@@ -4138,6 +4158,7 @@ void MainWindow::_onHistoryContextMenu(const QPoint &pos)
 
     PostHistoryService *history = _ngPost->historyService();
     if (!history) return;
+    const auto shutdownHold = _ngPost->holdShutdown();
 
     PostHistoryStore::PostDetails details;
     QString err;
@@ -4171,7 +4192,7 @@ void MainWindow::_onHistoryContextMenu(const QPoint &pos)
     if (chosen == resumeAct) {
         _startResumePost(postId, true);
     } else if (chosen == exportInfoAct) {
-        _onHistoryExportInfo();
+        _exportPostInfo(postId); // the row clicked, whatever is selected since
     } else if (chosen == revealAct) {
         QMessageBox box(this);
         box.setWindowTitle(tr("Archive password"));

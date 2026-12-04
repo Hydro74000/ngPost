@@ -297,6 +297,7 @@ private slots:
     void posts_not_restored_come_back_as_a_lot();
     void an_abandoned_lot_keeps_what_a_resume_needs();
     void resume_actions_act_on_the_posts_asked_about();
+    void regenerating_an_nzb_keeps_the_post_asked_about();
     void a_blocked_post_says_why_and_is_tried_again();
     void a_restored_queue_asks_in_the_drawer_data();
     void a_restored_queue_asks_in_the_drawer();
@@ -7555,6 +7556,98 @@ void TestMainWindow::resume_actions_act_on_the_posts_asked_about()
     QVERIFY2(error.isEmpty(), qPrintable(error));
     QVERIFY(!left.contains(asked)); // the post asked about
     QVERIFY(left.contains(other));  // never the one shown since
+}
+
+// Regenerating an NZB from the history keeps the post it was asked for
+// (review 131.1): a history read during its file dialog changes nothing.
+void TestMainWindow::regenerating_an_nzb_keeps_the_post_asked_about()
+{
+    HomeSandbox sandbox;
+    const auto root = sandbox.rootPath();
+    const QString conf = QString("GROUPS = alt.binaries.test\nnzbPath = %1\n"
+                                 "POST_DB = %1/history.sqlite\n"
+                                 "[server]\nhost = 127.0.0.1\nport = 9\nssl = false\n"
+                                 "connection = 1\n")
+                             .arg(root);
+    int argc = 1;
+    QByteArray arg0("tst_MainWindow");
+    char *argv[] = { arg0.data(), nullptr };
+    NgPost ngPost(argc, argv);
+    QString error;
+    auto *window = bootWindow(ngPost, conf, &error);
+    QVERIFY2(window, qPrintable(error));
+    QVERIFY(ngPost.ensureHistoryStoreForTest()); // on POST_DB
+    // A post of the history everything was posted for.
+    qint64 id = 0;
+    {
+        PostHistoryStore store(root + "/history.sqlite", false);
+        QVERIFY2(store.initialize(&error), qPrintable(error));
+        PostHistoryStore::PostRecord post;
+        post.nzbName = QStringLiteral("asked");
+        post.nzbPath = root + "/asked.nzb";
+        post.from = QStringLiteral("poster@example.invalid");
+        post.groups = { QStringLiteral("alt.binaries.test") };
+        PostHistoryStore::PostInfo info;
+        info.articleSizeBytes = 16384;
+        id = store.createPost(post, info, {}, &error);
+        QVERIFY2(id > 0, qPrintable(error));
+        PostHistoryStore::FileRecord file;
+        file.postId = id;
+        file.ordinal = 1;
+        file.postedName = QStringLiteral("asked.bin");
+        file.sizeBytes = 20000;
+        file.totalArticles = 2;
+        file.groups = post.groups;
+        const qint64 fileId = store.upsertFile(file, &error);
+        QVERIFY2(fileId > 0, qPrintable(error));
+        for (int part = 1; part <= 2; ++part) {
+            PostHistoryStore::ArticleRecord article;
+            article.fileId = fileId;
+            article.part = part;
+            article.pos = (part - 1) * 16384;
+            article.bytes = part == 1 ? 16384 : 20000 - 16384;
+            QVERIFY2(store.upsertArticle(article, &error)
+                         && store.markArticlePosted(fileId,
+                                                    part,
+                                                    QStringLiteral("asked%1@x").arg(part),
+                                                    &error),
+                     qPrintable(error));
+        }
+        QVERIFY2(store.updatePostStatus(id, QStringLiteral("success"), 1, 2, 0, 20000, {}, &error),
+                 qPrintable(error));
+    }
+    QVERIFY(QMetaObject::invokeMethod(window, "_onHistoryRefresh", Qt::DirectConnection));
+    auto *table = window->findChild<QTableWidget *>(QStringLiteral("historyTable"));
+    QVERIFY(table);
+    QTRY_COMPARE_WITH_TIMEOUT(table->rowCount(), 1, 5000);
+    table->setCurrentCell(0, 0); // the post asked about
+    const QString out = root + "/regenerated.nzb";
+    bool reread = false;
+    QString said;
+    QTimer answer;
+    connect(&answer, &QTimer::timeout, window, [&] {
+        QWidget *modal = QApplication::activeModalWidget();
+        if (auto *dialog = qobject_cast<QFileDialog *>(modal)) {
+            table->setRowCount(0); // read again meanwhile: no row selected any more
+            reread = true;
+            // Typed in, as selectFile() leaves alone a name field that has the focus.
+            if (auto *name = dialog->findChild<QLineEdit *>("fileNameEdit"))
+                name->setText(out);
+            static_cast<QDialog *>(dialog)->accept(); // QFileDialog's own, protected there
+        } else if (auto *box = qobject_cast<QMessageBox *>(modal)) {
+            said = box->text();
+            box->accept();
+        }
+    });
+    answer.start(5);
+    QVERIFY(QMetaObject::invokeMethod(window, "_onHistoryRegenNzb", Qt::DirectConnection));
+    answer.stop();
+    QVERIFY(reread);
+    QVERIFY2(said.startsWith(QStringLiteral("NZB written to:")), qPrintable(said));
+    QFile nzb(out);
+    QVERIFY(nzb.open(QIODevice::ReadOnly));
+    const QByteArray written = nzb.readAll();
+    QVERIFY(written.contains("asked1@x") && written.contains("asked2@x"));
 }
 
 // Post All while a restored queue is paused (lot C7a.7c, arbitrage 79.6-79.7):
