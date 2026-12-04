@@ -9777,8 +9777,8 @@ Son fichier de configuration sous &lt;configDir&gt;/vpn/ et ses identifiants dan
         <translation>Instance %1, on ne sait pas si elle s&apos;exécute encore</translation>
     </message>
     <message>
-        <source>Queue %1, nobody&apos;s: the next start of ngPost takes it up</source>
-        <translation>File %1, à personne : le prochain démarrage de ngPost la reprend</translation>
+        <source>Queue %1, held by no instance</source>
+        <translation>File %1, tenue par aucune instance</translation>
     </message>
     <message>
         <source>%1 (posts it did not restore)</source>

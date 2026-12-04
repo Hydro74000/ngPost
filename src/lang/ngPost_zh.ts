@@ -9788,8 +9788,8 @@ Its config file under &lt;configDir&gt;/vpn/ and its credentials in the keychain
         <translation>实例 %1，无法确定是否仍在运行</translation>
     </message>
     <message>
-        <source>Queue %1, nobody&apos;s: the next start of ngPost takes it up</source>
-        <translation>队列 %1，无所属实例：下次启动 ngPost 时将接管</translation>
+        <source>Queue %1, held by no instance</source>
+        <translation>队列 %1，不属于任何实例</translation>
     </message>
     <message>
         <source>%1 (posts it did not restore)</source>

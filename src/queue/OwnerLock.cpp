@@ -7,6 +7,7 @@
 #include <QFileInfo>
 #include <QLockFile>
 #include <QRegularExpression>
+#include <QSysInfo>
 #include <QUuid>
 
 #ifdef Q_OS_WIN
@@ -15,6 +16,8 @@
 #endif
 #include <windows.h>
 #else
+#include <cerrno>
+#include <csignal>
 #include <sys/stat.h>
 #endif
 
@@ -114,6 +117,49 @@ OwnerLock::Vitality OwnerLock::probe(const QString &dbPath,
         return Vitality::Dead;
     }
     return lock->error() == QLockFile::LockFailedError ? Vitality::Alive : Vitality::Unknown;
+}
+
+namespace
+{
+
+//! Whether process @p pid of this machine is still there; a reused number
+//! reads as there (a view only, review 134.1).
+bool processExists(qint64 pid)
+{
+#ifdef Q_OS_WIN
+    HANDLE process = ::OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION,
+                                   FALSE,
+                                   static_cast<DWORD>(pid));
+    if (!process)
+        return ::GetLastError() == ERROR_ACCESS_DENIED; // there, someone else's
+    DWORD code = 0;
+    const bool running = ::GetExitCodeProcess(process, &code) && code == STILL_ACTIVE;
+    ::CloseHandle(process);
+    return running;
+#else
+    return ::kill(static_cast<pid_t>(pid), 0) == 0 || errno == EPERM;
+#endif
+}
+
+} // namespace
+
+OwnerLock::Vitality OwnerLock::peek(const QString &lockSpace, const QString &ownerId)
+{
+    if (!isValidOwnerId(ownerId))
+        return Vitality::Unknown;
+    const QString path = lockPath(lockSpace, ownerId);
+    if (!QFileInfo::exists(path))
+        return Vitality::Dead; // a running owner holds its file
+    QLockFile lock(path);
+    qint64 pid = 0;
+    QString host;
+    QString app;
+    // Read only: getLockInfo() never locks, nor removes a stale file.
+    if (!lock.getLockInfo(&pid, &host, &app) || pid <= 0)
+        return Vitality::Unknown;
+    if (host != QSysInfo::machineHostName())
+        return Vitality::Unknown; // another machine's process cannot be told
+    return processExists(pid) ? Vitality::Alive : Vitality::Dead;
 }
 
 } // namespace queue

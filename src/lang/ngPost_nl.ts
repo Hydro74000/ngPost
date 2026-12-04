@@ -9792,8 +9792,8 @@ Zijn configuratiebestand onder &lt;configDir&gt;/vpn/ en zijn inloggegevens in d
         <translation>Instantie %1, onbekend of ze nog draait</translation>
     </message>
     <message>
-        <source>Queue %1, nobody&apos;s: the next start of ngPost takes it up</source>
-        <translation>Wachtrij %1, van niemand: de volgende start van ngPost neemt haar over</translation>
+        <source>Queue %1, held by no instance</source>
+        <translation>Wachtrij %1, door geen instantie beheerd</translation>
     </message>
     <message>
         <source>%1 (posts it did not restore)</source>

@@ -9787,8 +9787,8 @@ O seu ficheiro de configuração em &lt;configDir&gt;/vpn/ e as suas credenciais
         <translation>Instância %1, não se sabe se ainda está em execução</translation>
     </message>
     <message>
-        <source>Queue %1, nobody&apos;s: the next start of ngPost takes it up</source>
-        <translation>Fila %1, sem dono: o próximo arranque do ngPost retoma-a</translation>
+        <source>Queue %1, held by no instance</source>
+        <translation>Fila %1, que nenhuma instância detém</translation>
     </message>
     <message>
         <source>%1 (posts it did not restore)</source>

@@ -35,12 +35,13 @@ struct ForeignRow
 //! One list of another instance: its queue, or a lot it set aside.
 struct ForeignQueue
 {
-    //! Whether the instance holding it still runs, as its lock tells.
+    //! Whether the instance holding it still runs, as its lock file tells
+    //! (OwnerLock::peek(), never taking it).
     enum class Owner {
-        Alive,   //!< its lock is held
-        Ended,   //!< its lock is free: the next start takes the list up
-        Unknown, //!< its lock cannot be told, or several owners share the list
-        Nobody   //!< no owner recorded: the next start takes the list up
+        Alive,   //!< its process is still there
+        Ended,   //!< no lock file, or its process is gone: the next start takes it up
+        Unknown, //!< its lock file cannot be told, or several owners share the list
+        Nobody   //!< no owner recorded: no instance runs it, none takes it up
     };
     QString queueId;
     bool deferred = false; //!< a lot that instance did not restore

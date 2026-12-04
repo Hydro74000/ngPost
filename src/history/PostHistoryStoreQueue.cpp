@@ -2055,8 +2055,13 @@ std::optional<QList<queue::ForeignQueue>> PostHistoryStore::foreignQueues(
     const QString &localQueueId,
     QString *error)
 {
-    if (!initialize(error))
+    // Read only: a history not open yet is not opened here, which could
+    // write its schema (review 134.3).
+    if (!_initialized || _initializedDbPath != _dbPath) {
+        if (error)
+            *error = QStringLiteral("the history is not open");
         return std::nullopt;
+    }
     QSqlDatabase db = _database(error);
     // One read transaction: every list as one commit left it.
     if (!db.isOpen() || !db.transaction()) {
@@ -2071,9 +2076,12 @@ std::optional<QList<queue::ForeignQueue>> PostHistoryStore::foreignQueues(
         "COALESCE(p.owner_id, '') FROM post_queue q JOIN posts p ON p.id = q.post_id "
         "WHERE q.queue_id <> ? AND (? = '' OR p.owner_id IS NULL OR p.owner_id <> ?) "
         "ORDER BY q.queue_id, q.restore_state DESC, q.position, q.post_id"));
-    q.addBindValue(localQueueId);
-    q.addBindValue(_ownerId);
-    q.addBindValue(_ownerId);
+    // Never NULL: a NULL would make each comparison unknown (review 134.6).
+    const QString local = localQueueId.isNull() ? QStringLiteral("") : localQueueId;
+    const QString owner = _ownerId.isNull() ? QStringLiteral("") : _ownerId;
+    q.addBindValue(local);
+    q.addBindValue(owner);
+    q.addBindValue(owner);
     if (!q.exec()) {
         _setQueryError(error, q);
         db.rollback();
@@ -2111,14 +2119,15 @@ std::optional<QList<queue::ForeignQueue>> PostHistoryStore::foreignQueues(
     db.rollback(); // nothing written
     if (!readWhole)
         return std::nullopt;
-    // What each owner's lock tells, after the read: no lock is taken during it.
+    // What each owner's lock file tells, after the read, never taking it: a
+    // claim at another instance's start must find it as it is (review 134.1).
     for (int i = 0; i < queues.size(); ++i) {
         QSet<QString> held = owners.at(i);
         held.remove(QString());
         if (held.isEmpty() && owners.at(i).contains(QString()))
             queues[i].owner = queue::ForeignQueue::Owner::Nobody;
         else if (held.size() == 1 && owners.at(i).size() == 1) {
-            switch (queue::OwnerLock::probe(_dbPath, *held.cbegin())) {
+            switch (queue::OwnerLock::peek(_dbPath, *held.cbegin())) {
             case queue::OwnerLock::Vitality::Alive:
                 queues[i].owner = queue::ForeignQueue::Owner::Alive;
                 break;

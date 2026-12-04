@@ -9754,8 +9754,8 @@ Its config file under &lt;configDir&gt;/vpn/ and its credentials in the keychain
         <translation>Instance %1, whether it still runs is unknown</translation>
     </message>
     <message>
-        <source>Queue %1, nobody&apos;s: the next start of ngPost takes it up</source>
-        <translation>Queue %1, nobody&apos;s: the next start of ngPost takes it up</translation>
+        <source>Queue %1, held by no instance</source>
+        <translation>Queue %1, held by no instance</translation>
     </message>
     <message>
         <source>%1 (posts it did not restore)</source>

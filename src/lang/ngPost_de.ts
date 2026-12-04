@@ -9787,8 +9787,8 @@ Seine Konfigurationsdatei unter &lt;configDir&gt;/vpn/ und seine Zugangsdaten im
         <translation>Instanz %1, unbekannt, ob sie noch läuft</translation>
     </message>
     <message>
-        <source>Queue %1, nobody&apos;s: the next start of ngPost takes it up</source>
-        <translation>Warteschlange %1, niemandem zugeordnet: der nächste Start von ngPost übernimmt sie</translation>
+        <source>Queue %1, held by no instance</source>
+        <translation>Warteschlange %1, von keiner Instanz gehalten</translation>
     </message>
     <message>
         <source>%1 (posts it did not restore)</source>

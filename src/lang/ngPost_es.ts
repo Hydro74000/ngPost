@@ -9788,8 +9788,8 @@ Se eliminarán su archivo de configuración bajo &lt;configDir&gt;/vpn/ y sus cr
         <translation>Instancia %1, se desconoce si sigue en ejecución</translation>
     </message>
     <message>
-        <source>Queue %1, nobody&apos;s: the next start of ngPost takes it up</source>
-        <translation>Cola %1, sin propietario: el próximo inicio de ngPost la retoma</translation>
+        <source>Queue %1, held by no instance</source>
+        <translation>Cola %1, que ninguna instancia tiene</translation>
     </message>
     <message>
         <source>%1 (posts it did not restore)</source>

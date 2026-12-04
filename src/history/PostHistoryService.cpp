@@ -2044,11 +2044,11 @@ void PostHistoryService::requestHistorySnapshot(const PostHistoryStore::ListFilt
     if (!receiver || !callback)
         return;
     QPointer<QObject> guard(receiver);
-    _invokeQueued([=](PostHistoryWorker *worker) {
+    _invokeQueued([=, service = this](PostHistoryWorker *worker) {
         const HistorySnapshot snapshot = worker->historySnapshot(filter, ignoredResumeIds);
-        if (!guard)
-            return;
-        QMetaObject::invokeMethod(guard.data(), [guard, callback, snapshot]() {
+        // Through this service, on the thread the receiver lives in: the worker
+        // never reads the receiver itself (review 134.2).
+        QMetaObject::invokeMethod(service, [guard, callback, snapshot]() {
             if (guard)
                 callback(snapshot);
         }, Qt::QueuedConnection);
@@ -2064,11 +2064,11 @@ void PostHistoryService::requestStatsSnapshot(const QString &dateFrom,
     if (!receiver || !callback)
         return;
     QPointer<QObject> guard(receiver);
-    _invokeQueued([=](PostHistoryWorker *worker) {
+    _invokeQueued([=, service = this](PostHistoryWorker *worker) {
         const StatsSnapshot snapshot = worker->statsSnapshot(dateFrom, dateTo, groupFilter);
-        if (!guard)
-            return;
-        QMetaObject::invokeMethod(guard.data(), [guard, callback, snapshot]() {
+        // Through this service, on the thread the receiver lives in: the worker
+        // never reads the receiver itself (review 134.2).
+        QMetaObject::invokeMethod(service, [guard, callback, snapshot]() {
             if (guard)
                 callback(snapshot);
         }, Qt::QueuedConnection);
@@ -2082,12 +2082,12 @@ void PostHistoryService::requestForeignQueues(const QString &localQueueId,
     if (!receiver || !callback)
         return;
     QPointer<QObject> guard(receiver);
-    _invokeQueued([=](PostHistoryWorker *worker) {
+    _invokeQueued([=, service = this](PostHistoryWorker *worker) {
         QString error;
         const auto queues = worker->store().foreignQueues(localQueueId, &error);
-        if (!guard)
-            return;
-        QMetaObject::invokeMethod(guard.data(), [guard, callback, queues, error]() {
+        // Through this service, on the thread the receiver lives in: the worker
+        // never reads the receiver itself (review 134.2).
+        QMetaObject::invokeMethod(service, [guard, callback, queues, error]() {
             if (guard)
                 callback(queues, error);
         }, Qt::QueuedConnection);
@@ -2101,13 +2101,13 @@ void PostHistoryService::requestPostDetails(qint64 postId,
     if (!receiver || !callback)
         return;
     QPointer<QObject> guard(receiver);
-    _invokeQueued([=](PostHistoryWorker *worker) {
+    _invokeQueued([=, service = this](PostHistoryWorker *worker) {
         PostHistoryStore::PostDetails details;
         QString err;
         const bool ok = worker->loadPostDetails(postId, &details, &err);
-        if (!guard)
-            return;
-        QMetaObject::invokeMethod(guard.data(), [guard, callback, ok, details, err]() {
+        // Through this service, on the thread the receiver lives in: the worker
+        // never reads the receiver itself (review 134.2).
+        QMetaObject::invokeMethod(service, [guard, callback, ok, details, err]() {
             if (guard)
                 callback(ok, details, err);
         }, Qt::QueuedConnection);

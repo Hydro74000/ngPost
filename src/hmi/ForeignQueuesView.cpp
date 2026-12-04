@@ -146,9 +146,7 @@ QString ForeignQueuesView::sectionText(const ForeignQueue &list)
     case ForeignQueue::Owner::Unknown:
         who = tr("Instance %1, whether it still runs is unknown").arg(id);
         break;
-    case ForeignQueue::Owner::Nobody:
-        who = tr("Queue %1, nobody's: the next start of ngPost takes it up").arg(id);
-        break;
+    case ForeignQueue::Owner::Nobody: who = tr("Queue %1, held by no instance").arg(id); break;
     }
     if (list.deferred)
         who = tr("%1 (posts it did not restore)").arg(who);

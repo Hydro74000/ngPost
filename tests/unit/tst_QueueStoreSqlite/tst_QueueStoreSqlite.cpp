@@ -18,6 +18,7 @@
 #include <QDir>
 #include <QElapsedTimer>
 #include <QFile>
+#include <QFileInfo>
 #include <QLockFile>
 #include <QProcess>
 #include <QSet>
@@ -3041,9 +3042,27 @@ private slots:
                      .postIds.value(0);
         }
         f.scalar(QStringLiteral("UPDATE posts SET owner_id=NULL WHERE id=?"), { d1 });
+        // An owner whose lock file says nothing (empty): whether it runs is unknown.
+        qint64 e1 = 0;
+        {
+            QString unreadable;
+            {
+                OwnerLock silent(db);
+                QVERIFY(silent.acquire());
+                unreadable = silent.ownerId();
+            }
+            QFile empty(OwnerLock::lockPath(db, unreadable));
+            QVERIFY(empty.open(QIODevice::WriteOnly));
+            empty.close();
+            PostHistoryStore silentStore(db, true);
+            silentStore.setOwnerId(unreadable);
+            HistoryQueueStore silentAdapter(&silentStore);
+            PostQueue silentQueue(&silentAdapter, QStringLiteral("queue-E"));
+            e1 = silentQueue.submit(secret(QStringLiteral("e1")), Origin::Auto, 0).postIds.value(0);
+        }
         // This session's queue, whoever its posts' owner: never another instance's.
         f.scalar(QStringLiteral("UPDATE posts SET owner_id=NULL WHERE id=?"), { mine });
-        QVERIFY(mine > 0 && mine2 > 0 && b1 > 0 && b2 > 0 && b3 > 0 && c1 > 0 && d1 > 0);
+        QVERIFY(mine > 0 && mine2 > 0 && b1 > 0 && b2 > 0 && b3 > 0 && c1 > 0 && d1 > 0 && e1 > 0);
         const auto written = [&f] {
             return f.scalar(QStringLiteral("SELECT group_concat(post_id || ':' || queue_id || ':' "
                                            "|| restore_state || ':' || position || ':' || "
@@ -3061,7 +3080,7 @@ private slots:
         const auto lists = f.store->foreignQueues(QStringLiteral("queue-A"), &error);
         QVERIFY2(lists, qPrintable(error));
         QCOMPARE(written(), before); // read only
-        QCOMPARE(lists->size(), 4);
+        QCOMPARE(lists->size(), 5);
         const ForeignQueue &running = lists->at(0);
         QCOMPARE(running.queueId, QStringLiteral("queue-B"));
         QVERIFY(!running.deferred);
@@ -3092,13 +3111,62 @@ private slots:
         QCOMPARE(lists->at(3).queueId, QStringLiteral("queue-D"));
         QCOMPARE(lists->at(3).owner, ForeignQueue::Owner::Nobody);
         QCOMPARE(lists->at(3).rows.at(0).postId, d1);
+        QCOMPARE(lists->at(4).queueId, QStringLiteral("queue-E"));
+        QCOMPARE(lists->at(4).owner, ForeignQueue::Owner::Unknown);
+        QCOMPARE(lists->at(4).rows.at(0).postId, e1);
+        // Read for no session (no owner, no queue named): nothing taken for
+        // ours, the lists of owners shown too (review 134.6).
+        f.store->setOwnerId(QString());
+        const auto anyone = f.store->foreignQueues(QString(), &error);
+        QVERIFY2(anyone, qPrintable(error));
+        QCOMPARE(anyone->size(), 7); // queue-A and queue-A2 among them
+        QCOMPARE(anyone->at(2).queueId, QStringLiteral("queue-B"));
+        QCOMPARE(anyone->at(2).rows.size(), 2);
+        f.store->setOwnerId(QStringLiteral("owner-A"));
         // Emptied there: gone from the next read.
         QVERIFY(liveQueue.remove({ b1, b2 }, RemovePolicy::Default, liveQueue.view()).ok());
         const auto again = f.store->foreignQueues(QStringLiteral("queue-A"), &error);
         QVERIFY2(again, qPrintable(error));
-        QCOMPARE(again->size(), 3);
+        QCOMPARE(again->size(), 4);
         QCOMPARE(again->at(0).queueId, QStringLiteral("queue-B"));
         QVERIFY(again->at(0).deferred);
+    }
+
+    //! A view's look at another owner's lock never takes it, so that a claim
+    //! at another instance's start finds it as it is (review 134.1).
+    void anOwnerLockIsPeekedWithoutTakingIt()
+    {
+        QTemporaryDir dir;
+        const QString db = dir.filePath(QStringLiteral("history.sqlite"));
+        QString id;
+        {
+            OwnerLock held(db);
+            QVERIFY(held.acquire());
+            id = held.ownerId();
+            QCOMPARE(OwnerLock::peek(db, id), OwnerLock::Vitality::Alive);
+            QVERIFY(held.isHeld()); // still its own
+        }
+        QCOMPARE(OwnerLock::peek(db, id), OwnerLock::Vitality::Dead); // no file: nobody
+        QFile empty(OwnerLock::lockPath(db, id));
+        QVERIFY(empty.open(QIODevice::WriteOnly));
+        empty.close();
+        QCOMPARE(OwnerLock::peek(db, id), OwnerLock::Vitality::Unknown); // says nothing
+        QVERIFY(QFileInfo::exists(OwnerLock::lockPath(db, id)));         // left as it was
+        QCOMPARE(QFileInfo(OwnerLock::lockPath(db, id)).size(), qint64(0));
+        QCOMPARE(OwnerLock::peek(db, QStringLiteral("owner-B")), OwnerLock::Vitality::Unknown);
+    }
+
+    //! A history not open yet is not opened by a view's read: nothing is
+    //! created nor written for it (review 134.3).
+    void aForeignReadNeverOpensTheHistory()
+    {
+        QTemporaryDir dir;
+        const QString db = dir.filePath(QStringLiteral("unopened.sqlite"));
+        PostHistoryStore store(db, true);
+        QString error;
+        QVERIFY(!store.foreignQueues(QStringLiteral("queue-A"), &error));
+        QCOMPARE(error, QStringLiteral("the history is not open"));
+        QVERIFY(!QFileInfo::exists(db));
     }
 
     void aTransferredRunEndsWithItsPostOutcome()

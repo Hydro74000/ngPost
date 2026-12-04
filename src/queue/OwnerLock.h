@@ -51,6 +51,12 @@ public:
     static Vitality probe(const QString &lockSpace,
                           const QString &ownerId,
                           std::unique_ptr<QLockFile> *guard = nullptr);
+    //! What another owner's lock file tells, without ever taking it, for a
+    //! view (lot C7b.4, review 134.1): no file, nobody holds it (Dead); a file
+    //! written on this machine by a process still there (Alive) or gone
+    //! (Dead); anything else, unreadable, empty or from another machine,
+    //! Unknown. Claims never rely on it: they probe().
+    static Vitality peek(const QString &lockSpace, const QString &ownerId);
     //! An owner id read from the database is used in a file name only when it
     //! has the exact shape this class generates.
     static bool isValidOwnerId(const QString &ownerId);
