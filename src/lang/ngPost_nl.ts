@@ -9465,6 +9465,38 @@ Zijn configuratiebestand onder &lt;configDir&gt;/vpn/ en zijn inloggegevens in d
         <source>Search (Ctrl+F)</source>
         <translation>Zoeken (Ctrl+F)</translation>
     </message>
+    <message>
+        <source>Restore the lot</source>
+        <translation>Partij herstellen</translation>
+    </message>
+    <message>
+        <source>Abandon the lot…</source>
+        <translation>Partij opgeven…</translation>
+    </message>
+    <message>
+        <source>This session (%1)</source>
+        <translation>Deze sessie (%1)</translation>
+    </message>
+    <message>
+        <source>Not restored (%1)</source>
+        <translation>Niet hersteld (%1)</translation>
+    </message>
+    <message>
+        <source>%1 posts kept from an earlier session, not restored: they never run until taken up again.</source>
+        <translation>%1 posts bewaard uit een eerdere sessie, niet hersteld: ze lopen nooit tot ze weer worden opgenomen.</translation>
+    </message>
+    <message>
+        <source>The %1 posts not restored are back at the end of the queue.</source>
+        <translation>De %1 niet herstelde posts staan weer achteraan de wachtrij.</translation>
+    </message>
+    <message>
+        <source>Abandon the posts not restored</source>
+        <translation>Niet herstelde posts opgeven</translation>
+    </message>
+    <message>
+        <source>Abandon the %1 posts kept from an earlier session? They leave the queue for good; what they already sent stays resumable from History › Resume.</source>
+        <translation>De %1 posts uit een eerdere sessie opgeven? Ze verlaten de wachtrij definitief; wat ze al verzonden hebben blijft hervatbaar via Geschiedenis › Hervatten.</translation>
+    </message>
 </context>
 <context>
     <name>QueueTableModel</name>

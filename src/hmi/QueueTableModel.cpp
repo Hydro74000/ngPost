@@ -39,8 +39,20 @@ QueueTableModel::QueueTableModel(PostQueue *queue, QueueExecutor *executor, QObj
         connect(executor, &QueueExecutor::progress, this, &QueueTableModel::onProgress);
         connect(executor, &QueueExecutor::stepProgress, this, &QueueTableModel::onStepProgress);
     }
-    _rows = _queue->snapshot(Domain::Session);
-    _view = _queue->view(Domain::Session);
+    _rows = _queue->snapshot(_domain);
+    _view = _queue->view(_domain);
+}
+
+void QueueTableModel::setDomain(Domain domain)
+{
+    if (domain == _domain)
+        return;
+    // Another list altogether, asked for by the user: a reset is what it is.
+    beginResetModel();
+    _domain = domain;
+    _rows = _queue->snapshot(_domain);
+    _view = _queue->view(_domain);
+    endResetModel();
 }
 
 void QueueTableModel::scheduleRefresh()
@@ -54,13 +66,13 @@ void QueueTableModel::scheduleRefresh()
 void QueueTableModel::refresh()
 {
     _refreshScheduled = false;
-    QList<QueueEntry> next = _queue->snapshot(Domain::Session);
+    QList<QueueEntry> next = _queue->snapshot(_domain);
     QList<qint64> oldIds, newIds;
     for (const QueueEntry &e : _rows)
         oldIds << e.postId;
     for (const QueueEntry &e : next)
         newIds << e.postId;
-    _view = _queue->view(Domain::Session);
+    _view = _queue->view(_domain);
     for (auto it = _live.begin(); it != _live.end();)
         it = newIds.contains(it.key()) ? std::next(it) : _live.erase(it);
 

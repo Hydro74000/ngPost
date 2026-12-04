@@ -858,6 +858,38 @@ QueueCommandResult PostQueue::deferEntries(const QList<qint64> &ids)
     return QueueCommandResult::done(ids);
 }
 
+QueueCommandResult PostQueue::restoreDeferred(const QList<qint64> &ids, const QueueView &seen)
+{
+    if (seen.domain != Domain::Deferred)
+        return QueueCommandResult::rejected(QStringLiteral("other_domain"));
+    QString error = checkView(ids, seen, true); // the lot as it was shown
+    if (!error.isEmpty())
+        return QueueCommandResult::rejected(error);
+    const OrderRef from = resolve(Domain::Deferred, seen.queueId);
+    QList<qint64> deferred = order(Domain::Deferred, seen.queueId);
+    QList<qint64> session = order(Domain::Session);
+    QueueTransaction tx;
+    // In the lot's own order, whatever order they were picked in.
+    for (qint64 id : order(Domain::Deferred, seen.queueId)) {
+        if (!ids.contains(id))
+            continue;
+        const QueueEntry *entry = find(id);
+        if (entry->hasRuntime())
+            return QueueCommandResult::rejected(QStringLiteral("running"));
+        QueueEntry back = *entry;
+        back.domain = Domain::Session;
+        back.queueId = _sessionQueueId;
+        tx.upserts << back;
+        deferred.removeOne(id);
+        session << id;
+    }
+    tx.orders << orderUpdate(from, deferred) << orderUpdate(resolve(Domain::Session, {}), session);
+    QueueCommit commit;
+    if (!apply(tx, &commit))
+        return QueueCommandResult::rejected(QStringLiteral("store_failed"), commit.error);
+    return QueueCommandResult::done(ids);
+}
+
 QueueCommandResult PostQueue::retryFinalization(qint64 postId, const QueueView &seen)
 {
     QString error = checkView({ postId }, seen, false);

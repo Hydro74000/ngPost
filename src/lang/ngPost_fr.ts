@@ -9450,6 +9450,38 @@ Son fichier de configuration sous &lt;configDir&gt;/vpn/ et ses identifiants dan
         <source>Search (Ctrl+F)</source>
         <translation>Rechercher (Ctrl+F)</translation>
     </message>
+    <message>
+        <source>Restore the lot</source>
+        <translation>Restaurer le lot</translation>
+    </message>
+    <message>
+        <source>Abandon the lot…</source>
+        <translation>Abandonner le lot…</translation>
+    </message>
+    <message>
+        <source>This session (%1)</source>
+        <translation>Cette session (%1)</translation>
+    </message>
+    <message>
+        <source>Not restored (%1)</source>
+        <translation>Non restaurés (%1)</translation>
+    </message>
+    <message>
+        <source>%1 posts kept from an earlier session, not restored: they never run until taken up again.</source>
+        <translation>%1 posts gardés d’une session précédente, non restaurés : ils ne partent jamais avant d’être repris.</translation>
+    </message>
+    <message>
+        <source>The %1 posts not restored are back at the end of the queue.</source>
+        <translation>Les %1 posts non restaurés sont revenus en fin de file.</translation>
+    </message>
+    <message>
+        <source>Abandon the posts not restored</source>
+        <translation>Abandonner les posts non restaurés</translation>
+    </message>
+    <message>
+        <source>Abandon the %1 posts kept from an earlier session? They leave the queue for good; what they already sent stays resumable from History › Resume.</source>
+        <translation>Abandonner les %1 posts gardés d’une session précédente ? Ils quittent la file pour de bon ; ce qu’ils ont déjà envoyé reste reprenable depuis Historique › Reprise.</translation>
+    </message>
 </context>
 <context>
     <name>QueueTableModel</name>

@@ -289,6 +289,43 @@ private slots:
         QCOMPARE(f.queue.deferEntries({ b }).errorCode, QStringLiteral("not_in_session"));
     }
 
+    //! A lot kept "not restored" taken up again (lot C7b.3): at the end of the
+    //! session, in its own order, held and blocked as it was, in one commit;
+    //! only as it was shown, and never half of it if the store refuses.
+    void aDeferredLotIsRestoredAtTheEndOfTheSession()
+    {
+        Fixture f;
+        const qint64 s = f.add(QStringLiteral("s"));
+        const qint64 a = f.add(QStringLiteral("a"));
+        const qint64 b = f.add(QStringLiteral("b"));
+        const qint64 c = f.add(QStringLiteral("c"));
+        QVERIFY(f.queue.setHeld({ b }, true, f.v()).ok());
+        QVERIFY(f.queue.engineBlock(c, { QStringLiteral("resources"), {} }, Lifecycle::Queued));
+        QVERIFY(f.queue.deferEntries({ a, b, c }).ok());
+        f.queue.setPaused(true);
+        const QueueView shown = f.queue.view(Domain::Deferred);
+        QCOMPARE(f.queue.restoreDeferred({ a }, f.v()).errorCode, QStringLiteral("other_domain"));
+        // The store refuses: nothing moves.
+        f.store.failNextCommits(1);
+        QCOMPARE(f.queue.restoreDeferred({ c, a, b }, shown).errorCode,
+                 QStringLiteral("store_failed"));
+        QCOMPARE(f.queue.order(Domain::Deferred), (QList<qint64>{ a, b, c }));
+        const int commits = f.store.commitCount();
+        QVERIFY(f.queue.restoreDeferred({ c, a, b }, shown).ok());
+        QCOMPARE(f.store.commitCount(), commits + 1);
+        QCOMPARE(f.queue.order(), (QList<qint64>{ s, a, b, c })); // the lot's order
+        QVERIFY(f.queue.order(Domain::Deferred).isEmpty());
+        QVERIFY(f.queue.find(b)->held);
+        QVERIFY(f.queue.find(c)->blocked.isBlocked());
+        QCOMPARE(f.queue.find(a)->domain, Domain::Session);
+        QVERIFY(f.queue.isPaused()); // its pause left as it is
+        // A view of the lot older than a change is refused.
+        QVERIFY(f.queue.deferEntries({ a }).ok());
+        const QueueView before = f.queue.view(Domain::Deferred);
+        QVERIFY(f.queue.deferEntries({ b }).ok());
+        QCOMPARE(f.queue.restoreDeferred({ a }, before).errorCode, QStringLiteral("stale_view"));
+    }
+
     void intentIsDroppedByHoldEditRemoveAndCancel()
     {
         Fixture f;

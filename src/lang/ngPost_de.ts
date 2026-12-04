@@ -9460,6 +9460,38 @@ Seine Konfigurationsdatei unter &lt;configDir&gt;/vpn/ und seine Zugangsdaten im
         <source>Search (Ctrl+F)</source>
         <translation>Suchen (Strg+F)</translation>
     </message>
+    <message>
+        <source>Restore the lot</source>
+        <translation>Stapel wiederherstellen</translation>
+    </message>
+    <message>
+        <source>Abandon the lot…</source>
+        <translation>Stapel aufgeben…</translation>
+    </message>
+    <message>
+        <source>This session (%1)</source>
+        <translation>Diese Sitzung (%1)</translation>
+    </message>
+    <message>
+        <source>Not restored (%1)</source>
+        <translation>Nicht wiederhergestellt (%1)</translation>
+    </message>
+    <message>
+        <source>%1 posts kept from an earlier session, not restored: they never run until taken up again.</source>
+        <translation>%1 Beiträge aus einer früheren Sitzung, nicht wiederhergestellt: Sie laufen nie, bevor sie wieder aufgenommen werden.</translation>
+    </message>
+    <message>
+        <source>The %1 posts not restored are back at the end of the queue.</source>
+        <translation>Die %1 nicht wiederhergestellten Beiträge sind wieder am Ende der Warteschlange.</translation>
+    </message>
+    <message>
+        <source>Abandon the posts not restored</source>
+        <translation>Nicht wiederhergestellte Beiträge aufgeben</translation>
+    </message>
+    <message>
+        <source>Abandon the %1 posts kept from an earlier session? They leave the queue for good; what they already sent stays resumable from History › Resume.</source>
+        <translation>Die %1 Beiträge aus einer früheren Sitzung aufgeben? Sie verlassen die Warteschlange endgültig; was sie bereits gesendet haben, bleibt über Verlauf › Fortsetzen fortsetzbar.</translation>
+    </message>
 </context>
 <context>
     <name>QueueTableModel</name>

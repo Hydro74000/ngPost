@@ -293,6 +293,7 @@ private slots:
     void files_dropped_on_the_window_are_copied_never_moved();
     void post_all_with_a_restored_paused_queue_asks_once_data();
     void post_all_with_a_restored_paused_queue_asks_once();
+    void posts_not_restored_come_back_as_a_lot();
     void a_blocked_post_says_why_and_is_tried_again();
     void a_restored_queue_asks_in_the_drawer_data();
     void a_restored_queue_asks_in_the_drawer();
@@ -7259,6 +7260,88 @@ void TestMainWindow::files_dropped_on_the_window_are_copied_never_moved()
     QVERIFY(!ignored.isAccepted());
     monitor->click(); // stopped: nothing posts
     QVERIFY(dragged());
+}
+
+// Posts an earlier session left, kept "not restored" (QUEUE_RESTORE = never),
+// shown as a lot and taken up again (lot C7b.3): at the end of the session,
+// the queue's pause left as it is, and so written in the history.
+void TestMainWindow::posts_not_restored_come_back_as_a_lot()
+{
+    if (qEnvironmentVariable("NGPOST_QUEUE_ENGINE") != QLatin1String("1"))
+        QSKIP("posts not restored are the queue engine's");
+    HomeSandbox sandbox;
+    ngpost::tests::MockNntpServer mock;
+    QVERIFY(mock.start({ "--slow-mode-ms", "150" }));
+    const auto root = sandbox.rootPath();
+    const QString conf = QString("GROUPS = alt.binaries.test\nthread = 1\nnzbPath = %1\n"
+                                 "POST_DB = %1/history.sqlite\nQUEUE_RESTORE = never\n"
+                                 "[server]\nhost = 127.0.0.1\nport = %2\nssl = false\n"
+                                 "connection = 1\n")
+                             .arg(root)
+                             .arg(mock.port());
+    int argc = 1;
+    QByteArray arg0("tst_MainWindow");
+    char *argv[] = { arg0.data(), nullptr };
+    {
+        QFile file(PathHelper::configFilePath());
+        QVERIFY(file.open(QIODevice::WriteOnly | QIODevice::Text));
+        file.write(conf.toUtf8());
+        file.close();
+        auto earlier = std::make_unique<NgPost>(argc, argv);
+        QVERIFY(earlier->parseDefaultConfig().isEmpty());
+        for (int i = 0; i < 2; ++i) {
+            const QString path = root + QString("/kept-%1.bin").arg(i);
+            QFile source(path);
+            QVERIFY(source.open(QIODevice::WriteOnly));
+            source.write(QByteArray(64000, char('k' + i)));
+            source.close();
+            PostingJobOptions options;
+            options.files = { QFileInfo(path) };
+            options.inputPaths = { path };
+            options.nzbFilePath = root + QString("/kept-%1.nzb").arg(i);
+            options.grpList = { "alt.binaries.test" };
+            options.from = "poster@example.invalid";
+            options.articleSizeBytes = 16384;
+            QVERIFY(earlier->admitPost(options, queue::Origin::Cli).accepted);
+            earlier->postQueue()->setPaused(true);
+        }
+    }
+    NgPost ngPost(argc, argv);
+    QString error;
+    auto *window = bootWindow(ngPost, conf, &error);
+    QVERIFY2(window, qPrintable(error));
+    ngPost.restorePersistedQueueForTest(true);
+    QTRY_VERIFY_WITH_TIMEOUT(window->queuePanel() != nullptr, 10000);
+    queue::PostQueue *queue = ngPost.postQueue();
+    QTRY_COMPARE_WITH_TIMEOUT(queue->order(queue::Domain::Deferred).size(), 2, 5000);
+    QVERIFY(queue->order().isEmpty());
+    queue->setPaused(true); // taken up during a pause, they wait
+    QueuePanel *panel = window->queuePanel();
+    auto *deferred = panel->findChild<QToolButton *>("queueDomain_deferred");
+    QTRY_VERIFY_WITH_TIMEOUT(deferred && deferred->isVisibleTo(panel), 5000);
+    QCOMPARE(deferred->text(), QString("Not restored (2)"));
+    deferred->click();
+    panel->findChild<QPushButton *>("queueRestoreLot")->click();
+    QTRY_COMPARE_WITH_TIMEOUT(queue->order().size(), 2, 5000);
+    QVERIFY(queue->order(queue::Domain::Deferred).isEmpty());
+    QVERIFY(queue->isPaused());
+    // Written so: a later session finds them in its own queue, not apart.
+    const QString name = QUuid::createUuid().toString();
+    int deferredRows = -1;
+    {
+        QSqlDatabase db = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), name);
+        db.setDatabaseName(root + "/history.sqlite");
+        if (db.open()) {
+            QSqlQuery query(db);
+            if (query.exec(QStringLiteral("SELECT COUNT(*) FROM post_queue "
+                                          "WHERE restore_state='deferred'"))
+                && query.next())
+                deferredRows = query.value(0).toInt();
+        }
+    }
+    QSqlDatabase::removeDatabase(name);
+    QCOMPARE(deferredRows, 0);
+    QCOMPARE(mock.receivedArticles().size(), 0); // paused: nothing sent
 }
 
 // Post All while a restored queue is paused (lot C7a.7c, arbitrage 79.6-79.7):

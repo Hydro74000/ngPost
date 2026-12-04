@@ -27,6 +27,7 @@
 #include <QTimer>
 #include <QMimeData>
 #include <QMouseEvent>
+#include <QPushButton>
 #include <QSettings>
 #include <QSignalSpy>
 #include <QTableView>
@@ -588,6 +589,119 @@ private slots:
         QVERIFY(!f.model()->dropMimeData(&foreign, Qt::MoveAction, 3, 0, {}));
         settle();
         QCOMPARE(f.queue.order(), (QList<qint64>{ c, b, a }));
+    }
+
+    // --- posts not restored (lot C7b.3) ------------------------------------------------
+
+    //! The posts not restored are a domain of their own, offered only when
+    //! there are some: shown as a lot, they run nothing and move nowhere.
+    void postsNotRestoredAreShownAsALot()
+    {
+        Fixture f;
+        const qint64 a = f.add(QStringLiteral("a"));
+        QVERIFY(!f.button(QStringLiteral("queueDomain_deferred"))->isVisibleTo(f.panel.get()));
+        const qint64 b = f.add(QStringLiteral("b"));
+        const qint64 c = f.add(QStringLiteral("c"));
+        QVERIFY(f.queue.deferEntries({ b, c }).ok());
+        settle();
+        QToolButton *deferred = f.button(QStringLiteral("queueDomain_deferred"));
+        QVERIFY(deferred->isVisibleTo(f.panel.get()));
+        QCOMPARE(deferred->text(), QStringLiteral("Not restored (2)"));
+        QCOMPARE(f.button(QStringLiteral("queueDomain_session"))->text(),
+                 QStringLiteral("This session (1)"));
+        deferred->click();
+        settle();
+        QCOMPARE(f.shown(), (QList<qint64>{ b, c }));
+        auto *bar = f.panel->findChild<QFrame *>(QStringLiteral("queueLotBar"));
+        QVERIFY(bar && bar->isVisibleTo(f.panel.get()));
+        const QString shots = qEnvironmentVariable("NGPOST_QUEUE_SHOT_DIR");
+        if (!shots.isEmpty()) {
+            f.panel->resize(860, 300);
+            QVERIFY(f.panel->grab().save(shots + "/c7b3-not-restored.png"));
+        }
+        f.select({ b });
+        for (QueuePanel::Command command : { QueuePanel::Command::PostNow,
+                                             QueuePanel::Command::Hold,
+                                             QueuePanel::Command::Remove,
+                                             QueuePanel::Command::Up,
+                                             QueuePanel::Command::Edit })
+            QVERIFY(!f.panel->action(command)->isEnabled());
+        f.button(QStringLiteral("queueDomain_session"))->click();
+        QCOMPARE(f.shown(), (QList<qint64>{ a }));
+        QVERIFY(!bar->isVisibleTo(f.panel.get()));
+    }
+
+    //! Restored, the lot goes to the end of the session as it was shown, and
+    //! the view comes back to the session.
+    void theLotIsRestoredAtTheEndOfTheSession()
+    {
+        Fixture f;
+        const qint64 a = f.add(QStringLiteral("a"));
+        const qint64 b = f.add(QStringLiteral("b"));
+        const qint64 c = f.add(QStringLiteral("c"));
+        QVERIFY(f.queue.deferEntries({ b, c }).ok());
+        settle();
+        f.button(QStringLiteral("queueDomain_deferred"))->click();
+        settle();
+        f.panel->findChild<QPushButton *>(QStringLiteral("queueRestoreLot"))->click();
+        settle();
+        QCOMPARE(f.queue.order(), (QList<qint64>{ a, b, c }));
+        QVERIFY(f.queue.order(Domain::Deferred).isEmpty());
+        QCOMPARE(f.shown(), (QList<qint64>{ a, b, c }));
+        QVERIFY(!f.button(QStringLiteral("queueDomain_deferred"))->isVisibleTo(f.panel.get()));
+        QVERIFY(f.panel->lastMessage().contains(QStringLiteral("back at the end of the queue")));
+    }
+
+    //! Abandoned after a question naming it; cancelled, nothing goes.
+    void theLotIsAbandonedAfterAQuestion()
+    {
+        Fixture f;
+        const qint64 a = f.add(QStringLiteral("a"));
+        const qint64 b = f.add(QStringLiteral("b"));
+        QVERIFY(f.queue.deferEntries({ b }).ok());
+        settle();
+        f.button(QStringLiteral("queueDomain_deferred"))->click();
+        settle();
+        auto *abandon = f.panel->findChild<QPushButton *>(QStringLiteral("queueAbandonLot"));
+        QString asked;
+        bool yes = false;
+        QTimer answer;
+        connect(&answer, &QTimer::timeout, this, [&] {
+            auto *box = qobject_cast<QMessageBox *>(QApplication::activeModalWidget());
+            if (!box)
+                return;
+            asked = box->text();
+            box->button(yes ? QMessageBox::Yes : QMessageBox::Cancel)->click();
+        });
+        answer.start(5);
+        abandon->click();
+        settle();
+        QVERIFY(asked.contains(QStringLiteral("Abandon the 1 posts")));
+        QCOMPARE(f.queue.order(Domain::Deferred), (QList<qint64>{ b })); // cancelled
+        yes = true;
+        abandon->click();
+        answer.stop();
+        settle();
+        QVERIFY(f.queue.order(Domain::Deferred).isEmpty());
+        QCOMPARE(f.queue.order(), (QList<qint64>{ a }));
+    }
+
+    //! A lot changed since it was shown is refused whole, and said.
+    void aLotChangedSinceShownIsRefused()
+    {
+        Fixture f;
+        const qint64 a = f.add(QStringLiteral("a"));
+        const qint64 b = f.add(QStringLiteral("b"));
+        const qint64 c = f.add(QStringLiteral("c"));
+        QVERIFY(f.queue.deferEntries({ b }).ok());
+        settle();
+        f.button(QStringLiteral("queueDomain_deferred"))->click();
+        settle();
+        QVERIFY(f.queue.deferEntries({ c }).ok()); // behind the view's back
+        f.panel->findChild<QPushButton *>(QStringLiteral("queueRestoreLot"))->click();
+        QCOMPARE(f.queue.order(Domain::Deferred), (QList<qint64>{ b, c }));
+        QCOMPARE(f.queue.order(), (QList<qint64>{ a }));
+        QVERIFY(f.panel->lastMessage().contains(QStringLiteral("changed meanwhile")));
     }
 
     // --- filters and search (lot C7b.2) ------------------------------------------------

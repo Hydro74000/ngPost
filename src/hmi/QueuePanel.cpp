@@ -289,6 +289,7 @@ QueuePanel::QueuePanel(PostQueue *queue, QueueExecutor *executor, QWidget *paren
     buildRestoreBanner();
     buildToolbar();
     buildFilters();
+    buildLotBar();
     buildTable();
     _footer = new QLabel(this);
     box->addWidget(_footer);
@@ -332,7 +333,10 @@ QueuePanel::QueuePanel(PostQueue *queue, QueueExecutor *executor, QWidget *paren
             _table->scrollTo(_model->index(row, 0), QAbstractItemView::PositionAtTop);
     });
     connect(_queue, &PostQueue::changed, this, &QueuePanel::updateFooter);
+    connect(_queue, &PostQueue::changed, this, &QueuePanel::updateDomains);
+    connect(_model, &QAbstractItemModel::modelReset, this, &QueuePanel::applyFilter);
     applyFilter();
+    updateDomains();
     updateActions();
     updateFooter();
 }
@@ -514,9 +518,20 @@ void QueuePanel::buildToolbar()
 
 void QueuePanel::buildFilters()
 {
-    // One origin at a time, the attention chips, the search (plan §4.3).
+    // One origin at a time, the attention chips, the search (plan §4.3);
+    // first, this session or the posts not restored (lot C7b.3).
     auto *row = new QHBoxLayout;
     row->setSpacing(4);
+    auto *domains = new QButtonGroup(this);
+    domains->setExclusive(true);
+    _sessionButton = filterButton(QStringLiteral("queueDomain_session"), row);
+    _deferredButton = filterButton(QStringLiteral("queueDomain_deferred"), row);
+    domains->addButton(_sessionButton);
+    domains->addButton(_deferredButton);
+    _sessionButton->setChecked(true);
+    connect(_sessionButton, &QToolButton::clicked, this, [this] { showDomain(Domain::Session); });
+    connect(_deferredButton, &QToolButton::clicked, this, [this] { showDomain(Domain::Deferred); });
+    row->addSpacing(12);
     auto *origins = new QButtonGroup(this);
     origins->setExclusive(true);
     for (int origin : { -1,
@@ -566,6 +581,94 @@ void QueuePanel::buildFilters()
         _search->selectAll();
     });
     static_cast<QVBoxLayout *>(layout())->addLayout(row);
+}
+
+void QueuePanel::buildLotBar()
+{
+    // The posts not restored, as a lot: taken up again, or abandoned.
+    _lotBar = new QFrame(this);
+    _lotBar->setObjectName(QStringLiteral("queueLotBar"));
+    _lotBar->setFrameShape(QFrame::StyledPanel);
+    auto *row = new QHBoxLayout(_lotBar);
+    row->setContentsMargins(8, 4, 8, 4);
+    _lotText = new QLabel(_lotBar);
+    _lotText->setWordWrap(true);
+    row->addWidget(_lotText, 1);
+    auto *restore = new QPushButton(tr("Restore the lot"), _lotBar);
+    restore->setObjectName(QStringLiteral("queueRestoreLot"));
+    auto *abandon = new QPushButton(tr("Abandon the lot…"), _lotBar);
+    abandon->setObjectName(QStringLiteral("queueAbandonLot"));
+    row->addWidget(restore);
+    row->addWidget(abandon);
+    connect(restore, &QPushButton::clicked, this, &QueuePanel::restoreLot);
+    connect(abandon, &QPushButton::clicked, this, &QueuePanel::abandonLot);
+    _lotBar->hide();
+    static_cast<QVBoxLayout *>(layout())->addWidget(_lotBar);
+}
+
+void QueuePanel::showDomain(Domain domain)
+{
+    _model->setDomain(domain);
+    (domain == Domain::Deferred ? _deferredButton : _sessionButton)->setChecked(true);
+    updateDomains();
+    updateActions();
+}
+
+void QueuePanel::updateDomains()
+{
+    const int deferred = static_cast<int>(_queue->order(Domain::Deferred).size());
+    if (deferred == 0 && _model->domain() == Domain::Deferred) {
+        showDomain(Domain::Session); // nothing left to show there
+        return;
+    }
+    _sessionButton->setText(
+        tr("This session (%1)").arg(static_cast<int>(_queue->order(Domain::Session).size())));
+    _deferredButton->setText(tr("Not restored (%1)").arg(deferred));
+    // Offered only when there is a lot not restored.
+    _sessionButton->setVisible(deferred > 0);
+    _deferredButton->setVisible(deferred > 0);
+    _lotBar->setVisible(_model->domain() == Domain::Deferred);
+    _lotText->setText(tr("%1 posts kept from an earlier session, not restored: they never run "
+                         "until taken up again.")
+                          .arg(deferred));
+}
+
+QList<qint64> QueuePanel::shownLot() const
+{
+    // The lot as the table shows it, every row of it, filtered out or not.
+    QList<qint64> ids;
+    for (int row = 0; row < _model->rowCount(); ++row)
+        ids << _model->postIdAt(row);
+    return ids;
+}
+
+void QueuePanel::restoreLot()
+{
+    const QList<qint64> ids = shownLot();
+    if (ids.isEmpty() || _model->domain() != Domain::Deferred)
+        return;
+    const QueueCommandResult result = _queue->restoreDeferred(ids, _model->shownView());
+    report(result);
+    if (!result.ok())
+        return;
+    showDomain(Domain::Session);
+    _message->setText(tr("The %1 posts not restored are back at the end of the queue.")
+                          .arg(static_cast<int>(ids.size())));
+}
+
+void QueuePanel::abandonLot()
+{
+    // What the question names is what goes, as shown then (C7b.1).
+    const QList<qint64> ids = shownLot();
+    const QueueView seen = _model->shownView();
+    if (ids.isEmpty() || _model->domain() != Domain::Deferred)
+        return;
+    if (!confirm(tr("Abandon the posts not restored"),
+                 tr("Abandon the %1 posts kept from an earlier session? They leave the queue for "
+                    "good; what they already sent stays resumable from History › Resume.")
+                     .arg(static_cast<int>(ids.size()))))
+        return;
+    report(_queue->remove(ids, RemovePolicy::Default, seen));
 }
 
 QToolButton *QueuePanel::filterButton(const QString &name, QHBoxLayout *row)
@@ -835,6 +938,12 @@ void QueuePanel::updateActions()
     _actions[Command::Duplicate]->setEnabled(single && all(Action::Duplicate));
     _actions[Command::Remove]->setEnabled(all(Action::Remove));
     _actions[Command::Resolve]->setEnabled(single && all(Action::Revalidate));
+    // The posts not restored run nothing, nor move: only their lot's own
+    // commands apply (lot C7b.3).
+    if (_model->domain() != Domain::Session)
+        for (auto it = _actions.cbegin(); it != _actions.cend(); ++it)
+            if (it.key() != Command::AddFiles)
+                it.value()->setEnabled(false);
     for (Command c : std::as_const(_unavailable))
         _actions[c]->setEnabled(false);
 }

@@ -85,6 +85,9 @@ public:
                       const QModelIndex &parent) override;
 
     const queue::QueueView &shownView() const { return _view; }
+    //! The domain shown: this session, or the posts not restored (lot C7b.3).
+    void setDomain(queue::Domain domain);
+    queue::Domain domain() const { return _domain; }
     const queue::QueueEntry *entryAt(int row) const;
     qint64 postIdAt(int row) const;
     int rowOf(qint64 postId) const;
@@ -130,6 +133,7 @@ private:
     QList<queue::QueueEntry> _rows;
     queue::QueueView _view;
     QHash<qint64, Live> _live;
+    queue::Domain _domain = queue::Domain::Session;
     bool _refreshScheduled = false;
     bool _reorderEnabled = true;
     bool _fileDropsEnabled = true;

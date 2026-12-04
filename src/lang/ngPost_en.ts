@@ -9427,6 +9427,38 @@ Its config file under &lt;configDir&gt;/vpn/ and its credentials in the keychain
         <source>Search (Ctrl+F)</source>
         <translation>Search (Ctrl+F)</translation>
     </message>
+    <message>
+        <source>Restore the lot</source>
+        <translation>Restore the lot</translation>
+    </message>
+    <message>
+        <source>Abandon the lot…</source>
+        <translation>Abandon the lot…</translation>
+    </message>
+    <message>
+        <source>This session (%1)</source>
+        <translation>This session (%1)</translation>
+    </message>
+    <message>
+        <source>Not restored (%1)</source>
+        <translation>Not restored (%1)</translation>
+    </message>
+    <message>
+        <source>%1 posts kept from an earlier session, not restored: they never run until taken up again.</source>
+        <translation>%1 posts kept from an earlier session, not restored: they never run until taken up again.</translation>
+    </message>
+    <message>
+        <source>The %1 posts not restored are back at the end of the queue.</source>
+        <translation>The %1 posts not restored are back at the end of the queue.</translation>
+    </message>
+    <message>
+        <source>Abandon the posts not restored</source>
+        <translation>Abandon the posts not restored</translation>
+    </message>
+    <message>
+        <source>Abandon the %1 posts kept from an earlier session? They leave the queue for good; what they already sent stays resumable from History › Resume.</source>
+        <translation>Abandon the %1 posts kept from an earlier session? They leave the queue for good; what they already sent stays resumable from History › Resume.</translation>
+    </message>
 </context>
 <context>
     <name>QueueTableModel</name>

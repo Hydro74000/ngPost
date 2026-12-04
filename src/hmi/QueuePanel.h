@@ -106,6 +106,12 @@ private:
     void buildToolbar();
     void buildTable();
     void buildFilters();
+    void buildLotBar();
+    void showDomain(queue::Domain domain);
+    void updateDomains();
+    QList<qint64> shownLot() const;
+    void restoreLot();
+    void abandonLot();
     QToolButton *filterButton(const QString &name, QHBoxLayout *row);
     //! Rows shown or hidden, counters, drag and drop: after any change.
     void applyFilter();
@@ -159,6 +165,10 @@ private:
     QToolButton *_heldChip = nullptr;
     QLineEdit *_search = nullptr;
     QLabel *_filterNote = nullptr;
+    QToolButton *_sessionButton = nullptr;
+    QToolButton *_deferredButton = nullptr;
+    QFrame *_lotBar = nullptr;
+    QLabel *_lotText = nullptr;
     //! Posts hidden while selected: never selected again, nor targets, before
     //! the user's next fresh gesture in the table (reviews 120.1, 121.1).
     QSet<qint64> _dropped;

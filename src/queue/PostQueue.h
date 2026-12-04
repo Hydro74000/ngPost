@@ -105,6 +105,11 @@ public:
     //! running, go to the end of the "not restored" domain of this queue in
     //! one transaction; kept, never run until taken up again.
     QueueCommandResult deferEntries(const QList<qint64> &ids);
+    //! A lot kept "not restored" taken up again (lot C7b.3): these entries of
+    //! the domain @p seen shows, as it shows them, go to the end of this
+    //! session in their order, held and blocked as they were, in one
+    //! transaction; the session's pause is left as it is.
+    QueueCommandResult restoreDeferred(const QList<qint64> &ids, const QueueView &seen);
     QueueCommandResult retryFinalization(qint64 postId, const QueueView &seen);
     QueueCommandResult abandonPlanning(qint64 postId, const QueueView &seen);
     void setPaused(bool paused);

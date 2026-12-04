@@ -1791,10 +1791,12 @@
 21	src/hmi/QueueItemDelegate.cpp	paintChip( QPainter * p , const QRect & cell , const QueueEntry & e , const QStyleOptionViewItem & opt)
 28	src/hmi/QueueItemDelegate.cpp	paintRank( QPainter * p , const QRect & cell , const QueueEntry & e , int rank , const QColor & fg , bool selected)
 8	src/hmi/QueueItemDelegate.cpp	toneOf( const QueueEntry & e , const QPalette & palette)
-62	src/hmi/QueuePanel.cpp	QueuePanel::QueuePanel( PostQueue * queue , QueueExecutor * executor , QWidget * parent)
+66	src/hmi/QueuePanel.cpp	QueuePanel::QueuePanel( PostQueue * queue , QueueExecutor * executor , QWidget * parent)
+14	src/hmi/QueuePanel.cpp	QueuePanel::abandonLot()
 31	src/hmi/QueuePanel.cpp	QueuePanel::applyFilter()
-55	src/hmi/QueuePanel.cpp	QueuePanel::buildFilters()
+66	src/hmi/QueuePanel.cpp	QueuePanel::buildFilters()
 32	src/hmi/QueuePanel.cpp	QueuePanel::buildHeader()
+22	src/hmi/QueuePanel.cpp	QueuePanel::buildLotBar()
 41	src/hmi/QueuePanel.cpp	QueuePanel::buildRestoreBanner()
 70	src/hmi/QueuePanel.cpp	QueuePanel::buildTable()
 14	src/hmi/QueuePanel.cpp	QueuePanel::buildToolbar()
@@ -1811,6 +1813,7 @@
 49	src/hmi/QueuePanel.cpp	QueuePanel::postNow( const Targets & on)
 23	src/hmi/QueuePanel.cpp	QueuePanel::removeSelected()
 4	src/hmi/QueuePanel.cpp	QueuePanel::report( const QueueCommandResult & result)
+13	src/hmi/QueuePanel.cpp	QueuePanel::restoreLot()
 12	src/hmi/QueuePanel.cpp	QueuePanel::selectPosts( const QList<qint64> & postIds)
 14	src/hmi/QueuePanel.cpp	QueuePanel::selectedPostIds() const
 20	src/hmi/QueuePanel.cpp	QueuePanel::setRestoreBanner( int restored , int blocked , bool intentDropped)
@@ -1818,12 +1821,15 @@
 13	src/hmi/QueuePanel.cpp	QueuePanel::setUnavailable( const QList<Command> & commands)
 9	src/hmi/QueuePanel.cpp	QueuePanel::showBlocked()
 28	src/hmi/QueuePanel.cpp	QueuePanel::showContextMenu( const QPoint & pos)
+7	src/hmi/QueuePanel.cpp	QueuePanel::showDomain( Domain domain)
+8	src/hmi/QueuePanel.cpp	QueuePanel::shownLot() const
 23	src/hmi/QueuePanel.cpp	QueuePanel::shows( const QueueEntry & entry , const QString & needle) const
 27	src/hmi/QueuePanel.cpp	QueuePanel::stillAsShown( const Targets & on)
 4	src/hmi/QueuePanel.cpp	QueuePanel::targets() const
 8	src/hmi/QueuePanel.cpp	QueuePanel::toggleHold()
 45	src/hmi/QueuePanel.cpp	QueuePanel::trigger( Command command)
-28	src/hmi/QueuePanel.cpp	QueuePanel::updateActions()
+34	src/hmi/QueuePanel.cpp	QueuePanel::updateActions()
+18	src/hmi/QueuePanel.cpp	QueuePanel::updateDomains()
 30	src/hmi/QueuePanel.cpp	QueuePanel::updateFilterCounts()
 20	src/hmi/QueuePanel.cpp	QueuePanel::updateFooter()
 1	src/hmi/QueuePanel.cpp	QueueTableView::anchorInQueue() const
@@ -1877,11 +1883,13 @@
 4	src/hmi/QueueTableModel.cpp	QueueTableModel::rowCount( const QModelIndex & parent) const
 7	src/hmi/QueueTableModel.cpp	QueueTableModel::rowOf( qint64 postId) const
 7	src/hmi/QueueTableModel.cpp	QueueTableModel::scheduleRefresh()
+11	src/hmi/QueueTableModel.cpp	QueueTableModel::setDomain( Domain domain)
 4	src/hmi/QueueTableModel.cpp	QueueTableModel::sizeText( qint64 bytes)
 15	src/hmi/QueueTableModel.cpp	QueueTableModel::stateText( const QueueEntry & entry)
 4	src/hmi/QueueTableModel.cpp	QueueTableModel::supportedDropActions() const
 6	src/hmi/QueueTableModel.cpp	QueueTableModel::updateRow( qint64 postId)
 9	src/hmi/QueueTableModel.cpp	stepName( PrepStep step)
+1	src/hmi/QueueTableModel.h	QueueTableModel::domain() const
 1	src/hmi/QueueTableModel.h	QueueTableModel::live( qint64 postId) const
 1	src/hmi/QueueTableModel.h	QueueTableModel::queue() const
 1	src/hmi/QueueTableModel.h	QueueTableModel::setFileDropsEnabled( bool enabled)
@@ -2231,6 +2239,7 @@
 30	src/queue/PostQueue.cpp	queue::PostQueue::remove( const QList<qint64> & ids , RemovePolicy policy , const QueueView & seen)
 21	src/queue/PostQueue.cpp	queue::PostQueue::removeData( const QList<qint64> & ids , RemovePolicy policy , const QHash<qint64,RunOutcome> & outcomes)
 4	src/queue/PostQueue.cpp	queue::PostQueue::resolve( Domain domain , const QString & queueId) const
+31	src/queue/PostQueue.cpp	queue::PostQueue::restoreDeferred( const QList<qint64> & ids , const QueueView & seen)
 10	src/queue/PostQueue.cpp	queue::PostQueue::retryFinalization( qint64 postId , const QueueView & seen)
 33	src/queue/PostQueue.cpp	queue::PostQueue::revalidate( qint64 postId , const QueueView & seen)
 9	src/queue/PostQueue.cpp	queue::PostQueue::setHeld( const QList<qint64> & ids , bool held , const QueueView & seen)

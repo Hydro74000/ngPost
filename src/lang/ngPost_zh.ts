@@ -9461,6 +9461,38 @@ Its config file under &lt;configDir&gt;/vpn/ and its credentials in the keychain
         <source>Search (Ctrl+F)</source>
         <translation>搜索 (Ctrl+F)</translation>
     </message>
+    <message>
+        <source>Restore the lot</source>
+        <translation>恢复这批</translation>
+    </message>
+    <message>
+        <source>Abandon the lot…</source>
+        <translation>放弃这批…</translation>
+    </message>
+    <message>
+        <source>This session (%1)</source>
+        <translation>本次会话 (%1)</translation>
+    </message>
+    <message>
+        <source>Not restored (%1)</source>
+        <translation>未恢复 (%1)</translation>
+    </message>
+    <message>
+        <source>%1 posts kept from an earlier session, not restored: they never run until taken up again.</source>
+        <translation>%1 个帖子保留自之前的会话，未恢复：重新接收前不会运行。</translation>
+    </message>
+    <message>
+        <source>The %1 posts not restored are back at the end of the queue.</source>
+        <translation>%1 个未恢复的帖子已回到队列末尾。</translation>
+    </message>
+    <message>
+        <source>Abandon the posts not restored</source>
+        <translation>放弃未恢复的帖子</translation>
+    </message>
+    <message>
+        <source>Abandon the %1 posts kept from an earlier session? They leave the queue for good; what they already sent stays resumable from History › Resume.</source>
+        <translation>放弃保留自之前会话的 %1 个帖子？它们将永久离开队列；已发送的部分仍可在 历史 › 续传 中继续。</translation>
+    </message>
 </context>
 <context>
     <name>QueueTableModel</name>

@@ -9461,6 +9461,38 @@ Se eliminarán su archivo de configuración bajo &lt;configDir&gt;/vpn/ y sus cr
         <source>Search (Ctrl+F)</source>
         <translation>Buscar (Ctrl+F)</translation>
     </message>
+    <message>
+        <source>Restore the lot</source>
+        <translation>Restaurar el lote</translation>
+    </message>
+    <message>
+        <source>Abandon the lot…</source>
+        <translation>Abandonar el lote…</translation>
+    </message>
+    <message>
+        <source>This session (%1)</source>
+        <translation>Esta sesión (%1)</translation>
+    </message>
+    <message>
+        <source>Not restored (%1)</source>
+        <translation>No restauradas (%1)</translation>
+    </message>
+    <message>
+        <source>%1 posts kept from an earlier session, not restored: they never run until taken up again.</source>
+        <translation>%1 publicaciones guardadas de una sesión anterior, no restauradas: nunca se ejecutan hasta que se retomen.</translation>
+    </message>
+    <message>
+        <source>The %1 posts not restored are back at the end of the queue.</source>
+        <translation>Las %1 publicaciones no restauradas vuelven al final de la cola.</translation>
+    </message>
+    <message>
+        <source>Abandon the posts not restored</source>
+        <translation>Abandonar las publicaciones no restauradas</translation>
+    </message>
+    <message>
+        <source>Abandon the %1 posts kept from an earlier session? They leave the queue for good; what they already sent stays resumable from History › Resume.</source>
+        <translation>¿Abandonar las %1 publicaciones guardadas de una sesión anterior? Salen de la cola para siempre; lo que ya enviaron sigue reanudable desde Historial › Reanudar.</translation>
+    </message>
 </context>
 <context>
     <name>QueueTableModel</name>
