@@ -468,13 +468,17 @@ bool QueuePanel::stillAsShown(const Targets &on)
 {
     // A post that started, ran again or changed (blocked, edited) meanwhile
     // would not be acted upon as shown: holding it would interrupt it,
-    // removing it would stop it (reviews 101.1, 102.1, 104.1). Gone, the
-    // queue refuses it.
+    // removing it would stop it (reviews 101.1, 102.1, 104.1). One gone is
+    // said here too, Resolve having no queue command to say it (105.1).
     for (qint64 id : on.ids) {
         const QueueEntry *e = _queue->find(id);
-        if (e
-            && (on.stages.value(id) != qMakePair(e->lifecycle, e->runId)
-                || on.seen.recipeRevisions.value(id, ~quint64(0)) != e->recipeRevision)) {
+        if (!e) {
+            _message->setText(
+                tr("One of these posts left the queue meanwhile: nothing was changed."));
+            return false;
+        }
+        if ((on.stages.value(id) != qMakePair(e->lifecycle, e->runId)
+             || on.seen.recipeRevisions.value(id, ~quint64(0)) != e->recipeRevision)) {
             _message->setText(
                 tr("One of these posts started or changed meanwhile: nothing was done."));
             return false;

@@ -492,6 +492,12 @@ private slots:
         f.select({ a });
         f.panel->trigger(QueuePanel::Command::Resolve);
         QCOMPARE(carried, f.queue.find(a)->recipeRevision);
+        // Gone before the table caught up: said, never asked about (105.1).
+        carried = 0;
+        QVERIFY(f.queue.remove({ a }, RemovePolicy::Default, f.queue.view()).ok());
+        f.panel->trigger(QueuePanel::Command::Resolve);
+        QCOMPARE(carried, quint64(0));
+        QVERIFY(f.panel->lastMessage().contains(QStringLiteral("left the queue meanwhile")));
     }
 
     //! The context menu's commands act on the rows it was opened on, even if

@@ -1812,7 +1812,7 @@
 5	src/hmi/QueuePanel.cpp	QueuePanel::setTabbed()
 13	src/hmi/QueuePanel.cpp	QueuePanel::setUnavailable( const QList<Command> & commands)
 28	src/hmi/QueuePanel.cpp	QueuePanel::showContextMenu( const QPoint & pos)
-18	src/hmi/QueuePanel.cpp	QueuePanel::stillAsShown( const Targets & on)
+22	src/hmi/QueuePanel.cpp	QueuePanel::stillAsShown( const Targets & on)
 4	src/hmi/QueuePanel.cpp	QueuePanel::targets() const
 8	src/hmi/QueuePanel.cpp	QueuePanel::toggleHold()
 39	src/hmi/QueuePanel.cpp	QueuePanel::trigger( Command command)
