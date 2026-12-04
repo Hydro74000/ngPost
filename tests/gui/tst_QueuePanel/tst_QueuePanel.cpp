@@ -1292,6 +1292,72 @@ private slots:
         }
     }
 
+    //! A key held down while a menu opens chooses nothing in it: only a key
+    //! pressed for the menu does (141.1).
+    void aHeldKeyNeverChoosesInAMenu()
+    {
+        Fixture f;
+        const qint64 a = f.add(QStringLiteral("a"));
+        QVERIFY(f.queue.engineBlock(a, { QStringLiteral("resources"), {} }, Lifecycle::Queued));
+        f.select({ a });
+        QVERIFY(f.enabled(QueuePanel::Command::Resolve));
+        QSignalSpy resolves(f.panel.get(), &QueuePanel::resolveRequested);
+        QTableView *table = f.panel->table();
+        for (const bool repeated : { true, false }) {
+            QTimer pick;
+            connect(&pick, &QTimer::timeout, this, [&] {
+                auto *menu = qobject_cast<QMenu *>(QApplication::activePopupWidget());
+                if (!menu)
+                    return;
+                pick.stop();
+                const auto closing = qScopeGuard([menu] { menu->close(); });
+                menu->setActiveAction(f.panel->action(QueuePanel::Command::Resolve));
+                QKeyEvent enter(QEvent::KeyPress,
+                                Qt::Key_Return,
+                                Qt::NoModifier,
+                                QStringLiteral("\\r"),
+                                repeated);
+                QApplication::sendEvent(menu, &enter);
+            });
+            pick.start(5);
+            emit table->customContextMenuRequested(
+                table->visualRect(f.model()->index(0, 1)).center());
+            settle();
+            QCOMPARE(resolves.count(), repeated ? 0 : 1); // a fresh press, the witness
+        }
+    }
+
+    //! The guard on the key that unfolded ends once that key leaves: pressed
+    //! anew, or its release gone elsewhere with the focus (141.2).
+    void theUnfoldingKeyGuardEndsWhenTheKeyLeaves()
+    {
+        for (const bool byFocus : { false, true }) {
+            Fixture f;
+            for (int i = 0; i < 13; ++i)
+                f.add(QStringLiteral("p%1").arg(i));
+            settle();
+            QTableView *table = f.panel->table();
+            table->selectionModel()->setCurrentIndex(f.model()->index(3, 1),
+                                                     QItemSelectionModel::NoUpdate);
+            QTest::keyPress(table, Qt::Key_Right); // unfolds; not released here
+            settle();
+            QCOMPARE(f.shown().size(), 13);
+            table->selectionModel()->setCurrentIndex(f.model()->index(5, 1),
+                                                     QItemSelectionModel::NoUpdate);
+            if (byFocus) {
+                QFocusEvent out(QEvent::FocusOut, Qt::TabFocusReason);
+                QApplication::sendEvent(table, &out);
+            } else {
+                QTest::keyPress(table, Qt::Key_Right); // pressed anew: moves
+                QCOMPARE(table->currentIndex().column(), 2);
+            }
+            const int before = table->currentIndex().column();
+            QKeyEvent repeat(QEvent::KeyPress, Qt::Key_Right, Qt::NoModifier, QString(), true);
+            QApplication::sendEvent(table, &repeat);
+            QCOMPARE(table->currentIndex().column(), before + 1); // a repeat moves again
+        }
+    }
+
     //! Files may still be dropped while posts are folded; rows may not move.
     void filesMayBeDroppedOnAFoldedQueue()
     {

@@ -129,6 +129,20 @@ private:
     std::function<bool(int)> _hidden;
 };
 
+//! A key held down before a menu opened sends it repeats: none of them is a
+//! choice made in it (review 141.1).
+class RepeatsIgnored : public QObject
+{
+public:
+    using QObject::QObject;
+    bool eventFilter(QObject *watched, QEvent *event) override
+    {
+        if (event->type() == QEvent::KeyPress && static_cast<QKeyEvent *>(event)->isAutoRepeat())
+            return true;
+        return QObject::eventFilter(watched, event);
+    }
+};
+
 //! The queue's table. Rows may come and go, or be hidden, while a key or
 //! the mouse extends a selection; the range always runs from the post it
 //! started on, wherever it is now, to the post under the pointer or the
@@ -198,6 +212,8 @@ protected:
     }
     void keyPressEvent(QKeyEvent *event) override
     {
+        if (!event->isAutoRepeat() && event->key() == _unfoldingKey)
+            _unfoldingKey = 0; // pressed anew: released somewhere else meanwhile (141.2)
         if (repeatsUnfolding(event)) {
             event->accept();
             return;
@@ -266,11 +282,13 @@ protected:
     void hideEvent(QHideEvent *event) override
     {
         stopDragSelecting();
+        _unfoldingKey = 0;
         QTableView::hideEvent(event);
     }
     void focusOutEvent(QFocusEvent *event) override
     {
         stopDragSelecting();
+        _unfoldingKey = 0; // its release goes elsewhere (141.2)
         QTableView::focusOutEvent(event);
     }
     //! Qt selects from the point the mouse was pressed: a row that slid there
@@ -1516,6 +1534,7 @@ void QueuePanel::showContextMenu(const QPoint &pos)
     if (const QModelIndex at = _table->indexAt(pos); at.isValid() && isFoldHead(at.row())) {
         const QList<qint64> run = _folds.value(_model->postIdAt(at.row())).ids;
         QMenu menu(this);
+        menu.installEventFilter(new RepeatsIgnored(&menu));
         int chosen = 0; // 1 show, 2 show and select
         connect(menu.addAction(tr("Show them")), &QAction::triggered, &menu, [&chosen] {
             chosen = 1;
@@ -1532,6 +1551,7 @@ void QueuePanel::showContextMenu(const QPoint &pos)
     if (selectedPostIds().isEmpty())
         return;
     QMenu menu(this);
+    menu.installEventFilter(new RepeatsIgnored(&menu));
     menu.addAction(_actions[Command::PostNow]);
     menu.addAction(_actions[Command::PostNext]);
     menu.addSeparator();
