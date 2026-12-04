@@ -171,19 +171,39 @@ protected:
         return unfoldKey && at.isValid() && foldHead && foldHead(at.row()) && unfoldRow
             && !(event->modifiers() & ~Qt::KeypadModifier);
     }
+    //! The key that unfolded, held down: its repeats are no keystroke of their
+    //! own on the rows it brought (140.1).
+    bool repeatsUnfolding(const QKeyEvent *event) const
+    {
+        return _unfoldingKey != 0 && event->key() == _unfoldingKey && event->isAutoRepeat();
+    }
     bool event(QEvent *event) override
     {
         // Taken before the commands' shortcuts (Space holds, Enter resolves),
         // which would act on a selection the summary row is not (139.2).
-        if (event->type() == QEvent::ShortcutOverride && unfolds(static_cast<QKeyEvent *>(event))) {
-            event->accept();
-            return true;
+        if (event->type() == QEvent::ShortcutOverride) {
+            const auto *key = static_cast<QKeyEvent *>(event);
+            if (unfolds(key) || repeatsUnfolding(key)) {
+                event->accept();
+                return true;
+            }
         }
         return QTableView::event(event);
     }
+    void keyReleaseEvent(QKeyEvent *event) override
+    {
+        if (!event->isAutoRepeat() && event->key() == _unfoldingKey)
+            _unfoldingKey = 0;
+        QTableView::keyReleaseEvent(event);
+    }
     void keyPressEvent(QKeyEvent *event) override
     {
+        if (repeatsUnfolding(event)) {
+            event->accept();
+            return;
+        }
         if (unfolds(event)) {
+            _unfoldingKey = event->key();
             unfoldRow(currentIndex().row());
             event->accept();
             return;
@@ -302,6 +322,7 @@ private:
     qint64 _pressedPost = 0;
     qint64 _anchorPost = 0; //!< the post Qt anchors a Shift range on
     bool _keySelecting = false;
+    int _unfoldingKey = 0;
 };
 
 } // namespace
@@ -1287,7 +1308,7 @@ bool QueuePanel::stillAsShown(const Targets &on)
     for (qint64 id : on.ids) {
         const QueueEntry *e = _queue->find(id);
         const int row = _model->rowOf(id);
-        if (e && row >= 0 && isFoldHead(row)) { // folded away meanwhile (139.1)
+        if (e && row >= 0 && (isFoldHead(row) || _folded.contains(id))) { // 139.1, 140.2
             _message->setText(tr("One of these posts was folded meanwhile: nothing was done."));
             return false;
         }
@@ -1323,7 +1344,7 @@ void QueuePanel::trigger(Command command)
         if (on.ids.size() != 1 || !_actions[Command::Edit]->isEnabled())
             return;
         const int row = _model->rowOf(on.ids.first());
-        if (row >= 0 && isFoldHead(row)) { // folded since its menu opened (139.1)
+        if (row >= 0 && (isFoldHead(row) || _folded.contains(on.ids.first()))) { // 139.1, 140.2
             _message->setText(tr("One of these posts was folded meanwhile: nothing was done."));
             return;
         }

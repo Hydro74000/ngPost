@@ -1218,36 +1218,38 @@ private slots:
     //! its row now sums up the run (139.1).
     void aCommandOpenOnAPostFoldedMeanwhileDoesNothing()
     {
-        for (const QueuePanel::Command command :
-             { QueuePanel::Command::Hold, QueuePanel::Command::Edit }) {
-            Fixture f;
-            QList<qint64> ids;
-            for (int i = 0; i < 12; ++i)
-                ids << f.add(QStringLiteral("p%1").arg(i));
-            f.select({ ids[3] });
-            QSignalSpy edits(f.panel.get(), &QueuePanel::editRequested);
-            QTableView *table = f.panel->table();
-            QTimer pick;
-            connect(&pick, &QTimer::timeout, this, [&] {
-                auto *menu = qobject_cast<QMenu *>(QApplication::activePopupWidget());
-                if (!menu)
-                    return;
-                pick.stop();
-                f.queue.submit(makeOptions(QStringLiteral("p12")), Origin::Auto);
-                settle(); // ids[3]'s row now sums up the run
-                f.panel->action(command)->trigger();
-                menu->close();
-            });
-            pick.start(5);
-            emit table->customContextMenuRequested(
-                table->visualRect(f.model()->index(3, 1)).center());
-            settle();
-            QVERIFY(f.panel->foldSummaryAt(3).contains(QStringLiteral("10 posts")));
-            QVERIFY(!f.queue.find(ids[3])->held);
-            QCOMPARE(edits.count(), 0);
-            QVERIFY2(f.panel->lastMessage().contains(QStringLiteral("folded meanwhile")),
-                     qPrintable(f.panel->lastMessage()));
-        }
+        // Rank 4 becomes the summary; rank 5 is folded behind it (140.2).
+        for (const int rank : { 4, 5 })
+            for (const QueuePanel::Command command :
+                 { QueuePanel::Command::Hold, QueuePanel::Command::Edit }) {
+                Fixture f;
+                QList<qint64> ids;
+                for (int i = 0; i < 12; ++i)
+                    ids << f.add(QStringLiteral("p%1").arg(i));
+                f.select({ ids[rank - 1] });
+                QSignalSpy edits(f.panel.get(), &QueuePanel::editRequested);
+                QTableView *table = f.panel->table();
+                QTimer pick;
+                connect(&pick, &QTimer::timeout, this, [&] {
+                    auto *menu = qobject_cast<QMenu *>(QApplication::activePopupWidget());
+                    if (!menu)
+                        return;
+                    pick.stop();
+                    f.queue.submit(makeOptions(QStringLiteral("p12")), Origin::Auto);
+                    settle(); // ids[3]'s row now sums up the run
+                    f.panel->action(command)->trigger();
+                    menu->close();
+                });
+                pick.start(5);
+                emit table->customContextMenuRequested(
+                    table->visualRect(f.model()->index(rank - 1, 1)).center());
+                settle();
+                QVERIFY(f.panel->foldSummaryAt(3).contains(QStringLiteral("10 posts")));
+                QVERIFY(!f.queue.find(ids[rank - 1])->held);
+                QCOMPARE(edits.count(), 0);
+                QVERIFY2(f.panel->lastMessage().contains(QStringLiteral("folded meanwhile")),
+                         qPrintable(f.panel->lastMessage()));
+            }
     }
 
     //! On a summary row, Space and Enter show its run, never acting on a
@@ -1273,9 +1275,18 @@ private slots:
             f.panel->table()->setFocus();
             f.panel->table()->selectionModel()->setCurrentIndex(f.model()->index(3, 1),
                                                                 QItemSelectionModel::NoUpdate);
-            QTest::keyClick(f.panel->table(), key);
+            QTest::keyPress(f.panel->table(), key);
             settle();
             QCOMPARE(f.shown().size(), 13);
+            // Held down: its repeats, now on an ordinary row, do nothing (140.1).
+            const QString text = key == Qt::Key_Space ? QStringLiteral(" ") : QStringLiteral("\r");
+            for (int i = 0; i < 3; ++i)
+                if (!qt_sendShortcutOverrideEvent(f.panel->table(), 0, key, {}, text, true, 1)) {
+                    QKeyEvent repeat(QEvent::KeyPress, key, Qt::NoModifier, text, true);
+                    QApplication::sendEvent(f.panel->table(), &repeat);
+                }
+            QTest::keyRelease(f.panel->table(), key);
+            settle();
             QVERIFY(!f.queue.find(ids[1])->held);
             QCOMPARE(resolves.count(), 0);
         }
@@ -1336,6 +1347,7 @@ private slots:
             if (!menu)
                 return;
             pick.stop();
+            const auto closing = qScopeGuard([menu] { menu->close(); }); // whatever fails (140.3)
             QVERIFY(f.queue.engineActivate(ids[0])); // the run now begins a row later
             settle();
             for (QAction *action : menu->actions())
