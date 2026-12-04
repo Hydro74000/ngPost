@@ -9413,8 +9413,8 @@ Seine Konfigurationsdatei unter &lt;configDir&gt;/vpn/ und seine Zugangsdaten im
         <translation>Einer dieser Beiträge ist durch den Filter ausgeblendet: es wurde nichts getan.</translation>
     </message>
     <message>
-        <source>Search (Ctrl+F)</source>
-        <translation>Suchen (Strg+F)</translation>
+        <source>Search (%1)</source>
+        <translation>Suchen (%1)</translation>
     </message>
     <message>
         <source>No post matches</source>

@@ -152,13 +152,14 @@ void QueuePanel::createActions()
                       const QKeySequence &key) {
         auto *a = new QAction(queueicons::icon(g, color), text, this);
         a->setShortcut(key);
-        a->setShortcutContext(Qt::WidgetWithChildrenShortcut);
+        // The table's, once it exists: never while typing in the search
+        // field, where Enter or Ctrl+D mean something else (review 107.2).
+        a->setShortcutContext(Qt::WidgetShortcut);
         a->setToolTip(
             key.isEmpty()
                 ? text
                 : QStringLiteral("%1 (%2)").arg(text, key.toString(QKeySequence::NativeText)));
         connect(a, &QAction::triggered, this, [this, c] { trigger(c); });
-        addAction(a);
         _actions.insert(c, a);
     };
     add(Command::PostNow,
@@ -350,7 +351,8 @@ void QueuePanel::buildFilters()
     _search = new QLineEdit(this);
     _search->setObjectName(QStringLiteral("queueSearch"));
     _search->setClearButtonEnabled(true);
-    _search->setPlaceholderText(tr("Search (Ctrl+F)"));
+    _search->setPlaceholderText(
+        tr("Search (%1)").arg(QKeySequence(QKeySequence::Find).toString(QKeySequence::NativeText)));
     _search->setMaximumWidth(QFontMetrics(font()).horizontalAdvance(QLatin1Char('x')) * 28);
     connect(_search, &QLineEdit::textChanged, this, &QueuePanel::applyFilter);
     row->addWidget(_search);
@@ -414,19 +416,14 @@ void QueuePanel::applyFilter()
 {
     const QString needle = _search->text().trimmed();
     int shown = 0;
-    QItemSelection hidden;
     for (int row = 0; row < _model->rowCount(); ++row) {
         const QueueEntry *entry = _model->entryAt(row);
         const bool show = entry && shows(*entry, needle);
         _table->setRowHidden(row, !show);
         shown += show ? 1 : 0;
-        if (!show && _table->selectionModel()->isRowSelected(row, {}))
-            hidden.select(_model->index(row, 0),
-                          _model->index(row, QueueTableModel::ColumnCount - 1));
     }
     // Hidden rows leave the selection, and never come back with the filter.
-    if (!hidden.isEmpty())
-        _table->selectionModel()->select(hidden, QItemSelectionModel::Deselect);
+    dropHiddenFromSelection();
     const bool filtered = isFiltered();
     // Where a drop lands among hidden rows is ambiguous: no drag and drop.
     _model->setReorderEnabled(!filtered);
@@ -473,6 +470,8 @@ void QueuePanel::updateFilterCounts()
 void QueuePanel::buildTable()
 {
     _table = new QTableView(this);
+    for (QAction *action : std::as_const(_actions))
+        _table->addAction(action); // their shortcuts work where the posts are
     _table->setModel(_model);
     _table->setItemDelegate(new QueueItemDelegate(_model, _table));
     _table->setShowGrid(false);
@@ -502,10 +501,10 @@ void QueuePanel::buildTable()
     _table->setColumnWidth(QueueTableModel::SizeColumn,
                            fm.horizontalAdvance(QueueTableModel::sizeText(999LL << 30)) + 24);
     connect(_table, &QWidget::customContextMenuRequested, this, &QueuePanel::showContextMenu);
-    connect(_table->selectionModel(),
-            &QItemSelectionModel::selectionChanged,
-            this,
-            &QueuePanel::updateActions);
+    connect(_table->selectionModel(), &QItemSelectionModel::selectionChanged, this, [this] {
+        dropHiddenFromSelection();
+        updateActions();
+    });
     connect(_table, &QAbstractItemView::doubleClicked, this, [this] {
         trigger(_actions[Command::Resolve]->isEnabled() ? Command::Resolve : Command::Edit);
     });
@@ -523,8 +522,22 @@ QList<qint64> QueuePanel::selectedPostIds() const
         sorted << idx.row();
     std::sort(sorted.begin(), sorted.end());
     for (int row : sorted)
-        ids << _model->postIdAt(row);
+        if (!_table->isRowHidden(row)) // Ctrl+A selects them too (review 107.1)
+            ids << _model->postIdAt(row);
     return ids;
+}
+
+void QueuePanel::dropHiddenFromSelection()
+{
+    // A row hidden by the filter never stays selected: it would come back
+    // selected with the filter cleared, and a command could take it (107.1).
+    QItemSelection hidden;
+    for (const QModelIndex &idx : _table->selectionModel()->selectedRows())
+        if (_table->isRowHidden(idx.row()))
+            hidden.select(_model->index(idx.row(), 0),
+                          _model->index(idx.row(), QueueTableModel::ColumnCount - 1));
+    if (!hidden.isEmpty())
+        _table->selectionModel()->select(hidden, QItemSelectionModel::Deselect);
 }
 
 void QueuePanel::selectPosts(const QList<qint64> &postIds)
@@ -685,8 +698,14 @@ void QueuePanel::trigger(Command command)
     // Open changes nothing: it shows the post as it is now, whatever the
     // table showed a moment ago.
     if (command == Command::Edit) {
-        if (on.ids.size() == 1 && _actions[Command::Edit]->isEnabled())
-            emit editRequested(on.ids.first());
+        if (on.ids.size() != 1 || !_actions[Command::Edit]->isEnabled())
+            return;
+        const int row = _model->rowOf(on.ids.first());
+        if (row >= 0 && _table->isRowHidden(row)) { // hidden since its menu opened (107.3)
+            _message->setText(tr("One of these posts is hidden by the filter: nothing was done."));
+            return;
+        }
+        emit editRequested(on.ids.first());
         return;
     }
     const QList<qint64> &ids = on.ids;

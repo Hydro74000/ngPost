@@ -9418,8 +9418,8 @@ Zijn configuratiebestand onder &lt;configDir&gt;/vpn/ en zijn inloggegevens in d
         <translation>Een van deze posts is verborgen door het filter: er is niets gedaan.</translation>
     </message>
     <message>
-        <source>Search (Ctrl+F)</source>
-        <translation>Zoeken (Ctrl+F)</translation>
+        <source>Search (%1)</source>
+        <translation>Zoeken (%1)</translation>
     </message>
     <message>
         <source>No post matches</source>

@@ -9380,8 +9380,8 @@ Its config file under &lt;configDir&gt;/vpn/ and its credentials in the keychain
         <translation>One of these posts is hidden by the filter: nothing was done.</translation>
     </message>
     <message>
-        <source>Search (Ctrl+F)</source>
-        <translation>Search (Ctrl+F)</translation>
+        <source>Search (%1)</source>
+        <translation>Search (%1)</translation>
     </message>
     <message>
         <source>No post matches</source>

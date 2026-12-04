@@ -111,6 +111,7 @@ private:
     void applyFilter();
     bool shows(const queue::QueueEntry &entry, const QString &needle) const;
     void updateFilterCounts();
+    void dropHiddenFromSelection();
     void createActions();
     void updateActions();
     void updateFooter();

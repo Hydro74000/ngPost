@@ -9414,8 +9414,8 @@ Its config file under &lt;configDir&gt;/vpn/ and its credentials in the keychain
         <translation>其中一个帖子已被筛选隐藏：未执行任何操作。</translation>
     </message>
     <message>
-        <source>Search (Ctrl+F)</source>
-        <translation>搜索 (Ctrl+F)</translation>
+        <source>Search (%1)</source>
+        <translation>搜索 (%1)</translation>
     </message>
     <message>
         <source>No post matches</source>

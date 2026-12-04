@@ -9403,8 +9403,8 @@ Son fichier de configuration sous &lt;configDir&gt;/vpn/ et ses identifiants dan
         <translation>L’un de ces posts est masqué par le filtre : rien n’a été fait.</translation>
     </message>
     <message>
-        <source>Search (Ctrl+F)</source>
-        <translation>Rechercher (Ctrl+F)</translation>
+        <source>Search (%1)</source>
+        <translation>Rechercher (%1)</translation>
     </message>
     <message>
         <source>No post matches</source>

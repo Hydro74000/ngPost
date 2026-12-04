@@ -9413,8 +9413,8 @@ O seu ficheiro de configuração em &lt;configDir&gt;/vpn/ e as suas credenciais
         <translation>Uma destas publicações está oculta pelo filtro: nada foi feito.</translation>
     </message>
     <message>
-        <source>Search (Ctrl+F)</source>
-        <translation>Pesquisar (Ctrl+F)</translation>
+        <source>Search (%1)</source>
+        <translation>Pesquisar (%1)</translation>
     </message>
     <message>
         <source>No post matches</source>

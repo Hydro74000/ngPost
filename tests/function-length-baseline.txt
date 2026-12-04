@@ -1792,15 +1792,16 @@
 28	src/hmi/QueueItemDelegate.cpp	paintRank( QPainter * p , const QRect & cell , const QueueEntry & e , int rank , const QColor & fg , bool selected)
 8	src/hmi/QueueItemDelegate.cpp	toneOf( const QueueEntry & e , const QPalette & palette)
 62	src/hmi/QueuePanel.cpp	QueuePanel::QueuePanel( PostQueue * queue , QueueExecutor * executor , QWidget * parent)
-28	src/hmi/QueuePanel.cpp	QueuePanel::applyFilter()
-48	src/hmi/QueuePanel.cpp	QueuePanel::buildFilters()
+23	src/hmi/QueuePanel.cpp	QueuePanel::applyFilter()
+49	src/hmi/QueuePanel.cpp	QueuePanel::buildFilters()
 32	src/hmi/QueuePanel.cpp	QueuePanel::buildHeader()
 41	src/hmi/QueuePanel.cpp	QueuePanel::buildRestoreBanner()
-41	src/hmi/QueuePanel.cpp	QueuePanel::buildTable()
+43	src/hmi/QueuePanel.cpp	QueuePanel::buildTable()
 14	src/hmi/QueuePanel.cpp	QueuePanel::buildToolbar()
 10	src/hmi/QueuePanel.cpp	QueuePanel::captured( const QList<qint64> & ids) const
 10	src/hmi/QueuePanel.cpp	QueuePanel::confirm( const QString & title , const QString & text) const
-54	src/hmi/QueuePanel.cpp	QueuePanel::createActions()
+55	src/hmi/QueuePanel.cpp	QueuePanel::createActions()
+12	src/hmi/QueuePanel.cpp	QueuePanel::dropHiddenFromSelection()
 9	src/hmi/QueuePanel.cpp	QueuePanel::filterButton( const QString & name , QHBoxLayout * row)
 4	src/hmi/QueuePanel.cpp	QueuePanel::holdShutdown() const
 5	src/hmi/QueuePanel.cpp	QueuePanel::isFiltered() const
@@ -1811,7 +1812,7 @@
 23	src/hmi/QueuePanel.cpp	QueuePanel::removeSelected()
 4	src/hmi/QueuePanel.cpp	QueuePanel::report( const QueueCommandResult & result)
 11	src/hmi/QueuePanel.cpp	QueuePanel::selectPosts( const QList<qint64> & postIds)
-12	src/hmi/QueuePanel.cpp	QueuePanel::selectedPostIds() const
+13	src/hmi/QueuePanel.cpp	QueuePanel::selectedPostIds() const
 20	src/hmi/QueuePanel.cpp	QueuePanel::setRestoreBanner( int restored , int blocked , bool intentDropped)
 5	src/hmi/QueuePanel.cpp	QueuePanel::setTabbed()
 13	src/hmi/QueuePanel.cpp	QueuePanel::setUnavailable( const QList<Command> & commands)
@@ -1821,7 +1822,7 @@
 27	src/hmi/QueuePanel.cpp	QueuePanel::stillAsShown( const Targets & on)
 4	src/hmi/QueuePanel.cpp	QueuePanel::targets() const
 8	src/hmi/QueuePanel.cpp	QueuePanel::toggleHold()
-39	src/hmi/QueuePanel.cpp	QueuePanel::trigger( Command command)
+45	src/hmi/QueuePanel.cpp	QueuePanel::trigger( Command command)
 28	src/hmi/QueuePanel.cpp	QueuePanel::updateActions()
 30	src/hmi/QueuePanel.cpp	QueuePanel::updateFilterCounts()
 20	src/hmi/QueuePanel.cpp	QueuePanel::updateFooter()

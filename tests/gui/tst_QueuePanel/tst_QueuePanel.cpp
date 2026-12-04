@@ -754,6 +754,50 @@ private slots:
             QVERIFY(f.panel->grab().save(shots + "/c7b2-blocked.png"));
     }
 
+    //! Ctrl+A under a filter selects the posts shown, never the hidden ones,
+    //! which do not come back selected with the filter cleared (review 107.1).
+    void selectAllNeverTakesHiddenRows()
+    {
+        Fixture f;
+        f.addAs(QStringLiteral("a"), Origin::Auto);
+        const qint64 b = f.addAs(QStringLiteral("b"), Origin::Quick);
+        f.addAs(QStringLiteral("c"), Origin::Auto);
+        f.button(QStringLiteral("queueOrigin_%1").arg(int(Origin::Quick)))->click();
+        f.panel->table()->selectAll();
+        QCOMPARE(f.panel->selectedPostIds(), (QList<qint64>{ b }));
+        QCOMPARE(f.panel->table()->selectionModel()->selectedRows().size(), 1);
+        f.button(QStringLiteral("queueOrigin_all"))->click();
+        QCOMPARE(f.panel->selectedPostIds(), (QList<qint64>{ b }));
+    }
+
+    //! The queue's shortcuts are the table's: Enter or Ctrl+D typed in the
+    //! search field never act on the selected post (review 107.2).
+    void shortcutsAreTheTablesNotTheSearchFields()
+    {
+        Fixture f;
+        const qint64 a = f.add(QStringLiteral("a"));
+        QVERIFY(f.queue.engineBlock(a, { QStringLiteral("resources"), {} }, Lifecycle::Queued));
+        settle();
+        f.select({ a });
+        int resolved = 0;
+        connect(f.panel.get(), &QueuePanel::resolveRequested, this, [&resolved] { ++resolved; });
+        f.panel->show();
+        f.panel->activateWindow();
+        QVERIFY(QTest::qWaitForWindowActive(f.panel.get()));
+        auto *search = f.panel->findChild<QLineEdit *>(QStringLiteral("queueSearch"));
+        search->setFocus();
+        QTRY_VERIFY(search->hasFocus());
+        QTest::keyClick(search, Qt::Key_Return);
+        QTest::keyClick(search, Qt::Key_D, Qt::ControlModifier);
+        settle();
+        QCOMPARE(resolved, 0);
+        QCOMPARE(f.queue.order().size(), 1); // not duplicated
+        f.panel->table()->setFocus();
+        QTRY_VERIFY(f.panel->table()->hasFocus());
+        QTest::keyClick(f.panel->table(), Qt::Key_Return);
+        QCOMPARE(resolved, 1); // where the posts are, it works
+    }
+
     //! A post the filter hid while a menu was open is never acted upon.
     void aTargetHiddenByTheFilterIsRefused()
     {
@@ -769,12 +813,16 @@ private slots:
                 return;
             f.button(QStringLiteral("queueOrigin_%1").arg(int(Origin::Quick)))->click();
             f.panel->action(QueuePanel::Command::Hold)->trigger();
+            f.panel->action(QueuePanel::Command::Edit)->trigger(); // Open too (107.3)
             menu->close();
         });
+        int opened = 0;
+        connect(f.panel.get(), &QueuePanel::editRequested, this, [&opened] { ++opened; });
         pick.start(5);
         emit table->customContextMenuRequested(table->visualRect(f.model()->index(0, 0)).center());
         pick.stop();
         settle();
+        QCOMPARE(opened, 0);
         QVERIFY(!f.queue.find(a)->held);
         QVERIFY(f.panel->lastMessage().contains(QStringLiteral("hidden by the filter")));
     }

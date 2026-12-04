@@ -9414,8 +9414,8 @@ Se eliminarán su archivo de configuración bajo &lt;configDir&gt;/vpn/ y sus cr
         <translation>Una de estas publicaciones está oculta por el filtro: no se hizo nada.</translation>
     </message>
     <message>
-        <source>Search (Ctrl+F)</source>
-        <translation>Buscar (Ctrl+F)</translation>
+        <source>Search (%1)</source>
+        <translation>Buscar (%1)</translation>
     </message>
     <message>
         <source>No post matches</source>
