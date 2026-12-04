@@ -97,7 +97,8 @@ public:
     {
         if (!(command & (Select | Toggle)))
             return QItemSelectionModel::select(selection, command);
-        ++_selectRequests;
+        if (requested)
+            requested(selection);
         QItemSelection shown;
         for (const QItemSelectionRange &range : selection) {
             int first = -1;
@@ -114,12 +115,11 @@ public:
         }
         QItemSelectionModel::select(shown, command);
     }
-    //! How many times rows were asked to be selected: a key that asks it is
-    //! a new selection gesture, one that only moves does not (124).
-    quint64 selectRequests() const { return _selectRequests; }
+    //! The rows a Select or Toggle asks for, before the hidden ones are left
+    //! out: a key brings back only the dropped posts it asks for (125.1).
+    std::function<void(const QItemSelection &)> requested;
 
 private:
-    quint64 _selectRequests = 0;
     std::function<bool(int)> _hidden;
 };
 
@@ -151,29 +151,22 @@ public:
     //! A key is being handled: it may select posts dropped earlier.
     bool keySelecting() const { return _keySelecting; }
     std::function<void()> released;     //!< after each left-button release
-    std::function<void()> freshGesture; //!< a new press or key: the user selects anew
+    std::function<void()> freshGesture; //!< a new left press: the user selects anew
 
 protected:
     void keyPressEvent(QKeyEvent *event) override
     {
-        // A key is a new gesture by what it asks, not by what it is: one that
-        // asks rows to be selected may select a post dropped earlier; one that
-        // does not (a modifier alone, an arrow at the end, Ctrl+arrow) keeps it
-        // out (123.1, 123.3, 124.2).
+        // A key brings back, of the posts dropped earlier, only those whose
+        // rows it asks to select (Ctrl+A all, Tab or Space its row, a Shift
+        // range its rows); one that asks nothing (a modifier alone, an arrow at
+        // the end, Ctrl+arrow) keeps them out (123.1, 123.3, 124, 125.1).
         const QModelIndex before = currentIndex();
-        const auto *rows = static_cast<const ShownRowsSelectionModel *>(selectionModel());
-        const quint64 requests = rows->selectRequests();
         {
             const QScopedValueRollback<bool> moving(_movingSelection, true);
             const QScopedValueRollback<bool> keyed(_keySelecting, true);
             QTableView::keyPressEvent(event);
         }
         const bool moved = currentIndex() != before;
-        // Asked rows to be selected (Tab, Space, Ctrl+A, an arrow that
-        // selects), whatever came of it; a move alone (Ctrl+arrow) does not
-        // (124.2, 124.3).
-        if (rows->selectRequests() != requests && freshGesture)
-            freshGesture();
         // Qt's anchor, mirrored by post: a move without Shift sets it to the
         // new row; a Shift move keeps it, or, gone from the queue, takes the
         // row it starts from, as Qt does (120.2, 123.2).
@@ -724,11 +717,19 @@ void QueuePanel::buildTable()
         _table->addAction(action); // their shortcuts work where the posts are
     _table->setModel(_model);
     QItemSelectionModel *byDefault = _table->selectionModel();
-    _table->setSelectionModel(new ShownRowsSelectionModel(_model, [this](int row) {
+    auto *rows = new ShownRowsSelectionModel(_model, [this](int row) {
         return _table->isRowHidden(row)
             || (!static_cast<QueueTableView *>(_table)->keySelecting()
                 && _dropped.contains(_model->postIdAt(row)));
-    }, _table));
+    }, _table);
+    rows->requested = [this](const QItemSelection &asked) {
+        if (!static_cast<QueueTableView *>(_table)->keySelecting())
+            return; // only a key, or a fresh press, brings a dropped post back
+        for (const QItemSelectionRange &range : asked)
+            for (int row = range.top(); row <= range.bottom(); ++row)
+                _dropped.remove(_model->postIdAt(row));
+    };
+    _table->setSelectionModel(rows);
     delete byDefault;
     _table->setItemDelegate(new QueueItemDelegate(_model, _table));
     _table->setShowGrid(false);

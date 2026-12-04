@@ -1310,6 +1310,38 @@ private slots:
         QCOMPARE(f.panel->selectedPostIds(), (QList<qint64>{ a, b, c, d }));
     }
 
+    //! Ctrl+Space toggles the current row only: a dropped post elsewhere stays
+    //! out of the targets and of the selection (125.1).
+    void ctrlSpaceBringsBackOnlyTheRowItToggles()
+    {
+        Fixture f;
+        const qint64 a = f.add(QStringLiteral("a"));
+        const qint64 b = f.add(QStringLiteral("b"));
+        const qint64 c = f.add(QStringLiteral("c"));
+        QVERIFY(f.queue.setHeld({ a, b, c }, true, f.queue.view()).ok());
+        settle();
+        f.button(QStringLiteral("queueHeldChip"))->click();
+        f.panel->resize(800, 320);
+        f.panel->show();
+        f.panel->activateWindow();
+        QVERIFY(QTest::qWaitForWindowExposed(f.panel.get()));
+        QTableView *table = f.panel->table();
+        table->setFocus();
+        mouseOn(table, QEvent::MouseButtonPress, centreOf(f, a), Qt::LeftButton);
+        mouseOn(table, QEvent::MouseMove, centreOf(f, c), Qt::LeftButton);
+        QVERIFY(f.queue.setHeld({ b }, false, f.queue.view()).ok());
+        settle();
+        QVERIFY(f.queue.setHeld({ b }, true, f.queue.view()).ok());
+        settle(); // b dropped, shown again
+        QTRY_VERIFY(table->hasFocus());
+        QCOMPARE(f.model()->postIdAt(table->currentIndex().row()), c);
+        QTest::keyClick(table, Qt::Key_Space, Qt::ControlModifier); // c toggled off
+        QCOMPARE(f.panel->selectedPostIds(), (QList<qint64>{ a }));
+        mouseOn(table, QEvent::MouseButtonRelease, centreOf(f, c), Qt::NoButton);
+        settle();
+        QCOMPARE(f.panel->selectedPostIds(), (QList<qint64>{ a }));
+    }
+
     //! Ctrl+A asks for every row even when the selection already holds them:
     //! a dropped post shown again is taken back (124.3).
     void selectAllTakesADroppedPostBackEvenWithNothingToAdd()

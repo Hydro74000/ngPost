@@ -1796,7 +1796,7 @@
 55	src/hmi/QueuePanel.cpp	QueuePanel::buildFilters()
 32	src/hmi/QueuePanel.cpp	QueuePanel::buildHeader()
 41	src/hmi/QueuePanel.cpp	QueuePanel::buildRestoreBanner()
-56	src/hmi/QueuePanel.cpp	QueuePanel::buildTable()
+64	src/hmi/QueuePanel.cpp	QueuePanel::buildTable()
 14	src/hmi/QueuePanel.cpp	QueuePanel::buildToolbar()
 10	src/hmi/QueuePanel.cpp	QueuePanel::captured( const QList<qint64> & ids) const
 10	src/hmi/QueuePanel.cpp	QueuePanel::confirm( const QString & title , const QString & text) const
@@ -1830,7 +1830,7 @@
 1	src/hmi/QueuePanel.cpp	QueueTableView::dragSelecting() const
 5	src/hmi/QueuePanel.cpp	QueueTableView::focusOutEvent( QFocusEvent * event)
 5	src/hmi/QueuePanel.cpp	QueueTableView::hideEvent( QHideEvent * event)
-30	src/hmi/QueuePanel.cpp	QueueTableView::keyPressEvent( QKeyEvent * event)
+23	src/hmi/QueuePanel.cpp	QueueTableView::keyPressEvent( QKeyEvent * event)
 1	src/hmi/QueuePanel.cpp	QueueTableView::keySelecting() const
 6	src/hmi/QueuePanel.cpp	QueueTableView::mouseMoveEvent( QMouseEvent * event)
 20	src/hmi/QueuePanel.cpp	QueueTableView::mousePressEvent( QMouseEvent * event)
@@ -1842,8 +1842,7 @@
 9	src/hmi/QueuePanel.cpp	QueueTableView::stopDragSelecting()
 8	src/hmi/QueuePanel.cpp	QueueTableView::visualRect( const QModelIndex & index) const
 7	src/hmi/QueuePanel.cpp	ShownRowsSelectionModel::ShownRowsSelectionModel( QAbstractItemModel * model , std :: function<bool(int)> hidden , QObject * parent)
-21	src/hmi/QueuePanel.cpp	ShownRowsSelectionModel::select( const QItemSelection & selection , SelectionFlags command)
-1	src/hmi/QueuePanel.cpp	ShownRowsSelectionModel::selectRequests() const
+22	src/hmi/QueuePanel.cpp	ShownRowsSelectionModel::select( const QItemSelection & selection , SelectionFlags command)
 32	src/hmi/QueuePanel.cpp	commandError( const QueueCommandResult & result)
 8	src/hmi/QueuePanel.cpp	toolButton( QAction * action , bool withText)
 1	src/hmi/QueuePanel.h	QueuePanel::action( Command command) const
