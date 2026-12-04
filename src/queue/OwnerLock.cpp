@@ -141,6 +141,60 @@ bool processExists(qint64 pid)
 #endif
 }
 
+//! The process and machine a lock file names, read without locking it.
+bool readLockInfo(const QString &path, qint64 *pid, QString *host)
+{
+#ifdef Q_OS_WIN
+    // Read with every sharing allowed: an instance removing a stale lock
+    // meanwhile is never refused, as QFile's opening would (review 135.1).
+    const HANDLE handle = ::CreateFileW(reinterpret_cast<const wchar_t *>(
+                                            QDir::toNativeSeparators(path).utf16()),
+                                        GENERIC_READ,
+                                        FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                                        nullptr,
+                                        OPEN_EXISTING,
+                                        FILE_ATTRIBUTE_NORMAL,
+                                        nullptr);
+    if (handle == INVALID_HANDLE_VALUE)
+        return false;
+    char buffer[1024];
+    DWORD size = 0;
+    const bool read = ::ReadFile(handle, buffer, sizeof buffer, &size, nullptr);
+    ::CloseHandle(handle);
+    // QLockFile's own lines: its process, its name, its machine.
+    const QList<QByteArray> lines = QByteArray(buffer, read ? static_cast<int>(size) : 0)
+                                        .split('\n');
+    if (lines.size() < 3)
+        return false;
+    bool number = false;
+    *pid = lines.at(0).trimmed().toLongLong(&number);
+    *host = QString::fromUtf8(lines.at(2).trimmed());
+    return number;
+#else
+    // POSIX: an open reader never keeps a file from being removed.
+    QString app;
+    return QLockFile(path).getLockInfo(pid, host, &app);
+#endif
+}
+
+//! Whether a lock file's machine is this one.
+bool isThisMachine(const QString &host)
+{
+    if (host.isEmpty())
+        return false;
+#ifdef Q_OS_WIN
+    // QLockFile writes COMPUTERNAME there, QSysInfo reads the DNS name: either
+    // one is this machine (review 135.2).
+    for (const QString &name :
+         { qEnvironmentVariable("COMPUTERNAME"), QSysInfo::machineHostName() })
+        if (!name.isEmpty() && host.compare(name, Qt::CaseInsensitive) == 0)
+            return true;
+    return false;
+#else
+    return host == QSysInfo::machineHostName();
+#endif
+}
+
 } // namespace
 
 OwnerLock::Vitality OwnerLock::peek(const QString &lockSpace, const QString &ownerId)
@@ -150,14 +204,11 @@ OwnerLock::Vitality OwnerLock::peek(const QString &lockSpace, const QString &own
     const QString path = lockPath(lockSpace, ownerId);
     if (!QFileInfo::exists(path))
         return Vitality::Dead; // a running owner holds its file
-    QLockFile lock(path);
     qint64 pid = 0;
     QString host;
-    QString app;
-    // Read only: getLockInfo() never locks, nor removes a stale file.
-    if (!lock.getLockInfo(&pid, &host, &app) || pid <= 0)
-        return Vitality::Unknown;
-    if (host != QSysInfo::machineHostName())
+    if (!readLockInfo(path, &pid, &host) || pid <= 0)
+        return Vitality::Unknown; // unreadable or empty
+    if (!isThisMachine(host))
         return Vitality::Unknown; // another machine's process cannot be told
     return processExists(pid) ? Vitality::Alive : Vitality::Dead;
 }

@@ -2036,12 +2036,23 @@ bool PostHistoryService::checkResume(qint64 postId, ResumeRow *row, QString *err
     return ok;
 }
 
+bool PostHistoryService::receivable(const QObject *receiver) const
+{
+    // Answered on this service's thread: a receiver living elsewhere could go
+    // between the check and the call (review 135.4).
+    if (receiver && receiver->thread() != thread()) {
+        qWarning("PostHistoryService: a request's receiver must live in the service's thread");
+        return false;
+    }
+    return receiver != nullptr;
+}
+
 void PostHistoryService::requestHistorySnapshot(const PostHistoryStore::ListFilter &filter,
                                                 const QSet<qint64> &ignoredResumeIds,
                                                 QObject *receiver,
                                                 const HistorySnapshotCallback &callback)
 {
-    if (!receiver || !callback)
+    if (!receivable(receiver) || !callback)
         return;
     QPointer<QObject> guard(receiver);
     _invokeQueued([=, service = this](PostHistoryWorker *worker) {
@@ -2061,7 +2072,7 @@ void PostHistoryService::requestStatsSnapshot(const QString &dateFrom,
                                               QObject *receiver,
                                               const StatsSnapshotCallback &callback)
 {
-    if (!receiver || !callback)
+    if (!receivable(receiver) || !callback)
         return;
     QPointer<QObject> guard(receiver);
     _invokeQueued([=, service = this](PostHistoryWorker *worker) {
@@ -2079,7 +2090,7 @@ void PostHistoryService::requestForeignQueues(const QString &localQueueId,
                                               QObject *receiver,
                                               const ForeignQueuesCallback &callback)
 {
-    if (!receiver || !callback)
+    if (!receivable(receiver) || !callback)
         return;
     QPointer<QObject> guard(receiver);
     _invokeQueued([=, service = this](PostHistoryWorker *worker) {
@@ -2098,7 +2109,7 @@ void PostHistoryService::requestPostDetails(qint64 postId,
                                             QObject *receiver,
                                             const DetailsCallback &callback)
 {
-    if (!receiver || !callback)
+    if (!receivable(receiver) || !callback)
         return;
     QPointer<QObject> guard(receiver);
     _invokeQueued([=, service = this](PostHistoryWorker *worker) {

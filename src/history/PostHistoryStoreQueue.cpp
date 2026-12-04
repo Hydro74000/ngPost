@@ -2055,17 +2055,20 @@ std::optional<QList<queue::ForeignQueue>> PostHistoryStore::foreignQueues(
     const QString &localQueueId,
     QString *error)
 {
-    // Read only: a history not open yet is not opened here, which could
-    // write its schema (review 134.3).
-    if (!_initialized || _initializedDbPath != _dbPath) {
+    // Read only: the connection the history opened, as it is. One not open,
+    // never opened yet or closed since, is not opened here, which could write
+    // its schema or run its PRAGMAs (reviews 134.3, 135.3).
+    QSqlDatabase db;
+    if (_initialized && _initializedDbPath == _dbPath && QSqlDatabase::contains(_connectionName()))
+        db = QSqlDatabase::database(_connectionName(), false);
+    if (!db.isOpen()) {
         if (error)
             *error = QStringLiteral("the history is not open");
         return std::nullopt;
     }
-    QSqlDatabase db = _database(error);
     // One read transaction: every list as one commit left it.
-    if (!db.isOpen() || !db.transaction()) {
-        if (error && db.isOpen())
+    if (!db.transaction()) {
+        if (error)
             *error = db.lastError().text();
         return std::nullopt;
     }

@@ -6,6 +6,7 @@
 //
 //========================================================================
 
+#include <QThread>
 #include <QtTest>
 #include <QBuffer>
 #include <QElapsedTimer>
@@ -52,6 +53,7 @@ private slots:
     //! one; touching it there dropped an empty history in every folder ngPost
     //! ever resolved, even when POST_DB pointed elsewhere.
     void service_construction_creates_no_database();
+    void service_answers_only_receivers_of_its_thread();
 
     //! And when the path is reconfigured, only the configured database is
     //! ever created — never the one the service was built with.
@@ -964,6 +966,50 @@ void TestPostHistory::list_posts_applies_filters_before_pagination()
         QVERIFY(summary.nzbName.startsWith(QStringLiteral("keep-")));
         QVERIFY(summary.createdAt >= filter.dateFrom);
     }
+}
+
+// The reads answer through the service (review 135.4): a receiver of another
+// thread is refused and never called; one of its thread is answered, never
+// once it is gone.
+void TestPostHistory::service_answers_only_receivers_of_its_thread()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    PostHistoryService service(dir.filePath(QStringLiteral("history.sqlite")), true);
+    QString err;
+    QVERIFY2(service.initialize(&err), qPrintable(err));
+    QThread other;
+    QObject elsewhere;
+    elsewhere.moveToThread(&other);
+    bool called = false;
+    QTest::ignoreMessage(QtWarningMsg,
+                         "PostHistoryService: a request's receiver must live in the service's "
+                         "thread");
+    service.requestForeignQueues(QStringLiteral("queue-A"),
+                                 &elsewhere,
+                                 [&called](const std::optional<QList<queue::ForeignQueue>> &,
+                                           const QString &) { called = true; });
+    QTest::qWait(200);
+    QVERIFY(!called);
+    QObject here;
+    bool answered = false;
+    service.requestForeignQueues(QStringLiteral("queue-A"),
+                                 &here,
+                                 [&answered](const std::optional<QList<queue::ForeignQueue>> &lists,
+                                             const QString &error) {
+        answered = lists.has_value() && lists->isEmpty() && error.isEmpty();
+    });
+    QTRY_VERIFY(answered);
+    bool late = false;
+    {
+        QObject gone;
+        service.requestForeignQueues(QStringLiteral("queue-A"),
+                                     &gone,
+                                     [&late](const std::optional<QList<queue::ForeignQueue>> &,
+                                             const QString &) { late = true; });
+    }
+    QTest::qWait(200);
+    QVERIFY(!late);
 }
 
 void TestPostHistory::service_flushes_batches_and_returns_snapshots()

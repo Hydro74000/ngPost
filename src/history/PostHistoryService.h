@@ -308,6 +308,10 @@ public:
                     bool *storeFailed = nullptr, //!< the history, not the file, failed
                     bool flushFirst = true);     //!< pending confirmations written first
 
+    // The request*() reads run on the worker and answer through this service:
+    // @p receiver must live in this service's thread (the GUI's, review 135.4),
+    // and @p callback runs there, never once @p receiver is gone. A receiver
+    // of another thread is refused: nothing is read, nothing is called.
     void requestHistorySnapshot(const PostHistoryStore::ListFilter &filter,
                                 const QSet<qint64> &ignoredResumeIds,
                                 QObject *receiver,
@@ -318,8 +322,7 @@ public:
                               QObject *receiver,
                               const StatsSnapshotCallback &callback);
     void requestPostDetails(qint64 postId, QObject *receiver, const DetailsCallback &callback);
-    //! PostHistoryStore::foreignQueues on the worker; @p callback runs on
-    //! @p receiver's thread, never once it is gone.
+    //! PostHistoryStore::foreignQueues on the worker, answered as above.
     void requestForeignQueues(const QString &localQueueId,
                               QObject *receiver,
                               const ForeignQueuesCallback &callback);
@@ -333,6 +336,8 @@ signals:
 private:
     using ArticleKind = PostHistoryStore::ArticleEvent::Kind;
 
+    //! @p receiver can be answered: it lives in this service's thread.
+    bool receivable(const QObject *receiver) const;
     template<typename Func>
     void _invokeQueued(Func func);
     //! Queues the outcome of one article: the three enqueueArticle*() differ
