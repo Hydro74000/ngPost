@@ -1562,9 +1562,9 @@
 1	src/hmi/MainWindow.h	MainWindow::zoomSlider() const
 51	src/hmi/MainWindowQueue.cpp	MainWindow::_addFilesToQueue( QStringList paths)
 27	src/hmi/MainWindowQueue.cpp	MainWindow::_admitDroppedPost( const QStringList & paths , const QHash<QString,PathIdentity> & arrived , QString * why)
-54	src/hmi/MainWindowQueue.cpp	MainWindow::_attachQueuePanel( queue :: PostQueue * queue , queue :: QueueExecutor * executor)
+58	src/hmi/MainWindowQueue.cpp	MainWindow::_attachQueuePanel( queue :: PostQueue * queue , queue :: QueueExecutor * executor)
 25	src/hmi/MainWindowQueue.cpp	MainWindow::_clearRestoredLot()
-30	src/hmi/MainWindowQueue.cpp	MainWindow::_connectRestoreBanner()
+31	src/hmi/MainWindowQueue.cpp	MainWindow::_connectRestoreBanner()
 22	src/hmi/MainWindowQueue.cpp	MainWindow::_ensureQueueTab()
 34	src/hmi/MainWindowQueue.cpp	MainWindow::_initEngineQueuePanel()
 6	src/hmi/MainWindowQueue.cpp	MainWindow::_initQueuePanel()
@@ -1791,7 +1791,9 @@
 21	src/hmi/QueueItemDelegate.cpp	paintChip( QPainter * p , const QRect & cell , const QueueEntry & e , const QStyleOptionViewItem & opt)
 28	src/hmi/QueueItemDelegate.cpp	paintRank( QPainter * p , const QRect & cell , const QueueEntry & e , int rank , const QColor & fg , bool selected)
 8	src/hmi/QueueItemDelegate.cpp	toneOf( const QueueEntry & e , const QPalette & palette)
-38	src/hmi/QueuePanel.cpp	QueuePanel::QueuePanel( PostQueue * queue , QueueExecutor * executor , QWidget * parent)
+62	src/hmi/QueuePanel.cpp	QueuePanel::QueuePanel( PostQueue * queue , QueueExecutor * executor , QWidget * parent)
+28	src/hmi/QueuePanel.cpp	QueuePanel::applyFilter()
+48	src/hmi/QueuePanel.cpp	QueuePanel::buildFilters()
 32	src/hmi/QueuePanel.cpp	QueuePanel::buildHeader()
 41	src/hmi/QueuePanel.cpp	QueuePanel::buildRestoreBanner()
 41	src/hmi/QueuePanel.cpp	QueuePanel::buildTable()
@@ -1799,7 +1801,9 @@
 10	src/hmi/QueuePanel.cpp	QueuePanel::captured( const QList<qint64> & ids) const
 10	src/hmi/QueuePanel.cpp	QueuePanel::confirm( const QString & title , const QString & text) const
 54	src/hmi/QueuePanel.cpp	QueuePanel::createActions()
+9	src/hmi/QueuePanel.cpp	QueuePanel::filterButton( const QString & name , QHBoxLayout * row)
 4	src/hmi/QueuePanel.cpp	QueuePanel::holdShutdown() const
+5	src/hmi/QueuePanel.cpp	QueuePanel::isFiltered() const
 4	src/hmi/QueuePanel.cpp	QueuePanel::lastMessage() const
 14	src/hmi/QueuePanel.cpp	QueuePanel::moveBy( int delta)
 11	src/hmi/QueuePanel.cpp	QueuePanel::moveTo( const QList<qint64> & ids , int targetRow , const QueueView & seen)
@@ -1811,12 +1815,15 @@
 20	src/hmi/QueuePanel.cpp	QueuePanel::setRestoreBanner( int restored , int blocked , bool intentDropped)
 5	src/hmi/QueuePanel.cpp	QueuePanel::setTabbed()
 13	src/hmi/QueuePanel.cpp	QueuePanel::setUnavailable( const QList<Command> & commands)
+9	src/hmi/QueuePanel.cpp	QueuePanel::showBlocked()
 28	src/hmi/QueuePanel.cpp	QueuePanel::showContextMenu( const QPoint & pos)
-22	src/hmi/QueuePanel.cpp	QueuePanel::stillAsShown( const Targets & on)
+20	src/hmi/QueuePanel.cpp	QueuePanel::shows( const QueueEntry & entry , const QString & needle) const
+27	src/hmi/QueuePanel.cpp	QueuePanel::stillAsShown( const Targets & on)
 4	src/hmi/QueuePanel.cpp	QueuePanel::targets() const
 8	src/hmi/QueuePanel.cpp	QueuePanel::toggleHold()
 39	src/hmi/QueuePanel.cpp	QueuePanel::trigger( Command command)
 28	src/hmi/QueuePanel.cpp	QueuePanel::updateActions()
+30	src/hmi/QueuePanel.cpp	QueuePanel::updateFilterCounts()
 20	src/hmi/QueuePanel.cpp	QueuePanel::updateFooter()
 32	src/hmi/QueuePanel.cpp	commandError( const QueueCommandResult & result)
 8	src/hmi/QueuePanel.cpp	toolButton( QAction * action , bool withText)

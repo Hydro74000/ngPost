@@ -305,7 +305,11 @@ void MainWindow::_attachQueuePanel(queue::PostQueue *queue, queue::QueueExecutor
         queueicons::icon(queueicons::Glyph::Warn, QColor(0xc2, 0x41, 0x0c), 14));
     _queueBlockedBadge->setToolTip(tr("Blocked posts: show the queue"));
     _queueBlockedBadge->hide();
-    connect(_queueBlockedBadge, &QToolButton::clicked, this, &MainWindow::_showQueueTab);
+    connect(_queueBlockedBadge, &QToolButton::clicked, this, [this] {
+        _showQueueTab();
+        if (_queuePanel)
+            _queuePanel->showBlocked(); // every blocked post, nothing else (C7b.2)
+    });
     if (auto *bar = qobject_cast<QHBoxLayout *>(_ui->uploadFrame->layout())) {
         bar->insertWidget(0, _queueBlockedBadge);
         bar->insertWidget(0, _queueToggle);
@@ -422,6 +426,7 @@ void MainWindow::_connectRestoreBanner()
                 entry && entry->blocked.isBlocked())
                 blocked << id;
         _setQueuePanelShown(true);
+        _queuePanel->showBlocked(); // the same view as the badge's (C7b.2)
         _queuePanel->selectPosts(blocked);
     });
     connect(_queuePanel, &QueuePanel::restoreDeferRequested, this, [this] {

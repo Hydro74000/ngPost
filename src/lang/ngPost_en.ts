@@ -9367,6 +9367,62 @@ Its config file under &lt;configDir&gt;/vpn/ and its credentials in the keychain
         <source>One of these posts started or changed meanwhile: nothing was done.</source>
         <translation>One of these posts started or changed meanwhile: nothing was done.</translation>
     </message>
+    <message>
+        <source>Dropping is off while a filter or a search is on: clear it first.</source>
+        <translation>Dropping is off while a filter or a search is on: clear it first.</translation>
+    </message>
+    <message>
+        <source>Dragging is off while a filter or a search is on: clear it to reorder.</source>
+        <translation>Dragging is off while a filter or a search is on: clear it to reorder.</translation>
+    </message>
+    <message>
+        <source>One of these posts is hidden by the filter: nothing was done.</source>
+        <translation>One of these posts is hidden by the filter: nothing was done.</translation>
+    </message>
+    <message>
+        <source>Search (Ctrl+F)</source>
+        <translation>Search (Ctrl+F)</translation>
+    </message>
+    <message>
+        <source>No post matches</source>
+        <translation>No post matches</translation>
+    </message>
+    <message>
+        <source>%1 of %2 shown</source>
+        <translation>%1 of %2 shown</translation>
+    </message>
+    <message>
+        <source>All</source>
+        <translation>All</translation>
+    </message>
+    <message>
+        <source>Tabs</source>
+        <translation>Tabs</translation>
+    </message>
+    <message>
+        <source>Auto</source>
+        <translation>Auto</translation>
+    </message>
+    <message>
+        <source>CLI</source>
+        <translation>CLI</translation>
+    </message>
+    <message>
+        <source>Resume</source>
+        <translation>Resume</translation>
+    </message>
+    <message>
+        <source>Drop</source>
+        <translation>Drop</translation>
+    </message>
+    <message>
+        <source>Blocked (%1)</source>
+        <translation>Blocked (%1)</translation>
+    </message>
+    <message>
+        <source>Held (%1)</source>
+        <translation>Held (%1)</translation>
+    </message>
 </context>
 <context>
     <name>QueueTableModel</name>

@@ -23,8 +23,10 @@
 #include <optional>
 
 class QAction;
+class QHBoxLayout;
 class QLabel;
 class QPushButton;
+class QLineEdit;
 class QTableView;
 class QToolButton;
 class QueueTableModel;
@@ -72,6 +74,11 @@ public:
     //! Emits countsChanged() now, for whoever connected after its construction.
     void announceCounts() { updateFooter(); }
     QFrame *restoreBanner() const { return _restoreBanner; }
+    //! Every origin, the blocked posts only, no search: the badge's and
+    //! "Check"'s view (lot C7b.2).
+    void showBlocked();
+    //! An origin, an attention chip or a search hides some posts.
+    bool isFiltered() const;
 
 public slots:
     void trigger(QueuePanel::Command command);
@@ -98,6 +105,12 @@ private:
     void buildRestoreBanner();
     void buildToolbar();
     void buildTable();
+    void buildFilters();
+    QToolButton *filterButton(const QString &name, QHBoxLayout *row);
+    //! Rows shown or hidden, counters, drag and drop: after any change.
+    void applyFilter();
+    bool shows(const queue::QueueEntry &entry, const QString &needle) const;
+    void updateFilterCounts();
     void createActions();
     void updateActions();
     void updateFooter();
@@ -139,6 +152,12 @@ private:
     QHash<Command, QAction *> _actions;
     QSet<Command> _unavailable;
     std::function<std::shared_ptr<void>()> _guard;
+    QHash<int, QToolButton *> _originButtons; //!< by origin, -1 for all of them
+    int _origin = -1;
+    QToolButton *_blockedChip = nullptr;
+    QToolButton *_heldChip = nullptr;
+    QLineEdit *_search = nullptr;
+    QLabel *_filterNote = nullptr;
     std::optional<Targets> _pinned; //!< while the context menu is open
     qint64 _scrollAnchor = 0;       //!< the post at the top of the view, across a refresh
 };

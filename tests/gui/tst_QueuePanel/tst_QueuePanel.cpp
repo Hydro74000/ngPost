@@ -18,6 +18,9 @@
 #include <QAction>
 #include <QApplication>
 #include <QLabel>
+#include <QLineEdit>
+#include <QToolButton>
+#include <QUrl>
 #include <QMenu>
 #include <QMessageBox>
 #include <QSortFilterProxyModel>
@@ -63,6 +66,24 @@ private:
                                   .postIds.value(0);
             settle();
             return id;
+        }
+        qint64 addAs(const QString &name, Origin origin)
+        {
+            const qint64 id = queue.submit(makeOptions(name), origin).postIds.value(0);
+            settle();
+            return id;
+        }
+        QToolButton *button(const QString &name) const
+        {
+            return panel->findChild<QToolButton *>(name);
+        }
+        QList<qint64> shown() const
+        {
+            QList<qint64> ids;
+            for (int row = 0; row < model()->rowCount(); ++row)
+                if (!panel->table()->isRowHidden(row))
+                    ids << model()->postIdAt(row);
+            return ids;
         }
         QueueTableModel *model() const { return panel->model(); }
         QString cell(int row, int column) const
@@ -566,6 +587,196 @@ private slots:
         QVERIFY(!f.model()->dropMimeData(&foreign, Qt::MoveAction, 3, 0, {}));
         settle();
         QCOMPARE(f.queue.order(), (QList<qint64>{ c, b, a }));
+    }
+
+    // --- filters and search (lot C7b.2) ------------------------------------------------
+
+    //! One origin at a time, counted over the whole session; the attention
+    //! chips show only when there is something to see, and combine with it.
+    void originsAndChipsFilterAndCount()
+    {
+        Fixture f;
+        const qint64 a = f.addAs(QStringLiteral("a"), Origin::Auto);
+        const qint64 b = f.addAs(QStringLiteral("b"), Origin::Quick);
+        const qint64 c = f.addAs(QStringLiteral("c"), Origin::Drop);
+        const qint64 d = f.addAs(QStringLiteral("d"), Origin::Auto);
+        const qint64 e = f.addAs(QStringLiteral("e"), Origin::Auto);
+        QVERIFY(!f.button(QStringLiteral("queueBlockedChip"))->isVisibleTo(f.panel.get()));
+        QVERIFY(f.queue.engineBlock(d, { QStringLiteral("resources"), {} }, Lifecycle::Queued));
+        QVERIFY(f.queue.setHeld({ e }, true, f.queue.view()).ok());
+        settle();
+        QCOMPARE(f.button(QStringLiteral("queueOrigin_all"))->text(), QStringLiteral("All (5)"));
+        QCOMPARE(f.button(QStringLiteral("queueOrigin_%1").arg(int(Origin::Quick)))->text(),
+                 QStringLiteral("Tabs (1)"));
+        QCOMPARE(f.button(QStringLiteral("queueOrigin_%1").arg(int(Origin::Auto)))->text(),
+                 QStringLiteral("Auto (3)"));
+        QVERIFY(!f.button(QStringLiteral("queueOrigin_%1").arg(int(Origin::Cli)))
+                     ->isVisibleTo(f.panel.get()));
+        QCOMPARE(f.button(QStringLiteral("queueBlockedChip"))->text(),
+                 QStringLiteral("Blocked (1)"));
+        QVERIFY(f.button(QStringLiteral("queueBlockedChip"))->isVisibleTo(f.panel.get()));
+        QVERIFY(!f.panel->isFiltered());
+
+        f.button(QStringLiteral("queueOrigin_%1").arg(int(Origin::Quick)))->click();
+        QCOMPARE(f.shown(), (QList<qint64>{ b }));
+        f.button(QStringLiteral("queueOrigin_%1").arg(int(Origin::Auto)))->click();
+        QCOMPARE(f.shown(), (QList<qint64>{ a, d, e }));
+        f.button(QStringLiteral("queueBlockedChip"))->click();
+        QCOMPARE(f.shown(), (QList<qint64>{ d }));
+        f.button(QStringLiteral("queueHeldChip"))->click();
+        QCOMPARE(f.shown(), (QList<qint64>{ d, e }));
+        QVERIFY(f.panel->isFiltered());
+        f.button(QStringLiteral("queueOrigin_all"))->click();
+        f.button(QStringLiteral("queueBlockedChip"))->click();
+        f.button(QStringLiteral("queueHeldChip"))->click();
+        QCOMPARE(f.shown(), (QList<qint64>{ a, b, c, d, e }));
+        QVERIFY(!f.panel->isFiltered());
+    }
+
+    //! The search reads the name, the sources, the NZB and what the table says;
+    //! ranks stay the queue's, and an empty result says so.
+    void searchMatchesNamesSourcesNzbAndDiagnostic()
+    {
+        Fixture f;
+        const qint64 a = f.add(QStringLiteral("Alpha"));
+        f.add(QStringLiteral("beta"));
+        const qint64 c = f.add(QStringLiteral("gamma"));
+        QVERIFY(f.queue.engineBlock(c, { QStringLiteral("resources"), {} }, Lifecycle::Queued));
+        settle();
+        auto *search = f.panel->findChild<QLineEdit *>(QStringLiteral("queueSearch"));
+        QVERIFY(search);
+        search->setText(QStringLiteral("ALPHA")); // any case
+        QCOMPARE(f.shown(), (QList<qint64>{ a }));
+        search->setText(QStringLiteral("gamma.bin")); // a source's name, not its NZB's
+        QCOMPARE(f.shown(), (QList<qint64>{ c }));
+        search->setText(QStringLiteral("beta.nzb")); // the NZB's
+        QCOMPARE(f.shown().size(), 1);
+        search->setText(QStringLiteral("temporary space")); // its diagnostic
+        QCOMPARE(f.shown(), (QList<qint64>{ c }));
+        search->setText(QStringLiteral("a"));
+        QCOMPARE(f.shown().size(), 3);
+        search->setText(QStringLiteral("mm")); // gamma only: rank 3 shown alone
+        QCOMPARE(f.shown(), (QList<qint64>{ c }));
+        QCOMPARE(f.model()->index(f.model()->rowOf(c), QueueTableModel::RankColumn).data().toInt(),
+                 3);
+        const QString shots = qEnvironmentVariable("NGPOST_QUEUE_SHOT_DIR");
+        if (!shots.isEmpty())
+            QVERIFY(f.panel->grab().save(shots + "/c7b2-search.png"));
+        search->setText(QStringLiteral("nothing like it"));
+        QVERIFY(f.shown().isEmpty());
+        bool said = false;
+        for (QLabel *label : f.panel->findChildren<QLabel *>())
+            said = said || label->text() == QStringLiteral("No post matches");
+        QVERIFY(said);
+        if (!shots.isEmpty())
+            QVERIFY(f.panel->grab().save(shots + "/c7b2-empty.png"));
+    }
+
+    //! A hidden row leaves the selection for good: clearing the filter does
+    //! not bring it back.
+    void hiddenRowsLeaveTheSelectionForGood()
+    {
+        Fixture f;
+        const qint64 a = f.addAs(QStringLiteral("a"), Origin::Auto);
+        const qint64 b = f.addAs(QStringLiteral("b"), Origin::Quick);
+        f.select({ a, b });
+        f.button(QStringLiteral("queueOrigin_%1").arg(int(Origin::Quick)))->click();
+        QCOMPARE(f.panel->selectedPostIds(), (QList<qint64>{ b }));
+        f.button(QStringLiteral("queueOrigin_all"))->click();
+        QCOMPARE(f.panel->selectedPostIds(), (QList<qint64>{ b }));
+    }
+
+    //! Under a filter, positional commands act on the visible targets with
+    //! the queue's real ranks.
+    void positionalCommandsUseRealRanksAcrossHiddenRows()
+    {
+        Fixture f;
+        const qint64 a = f.addAs(QStringLiteral("a"), Origin::Auto);
+        const qint64 b = f.addAs(QStringLiteral("b"), Origin::Quick);
+        const qint64 c = f.addAs(QStringLiteral("c"), Origin::Auto);
+        f.button(QStringLiteral("queueOrigin_%1").arg(int(Origin::Auto)))->click();
+        f.select({ c });
+        f.panel->trigger(QueuePanel::Command::Up); // one real rank: above b
+        settle();
+        QCOMPARE(f.queue.order(), (QList<qint64>{ a, c, b }));
+        f.panel->trigger(QueuePanel::Command::Top);
+        settle();
+        QCOMPARE(f.queue.order(), (QList<qint64>{ c, a, b }));
+    }
+
+    //! A filter or a search turns drag and drop off: at the model's door, and
+    //! for a drag begun before it.
+    void noDragAndDropUnderAFilter()
+    {
+        Fixture f;
+        const qint64 a = f.add(QStringLiteral("a"));
+        const qint64 b = f.add(QStringLiteral("b"));
+        std::unique_ptr<QMimeData> rows(f.model()->mimeData({ f.model()->index(0, 0) }));
+        f.panel->findChild<QLineEdit *>(QStringLiteral("queueSearch"))
+            ->setText(QStringLiteral("a"));
+        QVERIFY(!f.model()->canDropMimeData(rows.get(), Qt::MoveAction, 2, 0, {}));
+        QVERIFY(!f.model()->dropMimeData(rows.get(), Qt::MoveAction, 2, 0, {}));
+        settle();
+        QCOMPARE(f.queue.order(), (QList<qint64>{ a, b }));
+        QMimeData files;
+        files.setUrls({ QUrl::fromLocalFile(QStringLiteral("/tmp/dropped.bin")) });
+        QSignalSpy adding(f.panel.get(), &QueuePanel::addFilesRequested);
+        QVERIFY(!f.model()->canDropMimeData(&files, Qt::CopyAction, -1, 0, {}));
+        QVERIFY(!f.model()->dropMimeData(&files, Qt::CopyAction, -1, 0, {}));
+        QCOMPARE(adding.count(), 0);
+        QVERIFY(!f.panel->table()->dragEnabled());
+        // "Add files…" stays: it adds at the end of the session.
+        f.panel->trigger(QueuePanel::Command::AddFiles);
+        QCOMPARE(adding.count(), 1);
+        f.panel->findChild<QLineEdit *>(QStringLiteral("queueSearch"))->clear();
+        QVERIFY(f.model()->canDropMimeData(&files, Qt::CopyAction, -1, 0, {}));
+        QVERIFY(f.panel->table()->dragEnabled());
+    }
+
+    //! The badge's and "Check"'s view: every origin, the blocked posts only.
+    void showBlockedIsTheBadgesView()
+    {
+        Fixture f;
+        f.addAs(QStringLiteral("a"), Origin::Auto);
+        const qint64 b = f.addAs(QStringLiteral("b"), Origin::Quick);
+        QVERIFY(f.queue.engineBlock(b, { QStringLiteral("resources"), {} }, Lifecycle::Queued));
+        settle();
+        f.button(QStringLiteral("queueOrigin_%1").arg(int(Origin::Auto)))->click();
+        f.panel->findChild<QLineEdit *>(QStringLiteral("queueSearch"))
+            ->setText(QStringLiteral("a"));
+        f.panel->showBlocked();
+        QVERIFY(f.button(QStringLiteral("queueOrigin_all"))->isChecked());
+        QVERIFY(f.button(QStringLiteral("queueBlockedChip"))->isChecked());
+        QVERIFY(f.panel->findChild<QLineEdit *>(QStringLiteral("queueSearch"))->text().isEmpty());
+        QCOMPARE(f.shown(), (QList<qint64>{ b }));
+        const QString shots = qEnvironmentVariable("NGPOST_QUEUE_SHOT_DIR");
+        if (!shots.isEmpty())
+            QVERIFY(f.panel->grab().save(shots + "/c7b2-blocked.png"));
+    }
+
+    //! A post the filter hid while a menu was open is never acted upon.
+    void aTargetHiddenByTheFilterIsRefused()
+    {
+        Fixture f;
+        const qint64 a = f.addAs(QStringLiteral("a"), Origin::Auto);
+        f.addAs(QStringLiteral("b"), Origin::Quick);
+        f.select({ a });
+        auto *table = f.panel->findChild<QTableView *>();
+        QTimer pick;
+        connect(&pick, &QTimer::timeout, this, [&] {
+            auto *menu = qobject_cast<QMenu *>(QApplication::activePopupWidget());
+            if (!menu)
+                return;
+            f.button(QStringLiteral("queueOrigin_%1").arg(int(Origin::Quick)))->click();
+            f.panel->action(QueuePanel::Command::Hold)->trigger();
+            menu->close();
+        });
+        pick.start(5);
+        emit table->customContextMenuRequested(table->visualRect(f.model()->index(0, 0)).center());
+        pick.stop();
+        settle();
+        QVERIFY(!f.queue.find(a)->held);
+        QVERIFY(f.panel->lastMessage().contains(QStringLiteral("hidden by the filter")));
     }
 
     void holdTogglesAndRemoveNeedsNoDialogForPlainEntries()

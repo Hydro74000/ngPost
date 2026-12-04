@@ -9390,6 +9390,62 @@ Son fichier de configuration sous &lt;configDir&gt;/vpn/ et ses identifiants dan
         <source>One of these posts started or changed meanwhile: nothing was done.</source>
         <translation>L’un de ces posts a démarré ou changé entre-temps : rien n’a été fait.</translation>
     </message>
+    <message>
+        <source>Dropping is off while a filter or a search is on: clear it first.</source>
+        <translation>Le dépôt est désactivé tant qu’un filtre ou une recherche est actif : effacez-le d’abord.</translation>
+    </message>
+    <message>
+        <source>Dragging is off while a filter or a search is on: clear it to reorder.</source>
+        <translation>Le glisser-déposer est désactivé tant qu’un filtre ou une recherche est actif : effacez-le pour réordonner.</translation>
+    </message>
+    <message>
+        <source>One of these posts is hidden by the filter: nothing was done.</source>
+        <translation>L’un de ces posts est masqué par le filtre : rien n’a été fait.</translation>
+    </message>
+    <message>
+        <source>Search (Ctrl+F)</source>
+        <translation>Rechercher (Ctrl+F)</translation>
+    </message>
+    <message>
+        <source>No post matches</source>
+        <translation>Aucun post ne correspond</translation>
+    </message>
+    <message>
+        <source>%1 of %2 shown</source>
+        <translation>%1 sur %2 affichés</translation>
+    </message>
+    <message>
+        <source>All</source>
+        <translation>Tout</translation>
+    </message>
+    <message>
+        <source>Tabs</source>
+        <translation>Onglets</translation>
+    </message>
+    <message>
+        <source>Auto</source>
+        <translation>Auto</translation>
+    </message>
+    <message>
+        <source>CLI</source>
+        <translation>CLI</translation>
+    </message>
+    <message>
+        <source>Resume</source>
+        <translation>Reprise</translation>
+    </message>
+    <message>
+        <source>Drop</source>
+        <translation>Dépôt</translation>
+    </message>
+    <message>
+        <source>Blocked (%1)</source>
+        <translation>Bloqués (%1)</translation>
+    </message>
+    <message>
+        <source>Held (%1)</source>
+        <translation>Suspendus (%1)</translation>
+    </message>
 </context>
 <context>
     <name>QueueTableModel</name>

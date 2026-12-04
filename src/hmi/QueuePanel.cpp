@@ -7,17 +7,20 @@
 #include "QueueTableModel.h"
 
 #include <QAction>
+#include <QButtonGroup>
 #include <QCheckBox>
 #include <QCoreApplication>
 #include <QHBoxLayout>
 #include <QHeaderView>
 #include <QItemSelectionModel>
 #include <QLabel>
+#include <QLineEdit>
 #include <QMenu>
 #include <QMessageBox>
 #include <QPushButton>
 #include <QScopeGuard>
 #include <QSettings>
+#include <QShortcut>
 #include <QTableView>
 #include <QToolButton>
 #include <QVBoxLayout>
@@ -88,11 +91,34 @@ QueuePanel::QueuePanel(PostQueue *queue, QueueExecutor *executor, QWidget *paren
     buildHeader();
     buildRestoreBanner();
     buildToolbar();
+    buildFilters();
     buildTable();
     _footer = new QLabel(this);
     box->addWidget(_footer);
-    connect(_model, &QueueTableModel::moveRequested, this, &QueuePanel::moveTo);
-    connect(_model, &QueueTableModel::filesDropped, this, &QueuePanel::addFilesRequested);
+    connect(_model,
+            &QueueTableModel::moveRequested,
+            this,
+            [this](const QList<qint64> &ids, int targetRow, const QueueView &seen) {
+        if (isFiltered()) { // a drop's place among hidden rows is ambiguous (C7b.2)
+            _message->setText(tr("Dragging is off while a filter or a search is on: "
+                                 "clear it to reorder."));
+            return;
+        }
+        moveTo(ids, targetRow, seen);
+    });
+    connect(_model, &QueueTableModel::filesDropped, this, [this](const QStringList &paths) {
+        if (isFiltered()) { // turned on during the drag: never added unseen
+            _message->setText(tr("Dropping is off while a filter or a search is on: clear it "
+                                 "first."));
+            return;
+        }
+        emit addFilesRequested(paths);
+    });
+    // Rows shown or hidden again whenever the queue changes (lot C7b.2).
+    for (auto signal : { &QAbstractItemModel::rowsInserted, &QAbstractItemModel::rowsRemoved })
+        connect(_model, signal, this, &QueuePanel::applyFilter);
+    connect(_model, &QAbstractItemModel::layoutChanged, this, &QueuePanel::applyFilter);
+    connect(_model, &QAbstractItemModel::dataChanged, this, &QueuePanel::applyFilter);
     connect(_model, &QAbstractItemModel::dataChanged, this, &QueuePanel::updateActions);
     connect(_model, &QAbstractItemModel::layoutChanged, this, &QueuePanel::updateActions);
     connect(_model, &QAbstractItemModel::modelReset, this, &QueuePanel::updateActions);
@@ -109,6 +135,7 @@ QueuePanel::QueuePanel(PostQueue *queue, QueueExecutor *executor, QWidget *paren
             _table->scrollTo(_model->index(row, 0), QAbstractItemView::PositionAtTop);
     });
     connect(_queue, &PostQueue::changed, this, &QueuePanel::updateFooter);
+    applyFilter();
     updateActions();
     updateFooter();
 }
@@ -287,6 +314,162 @@ void QueuePanel::buildToolbar()
     static_cast<QVBoxLayout *>(layout())->addLayout(bar);
 }
 
+void QueuePanel::buildFilters()
+{
+    // One origin at a time, the attention chips, the search (plan §4.3).
+    auto *row = new QHBoxLayout;
+    row->setSpacing(4);
+    auto *origins = new QButtonGroup(this);
+    origins->setExclusive(true);
+    for (int origin : { -1,
+                        int(Origin::Quick),
+                        int(Origin::Auto),
+                        int(Origin::Cli),
+                        int(Origin::Resume),
+                        int(Origin::Drop) }) {
+        QToolButton *button = filterButton(origin < 0
+                                               ? QStringLiteral("queueOrigin_all")
+                                               : QStringLiteral("queueOrigin_%1").arg(origin),
+                                           row);
+        origins->addButton(button, origin);
+        _originButtons.insert(origin, button);
+    }
+    _originButtons.value(-1)->setChecked(true);
+    connect(origins, &QButtonGroup::idClicked, this, [this](int origin) {
+        _origin = origin;
+        applyFilter();
+    });
+    row->addSpacing(12);
+    _blockedChip = filterButton(QStringLiteral("queueBlockedChip"), row);
+    _heldChip = filterButton(QStringLiteral("queueHeldChip"), row);
+    for (QToolButton *chip : { _blockedChip, _heldChip })
+        connect(chip, &QToolButton::toggled, this, &QueuePanel::applyFilter);
+    row->addStretch(1);
+    _filterNote = new QLabel(this);
+    row->addWidget(_filterNote);
+    _search = new QLineEdit(this);
+    _search->setObjectName(QStringLiteral("queueSearch"));
+    _search->setClearButtonEnabled(true);
+    _search->setPlaceholderText(tr("Search (Ctrl+F)"));
+    _search->setMaximumWidth(QFontMetrics(font()).horizontalAdvance(QLatin1Char('x')) * 28);
+    connect(_search, &QLineEdit::textChanged, this, &QueuePanel::applyFilter);
+    row->addWidget(_search);
+    auto *find = new QShortcut(QKeySequence::Find, this);
+    find->setContext(Qt::WidgetWithChildrenShortcut);
+    connect(find, &QShortcut::activated, this, [this] {
+        _search->setFocus(Qt::ShortcutFocusReason);
+        _search->selectAll();
+    });
+    static_cast<QVBoxLayout *>(layout())->addLayout(row);
+}
+
+QToolButton *QueuePanel::filterButton(const QString &name, QHBoxLayout *row)
+{
+    auto *button = new QToolButton(this);
+    button->setObjectName(name);
+    button->setCheckable(true);
+    button->setAutoRaise(true);
+    row->addWidget(button);
+    return button;
+}
+
+bool QueuePanel::isFiltered() const
+{
+    return _origin >= 0 || _blockedChip->isChecked() || _heldChip->isChecked()
+        || !_search->text().trimmed().isEmpty();
+}
+
+void QueuePanel::showBlocked()
+{
+    _origin = -1;
+    _originButtons.value(-1)->setChecked(true);
+    _heldChip->setChecked(false);
+    _search->clear();
+    _blockedChip->setChecked(true);
+    applyFilter();
+}
+
+bool QueuePanel::shows(const QueueEntry &entry, const QString &needle) const
+{
+    if (_origin >= 0 && int(entry.origin) != _origin)
+        return false;
+    // The chips together show what needs attention: blocked, or held.
+    if ((_blockedChip->isChecked() || _heldChip->isChecked())
+        && !((_blockedChip->isChecked() && entry.blocked.isBlocked())
+             || (_heldChip->isChecked() && entry.held)))
+        return false;
+    if (needle.isEmpty())
+        return true;
+    // Its name, its sources' names and paths, its NZB, what the table says of it.
+    QStringList haystack{ entry.name, entry.options.job.nzbFilePath, _model->detailText(entry) };
+    for (const PersistedSource &source : entry.options.sources)
+        haystack << source.path;
+    for (const QString &text : std::as_const(haystack))
+        if (text.contains(needle, Qt::CaseInsensitive))
+            return true;
+    return false;
+}
+
+void QueuePanel::applyFilter()
+{
+    const QString needle = _search->text().trimmed();
+    int shown = 0;
+    QItemSelection hidden;
+    for (int row = 0; row < _model->rowCount(); ++row) {
+        const QueueEntry *entry = _model->entryAt(row);
+        const bool show = entry && shows(*entry, needle);
+        _table->setRowHidden(row, !show);
+        shown += show ? 1 : 0;
+        if (!show && _table->selectionModel()->isRowSelected(row, {}))
+            hidden.select(_model->index(row, 0),
+                          _model->index(row, QueueTableModel::ColumnCount - 1));
+    }
+    // Hidden rows leave the selection, and never come back with the filter.
+    if (!hidden.isEmpty())
+        _table->selectionModel()->select(hidden, QItemSelectionModel::Deselect);
+    const bool filtered = isFiltered();
+    // Where a drop lands among hidden rows is ambiguous: no drag and drop.
+    _model->setReorderEnabled(!filtered);
+    _model->setFileDropsEnabled(!filtered && !_unavailable.contains(Command::AddFiles));
+    _table->setDragEnabled(!filtered);
+    _filterNote->setText(!filtered ? QString()
+                             : shown == 0
+                             ? tr("No post matches")
+                             : tr("%1 of %2 shown").arg(shown).arg(_model->rowCount()));
+    updateFilterCounts();
+}
+
+void QueuePanel::updateFilterCounts()
+{
+    // Counted over the whole session, whatever is filtered out.
+    QHash<int, int> byOrigin;
+    int blocked = 0, held = 0;
+    for (int row = 0; row < _model->rowCount(); ++row)
+        if (const QueueEntry *entry = _model->entryAt(row)) {
+            ++byOrigin[int(entry->origin)];
+            blocked += entry->blocked.isBlocked() ? 1 : 0;
+            held += entry->held ? 1 : 0;
+        }
+    const QHash<int, QString> names{ { -1, tr("All") },
+                                     { int(Origin::Quick), tr("Tabs") },
+                                     { int(Origin::Auto), tr("Auto") },
+                                     { int(Origin::Cli), tr("CLI") },
+                                     { int(Origin::Resume), tr("Resume") },
+                                     { int(Origin::Drop), tr("Drop") } };
+    for (auto it = _originButtons.cbegin(); it != _originButtons.cend(); ++it) {
+        const int count = it.key() < 0 ? _model->rowCount() : byOrigin.value(it.key());
+        it.value()->setText(QStringLiteral("%1 (%2)").arg(names.value(it.key())).arg(count));
+        // The command line only when it is there, or chosen.
+        if (it.key() == int(Origin::Cli))
+            it.value()->setVisible(count > 0 || it.value()->isChecked());
+    }
+    _blockedChip->setText(tr("Blocked (%1)").arg(blocked));
+    _heldChip->setText(tr("Held (%1)").arg(held));
+    // Shown only when there is something to see, or while they filter.
+    _blockedChip->setVisible(blocked > 0 || _blockedChip->isChecked());
+    _heldChip->setVisible(held > 0 || _heldChip->isChecked());
+}
+
 void QueuePanel::buildTable()
 {
     _table = new QTableView(this);
@@ -400,7 +583,7 @@ void QueuePanel::setUnavailable(const QList<Command> &commands)
             if (button->defaultAction() == _actions[c])
                 button->hide();
     }
-    _model->setFileDropsEnabled(!_unavailable.contains(Command::AddFiles));
+    applyFilter(); // the drop policy follows the commands offered too
     updateActions();
 }
 
@@ -472,6 +655,11 @@ bool QueuePanel::stillAsShown(const Targets &on)
     // said here too, Resolve having no queue command to say it (105.1).
     for (qint64 id : on.ids) {
         const QueueEntry *e = _queue->find(id);
+        const int row = _model->rowOf(id);
+        if (e && row >= 0 && _table->isRowHidden(row)) { // filtered out meanwhile (C7b.2)
+            _message->setText(tr("One of these posts is hidden by the filter: nothing was done."));
+            return false;
+        }
         if (!e) {
             _message->setText(
                 tr("One of these posts left the queue meanwhile: nothing was changed."));

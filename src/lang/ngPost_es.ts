@@ -9401,6 +9401,62 @@ Se eliminarán su archivo de configuración bajo &lt;configDir&gt;/vpn/ y sus cr
         <source>One of these posts started or changed meanwhile: nothing was done.</source>
         <translation>Una de estas publicaciones empezó o cambió mientras tanto: no se hizo nada.</translation>
     </message>
+    <message>
+        <source>Dropping is off while a filter or a search is on: clear it first.</source>
+        <translation>Soltar está desactivado mientras haya un filtro o una búsqueda: bórrelo primero.</translation>
+    </message>
+    <message>
+        <source>Dragging is off while a filter or a search is on: clear it to reorder.</source>
+        <translation>Arrastrar está desactivado mientras haya un filtro o una búsqueda: bórrelo para reordenar.</translation>
+    </message>
+    <message>
+        <source>One of these posts is hidden by the filter: nothing was done.</source>
+        <translation>Una de estas publicaciones está oculta por el filtro: no se hizo nada.</translation>
+    </message>
+    <message>
+        <source>Search (Ctrl+F)</source>
+        <translation>Buscar (Ctrl+F)</translation>
+    </message>
+    <message>
+        <source>No post matches</source>
+        <translation>Ninguna publicación coincide</translation>
+    </message>
+    <message>
+        <source>%1 of %2 shown</source>
+        <translation>%1 de %2 mostradas</translation>
+    </message>
+    <message>
+        <source>All</source>
+        <translation>Todo</translation>
+    </message>
+    <message>
+        <source>Tabs</source>
+        <translation>Pestañas</translation>
+    </message>
+    <message>
+        <source>Auto</source>
+        <translation>Auto</translation>
+    </message>
+    <message>
+        <source>CLI</source>
+        <translation>CLI</translation>
+    </message>
+    <message>
+        <source>Resume</source>
+        <translation>Reanudación</translation>
+    </message>
+    <message>
+        <source>Drop</source>
+        <translation>Soltadas</translation>
+    </message>
+    <message>
+        <source>Blocked (%1)</source>
+        <translation>Bloqueadas (%1)</translation>
+    </message>
+    <message>
+        <source>Held (%1)</source>
+        <translation>Retenidas (%1)</translation>
+    </message>
 </context>
 <context>
     <name>QueueTableModel</name>

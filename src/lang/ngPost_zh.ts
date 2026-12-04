@@ -9401,6 +9401,62 @@ Its config file under &lt;configDir&gt;/vpn/ and its credentials in the keychain
         <source>One of these posts started or changed meanwhile: nothing was done.</source>
         <translation>其中一个帖子在此期间已开始或已更改：未执行任何操作。</translation>
     </message>
+    <message>
+        <source>Dropping is off while a filter or a search is on: clear it first.</source>
+        <translation>存在筛选或搜索时无法拖放：请先清除。</translation>
+    </message>
+    <message>
+        <source>Dragging is off while a filter or a search is on: clear it to reorder.</source>
+        <translation>存在筛选或搜索时无法拖动：请清除后再调整顺序。</translation>
+    </message>
+    <message>
+        <source>One of these posts is hidden by the filter: nothing was done.</source>
+        <translation>其中一个帖子已被筛选隐藏：未执行任何操作。</translation>
+    </message>
+    <message>
+        <source>Search (Ctrl+F)</source>
+        <translation>搜索 (Ctrl+F)</translation>
+    </message>
+    <message>
+        <source>No post matches</source>
+        <translation>没有匹配的帖子</translation>
+    </message>
+    <message>
+        <source>%1 of %2 shown</source>
+        <translation>显示 %1 / %2</translation>
+    </message>
+    <message>
+        <source>All</source>
+        <translation>全部</translation>
+    </message>
+    <message>
+        <source>Tabs</source>
+        <translation>标签页</translation>
+    </message>
+    <message>
+        <source>Auto</source>
+        <translation>自动</translation>
+    </message>
+    <message>
+        <source>CLI</source>
+        <translation>命令行</translation>
+    </message>
+    <message>
+        <source>Resume</source>
+        <translation>续传</translation>
+    </message>
+    <message>
+        <source>Drop</source>
+        <translation>拖放</translation>
+    </message>
+    <message>
+        <source>Blocked (%1)</source>
+        <translation>已阻止 (%1)</translation>
+    </message>
+    <message>
+        <source>Held (%1)</source>
+        <translation>已暂缓 (%1)</translation>
+    </message>
 </context>
 <context>
     <name>QueueTableModel</name>

@@ -9400,6 +9400,62 @@ Seine Konfigurationsdatei unter &lt;configDir&gt;/vpn/ und seine Zugangsdaten im
         <source>One of these posts started or changed meanwhile: nothing was done.</source>
         <translation>Einer dieser Beiträge hat inzwischen begonnen oder sich geändert: es wurde nichts getan.</translation>
     </message>
+    <message>
+        <source>Dropping is off while a filter or a search is on: clear it first.</source>
+        <translation>Ablegen ist ausgeschaltet, solange ein Filter oder eine Suche aktiv ist: zuerst löschen.</translation>
+    </message>
+    <message>
+        <source>Dragging is off while a filter or a search is on: clear it to reorder.</source>
+        <translation>Ziehen ist ausgeschaltet, solange ein Filter oder eine Suche aktiv ist: zum Umordnen löschen.</translation>
+    </message>
+    <message>
+        <source>One of these posts is hidden by the filter: nothing was done.</source>
+        <translation>Einer dieser Beiträge ist durch den Filter ausgeblendet: es wurde nichts getan.</translation>
+    </message>
+    <message>
+        <source>Search (Ctrl+F)</source>
+        <translation>Suchen (Strg+F)</translation>
+    </message>
+    <message>
+        <source>No post matches</source>
+        <translation>Kein Beitrag passt</translation>
+    </message>
+    <message>
+        <source>%1 of %2 shown</source>
+        <translation>%1 von %2 angezeigt</translation>
+    </message>
+    <message>
+        <source>All</source>
+        <translation>Alle</translation>
+    </message>
+    <message>
+        <source>Tabs</source>
+        <translation>Tabs</translation>
+    </message>
+    <message>
+        <source>Auto</source>
+        <translation>Auto</translation>
+    </message>
+    <message>
+        <source>CLI</source>
+        <translation>CLI</translation>
+    </message>
+    <message>
+        <source>Resume</source>
+        <translation>Fortsetzung</translation>
+    </message>
+    <message>
+        <source>Drop</source>
+        <translation>Abgelegt</translation>
+    </message>
+    <message>
+        <source>Blocked (%1)</source>
+        <translation>Blockiert (%1)</translation>
+    </message>
+    <message>
+        <source>Held (%1)</source>
+        <translation>Angehalten (%1)</translation>
+    </message>
 </context>
 <context>
     <name>QueueTableModel</name>

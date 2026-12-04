@@ -9405,6 +9405,62 @@ Zijn configuratiebestand onder &lt;configDir&gt;/vpn/ en zijn inloggegevens in d
         <source>One of these posts started or changed meanwhile: nothing was done.</source>
         <translation>Een van deze posts is intussen gestart of gewijzigd: er is niets gedaan.</translation>
     </message>
+    <message>
+        <source>Dropping is off while a filter or a search is on: clear it first.</source>
+        <translation>Neerzetten staat uit zolang een filter of zoekopdracht actief is: wis die eerst.</translation>
+    </message>
+    <message>
+        <source>Dragging is off while a filter or a search is on: clear it to reorder.</source>
+        <translation>Slepen staat uit zolang een filter of zoekopdracht actief is: wis die om te herschikken.</translation>
+    </message>
+    <message>
+        <source>One of these posts is hidden by the filter: nothing was done.</source>
+        <translation>Een van deze posts is verborgen door het filter: er is niets gedaan.</translation>
+    </message>
+    <message>
+        <source>Search (Ctrl+F)</source>
+        <translation>Zoeken (Ctrl+F)</translation>
+    </message>
+    <message>
+        <source>No post matches</source>
+        <translation>Geen post komt overeen</translation>
+    </message>
+    <message>
+        <source>%1 of %2 shown</source>
+        <translation>%1 van %2 getoond</translation>
+    </message>
+    <message>
+        <source>All</source>
+        <translation>Alles</translation>
+    </message>
+    <message>
+        <source>Tabs</source>
+        <translation>Tabbladen</translation>
+    </message>
+    <message>
+        <source>Auto</source>
+        <translation>Auto</translation>
+    </message>
+    <message>
+        <source>CLI</source>
+        <translation>CLI</translation>
+    </message>
+    <message>
+        <source>Resume</source>
+        <translation>Hervatting</translation>
+    </message>
+    <message>
+        <source>Drop</source>
+        <translation>Neergezet</translation>
+    </message>
+    <message>
+        <source>Blocked (%1)</source>
+        <translation>Geblokkeerd (%1)</translation>
+    </message>
+    <message>
+        <source>Held (%1)</source>
+        <translation>Vastgehouden (%1)</translation>
+    </message>
 </context>
 <context>
     <name>QueueTableModel</name>
