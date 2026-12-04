@@ -466,12 +466,15 @@ QueuePanel::Targets QueuePanel::captured(const QList<qint64> &ids) const
 
 bool QueuePanel::stillAsShown(const Targets &on)
 {
-    // A post that started, or ran again, meanwhile would not be acted upon
-    // as shown: holding it would interrupt it, removing it would stop it
-    // (reviews 101.1, 102.1). Gone or changed otherwise, the queue refuses.
+    // A post that started, ran again or changed (blocked, edited) meanwhile
+    // would not be acted upon as shown: holding it would interrupt it,
+    // removing it would stop it (reviews 101.1, 102.1, 104.1). Gone, the
+    // queue refuses it.
     for (qint64 id : on.ids) {
         const QueueEntry *e = _queue->find(id);
-        if (e && on.stages.value(id) != qMakePair(e->lifecycle, e->runId)) {
+        if (e
+            && (on.stages.value(id) != qMakePair(e->lifecycle, e->runId)
+                || on.seen.recipeRevisions.value(id, ~quint64(0)) != e->recipeRevision)) {
             _message->setText(
                 tr("One of these posts started or changed meanwhile: nothing was done."));
             return false;
@@ -482,7 +485,18 @@ bool QueuePanel::stillAsShown(const Targets &on)
 
 void QueuePanel::trigger(Command command)
 {
+    if (command == Command::AddFiles) { // acts on no selected post (104.2)
+        emit addFilesRequested({});
+        return;
+    }
     const Targets on = targets();
+    // Open changes nothing: it shows the post as it is now, whatever the
+    // table showed a moment ago.
+    if (command == Command::Edit) {
+        if (on.ids.size() == 1 && _actions[Command::Edit]->isEnabled())
+            emit editRequested(on.ids.first());
+        return;
+    }
     const QList<qint64> &ids = on.ids;
     const QueueView &seen = on.seen;
     if (!stillAsShown(on)) // a menu left open while one of them started
@@ -500,15 +514,12 @@ void QueuePanel::trigger(Command command)
         if (ids.size() == 1)
             report(_queue->duplicate(ids.first(), seen));
         return;
-    case Command::Edit:
-        if (ids.size() == 1 && _actions[Command::Edit]->isEnabled())
-            emit editRequested(ids.first());
-        return;
+    case Command::Edit: return; // handled above
     case Command::Resolve:
         if (ids.size() == 1 && _actions[Command::Resolve]->isEnabled())
             emit resolveRequested(ids.first(), seen);
         return;
-    case Command::AddFiles: emit addFilesRequested({}); return;
+    case Command::AddFiles: return; // handled above
     }
 }
 

@@ -365,10 +365,13 @@ private slots:
         const qint64 a = f.add(QStringLiteral("a"), true);
         f.select({ a });
         QVERIFY(f.queue.engineBeginPreparation(a, { QStringLiteral("s"), 1, 0, 0, QString() }));
+        QSignalSpy adding(f.panel.get(), &QueuePanel::addFilesRequested);
         f.panel->trigger(QueuePanel::Command::Hold); // before the table caught up
+        f.panel->trigger(QueuePanel::Command::AddFiles); // acts on none of them (104.2)
         settle();
         QVERIFY(!f.queue.find(a)->held);
         QVERIFY(f.panel->lastMessage().contains(QStringLiteral("started or changed meanwhile")));
+        QCOMPARE(adding.count(), 1);
     }
 
     //! "Post now" whose target itself started while it was asked is refused,
@@ -389,7 +392,10 @@ private slots:
             if (!box)
                 return;
             if (++asked == 1) {
-                QVERIFY(f.queue.engineActivate(b)); // a ended, b is sent now
+                // a ended (its slot freed), b is sent now: one active (104.3).
+                QVERIFY(f.queue.engineSetLifecycle(a, Lifecycle::Queued, Slot::None));
+                QVERIFY(f.queue.engineActivate(b));
+                QCOMPARE(f.queue.activeEntry()->postId, b);
                 settle();
                 box->button(QMessageBox::Yes)->click();
             } else {
@@ -403,9 +409,48 @@ private slots:
         QVERIFY(f.panel->lastMessage().contains(QStringLiteral("started or changed meanwhile")));
     }
 
-    //! "Resolve" from the context menu carries the queue as the menu showed it:
-    //! a block changed while the menu was open is not asked about unseen (101.3).
-    void resolveCarriesTheQueueItWasAskedOn()
+    //! "Post now" whose target was blocked while it was asked, the post being
+    //! sent having changed too, is refused rather than asked about again
+    //! (review 104.1).
+    void postNowRefusesATargetBlockedWhileAsked()
+    {
+        QSettings().setValue(QStringLiteral("Queue/confirmPostNow"), true); // the box is shown
+        Fixture f;
+        const qint64 a = f.add(QStringLiteral("a"));
+        const qint64 b = f.add(QStringLiteral("b"));
+        const qint64 c = f.add(QStringLiteral("c"));
+        QVERIFY(f.queue.engineActivate(a));
+        settle();
+        f.select({ b });
+        int asked = 0;
+        QTimer answer;
+        connect(&answer, &QTimer::timeout, this, [&] {
+            auto *box = qobject_cast<QMessageBox *>(QApplication::activeModalWidget());
+            if (!box)
+                return;
+            if (++asked == 1) {
+                QVERIFY(
+                    f.queue.engineBlock(b, { QStringLiteral("resources"), {} }, Lifecycle::Queued));
+                QVERIFY(f.queue.engineSetLifecycle(a, Lifecycle::Queued, Slot::None));
+                QVERIFY(f.queue.engineActivate(c)); // c replaced a
+                QCOMPARE(f.queue.activeEntry()->postId, c);
+                settle();
+                box->button(QMessageBox::Yes)->click();
+            } else {
+                box->button(QMessageBox::Cancel)->click(); // never asked again
+            }
+        });
+        answer.start(5);
+        f.panel->trigger(QueuePanel::Command::PostNow);
+        answer.stop();
+        QCOMPARE(asked, 1);
+        QVERIFY(f.panel->lastMessage().contains(QStringLiteral("started or changed meanwhile")));
+    }
+
+    //! "Resolve" from the context menu acts on the post as the menu showed it:
+    //! a block changed while the menu was open is not asked about unseen
+    //! (101.3); since 104.1 the panel itself refuses it.
+    void resolveFromAMenuLeftOpenIsRefusedIfItsPostChanged()
     {
         Fixture f;
         const qint64 a = f.add(QStringLiteral("a"));
@@ -439,8 +484,14 @@ private slots:
         pick.start(5);
         emit table->customContextMenuRequested(table->visualRect(f.model()->index(0, 0)).center());
         pick.stop();
-        QCOMPARE(carried, shown);
         QVERIFY(f.queue.find(a)->recipeRevision != shown);
+        QCOMPARE(carried, quint64(0)); // never asked about as it is now
+        QVERIFY(f.panel->lastMessage().contains(QStringLiteral("started or changed meanwhile")));
+        // Asked from the view as it is shown now, it carries that view.
+        settle();
+        f.select({ a });
+        f.panel->trigger(QueuePanel::Command::Resolve);
+        QCOMPARE(carried, f.queue.find(a)->recipeRevision);
     }
 
     //! The context menu's commands act on the rows it was opened on, even if
