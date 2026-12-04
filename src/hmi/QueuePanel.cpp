@@ -157,10 +157,25 @@ protected:
     {
         // The left button selects: rows stay where they are under it. The
         // right one opens a menu, which gets its release (review 115.1).
-        if (event->button() == Qt::LeftButton && !std::exchange(_pressing, true) && gesture)
-            gesture(true);
+        if (event->button() == Qt::LeftButton) {
+            ++_gestureSerial; // a release seen for an earlier one never ends it (117.1)
+            if (!std::exchange(_pressing, true) && gesture)
+                gesture(true);
+        }
         const QScopedValueRollback<bool> moving(_movingSelection, true);
         QTableView::mousePressEvent(event);
+    }
+    // The window minimized or left, or the table hidden: the release may
+    // never come back to ngPost, the gesture ends here (117.2).
+    void focusOutEvent(QFocusEvent *event) override
+    {
+        endGesture();
+        QTableView::focusOutEvent(event);
+    }
+    void hideEvent(QHideEvent *event) override
+    {
+        endGesture();
+        QTableView::hideEvent(event);
     }
     void mouseReleaseEvent(QMouseEvent *event) override
     {
@@ -176,8 +191,14 @@ protected:
     bool eventFilter(QObject *watched, QEvent *event) override
     {
         if (_pressing && event->type() == QEvent::MouseButtonRelease
-            && static_cast<QMouseEvent *>(event)->button() == Qt::LeftButton)
-            QTimer::singleShot(0, this, [this] { endGesture(); }); // after it is handled
+            && static_cast<QMouseEvent *>(event)->button() == Qt::LeftButton) {
+            // After it is handled, and only for the gesture it ends (117.1).
+            const quint64 serial = _gestureSerial;
+            QTimer::singleShot(0, this, [this, serial] {
+                if (serial == _gestureSerial)
+                    endGesture();
+            });
+        }
         return QTableView::eventFilter(watched, event);
     }
     void endGesture()
@@ -201,6 +222,7 @@ public:
 private:
     bool _movingSelection = false;
     bool _pressing = false;
+    quint64 _gestureSerial = 0;
 };
 
 QueueTableView *queueView(QTableView *table)

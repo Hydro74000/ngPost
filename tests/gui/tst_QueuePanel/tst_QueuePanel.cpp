@@ -1020,6 +1020,54 @@ private slots:
         QVERIFY(table->isRowHidden(f.model()->rowOf(x)));
     }
 
+    //! A release seen for an earlier gesture never ends a new one (117.1); a
+    //! table hidden (its window minimized) ends the gesture (117.2).
+    void aGestureEndsOnlyWithItsOwnReleaseOrWhenHidden()
+    {
+        Fixture f;
+        const qint64 a = f.addAs(QStringLiteral("a"), Origin::Auto);
+        const qint64 x = f.addAs(QStringLiteral("x"), Origin::Auto);
+        const qint64 y = f.addAs(QStringLiteral("y"), Origin::Auto);
+        f.button(QStringLiteral("queueOrigin_%1").arg(int(Origin::Auto)))->click();
+        f.panel->show();
+        QVERIFY(QTest::qWaitForWindowExposed(f.panel.get()));
+        QTableView *table = f.panel->table();
+        const QPoint onX = table->visualRect(f.model()->index(f.model()->rowOf(x), 1)).center();
+        // A click, then at once a new press: the first release's late call
+        // must leave the new gesture alone.
+        QMouseEvent press(QEvent::MouseButtonPress,
+                          onX,
+                          table->viewport()->mapToGlobal(onX),
+                          Qt::LeftButton,
+                          Qt::LeftButton,
+                          {});
+        QMouseEvent release(QEvent::MouseButtonRelease,
+                            onX,
+                            table->viewport()->mapToGlobal(onX),
+                            Qt::LeftButton,
+                            Qt::NoButton,
+                            {});
+        QMouseEvent again(QEvent::MouseButtonPress,
+                          onX,
+                          table->viewport()->mapToGlobal(onX),
+                          Qt::LeftButton,
+                          Qt::LeftButton,
+                          {});
+        QApplication::sendEvent(table->viewport(), &press);
+        QApplication::sendEvent(table->viewport(), &release);
+        QApplication::sendEvent(table->viewport(), &again); // before the event loop runs
+        QVERIFY(f.queue.remove({ a }, RemovePolicy::Default, f.queue.view()).ok());
+        settle();
+        QCOMPARE(f.model()->rowCount(), 3); // still held: the new gesture goes on
+        // Hidden (its window minimized): no release may ever come.
+        f.panel->hide();
+        settle();
+        QCOMPARE(f.model()->rowCount(), 2);
+        QVERIFY(f.queue.remove({ y }, RemovePolicy::Default, f.queue.view()).ok());
+        settle();
+        QCOMPARE(f.model()->rowCount(), 1); // nothing held any more
+    }
+
     //! A right click opens the menu, which gets its release: the filter is
     //! never held back after it (review 115.1).
     void aRightClickNeverHoldsTheFilterBack()
