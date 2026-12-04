@@ -1265,6 +1265,7 @@ private slots:
         QTest::newRow("Shift+Enter") << int(Qt::Key_Return) << int(Qt::ShiftModifier);
         QTest::newRow("Delete") << int(Qt::Key_Delete) << int(Qt::NoModifier); // 146.1
         QTest::newRow("F2") << int(Qt::Key_F2) << int(Qt::NoModifier);
+        QTest::newRow("keypad Delete") << int(Qt::Key_Delete) << int(Qt::KeypadModifier); // 147.1
     }
 
     void keysOnASummaryRowNeverActOnTheSelection()

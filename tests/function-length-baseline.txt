@@ -1815,7 +1815,7 @@
 32	src/hmi/QueuePanel.cpp	QueuePanel::buildHeader()
 22	src/hmi/QueuePanel.cpp	QueuePanel::buildLotBar()
 41	src/hmi/QueuePanel.cpp	QueuePanel::buildRestoreBanner()
-99	src/hmi/QueuePanel.cpp	QueuePanel::buildTable()
+102	src/hmi/QueuePanel.cpp	QueuePanel::buildTable()
 14	src/hmi/QueuePanel.cpp	QueuePanel::buildToolbar()
 10	src/hmi/QueuePanel.cpp	QueuePanel::captured( const QList<qint64> & ids) const
 43	src/hmi/QueuePanel.cpp	QueuePanel::computeFolds() const

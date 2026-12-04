@@ -1116,7 +1116,10 @@ void QueuePanel::buildTable()
     view->foldHead = [this](int row) { return isFoldHead(row); };
     view->unfoldRow = [this](int row) { unfold(_folds.value(_model->postIdAt(row)).ids, false); };
     view->commandKey = [this](const QKeyEvent *key) {
-        const QKeySequence pressed(key->keyCombination());
+        // As Qt matches shortcuts: the keypad's keys too, which it tries again
+        // without their KeypadModifier (review 147.1).
+        const QKeySequence pressed(
+            QKeyCombination(key->modifiers() & ~Qt::KeypadModifier, Qt::Key(key->key())));
         for (const QAction *action : std::as_const(_actions))
             if (!action->shortcut().isEmpty() && action->shortcut() == pressed)
                 return true;
