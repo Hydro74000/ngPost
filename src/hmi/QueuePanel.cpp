@@ -1077,6 +1077,38 @@ void QueuePanel::updateFilterCounts()
     _heldChip->setVisible(held > 0 || _heldChip->isChecked());
 }
 
+void QueuePanel::wireFolding()
+{
+    // What folded runs ask of the table: their rows, their keys, a click on
+    // them (lot C7b.5).
+    auto *view = static_cast<QueueTableView *>(_table);
+    view->foldHead = [this](int row) { return isFoldHead(row); };
+    view->unfoldRow = [this](int row) { unfold(_folds.value(_model->postIdAt(row)).ids, false); };
+    view->commandKey = [this](const QKeyEvent *key) {
+        // As Qt matches shortcuts: the keypad's keys too, which it tries again
+        // without their KeypadModifier (review 147.1).
+        const QKeySequence pressed(
+            QKeyCombination(key->modifiers() & ~Qt::KeypadModifier, Qt::Key(key->key())));
+        for (const QAction *action : std::as_const(_actions))
+            if (!action->shortcut().isEmpty() && action->shortcut() == pressed)
+                return true;
+        return false;
+    };
+    // A click on a folded run's row shows its posts; the double click it may
+    // start opens nothing on the row that comes there (lot C7b.5).
+    connect(_table, &QAbstractItemView::clicked, this, [this](const QModelIndex &index) {
+        if (!index.isValid() || !isFoldHead(index.row()))
+            return;
+        _unfoldClick.setRemainingTime(QApplication::doubleClickInterval());
+        unfold(_folds.value(_model->postIdAt(index.row())).ids, false);
+    });
+    connect(_table, &QAbstractItemView::doubleClicked, this, [this] {
+        if (!_unfoldClick.hasExpired())
+            return;
+        trigger(_actions[Command::Resolve]->isEnabled() ? Command::Resolve : Command::Edit);
+    });
+}
+
 void QueuePanel::buildTable()
 {
     auto *view = new QueueTableView(this);
@@ -1113,18 +1145,7 @@ void QueuePanel::buildTable()
     delete byDefault;
     _delegate = new QueueItemDelegate(_model, _table);
     _table->setItemDelegate(_delegate);
-    view->foldHead = [this](int row) { return isFoldHead(row); };
-    view->unfoldRow = [this](int row) { unfold(_folds.value(_model->postIdAt(row)).ids, false); };
-    view->commandKey = [this](const QKeyEvent *key) {
-        // As Qt matches shortcuts: the keypad's keys too, which it tries again
-        // without their KeypadModifier (review 147.1).
-        const QKeySequence pressed(
-            QKeyCombination(key->modifiers() & ~Qt::KeypadModifier, Qt::Key(key->key())));
-        for (const QAction *action : std::as_const(_actions))
-            if (!action->shortcut().isEmpty() && action->shortcut() == pressed)
-                return true;
-        return false;
-    };
+    wireFolding();
     _table->setShowGrid(false);
     _table->verticalHeader()->hide();
     _table->verticalHeader()->setDefaultSectionSize(QFontMetrics(font()).height() + 14);
@@ -1156,19 +1177,6 @@ void QueuePanel::buildTable()
             &QItemSelectionModel::selectionChanged,
             this,
             &QueuePanel::updateActions);
-    // A click on a folded run's row shows its posts; the double click it may
-    // start opens nothing on the row that comes there (lot C7b.5).
-    connect(_table, &QAbstractItemView::clicked, this, [this](const QModelIndex &index) {
-        if (!index.isValid() || !isFoldHead(index.row()))
-            return;
-        _unfoldClick.setRemainingTime(QApplication::doubleClickInterval());
-        unfold(_folds.value(_model->postIdAt(index.row())).ids, false);
-    });
-    connect(_table, &QAbstractItemView::doubleClicked, this, [this] {
-        if (!_unfoldClick.hasExpired())
-            return;
-        trigger(_actions[Command::Resolve]->isEnabled() ? Command::Resolve : Command::Edit);
-    });
     static_cast<QVBoxLayout *>(layout())->addWidget(_table, 1);
     // The other instances' queues take the table's place while shown (C7b.4).
     _foreign = new ForeignQueuesView(this);

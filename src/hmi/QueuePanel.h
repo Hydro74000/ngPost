@@ -127,6 +127,7 @@ private:
     void buildTable();
     void buildFilters();
     void buildLotBar();
+    void wireFolding();
     void showDomain(queue::Domain domain);
     void updateDomains();
     //! This session's posts in the table: no other list over it.

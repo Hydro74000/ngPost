@@ -1815,7 +1815,7 @@
 32	src/hmi/QueuePanel.cpp	QueuePanel::buildHeader()
 22	src/hmi/QueuePanel.cpp	QueuePanel::buildLotBar()
 41	src/hmi/QueuePanel.cpp	QueuePanel::buildRestoreBanner()
-102	src/hmi/QueuePanel.cpp	QueuePanel::buildTable()
+78	src/hmi/QueuePanel.cpp	QueuePanel::buildTable()
 14	src/hmi/QueuePanel.cpp	QueuePanel::buildToolbar()
 10	src/hmi/QueuePanel.cpp	QueuePanel::captured( const QList<qint64> & ids) const
 43	src/hmi/QueuePanel.cpp	QueuePanel::computeFolds() const
@@ -1858,6 +1858,7 @@
 30	src/hmi/QueuePanel.cpp	QueuePanel::updateFilterCounts()
 22	src/hmi/QueuePanel.cpp	QueuePanel::updateFolds()
 20	src/hmi/QueuePanel.cpp	QueuePanel::updateFooter()
+31	src/hmi/QueuePanel.cpp	QueuePanel::wireFolding()
 1	src/hmi/QueuePanel.cpp	QueueTableView::anchorInQueue() const
 1	src/hmi/QueuePanel.cpp	QueueTableView::dragSelecting() const
 12	src/hmi/QueuePanel.cpp	QueueTableView::event( QEvent * event)
