@@ -1327,6 +1327,101 @@ private slots:
         }
     }
 
+    //! The key that unfolded, still held while a menu opens: its repeats hold
+    //! nothing, the table keeping the focus under the menu (142.1).
+    void aHeldUnfoldingKeyNeverHoldsUnderAMenu()
+    {
+        Fixture f;
+        QList<qint64> ids;
+        for (int i = 0; i < 13; ++i)
+            ids << f.add(QStringLiteral("p%1").arg(i));
+        f.panel->show();
+        f.panel->activateWindow();
+        QVERIFY(QTest::qWaitForWindowActive(f.panel.get()));
+        f.select({ ids[0] });
+        QVERIFY(f.enabled(QueuePanel::Command::Hold));
+        QTableView *table = f.panel->table();
+        table->setFocus();
+        table->selectionModel()->setCurrentIndex(f.model()->index(3, 1),
+                                                 QItemSelectionModel::NoUpdate);
+        QTest::keyPress(table, Qt::Key_Space); // unfolds, held down
+        settle();
+        QCOMPARE(f.shown().size(), 13);
+        QTimer pick;
+        connect(&pick, &QTimer::timeout, this, [&] {
+            auto *menu = qobject_cast<QMenu *>(QApplication::activePopupWidget());
+            if (!menu)
+                return;
+            pick.stop();
+            const auto closing = qScopeGuard([menu] { menu->close(); });
+            QFocusEvent popup(QEvent::FocusOut, Qt::PopupFocusReason);
+            QApplication::sendEvent(table, &popup);
+            for (int i = 0; i < 3; ++i)
+                if (!qt_sendShortcutOverrideEvent(table,
+                                                  0,
+                                                  Qt::Key_Space,
+                                                  {},
+                                                  QStringLiteral(" "),
+                                                  true,
+                                                  1)) {
+                    QKeyEvent repeat(QEvent::KeyPress,
+                                     Qt::Key_Space,
+                                     Qt::NoModifier,
+                                     QStringLiteral(" "),
+                                     true);
+                    QApplication::sendEvent(menu, &repeat);
+                }
+        });
+        pick.start(5);
+        emit table->customContextMenuRequested(table->visualRect(f.model()->index(0, 1)).center());
+        settle();
+        QTest::keyRelease(table, Qt::Key_Space);
+        QVERIFY(!f.queue.find(ids[0])->held);
+    }
+
+    //! The Move submenu is a menu of its own: a held key chooses nothing in it
+    //! either (142.2).
+    void aHeldKeyNeverChoosesInTheMoveMenu()
+    {
+        Fixture f;
+        const qint64 a = f.add(QStringLiteral("a"));
+        const qint64 b = f.add(QStringLiteral("b"));
+        const qint64 c = f.add(QStringLiteral("c"));
+        f.select({ c });
+        QVERIFY(f.enabled(QueuePanel::Command::Top));
+        QTableView *table = f.panel->table();
+        for (const bool repeated : { true, false }) {
+            QTimer pick;
+            connect(&pick, &QTimer::timeout, this, [&] {
+                auto *menu = qobject_cast<QMenu *>(QApplication::activePopupWidget());
+                if (!menu)
+                    return;
+                pick.stop();
+                const auto closing = qScopeGuard([menu] { menu->close(); });
+                QMenu *move = nullptr;
+                for (QAction *action : menu->actions())
+                    if (action->menu())
+                        move = action->menu();
+                QVERIFY(move);
+                move->setActiveAction(f.panel->action(QueuePanel::Command::Top));
+                QKeyEvent enter(QEvent::KeyPress,
+                                Qt::Key_Return,
+                                Qt::NoModifier,
+                                QStringLiteral("\\r"),
+                                repeated);
+                QApplication::sendEvent(move, &enter);
+            });
+            pick.start(5);
+            emit table->customContextMenuRequested(
+                table->visualRect(f.model()->index(2, 1)).center());
+            settle();
+            QCOMPARE(f.queue.order(),
+                     repeated ? (QList<qint64>{ a, b, c })
+                              : (QList<qint64>{ c, a, b })); // the witness
+            f.select({ c });
+        }
+    }
+
     //! The guard on the key that unfolded ends once that key leaves: pressed
     //! anew, or its release gone elsewhere with the focus (141.2).
     void theUnfoldingKeyGuardEndsWhenTheKeyLeaves()

@@ -137,8 +137,14 @@ public:
     using QObject::QObject;
     bool eventFilter(QObject *watched, QEvent *event) override
     {
-        if (event->type() == QEvent::KeyPress && static_cast<QKeyEvent *>(event)->isAutoRepeat())
+        // Its shortcut override taken too: no command's shortcut fires on a
+        // repeat while the menu is open, the menu having the focus (142.1).
+        const bool key = event->type() == QEvent::KeyPress
+            || event->type() == QEvent::ShortcutOverride;
+        if (key && static_cast<QKeyEvent *>(event)->isAutoRepeat()) {
+            event->accept();
             return true;
+        }
         return QObject::eventFilter(watched, event);
     }
 };
@@ -288,7 +294,10 @@ protected:
     void focusOutEvent(QFocusEvent *event) override
     {
         stopDragSelecting();
-        _unfoldingKey = 0; // its release goes elsewhere (141.2)
+        // Its release goes elsewhere (141.2); not to a popup the table keeps
+        // the focus under, whose shortcuts still ask the table first (142.1).
+        if (event->reason() != Qt::PopupFocusReason)
+            _unfoldingKey = 0;
         QTableView::focusOutEvent(event);
     }
     //! Qt selects from the point the mouse was pressed: a row that slid there
@@ -1559,6 +1568,7 @@ void QueuePanel::showContextMenu(const QPoint &pos)
     if (_actions[Command::Resolve]->isEnabled())
         menu.addAction(_actions[Command::Resolve]);
     QMenu *move = menu.addMenu(tr("Move"));
+    move->installEventFilter(new RepeatsIgnored(move)); // a menu of its own (142.2)
     for (Command c : { Command::Top, Command::Up, Command::Down, Command::Bottom })
         move->addAction(_actions[c]);
     menu.addSeparator();
