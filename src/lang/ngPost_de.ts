@@ -9516,6 +9516,10 @@ Seine Konfigurationsdatei unter &lt;configDir&gt;/vpn/ und seine Zugangsdaten im
         <source>Show and select them</source>
         <translation>Anzeigen und auswählen</translation>
     </message>
+    <message>
+        <source>One of these posts was folded meanwhile: nothing was done.</source>
+        <translation>Einer dieser Posts wurde inzwischen eingeklappt: Es wurde nichts getan.</translation>
+    </message>
 </context>
 <context>
     <name>QueueTableModel</name>

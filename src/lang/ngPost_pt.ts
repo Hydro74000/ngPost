@@ -9516,6 +9516,10 @@ O seu ficheiro de configuração em &lt;configDir&gt;/vpn/ e as suas credenciais
         <source>Show and select them</source>
         <translation>Mostrá-los e selecioná-los</translation>
     </message>
+    <message>
+        <source>One of these posts was folded meanwhile: nothing was done.</source>
+        <translation>Um destes posts foi recolhido entretanto: nada foi feito.</translation>
+    </message>
 </context>
 <context>
     <name>QueueTableModel</name>

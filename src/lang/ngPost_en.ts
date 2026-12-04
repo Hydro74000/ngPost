@@ -9483,6 +9483,10 @@ Its config file under &lt;configDir&gt;/vpn/ and its credentials in the keychain
         <source>Show and select them</source>
         <translation>Show and select them</translation>
     </message>
+    <message>
+        <source>One of these posts was folded meanwhile: nothing was done.</source>
+        <translation>One of these posts was folded meanwhile: nothing was done.</translation>
+    </message>
 </context>
 <context>
     <name>QueueTableModel</name>

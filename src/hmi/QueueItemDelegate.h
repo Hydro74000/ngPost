@@ -34,7 +34,8 @@ public:
 private:
     void paintSummary(QPainter *painter,
                       const QStyleOptionViewItem &option,
-                      const QString &summary) const;
+                      const QString &summary,
+                      bool current) const;
 
     QueueTableModel *_model;
     QHash<qint64, QString> _summaries;

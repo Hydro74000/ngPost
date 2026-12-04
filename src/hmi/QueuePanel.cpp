@@ -162,15 +162,29 @@ public:
     std::function<void(int)> unfoldRow; //!< shows the run that row sums up
 
 protected:
-    void keyPressEvent(QKeyEvent *event) override
+    //! On a folded run's row, Enter, Space or Right shows its posts.
+    bool unfolds(const QKeyEvent *event) const
     {
-        // On a folded run's row, Enter, Space or Right shows its posts.
         const QModelIndex at = currentIndex();
         const bool unfoldKey = event->key() == Qt::Key_Return || event->key() == Qt::Key_Enter
             || event->key() == Qt::Key_Space || event->key() == Qt::Key_Right;
-        if (unfoldKey && at.isValid() && foldHead && foldHead(at.row()) && unfoldRow
-            && !(event->modifiers() & ~Qt::KeypadModifier)) {
-            unfoldRow(at.row());
+        return unfoldKey && at.isValid() && foldHead && foldHead(at.row()) && unfoldRow
+            && !(event->modifiers() & ~Qt::KeypadModifier);
+    }
+    bool event(QEvent *event) override
+    {
+        // Taken before the commands' shortcuts (Space holds, Enter resolves),
+        // which would act on a selection the summary row is not (139.2).
+        if (event->type() == QEvent::ShortcutOverride && unfolds(static_cast<QKeyEvent *>(event))) {
+            event->accept();
+            return true;
+        }
+        return QTableView::event(event);
+    }
+    void keyPressEvent(QKeyEvent *event) override
+    {
+        if (unfolds(event)) {
+            unfoldRow(currentIndex().row());
             event->accept();
             return;
         }
@@ -902,10 +916,10 @@ QList<QueuePanel::Fold> QueuePanel::computeFolds() const
 
 void QueuePanel::updateFolds()
 {
-    QSet<qint64> queued;
-    for (int row = 0; row < _model->rowCount(); ++row)
-        queued.insert(_model->postIdAt(row));
-    _unfolded.intersect(queued); // shown runs forgotten once their posts are gone
+    // Shown runs forgotten once their posts leave this session's list, not
+    // while another list is looked at (139.4).
+    const QList<qint64> session = _queue->order(Domain::Session);
+    _unfolded.intersect(QSet<qint64>(session.cbegin(), session.cend()));
     _folds.clear();
     _folded.clear();
     _table->clearSpans();
@@ -941,17 +955,22 @@ QString QueuePanel::foldSummaryAt(int row) const
         .arg(row + static_cast<int>(fold.ids.size()));
 }
 
-void QueuePanel::unfold(qint64 head, bool select)
+void QueuePanel::unfold(const QList<qint64> &ids, bool select)
 {
-    const auto fold = _folds.constFind(head);
-    if (fold == _folds.cend())
+    // The run as asked about, wherever it begins now: a post sent meanwhile
+    // may have moved its first row (139.5). Shown, it stays so while queued.
+    if (ids.isEmpty())
         return;
-    const QList<qint64> ids = fold->ids;
     for (qint64 id : ids)
-        _unfolded.insert(id); // shown, it stays so while it is queued
+        _unfolded.insert(id);
     applyFilter();
-    if (select)
-        selectPosts(ids); // a fresh selection, as asked
+    if (select) {
+        QList<qint64> queued; // a fresh selection, of those still there
+        for (qint64 id : ids)
+            if (_model->rowOf(id) >= 0)
+                queued << id;
+        selectPosts(queued);
+    }
     updateActions();
 }
 
@@ -1046,7 +1065,7 @@ void QueuePanel::buildTable()
     _delegate = new QueueItemDelegate(_model, _table);
     _table->setItemDelegate(_delegate);
     view->foldHead = [this](int row) { return isFoldHead(row); };
-    view->unfoldRow = [this](int row) { unfold(_model->postIdAt(row), false); };
+    view->unfoldRow = [this](int row) { unfold(_folds.value(_model->postIdAt(row)).ids, false); };
     _table->setShowGrid(false);
     _table->verticalHeader()->hide();
     _table->verticalHeader()->setDefaultSectionSize(QFontMetrics(font()).height() + 14);
@@ -1084,7 +1103,7 @@ void QueuePanel::buildTable()
         if (!index.isValid() || !isFoldHead(index.row()))
             return;
         _unfoldClick.setRemainingTime(QApplication::doubleClickInterval());
-        unfold(_model->postIdAt(index.row()), false);
+        unfold(_folds.value(_model->postIdAt(index.row())).ids, false);
     });
     connect(_table, &QAbstractItemView::doubleClicked, this, [this] {
         if (!_unfoldClick.hasExpired())
@@ -1268,6 +1287,10 @@ bool QueuePanel::stillAsShown(const Targets &on)
     for (qint64 id : on.ids) {
         const QueueEntry *e = _queue->find(id);
         const int row = _model->rowOf(id);
+        if (e && row >= 0 && isFoldHead(row)) { // folded away meanwhile (139.1)
+            _message->setText(tr("One of these posts was folded meanwhile: nothing was done."));
+            return false;
+        }
         if (e && row >= 0 && _table->isRowHidden(row)) { // filtered out meanwhile (C7b.2)
             _message->setText(tr("One of these posts is hidden by the filter: nothing was done."));
             return false;
@@ -1300,6 +1323,10 @@ void QueuePanel::trigger(Command command)
         if (on.ids.size() != 1 || !_actions[Command::Edit]->isEnabled())
             return;
         const int row = _model->rowOf(on.ids.first());
+        if (row >= 0 && isFoldHead(row)) { // folded since its menu opened (139.1)
+            _message->setText(tr("One of these posts was folded meanwhile: nothing was done."));
+            return;
+        }
         if (row >= 0 && _table->isRowHidden(row)) { // hidden since its menu opened (107.3)
             _message->setText(tr("One of these posts is hidden by the filter: nothing was done."));
             return;
@@ -1466,7 +1493,7 @@ void QueuePanel::showContextMenu(const QPoint &pos)
     // A folded run's row: show its posts, or show and select them, the only
     // things done to a run as a whole (plan §4.3, sequence 100.5).
     if (const QModelIndex at = _table->indexAt(pos); at.isValid() && isFoldHead(at.row())) {
-        const qint64 head = _model->postIdAt(at.row());
+        const QList<qint64> run = _folds.value(_model->postIdAt(at.row())).ids;
         QMenu menu(this);
         int chosen = 0; // 1 show, 2 show and select
         connect(menu.addAction(tr("Show them")), &QAction::triggered, &menu, [&chosen] {
@@ -1478,7 +1505,7 @@ void QueuePanel::showContextMenu(const QPoint &pos)
         const auto hold = holdShutdown();
         menu.exec(_table->viewport()->mapToGlobal(pos));
         if (chosen > 0)
-            unfold(head, chosen == 2);
+            unfold(run, chosen == 2);
         return;
     }
     if (selectedPostIds().isEmpty())

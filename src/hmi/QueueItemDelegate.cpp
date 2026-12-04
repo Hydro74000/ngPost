@@ -5,6 +5,7 @@
 #include "QueueIcons.h"
 #include "QueueTableModel.h"
 
+#include <QAbstractItemView>
 #include <QPainter>
 #include <QPainterPath>
 
@@ -172,7 +173,10 @@ void QueueItemDelegate::paint(QPainter *p,
     if (!e)
         return;
     if (const auto summary = _summaries.constFind(e->postId); summary != _summaries.cend()) {
-        paintSummary(p, opt, *summary); // its row spans the table (lot C7b.5)
+        // Its row spans the table (lot C7b.5); the current row, whichever of
+        // its cells is current, says so for the keys that unfold it (139.6).
+        const auto *view = qobject_cast<const QAbstractItemView *>(opt.widget);
+        paintSummary(p, opt, *summary, view && view->currentIndex().row() == index.row());
         return;
     }
     p->save();
@@ -230,7 +234,8 @@ void QueueItemDelegate::paint(QPainter *p,
 
 void QueueItemDelegate::paintSummary(QPainter *p,
                                      const QStyleOptionViewItem &opt,
-                                     const QString &summary) const
+                                     const QString &summary,
+                                     bool current) const
 {
     // A folded run: one quiet row, a disclosure arrow, never a selection.
     p->save();
@@ -253,5 +258,11 @@ void QueueItemDelegate::paintSummary(QPainter *p,
     p->drawText(text,
                 Qt::AlignVCenter | Qt::AlignLeft,
                 QFontMetrics(font).elidedText(summary, Qt::ElideRight, text.width()));
+    if (current) {
+        p->setRenderHint(QPainter::Antialiasing, false);
+        p->setPen(QPen(pal.color(QPalette::Active, QPalette::Highlight), 2));
+        p->setBrush(Qt::NoBrush);
+        p->drawRect(opt.rect.adjusted(1, 1, -1, -1));
+    }
     p->restore();
 }

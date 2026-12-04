@@ -141,8 +141,8 @@ private:
     QList<Fold> computeFolds() const;
     void updateFolds();
     bool isFoldHead(int row) const;
-    //! Shows the run @p head sums up; @p select selects its posts then.
-    void unfold(qint64 head, bool select);
+    //! Shows the run of @p ids, as asked about; @p select selects them then.
+    void unfold(const QList<qint64> &ids, bool select);
     QList<qint64> shownLot() const;
     void restoreLot();
     void abandonLot();

@@ -9506,6 +9506,10 @@ Son fichier de configuration sous &lt;configDir&gt;/vpn/ et ses identifiants dan
         <source>Show and select them</source>
         <translation>Les afficher et les sélectionner</translation>
     </message>
+    <message>
+        <source>One of these posts was folded meanwhile: nothing was done.</source>
+        <translation>Un de ces posts a été replié entre-temps : rien n&apos;a été fait.</translation>
+    </message>
 </context>
 <context>
     <name>QueueTableModel</name>

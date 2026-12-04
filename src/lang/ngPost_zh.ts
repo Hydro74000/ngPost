@@ -9517,6 +9517,10 @@ Its config file under &lt;configDir&gt;/vpn/ and its credentials in the keychain
         <source>Show and select them</source>
         <translation>显示并选中</translation>
     </message>
+    <message>
+        <source>One of these posts was folded meanwhile: nothing was done.</source>
+        <translation>其中一个发布在此期间已被折叠：未执行任何操作。</translation>
+    </message>
 </context>
 <context>
     <name>QueueTableModel</name>

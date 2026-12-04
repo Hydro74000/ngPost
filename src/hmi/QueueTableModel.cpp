@@ -387,8 +387,10 @@ QVariant QueueTableModel::headerData(int section, Qt::Orientation orientation, i
 
 Qt::ItemFlags QueueTableModel::flags(const QModelIndex &index) const
 {
+    // Between rows: rows moved, or files dropped; canDropMimeData() tells
+    // which may be (review 139.3).
     if (!index.isValid())
-        return _reorderEnabled ? Qt::ItemIsDropEnabled : Qt::NoItemFlags;
+        return (_reorderEnabled || _fileDropsEnabled) ? Qt::ItemIsDropEnabled : Qt::NoItemFlags;
     Qt::ItemFlags f = Qt::ItemIsEnabled | Qt::ItemIsSelectable;
     const QueueEntry *e = entryAt(index.row());
     if (_reorderEnabled && e && _queue->capabilityOf(Action::Move, e->postId).allowed)

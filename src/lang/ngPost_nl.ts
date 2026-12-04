@@ -9521,6 +9521,10 @@ Zijn configuratiebestand onder &lt;configDir&gt;/vpn/ en zijn inloggegevens in d
         <source>Show and select them</source>
         <translation>Tonen en selecteren</translation>
     </message>
+    <message>
+        <source>One of these posts was folded meanwhile: nothing was done.</source>
+        <translation>Een van deze posts is intussen ingeklapt: er is niets gedaan.</translation>
+    </message>
 </context>
 <context>
     <name>QueueTableModel</name>

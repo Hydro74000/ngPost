@@ -1214,6 +1214,141 @@ private slots:
         QCOMPARE(f.queue.order(), below);
     }
 
+    //! A command left open on a post that folds meanwhile does nothing to it:
+    //! its row now sums up the run (139.1).
+    void aCommandOpenOnAPostFoldedMeanwhileDoesNothing()
+    {
+        for (const QueuePanel::Command command :
+             { QueuePanel::Command::Hold, QueuePanel::Command::Edit }) {
+            Fixture f;
+            QList<qint64> ids;
+            for (int i = 0; i < 12; ++i)
+                ids << f.add(QStringLiteral("p%1").arg(i));
+            f.select({ ids[3] });
+            QSignalSpy edits(f.panel.get(), &QueuePanel::editRequested);
+            QTableView *table = f.panel->table();
+            QTimer pick;
+            connect(&pick, &QTimer::timeout, this, [&] {
+                auto *menu = qobject_cast<QMenu *>(QApplication::activePopupWidget());
+                if (!menu)
+                    return;
+                pick.stop();
+                f.queue.submit(makeOptions(QStringLiteral("p12")), Origin::Auto);
+                settle(); // ids[3]'s row now sums up the run
+                f.panel->action(command)->trigger();
+                menu->close();
+            });
+            pick.start(5);
+            emit table->customContextMenuRequested(
+                table->visualRect(f.model()->index(3, 1)).center());
+            settle();
+            QVERIFY(f.panel->foldSummaryAt(3).contains(QStringLiteral("10 posts")));
+            QVERIFY(!f.queue.find(ids[3])->held);
+            QCOMPARE(edits.count(), 0);
+            QVERIFY2(f.panel->lastMessage().contains(QStringLiteral("folded meanwhile")),
+                     qPrintable(f.panel->lastMessage()));
+        }
+    }
+
+    //! On a summary row, Space and Enter show its run, never acting on a
+    //! selection it is not part of (139.2).
+    void keysOnASummaryRowNeverActOnTheSelection()
+    {
+        for (const auto key : { Qt::Key_Space, Qt::Key_Return }) {
+            Fixture f;
+            QList<qint64> ids;
+            for (int i = 0; i < 13; ++i)
+                ids << f.add(QStringLiteral("p%1").arg(i));
+            QVERIFY(f.queue.engineBlock(ids[1],
+                                        { QStringLiteral("resources"), {} },
+                                        Lifecycle::Queued));
+            settle();
+            QSignalSpy resolves(f.panel.get(), &QueuePanel::resolveRequested);
+            f.panel->show();
+            f.panel->activateWindow();
+            QVERIFY(QTest::qWaitForWindowActive(f.panel.get()));
+            f.select({ ids[1] }); // held by Space, resolved by Enter, were they let
+            QVERIFY(f.enabled(QueuePanel::Command::Hold)
+                    && f.enabled(QueuePanel::Command::Resolve));
+            f.panel->table()->setFocus();
+            f.panel->table()->selectionModel()->setCurrentIndex(f.model()->index(3, 1),
+                                                                QItemSelectionModel::NoUpdate);
+            QTest::keyClick(f.panel->table(), key);
+            settle();
+            QCOMPARE(f.shown().size(), 13);
+            QVERIFY(!f.queue.find(ids[1])->held);
+            QCOMPARE(resolves.count(), 0);
+        }
+    }
+
+    //! Files may still be dropped while posts are folded; rows may not move.
+    void filesMayBeDroppedOnAFoldedQueue()
+    {
+        Fixture f;
+        for (int i = 0; i < 13; ++i)
+            f.add(QStringLiteral("p%1").arg(i));
+        settle();
+        QVERIFY(!f.panel->foldSummaryAt(3).isEmpty());
+        QVERIFY(f.model()->flags(QModelIndex()) & Qt::ItemIsDropEnabled); // 139.3
+        QMimeData files;
+        files.setUrls({ QUrl::fromLocalFile(QStringLiteral("/tmp/a.bin")) });
+        QVERIFY(f.model()->canDropMimeData(&files, Qt::CopyAction, -1, -1, {}));
+        std::unique_ptr<QMimeData> rows(f.model()->mimeData({ f.model()->index(0, 0) }));
+        QVERIFY(!f.model()->canDropMimeData(rows.get(), Qt::MoveAction, 2, 0, {}));
+    }
+
+    //! A run shown stays shown while the posts not restored are looked at (139.4).
+    void aRunShownStaysShownAcrossTheOtherList()
+    {
+        Fixture f;
+        for (int i = 0; i < 13; ++i)
+            f.add(QStringLiteral("p%1").arg(i));
+        const qint64 aside = f.add(QStringLiteral("aside"));
+        QVERIFY(f.queue.deferEntries({ aside }).ok());
+        settle();
+        QCOMPARE(f.shown().size(), 4);
+        f.panel->table()->selectionModel()->setCurrentIndex(f.model()->index(3, 1),
+                                                            QItemSelectionModel::NoUpdate);
+        QTest::keyClick(f.panel->table(), Qt::Key_Right);
+        settle();
+        QCOMPARE(f.shown().size(), 13);
+        f.button(QStringLiteral("queueDomain_deferred"))->click();
+        settle();
+        f.button(QStringLiteral("queueDomain_session"))->click();
+        settle();
+        QCOMPARE(f.shown().size(), 13);
+    }
+
+    //! The summary's menu shows the run it was opened for, even if a post sent
+    //! meanwhile moved where the run begins (139.5).
+    void theSummaryMenuShowsItsRunWhereverItBegins()
+    {
+        Fixture f;
+        QList<qint64> ids;
+        for (int i = 0; i < 14; ++i)
+            ids << f.add(QStringLiteral("p%1").arg(i));
+        settle();
+        QVERIFY(f.panel->foldSummaryAt(3).contains(QStringLiteral("11 posts")));
+        QTableView *table = f.panel->table();
+        QTimer pick;
+        connect(&pick, &QTimer::timeout, this, [&] {
+            auto *menu = qobject_cast<QMenu *>(QApplication::activePopupWidget());
+            if (!menu)
+                return;
+            pick.stop();
+            QVERIFY(f.queue.engineActivate(ids[0])); // the run now begins a row later
+            settle();
+            for (QAction *action : menu->actions())
+                if (action->text() == QStringLiteral("Show them"))
+                    action->trigger();
+            menu->close();
+        });
+        pick.start(5);
+        emit table->customContextMenuRequested(table->visualRect(f.model()->index(3, 1)).center());
+        settle();
+        QCOMPARE(f.shown().size(), 14);
+    }
+
     //! More than 200 posts: one summary row, then all of them once shown.
     void aLongQueueFoldsIntoOneRow()
     {
@@ -1232,6 +1367,8 @@ private slots:
         }
         f.panel->table()->selectionModel()->setCurrentIndex(f.model()->index(3, 1),
                                                             QItemSelectionModel::NoUpdate);
+        if (!shots.isEmpty()) // the current summary row, framed (139.6)
+            QVERIFY(f.panel->grab().save(shots + "/c7b5-current.png"));
         QTest::keyClick(f.panel->table(), Qt::Key_Space);
         settle();
         QCOMPARE(f.shown().size(), 230);

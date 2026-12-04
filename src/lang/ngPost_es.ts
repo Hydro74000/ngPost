@@ -9517,6 +9517,10 @@ Se eliminarán su archivo de configuración bajo &lt;configDir&gt;/vpn/ y sus cr
         <source>Show and select them</source>
         <translation>Mostrarlos y seleccionarlos</translation>
     </message>
+    <message>
+        <source>One of these posts was folded meanwhile: nothing was done.</source>
+        <translation>Uno de estos posts se plegó mientras tanto: no se hizo nada.</translation>
+    </message>
 </context>
 <context>
     <name>QueueTableModel</name>
