@@ -9501,8 +9501,8 @@ Seine Konfigurationsdatei unter &lt;configDir&gt;/vpn/ und seine Zugangsdaten im
         <translation>Andere Instanzen (%1)</translation>
     </message>
     <message>
-        <source>Auto Posting: %1 posts waiting (%2), #%3 to #%4. Click or press Enter to show them.</source>
-        <translation>Auto-Posting: %1 wartende Posts (%2), Nr. %3 bis %4. Klicken oder Eingabe drücken, um sie anzuzeigen.</translation>
+        <source>Auto Posting: %1 posts waiting (%2), #%3 to #%4. Click, or press → or +, to show them.</source>
+        <translation>Auto-Posting: %1 wartende Posts (%2), Nr. %3 bis %4. Klicken oder → bzw. + drücken, um sie anzuzeigen.</translation>
     </message>
     <message>
         <source>Dragging is off while posts are folded: show them to reorder.</source>

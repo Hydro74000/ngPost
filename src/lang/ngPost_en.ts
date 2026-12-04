@@ -9468,8 +9468,8 @@ Its config file under &lt;configDir&gt;/vpn/ and its credentials in the keychain
         <translation>Other instances (%1)</translation>
     </message>
     <message>
-        <source>Auto Posting: %1 posts waiting (%2), #%3 to #%4. Click or press Enter to show them.</source>
-        <translation>Auto Posting: %1 posts waiting (%2), #%3 to #%4. Click or press Enter to show them.</translation>
+        <source>Auto Posting: %1 posts waiting (%2), #%3 to #%4. Click, or press → or +, to show them.</source>
+        <translation>Auto Posting: %1 posts waiting (%2), #%3 to #%4. Click, or press → or +, to show them.</translation>
     </message>
     <message>
         <source>Dragging is off while posts are folded: show them to reorder.</source>

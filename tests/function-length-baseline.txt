@@ -1820,7 +1820,7 @@
 10	src/hmi/QueuePanel.cpp	QueuePanel::captured( const QList<qint64> & ids) const
 43	src/hmi/QueuePanel.cpp	QueuePanel::computeFolds() const
 10	src/hmi/QueuePanel.cpp	QueuePanel::confirm( const QString & title , const QString & text) const
-55	src/hmi/QueuePanel.cpp	QueuePanel::createActions()
+60	src/hmi/QueuePanel.cpp	QueuePanel::createActions()
 22	src/hmi/QueuePanel.cpp	QueuePanel::dropHiddenFromSelection()
 9	src/hmi/QueuePanel.cpp	QueuePanel::filterButton( const QString & name , QHBoxLayout * row)
 12	src/hmi/QueuePanel.cpp	QueuePanel::foldSummaryAt( int row) const
@@ -1841,7 +1841,7 @@
 5	src/hmi/QueuePanel.cpp	QueuePanel::setTabbed()
 13	src/hmi/QueuePanel.cpp	QueuePanel::setUnavailable( const QList<Command> & commands)
 11	src/hmi/QueuePanel.cpp	QueuePanel::showBlocked()
-51	src/hmi/QueuePanel.cpp	QueuePanel::showContextMenu( const QPoint & pos)
+49	src/hmi/QueuePanel.cpp	QueuePanel::showContextMenu( const QPoint & pos)
 17	src/hmi/QueuePanel.cpp	QueuePanel::showDomain( Domain domain)
 8	src/hmi/QueuePanel.cpp	QueuePanel::showEvent( QShowEvent * event)
 12	src/hmi/QueuePanel.cpp	QueuePanel::showForeignQueues( int generation , const std :: optional<QList<ForeignQueue>> & queues , const QString & error)
@@ -1860,26 +1860,24 @@
 20	src/hmi/QueuePanel.cpp	QueuePanel::updateFooter()
 1	src/hmi/QueuePanel.cpp	QueueTableView::anchorInQueue() const
 1	src/hmi/QueuePanel.cpp	QueueTableView::dragSelecting() const
-14	src/hmi/QueuePanel.cpp	QueueTableView::event( QEvent * event)
-9	src/hmi/QueuePanel.cpp	QueueTableView::focusOutEvent( QFocusEvent * event)
-6	src/hmi/QueuePanel.cpp	QueueTableView::hideEvent( QHideEvent * event)
-4	src/hmi/QueuePanel.cpp	QueueTableView::holdsUnfolding( const QKeyEvent * event) const
-33	src/hmi/QueuePanel.cpp	QueueTableView::keyPressEvent( QKeyEvent * event)
-6	src/hmi/QueuePanel.cpp	QueueTableView::keyReleaseEvent( QKeyEvent * event)
+12	src/hmi/QueuePanel.cpp	QueueTableView::event( QEvent * event)
+5	src/hmi/QueuePanel.cpp	QueueTableView::focusOutEvent( QFocusEvent * event)
+5	src/hmi/QueuePanel.cpp	QueueTableView::hideEvent( QHideEvent * event)
+6	src/hmi/QueuePanel.cpp	QueueTableView::inertOnSummary( const QKeyEvent * event) const
+32	src/hmi/QueuePanel.cpp	QueueTableView::keyPressEvent( QKeyEvent * event)
 1	src/hmi/QueuePanel.cpp	QueueTableView::keySelecting() const
 6	src/hmi/QueuePanel.cpp	QueueTableView::mouseMoveEvent( QMouseEvent * event)
 20	src/hmi/QueuePanel.cpp	QueueTableView::mousePressEvent( QMouseEvent * event)
 6	src/hmi/QueuePanel.cpp	QueueTableView::mouseReleaseEvent( QMouseEvent * event)
+5	src/hmi/QueuePanel.cpp	QueueTableView::onSummary() const
 4	src/hmi/QueuePanel.cpp	QueueTableView::postAt( const QModelIndex & index) const
 1	src/hmi/QueuePanel.cpp	QueueTableView::queueModel() const
 12	src/hmi/QueuePanel.cpp	QueueTableView::setSelection( const QRect & rect , QItemSelectionModel :: SelectionFlags command)
 9	src/hmi/QueuePanel.cpp	QueueTableView::shownNear( int row , int toward) const
 9	src/hmi/QueuePanel.cpp	QueueTableView::stopDragSelecting()
-1	src/hmi/QueuePanel.cpp	QueueTableView::unfoldingKey() const
-8	src/hmi/QueuePanel.cpp	QueueTableView::unfolds( const QKeyEvent * event) const
+5	src/hmi/QueuePanel.cpp	QueueTableView::unfolds( const QKeyEvent * event) const
 8	src/hmi/QueuePanel.cpp	QueueTableView::visualRect( const QModelIndex & index) const
-5	src/hmi/QueuePanel.cpp	RepeatsIgnored::RepeatsIgnored( QObject * menu , std :: shared_ptr<int> held)
-16	src/hmi/QueuePanel.cpp	RepeatsIgnored::eventFilter( QObject * watched , QEvent * event)
+10	src/hmi/QueuePanel.cpp	RepeatsIgnored::eventFilter( QObject * watched , QEvent * event)
 7	src/hmi/QueuePanel.cpp	ShownRowsSelectionModel::ShownRowsSelectionModel( QAbstractItemModel * model , std :: function<bool(int)> hidden , QObject * parent)
 22	src/hmi/QueuePanel.cpp	ShownRowsSelectionModel::select( const QItemSelection & selection , SelectionFlags command)
 32	src/hmi/QueuePanel.cpp	commandError( const QueueCommandResult & result)

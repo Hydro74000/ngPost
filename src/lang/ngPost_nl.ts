@@ -9506,8 +9506,8 @@ Zijn configuratiebestand onder &lt;configDir&gt;/vpn/ en zijn inloggegevens in d
         <translation>Andere instanties (%1)</translation>
     </message>
     <message>
-        <source>Auto Posting: %1 posts waiting (%2), #%3 to #%4. Click or press Enter to show them.</source>
-        <translation>Auto-posten: %1 wachtende posts (%2), nr. %3 t/m %4. Klik of druk op Enter om ze te tonen.</translation>
+        <source>Auto Posting: %1 posts waiting (%2), #%3 to #%4. Click, or press → or +, to show them.</source>
+        <translation>Auto-posten: %1 wachtende posts (%2), nr. %3 t/m %4. Klik, of druk op → of +, om ze te tonen.</translation>
     </message>
     <message>
         <source>Dragging is off while posts are folded: show them to reorder.</source>

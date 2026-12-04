@@ -1096,7 +1096,7 @@ private slots:
             QCOMPARE(f.shown().size(), 4);
             f.panel->table()->selectionModel()->setCurrentIndex(f.model()->index(3, 1),
                                                                 QItemSelectionModel::NoUpdate);
-            QTest::keyClick(f.panel->table(), Qt::Key_Return);
+            QTest::keyClick(f.panel->table(), Qt::Key_Plus);
             settle();
             QCOMPARE(f.shown().size(), 13);
             QVERIFY(f.panel->table()->dragEnabled());
@@ -1252,44 +1252,54 @@ private slots:
             }
     }
 
-    //! On a summary row, Space and Enter show its run, never acting on a
-    //! selection it is not part of (139.2).
+    //! On a summary row, Enter and Space do nothing, held down or with Shift:
+    //! never acting on a selection the row is not (139.2, 145).
+    void keysOnASummaryRowNeverActOnTheSelection_data()
+    {
+        QTest::addColumn<int>("key");
+        QTest::addColumn<int>("modifiers");
+        QTest::newRow("Space") << int(Qt::Key_Space) << int(Qt::NoModifier);
+        QTest::newRow("Enter") << int(Qt::Key_Return) << int(Qt::NoModifier);
+        QTest::newRow("Shift+Enter") << int(Qt::Key_Return) << int(Qt::ShiftModifier);
+    }
+
     void keysOnASummaryRowNeverActOnTheSelection()
     {
-        for (const auto key : { Qt::Key_Space, Qt::Key_Return }) {
-            Fixture f;
-            QList<qint64> ids;
-            for (int i = 0; i < 13; ++i)
-                ids << f.add(QStringLiteral("p%1").arg(i));
-            QVERIFY(f.queue.engineBlock(ids[1],
-                                        { QStringLiteral("resources"), {} },
-                                        Lifecycle::Queued));
-            settle();
-            QSignalSpy resolves(f.panel.get(), &QueuePanel::resolveRequested);
-            f.panel->show();
-            f.panel->activateWindow();
-            QVERIFY(QTest::qWaitForWindowActive(f.panel.get()));
-            f.select({ ids[1] }); // held by Space, resolved by Enter, were they let
-            QVERIFY(f.enabled(QueuePanel::Command::Hold)
-                    && f.enabled(QueuePanel::Command::Resolve));
-            f.panel->table()->setFocus();
-            f.panel->table()->selectionModel()->setCurrentIndex(f.model()->index(3, 1),
-                                                                QItemSelectionModel::NoUpdate);
-            QTest::keyPress(f.panel->table(), key);
-            settle();
-            QCOMPARE(f.shown().size(), 13);
-            // Held down: its repeats, now on an ordinary row, do nothing (140.1).
-            const QString text = key == Qt::Key_Space ? QStringLiteral(" ") : QStringLiteral("\r");
-            for (int i = 0; i < 3; ++i)
-                if (!qt_sendShortcutOverrideEvent(f.panel->table(), 0, key, {}, text, true, 1)) {
-                    QKeyEvent repeat(QEvent::KeyPress, key, Qt::NoModifier, text, true);
-                    QApplication::sendEvent(f.panel->table(), &repeat);
-                }
-            QTest::keyRelease(f.panel->table(), key);
-            settle();
-            QVERIFY(!f.queue.find(ids[1])->held);
-            QCOMPARE(resolves.count(), 0);
-        }
+        QFETCH(int, key);
+        QFETCH(int, modifiers);
+        Fixture f;
+        QList<qint64> ids;
+        for (int i = 0; i < 14; ++i)
+            ids << f.add(QStringLiteral("p%1").arg(i));
+        QVERIFY(f.queue.engineActivate(ids[0])); // rows 0 to 3 stay, then a run of 10
+        QVERIFY(
+            f.queue.engineBlock(ids[2], { QStringLiteral("resources"), {} }, Lifecycle::Queued));
+        settle();
+        QSignalSpy resolves(f.panel.get(), &QueuePanel::resolveRequested);
+        f.panel->show();
+        f.panel->activateWindow();
+        QVERIFY(QTest::qWaitForWindowActive(f.panel.get()));
+        f.select({ ids[2] }); // held by Space, resolved by Enter, posted next by Shift+Enter
+        QVERIFY(f.enabled(QueuePanel::Command::Hold) && f.enabled(QueuePanel::Command::Resolve));
+        QTableView *table = f.panel->table();
+        table->setFocus();
+        table->selectionModel()->setCurrentIndex(f.model()->index(4, 1),
+                                                 QItemSelectionModel::NoUpdate);
+        const QList<qint64> order = f.queue.order();
+        const auto mods = Qt::KeyboardModifiers(modifiers);
+        const QString text = key == Qt::Key_Space ? QStringLiteral(" ") : QStringLiteral("\r");
+        QTest::keyPress(table, Qt::Key(key), mods);
+        for (int i = 0; i < 3; ++i) // held down
+            if (!qt_sendShortcutOverrideEvent(table, 0, key, mods, text, true, 1)) {
+                QKeyEvent repeat(QEvent::KeyPress, key, mods, text, true);
+                QApplication::sendEvent(table, &repeat);
+            }
+        QTest::keyRelease(table, Qt::Key(key), mods);
+        settle();
+        QCOMPARE(f.shown().size(), 5); // still folded
+        QVERIFY(!f.queue.find(ids[2])->held);
+        QCOMPARE(resolves.count(), 0);
+        QCOMPARE(f.queue.order(), order);
     }
 
     //! A key held down while a menu opens chooses nothing in it: only a key
@@ -1327,13 +1337,13 @@ private slots:
         }
     }
 
-    //! The key that unfolded, still held while a menu opens: its repeats hold
-    //! nothing, the table keeping the focus under the menu (142.1).
-    void aHeldUnfoldingKeyNeverHoldsUnderAMenu()
+    //! A key held down holds nothing more, a menu open or not: a command fires
+    //! once per keystroke (142.1, 145).
+    void aHeldKeyNeverHoldsUnderAMenu()
     {
         Fixture f;
         QList<qint64> ids;
-        for (int i = 0; i < 13; ++i)
+        for (int i = 0; i < 3; ++i)
             ids << f.add(QStringLiteral("p%1").arg(i));
         f.panel->show();
         f.panel->activateWindow();
@@ -1342,11 +1352,6 @@ private slots:
         QVERIFY(f.enabled(QueuePanel::Command::Hold));
         QTableView *table = f.panel->table();
         table->setFocus();
-        table->selectionModel()->setCurrentIndex(f.model()->index(3, 1),
-                                                 QItemSelectionModel::NoUpdate);
-        QTest::keyPress(table, Qt::Key_Space); // unfolds, held down
-        settle();
-        QCOMPARE(f.shown().size(), 13);
         QTimer pick;
         connect(&pick, &QTimer::timeout, this, [&] {
             auto *menu = qobject_cast<QMenu *>(QApplication::activePopupWidget());
@@ -1375,7 +1380,6 @@ private slots:
         pick.start(5);
         emit table->customContextMenuRequested(table->visualRect(f.model()->index(0, 1)).center());
         settle();
-        QTest::keyRelease(table, Qt::Key_Space);
         QVERIFY(!f.queue.find(ids[0])->held);
     }
 
@@ -1422,241 +1426,31 @@ private slots:
         }
     }
 
-    //! The key held since before a menu opened chooses nothing in it, however
-    //! the platform reports its next press (Windows sends a fresh one when a
-    //! modifier is pressed meanwhile), until the menu sees it released (143.1).
-    void aKeyHeldSinceBeforeAMenuChoosesNothingInIt()
+    //! The key that unfolds is one no command uses: held down after unfolding,
+    //! its repeats only move the cursor (145).
+    void aHeldRightArrowOnlyMovesTheCursor()
     {
         Fixture f;
         QList<qint64> ids;
         for (int i = 0; i < 13; ++i)
             ids << f.add(QStringLiteral("p%1").arg(i));
-        f.select({ ids[2] });
-        QVERIFY(f.enabled(QueuePanel::Command::Top));
-        QTableView *table = f.panel->table();
-        table->selectionModel()->setCurrentIndex(f.model()->index(3, 1),
-                                                 QItemSelectionModel::NoUpdate);
-        QTest::keyPress(table, Qt::Key_Return); // unfolds, held down
-        settle();
-        QCOMPARE(f.shown().size(), 13);
-        QList<qint64> unmoved;
-        QTimer pick;
-        connect(&pick, &QTimer::timeout, this, [&] {
-            auto *menu = qobject_cast<QMenu *>(QApplication::activePopupWidget());
-            if (!menu)
-                return;
-            pick.stop();
-            const auto closing = qScopeGuard([menu] { menu->close(); });
-            QMenu *move = nullptr;
-            for (QAction *action : menu->actions())
-                if (action->menu())
-                    move = action->menu();
-            QVERIFY(move);
-            move->setActiveAction(f.panel->action(QueuePanel::Command::Top));
-            QKeyEvent fresh(QEvent::KeyPress,
-                            Qt::Key_Return,
-                            Qt::ShiftModifier,
-                            QStringLiteral("\\r"));
-            QApplication::sendEvent(move, &fresh);
-            unmoved = f.queue.order();
-            QKeyEvent release(QEvent::KeyRelease,
-                              Qt::Key_Return,
-                              Qt::NoModifier,
-                              QStringLiteral("\\r"));
-            QApplication::sendEvent(move, &release);
-            QKeyEvent chosen(QEvent::KeyPress,
-                             Qt::Key_Return,
-                             Qt::NoModifier,
-                             QStringLiteral("\\r"));
-            QApplication::sendEvent(move, &chosen); // pressed for the menu, the witness
-        });
-        pick.start(5);
-        emit table->customContextMenuRequested(table->visualRect(f.model()->index(2, 1)).center());
-        settle();
-        QCOMPARE(unmoved, ids); // nothing moved while it was held
-        QCOMPARE(f.queue.order().first(), ids[2]);
-    }
-
-    //! Released in a menu, the key that unfolded is a key of its own when
-    //! pressed again on the table: its repeats act as a press's do (143.2).
-    void aFreshPressAfterAReleaseElsewhereIsAKeyOfItsOwn()
-    {
-        Fixture f;
-        QList<qint64> ids;
-        for (int i = 0; i < 13; ++i)
-            ids << f.add(QStringLiteral("p%1").arg(i));
-        f.panel->show();
-        f.panel->activateWindow();
-        QVERIFY(QTest::qWaitForWindowActive(f.panel.get()));
         f.select({ ids[0] });
         QTableView *table = f.panel->table();
-        table->setFocus();
         table->selectionModel()->setCurrentIndex(f.model()->index(3, 1),
                                                  QItemSelectionModel::NoUpdate);
-        QTest::keyPress(table, Qt::Key_Space); // unfolds, held down
+        const QList<qint64> order = f.queue.order();
+        QTest::keyPress(table, Qt::Key_Right); // unfolds
         settle();
         QCOMPARE(f.shown().size(), 13);
-        QTimer pick;
-        connect(&pick, &QTimer::timeout, this, [&] {
-            auto *menu = qobject_cast<QMenu *>(QApplication::activePopupWidget());
-            if (!menu)
-                return;
-            pick.stop();
-            const auto closing = qScopeGuard([menu] { menu->close(); });
-            QKeyEvent release(QEvent::KeyRelease,
-                              Qt::Key_Space,
-                              Qt::NoModifier,
-                              QStringLiteral(" "));
-            QApplication::sendEvent(menu, &release); // released there
-        });
-        pick.start(5);
-        emit table->customContextMenuRequested(table->visualRect(f.model()->index(0, 1)).center());
-        settle();
-        table->setFocus();
-        table->selectionModel()->setCurrentIndex(f.model()->index(5, 1),
-                                                 QItemSelectionModel::NoUpdate);
-        QTest::keyPress(table, Qt::Key_Space); // pressed anew: holds
-        settle();
-        QVERIFY(f.queue.find(ids[0])->held);
-        if (!qt_sendShortcutOverrideEvent(table,
-                                          0,
-                                          Qt::Key_Space,
-                                          {},
-                                          QStringLiteral(" "),
-                                          true,
-                                          1)) {
-            QKeyEvent repeat(QEvent::KeyPress,
-                             Qt::Key_Space,
-                             Qt::NoModifier,
-                             QStringLiteral(" "),
-                             true);
-            QApplication::sendEvent(table, &repeat);
-        }
-        settle();
-        QVERIFY(!f.queue.find(ids[0])->held); // its repeat acts too, as a press's does
-        QTest::keyRelease(table, Qt::Key_Space);
-    }
-
-    //! Still held, the key that unfolded posts nothing next from the table when
-    //! Windows sends it anew with Shift (144.1).
-    void aKeyStillHeldNeverPostsNextFromTheTable()
-    {
-        Fixture f;
-        QList<qint64> ids;
-        for (int i = 0; i < 14; ++i)
-            ids << f.add(QStringLiteral("p%1").arg(i));
-        QVERIFY(f.queue.engineActivate(ids[0])); // rows 0 to 3 stay, then a run of 10
-        f.panel->show();
-        f.panel->activateWindow();
-        QVERIFY(QTest::qWaitForWindowActive(f.panel.get()));
-        settle();
-        f.select({ ids[2] });
-        QVERIFY(f.enabled(QueuePanel::Command::PostNext));
-        QTableView *table = f.panel->table();
-        table->setFocus();
-        table->selectionModel()->setCurrentIndex(f.model()->index(4, 1),
-                                                 QItemSelectionModel::NoUpdate);
-        QTest::keyPress(table, Qt::Key_Return); // unfolds, held down
-        settle();
-        QCOMPARE(f.shown().size(), 14);
-        const QList<qint64> before = f.queue.order();
-        if (!qt_sendShortcutOverrideEvent(table,
-                                          0,
-                                          Qt::Key_Return,
-                                          Qt::ShiftModifier,
-                                          QStringLiteral("\r"),
-                                          false,
-                                          1)) {
-            QKeyEvent fresh(QEvent::KeyPress,
-                            Qt::Key_Return,
-                            Qt::ShiftModifier,
-                            QStringLiteral("\r"));
-            QApplication::sendEvent(table, &fresh);
-        }
-        settle();
-        QCOMPARE(f.queue.order(), before); // not posted next
-        QTest::keyRelease(table, Qt::Key_Return);
-    }
-
-    //! A release one menu sees ends the guard everywhere: the next menu takes
-    //! the key pressed for it (144.2).
-    void aReleaseSeenByAMenuEndsTheGuardEverywhere()
-    {
-        Fixture f;
-        QList<qint64> ids;
-        for (int i = 0; i < 13; ++i)
-            ids << f.add(QStringLiteral("p%1").arg(i));
-        f.select({ ids[2] });
-        QTableView *table = f.panel->table();
-        table->selectionModel()->setCurrentIndex(f.model()->index(3, 1),
-                                                 QItemSelectionModel::NoUpdate);
-        QTest::keyPress(table, Qt::Key_Return); // unfolds, held down
-        settle();
-        QCOMPARE(f.shown().size(), 13);
-        for (const bool second : { false, true }) {
-            QTimer pick;
-            connect(&pick, &QTimer::timeout, this, [&] {
-                auto *menu = qobject_cast<QMenu *>(QApplication::activePopupWidget());
-                if (!menu)
-                    return;
-                pick.stop();
-                const auto closing = qScopeGuard([menu] { menu->close(); });
-                if (!second) {
-                    QKeyEvent release(QEvent::KeyRelease,
-                                      Qt::Key_Return,
-                                      Qt::NoModifier,
-                                      QStringLiteral("\r"));
-                    QApplication::sendEvent(menu, &release); // released in the first menu
-                    return;
-                }
-                QMenu *move = nullptr;
-                for (QAction *action : menu->actions())
-                    if (action->menu())
-                        move = action->menu();
-                QVERIFY(move);
-                move->setActiveAction(f.panel->action(QueuePanel::Command::Top));
-                QKeyEvent press(QEvent::KeyPress,
-                                Qt::Key_Return,
-                                Qt::NoModifier,
-                                QStringLiteral("\r"));
-                QApplication::sendEvent(move, &press); // pressed for the second one
-            });
-            pick.start(5);
-            emit table->customContextMenuRequested(
-                table->visualRect(f.model()->index(2, 1)).center());
-            settle();
-        }
-        QCOMPARE(f.queue.order().first(), ids[2]);
-    }
-
-    //! The guard on the key that unfolded ends once that key is seen released,
-    //! or its release gone elsewhere with the focus (141.2, 144.1).
-    void theUnfoldingKeyGuardEndsWhenTheKeyLeaves()
-    {
-        for (const bool byFocus : { false, true }) {
-            Fixture f;
-            for (int i = 0; i < 13; ++i)
-                f.add(QStringLiteral("p%1").arg(i));
-            settle();
-            QTableView *table = f.panel->table();
-            table->selectionModel()->setCurrentIndex(f.model()->index(3, 1),
-                                                     QItemSelectionModel::NoUpdate);
-            QTest::keyPress(table, Qt::Key_Right); // unfolds; not released here
-            settle();
-            QCOMPARE(f.shown().size(), 13);
-            table->selectionModel()->setCurrentIndex(f.model()->index(5, 1),
-                                                     QItemSelectionModel::NoUpdate);
-            if (byFocus) {
-                QFocusEvent out(QEvent::FocusOut, Qt::TabFocusReason);
-                QApplication::sendEvent(table, &out);
-            } else {
-                QTest::keyRelease(table, Qt::Key_Right); // released here
-            }
-            const int before = table->currentIndex().column();
+        QCOMPARE(table->currentIndex().column(), 1);
+        for (int i = 0; i < 2; ++i) {
             QKeyEvent repeat(QEvent::KeyPress, Qt::Key_Right, Qt::NoModifier, QString(), true);
             QApplication::sendEvent(table, &repeat);
-            QCOMPARE(table->currentIndex().column(), before + 1); // a repeat moves again
         }
+        QTest::keyRelease(table, Qt::Key_Right);
+        QCOMPARE(table->currentIndex().column(), 3); // the cursor, as any arrow's
+        QCOMPARE(f.queue.order(), order);
+        QVERIFY(!f.queue.find(ids[0])->held);
     }
 
     //! Files may still be dropped while posts are folded; rows may not move.
@@ -1748,7 +1542,7 @@ private slots:
                                                             QItemSelectionModel::NoUpdate);
         if (!shots.isEmpty()) // the current summary row, framed (139.6)
             QVERIFY(f.panel->grab().save(shots + "/c7b5-current.png"));
-        QTest::keyClick(f.panel->table(), Qt::Key_Space);
+        QTest::keyClick(f.panel->table(), Qt::Key_Right);
         settle();
         QCOMPARE(f.shown().size(), 230);
         if (!shots.isEmpty())

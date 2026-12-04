@@ -9502,8 +9502,8 @@ Se eliminarán su archivo de configuración bajo &lt;configDir&gt;/vpn/ y sus cr
         <translation>Otras instancias (%1)</translation>
     </message>
     <message>
-        <source>Auto Posting: %1 posts waiting (%2), #%3 to #%4. Click or press Enter to show them.</source>
-        <translation>Publicación automática: %1 posts en espera (%2), n.º %3 a %4. Haga clic o pulse Intro para mostrarlos.</translation>
+        <source>Auto Posting: %1 posts waiting (%2), #%3 to #%4. Click, or press → or +, to show them.</source>
+        <translation>Publicación automática: %1 posts en espera (%2), n.º %3 a %4. Haga clic, o pulse → o +, para mostrarlos.</translation>
     </message>
     <message>
         <source>Dragging is off while posts are folded: show them to reorder.</source>

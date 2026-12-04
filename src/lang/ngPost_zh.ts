@@ -9502,8 +9502,8 @@ Its config file under &lt;configDir&gt;/vpn/ and its credentials in the keychain
         <translation>其他实例（%1）</translation>
     </message>
     <message>
-        <source>Auto Posting: %1 posts waiting (%2), #%3 to #%4. Click or press Enter to show them.</source>
-        <translation>自动发布：%1 个发布等待中（%2），第 %3 至 %4 项。单击或按 Enter 显示。</translation>
+        <source>Auto Posting: %1 posts waiting (%2), #%3 to #%4. Click, or press → or +, to show them.</source>
+        <translation>自动发布：%1 个发布等待中（%2），第 %3 至 %4 项。单击或按 → 或 + 显示。</translation>
     </message>
     <message>
         <source>Dragging is off while posts are folded: show them to reorder.</source>
