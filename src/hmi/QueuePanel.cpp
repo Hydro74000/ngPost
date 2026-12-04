@@ -143,25 +143,35 @@ public:
     //! The mouse is selecting by dragging: what it selects is left as it is
     //! until its release (review 119.3).
     bool dragSelecting() const { return state() == DragSelectingState; }
+    //! A key is being handled: it may select posts dropped earlier.
+    bool keySelecting() const { return _keySelecting; }
     std::function<void()> released;     //!< after each left-button release
     std::function<void()> freshGesture; //!< a new press or key: the user selects anew
 
 protected:
     void keyPressEvent(QKeyEvent *event) override
     {
-        if (selectsAnew(event) && freshGesture)
-            freshGesture();
+        // A key is a new gesture by what it does, not by what it is: one that
+        // moves the current row or changes the selection (arrows, Tab, Space,
+        // Ctrl+A…) may select a post dropped earlier; one that does nothing
+        // (a modifier alone, an arrow at the end) keeps it out (123.1, 123.3).
         const QModelIndex before = currentIndex();
+        const QItemSelection selected = selectionModel()->selection();
         {
             const QScopedValueRollback<bool> moving(_movingSelection, true);
+            const QScopedValueRollback<bool> keyed(_keySelecting, true);
             QTableView::keyPressEvent(event);
         }
+        const bool moved = currentIndex() != before;
+        if ((moved || selectionModel()->selection() != selected) && freshGesture)
+            freshGesture();
         // Qt's anchor, mirrored by post: a move without Shift sets it to the
-        // new row; a Shift move keeps it (120.2).
-        if (currentIndex() != before && currentIndex().isValid()) {
+        // new row; a Shift move keeps it, or, gone from the queue, takes the
+        // row it starts from, as Qt does (120.2, 123.2).
+        if (moved && currentIndex().isValid()) {
             if (!(event->modifiers() & Qt::ShiftModifier))
                 _anchorPost = postAt(currentIndex());
-            else if (!_anchorPost && before.isValid())
+            else if (!anchorInQueue() && before.isValid())
                 _anchorPost = postAt(before);
         }
     }
@@ -178,7 +188,7 @@ protected:
         } else {
             // Its anchor gone from the queue, Qt moved it to the current row
             // (121.2).
-            if (!_anchorPost || queueModel()->rowOf(_anchorPost) < 0)
+            if (!anchorInQueue())
                 _anchorPost = postAt(currentIndex()); // kept, as Qt keeps it (122.2)
             _pressedPost = _anchorPost;
         }
@@ -229,24 +239,7 @@ protected:
 
 private:
     QueueTableModel *queueModel() const { return static_cast<QueueTableModel *>(model()); }
-    //! A key that moves or selects: a new gesture. A modifier alone (Shift,
-    //! Ctrl…) or a key Qt ignores selects nothing (122.1).
-    static bool selectsAnew(const QKeyEvent *event)
-    {
-        switch (event->key()) {
-        case Qt::Key_Up:
-        case Qt::Key_Down:
-        case Qt::Key_Left:
-        case Qt::Key_Right:
-        case Qt::Key_Home:
-        case Qt::Key_End:
-        case Qt::Key_PageUp:
-        case Qt::Key_PageDown:
-        case Qt::Key_Space:
-        case Qt::Key_Select: return true;
-        default: return event->matches(QKeySequence::SelectAll);
-        }
-    }
+    bool anchorInQueue() const { return _anchorPost && queueModel()->rowOf(_anchorPost) >= 0; }
     qint64 postAt(const QModelIndex &index) const
     {
         return index.isValid() ? queueModel()->postIdAt(index.row()) : 0;
@@ -274,6 +267,7 @@ private:
     bool _mouseMoving = false;
     qint64 _pressedPost = 0;
     qint64 _anchorPost = 0; //!< the post Qt anchors a Shift range on
+    bool _keySelecting = false;
 };
 
 } // namespace
@@ -719,7 +713,9 @@ void QueuePanel::buildTable()
     _table->setModel(_model);
     QItemSelectionModel *byDefault = _table->selectionModel();
     _table->setSelectionModel(new ShownRowsSelectionModel(_model, [this](int row) {
-        return _table->isRowHidden(row) || _dropped.contains(_model->postIdAt(row));
+        return _table->isRowHidden(row)
+            || (!static_cast<QueueTableView *>(_table)->keySelecting()
+                && _dropped.contains(_model->postIdAt(row)));
     }, _table));
     delete byDefault;
     _table->setItemDelegate(new QueueItemDelegate(_model, _table));

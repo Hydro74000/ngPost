@@ -1162,6 +1162,8 @@ private slots:
         QTest::keyPress(table, Qt::Key_Shift); // a modifier alone selects nothing (122.1)
         QTest::keyRelease(table, Qt::Key_Shift);
         QCOMPARE(f.panel->selectedPostIds(), (QList<qint64>{ a, c }));
+        QTest::keyClick(table, Qt::Key_Down); // c is the last row: nothing moves (123.1)
+        QCOMPARE(f.panel->selectedPostIds(), (QList<qint64>{ a, c }));
         mouseOn(table, QEvent::MouseButtonRelease, centreOf(f, c), Qt::NoButton);
         settle();
         QCOMPARE(f.panel->selectedPostIds(), (QList<qint64>{ a, c }));
@@ -1270,6 +1272,68 @@ private slots:
         mouseOn(table, QEvent::MouseButtonRelease, centreOf(f, d), Qt::NoButton);
         settle();
         QCOMPARE(f.panel->selectedPostIds(), (QList<qint64>{ a, c, d }));
+    }
+
+    //! Its anchor gone from the queue, a Shift+arrow starts from the row it
+    //! moves from, which a Shift drag then keeps, as Qt does (123.2).
+    void aShiftArrowAfterTheAnchorLeftAnchorsWhereItStarts()
+    {
+        Fixture f;
+        const qint64 a = f.add(QStringLiteral("a"));
+        const qint64 b = f.add(QStringLiteral("b"));
+        const qint64 c = f.add(QStringLiteral("c"));
+        const qint64 d = f.add(QStringLiteral("d"));
+        const qint64 e = f.add(QStringLiteral("e"));
+        f.panel->findChild<QLineEdit *>(QStringLiteral("queueSearch"))
+            ->setText(QStringLiteral("ngpost")); // every row, reordering off
+        f.panel->resize(800, 360);
+        f.panel->show();
+        f.panel->activateWindow();
+        QVERIFY(QTest::qWaitForWindowExposed(f.panel.get()));
+        QTableView *table = f.panel->table();
+        table->setFocus();
+        mouseOn(table, QEvent::MouseButtonPress, centreOf(f, a), Qt::LeftButton);
+        mouseOn(table, QEvent::MouseButtonRelease, centreOf(f, a), Qt::NoButton);
+        QVERIFY(f.queue.remove({ a }, RemovePolicy::Default, f.queue.view()).ok());
+        settle(); // the current row is b now
+        QTest::keyClick(table, Qt::Key_Down, Qt::ShiftModifier);
+        QCOMPARE(f.panel->selectedPostIds(), (QList<qint64>{ b, c }));
+        QTest::mousePress(table->viewport(), Qt::LeftButton, Qt::ShiftModifier, centreOf(f, d));
+        QCOMPARE(f.panel->selectedPostIds(), (QList<qint64>{ b, c, d }));
+        QTest::mouseMove(table->viewport(), centreOf(f, e));
+        QTest::mouseRelease(table->viewport(), Qt::LeftButton, Qt::ShiftModifier, centreOf(f, e));
+        QCOMPARE(f.panel->selectedPostIds(), (QList<qint64>{ b, c, d, e }));
+    }
+
+    //! A key that moves (Tab to the next cell) may select a post dropped
+    //! earlier and shown again (123.3).
+    void tabSelectsAPostShownAgain()
+    {
+        Fixture f;
+        const qint64 a = f.add(QStringLiteral("a"));
+        const qint64 b = f.add(QStringLiteral("b"));
+        QVERIFY(f.queue.setHeld({ a, b }, true, f.queue.view()).ok());
+        settle();
+        f.button(QStringLiteral("queueHeldChip"))->click();
+        f.panel->resize(800, 320);
+        f.panel->show();
+        f.panel->activateWindow();
+        QVERIFY(QTest::qWaitForWindowExposed(f.panel.get()));
+        QTableView *table = f.panel->table();
+        table->setFocus();
+        const QModelIndex first = f.model()->index(f.model()->rowOf(b), 0);
+        mouseOn(table, QEvent::MouseButtonPress, table->visualRect(first).center(), Qt::LeftButton);
+        mouseOn(table, QEvent::MouseButtonRelease, table->visualRect(first).center(), Qt::NoButton);
+        QCOMPARE(f.panel->selectedPostIds(), (QList<qint64>{ b }));
+        QVERIFY(f.queue.setHeld({ b }, false, f.queue.view()).ok());
+        settle(); // hidden: dropped
+        QVERIFY(f.queue.setHeld({ b }, true, f.queue.view()).ok());
+        settle(); // shown again, not selected
+        QVERIFY(f.panel->selectedPostIds().isEmpty());
+        QTRY_VERIFY(table->hasFocus());
+        QTest::keyClick(table, Qt::Key_Tab); // to the next cell of b
+        QCOMPARE(f.panel->selectedPostIds(), (QList<qint64>{ b }));
+        Q_UNUSED(a)
     }
 
     //! After Shift+arrow, Qt keeps its anchor: a Shift drag extends that range
