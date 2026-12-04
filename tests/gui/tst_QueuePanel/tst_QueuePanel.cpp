@@ -23,6 +23,7 @@
 #include <QSortFilterProxyModel>
 #include <QTimer>
 #include <QMimeData>
+#include <QSettings>
 #include <QSignalSpy>
 #include <QTableView>
 #include <QtTest>
@@ -353,6 +354,52 @@ private slots:
         settle();
         QVERIFY(started);
         QVERIFY(!f.queue.find(a)->held);
+        QVERIFY(f.panel->lastMessage().contains(QStringLiteral("started or changed meanwhile")));
+    }
+
+    //! A command acts on the stage the table shows: a preparation that began
+    //! before the table caught up is never held unseen (review 103.1).
+    void aCommandNeverActsOnAStageTheTableHasNotShown()
+    {
+        Fixture f;
+        const qint64 a = f.add(QStringLiteral("a"), true);
+        f.select({ a });
+        QVERIFY(f.queue.engineBeginPreparation(a, { QStringLiteral("s"), 1, 0, 0, QString() }));
+        f.panel->trigger(QueuePanel::Command::Hold); // before the table caught up
+        settle();
+        QVERIFY(!f.queue.find(a)->held);
+        QVERIFY(f.panel->lastMessage().contains(QStringLiteral("started or changed meanwhile")));
+    }
+
+    //! "Post now" whose target itself started while it was asked is refused,
+    //! never asked about again against itself (review 103.2).
+    void postNowRefusesATargetThatStartedWhileAsked()
+    {
+        QSettings().setValue(QStringLiteral("Queue/confirmPostNow"), true); // the box is shown
+        Fixture f;
+        const qint64 a = f.add(QStringLiteral("a"));
+        const qint64 b = f.add(QStringLiteral("b"));
+        QVERIFY(f.queue.engineActivate(a));
+        settle();
+        f.select({ b });
+        int asked = 0;
+        QTimer answer;
+        connect(&answer, &QTimer::timeout, this, [&] {
+            auto *box = qobject_cast<QMessageBox *>(QApplication::activeModalWidget());
+            if (!box)
+                return;
+            if (++asked == 1) {
+                QVERIFY(f.queue.engineActivate(b)); // a ended, b is sent now
+                settle();
+                box->button(QMessageBox::Yes)->click();
+            } else {
+                box->button(QMessageBox::Cancel)->click(); // never asked again
+            }
+        });
+        answer.start(5);
+        f.panel->trigger(QueuePanel::Command::PostNow);
+        answer.stop();
+        QCOMPARE(asked, 1);
         QVERIFY(f.panel->lastMessage().contains(QStringLiteral("started or changed meanwhile")));
     }
 

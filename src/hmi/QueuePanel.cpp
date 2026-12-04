@@ -455,9 +455,11 @@ QueuePanel::Targets QueuePanel::targets() const
 
 QueuePanel::Targets QueuePanel::captured(const QList<qint64> &ids) const
 {
+    // The stage the table shows, not the engine's: a preparation that began
+    // before the table caught up was never shown (review 103.1).
     Targets on{ ids, _model->shownView(), {} };
     for (qint64 id : ids)
-        if (const QueueEntry *e = _queue->find(id))
+        if (const QueueEntry *e = _model->entryAt(_model->rowOf(id)))
             on.stages.insert(id, { e->lifecycle, e->runId });
     return on;
 }
@@ -602,6 +604,10 @@ void QueuePanel::postNow(const Targets &on)
         box.setCheckBox(dontAsk);
         if (box.exec() != QMessageBox::Yes)
             return;
+        // Its target first: one that started while asked is refused, never
+        // asked about again against itself (review 103.2).
+        if (!stillAsShown(on))
+            return;
         const QueueEntry *now = _queue->activeEntry();
         if (now && now->lifecycle == Lifecycle::Posting
             && (now->postId != announcedId || now->runId != announcedRun)) {
@@ -612,8 +618,6 @@ void QueuePanel::postNow(const Targets &on)
         }
         if (dontAsk->isChecked())
             settings.setValue(QLatin1String(kConfirmPostNowKey), false);
-        if (!stillAsShown(on)) // its target started or changed while asked
-            return;
     }
     report(_queue->postNow(ids.first(), on.seen, false));
 }
