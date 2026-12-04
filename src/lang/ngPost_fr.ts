@@ -9490,6 +9490,22 @@ Son fichier de configuration sous &lt;configDir&gt;/vpn/ et ses identifiants dan
         <source>Other instances (%1)</source>
         <translation>Autres instances (%1)</translation>
     </message>
+    <message>
+        <source>Auto Posting: %1 posts waiting (%2), #%3 to #%4. Click or press Enter to show them.</source>
+        <translation>Post Auto : %1 posts en attente (%2), n° %3 à %4. Cliquez ou appuyez sur Entrée pour les afficher.</translation>
+    </message>
+    <message>
+        <source>Dragging is off while posts are folded: show them to reorder.</source>
+        <translation>Le glisser-déposer est désactivé tant que des posts sont repliés : affichez-les pour réordonner.</translation>
+    </message>
+    <message>
+        <source>Show them</source>
+        <translation>Les afficher</translation>
+    </message>
+    <message>
+        <source>Show and select them</source>
+        <translation>Les afficher et les sélectionner</translation>
+    </message>
 </context>
 <context>
     <name>QueueTableModel</name>

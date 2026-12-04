@@ -9501,6 +9501,22 @@ Its config file under &lt;configDir&gt;/vpn/ and its credentials in the keychain
         <source>Other instances (%1)</source>
         <translation>其他实例（%1）</translation>
     </message>
+    <message>
+        <source>Auto Posting: %1 posts waiting (%2), #%3 to #%4. Click or press Enter to show them.</source>
+        <translation>自动发布：%1 个发布等待中（%2），第 %3 至 %4 项。单击或按 Enter 显示。</translation>
+    </message>
+    <message>
+        <source>Dragging is off while posts are folded: show them to reorder.</source>
+        <translation>有折叠的发布时无法拖动：请先显示它们再重新排序。</translation>
+    </message>
+    <message>
+        <source>Show them</source>
+        <translation>显示</translation>
+    </message>
+    <message>
+        <source>Show and select them</source>
+        <translation>显示并选中</translation>
+    </message>
 </context>
 <context>
     <name>QueueTableModel</name>

@@ -987,6 +987,257 @@ private slots:
         QVERIFY(!f.button(QStringLiteral("queueDomain_session"))->isVisibleTo(f.panel.get()));
     }
 
+    // --- folded Auto runs (lot C7b.5) -------------------------------------------------------
+
+    //! Ten Auto posts waiting in a row, after the first rows, fold into one.
+    void aRunOfAutoPostsFoldsFromTen()
+    {
+        Fixture f;
+        QList<qint64> ids;
+        for (int i = 0; i < 12; ++i)
+            ids << f.add(QStringLiteral("p%1").arg(i));
+        settle();
+        QCOMPARE(f.shown().size(), 12); // the first three, then nine: not folded
+        QVERIFY(f.panel->foldSummaryAt(3).isEmpty());
+        QVERIFY(f.panel->table()->dragEnabled());
+        ids << f.add(QStringLiteral("p12"));
+        settle();
+        QCOMPARE(f.shown(), (QList<qint64>{ ids[0], ids[1], ids[2], ids[3] }));
+        const QString summary = f.panel->foldSummaryAt(3);
+        QVERIFY2(summary.startsWith(QStringLiteral("Auto Posting: 10 posts waiting (")),
+                 qPrintable(summary));
+        QVERIFY(summary.contains(QStringLiteral("#4 to #13")));
+        QCOMPARE(f.panel->table()->columnSpan(3, 0), int(QueueTableModel::ColumnCount));
+        QVERIFY(!f.panel->table()->dragEnabled()); // nothing dragged past unseen posts
+        // The post being sent and the three after it stay: nine left, unfolded.
+        QVERIFY(f.queue.engineActivate(ids[0]));
+        settle();
+        QCOMPARE(f.shown().size(), 13);
+        ids << f.add(QStringLiteral("p13"));
+        settle();
+        QCOMPARE(f.shown().size(), 5);
+        QVERIFY(f.panel->foldSummaryAt(4).contains(QStringLiteral("#5 to #14")));
+    }
+
+    void whatAsksToBeSeenBreaksARun_data()
+    {
+        QTest::addColumn<QString>("breaker");
+        QTest::newRow("held") << "held";
+        QTest::newRow("blocked") << "blocked";
+        QTest::newRow("another origin") << "quick";
+        QTest::newRow("post now target") << "postNow";
+    }
+
+    //! A post held, blocked, of another origin or about to be sent breaks a
+    //! run: two short runs, none folded.
+    void whatAsksToBeSeenBreaksARun()
+    {
+        QFETCH(QString, breaker);
+        Fixture f;
+        QList<qint64> ids;
+        for (int i = 0; i < 9; ++i)
+            ids << f.add(QStringLiteral("p%1").arg(i));
+        const qint64 x = breaker == QLatin1String("quick")
+            ? f.addAs(QStringLiteral("x"), Origin::Quick)
+            : f.add(QStringLiteral("x"));
+        for (int i = 9; i < 15; ++i)
+            ids << f.add(QStringLiteral("p%1").arg(i));
+        QVERIFY(f.queue.engineActivate(ids[0])); // rows 0 to 3 stay; then 5, x, 6
+        settle();
+        if (breaker == QLatin1String("held"))
+            QVERIFY(f.queue.setHeld({ x }, true, f.queue.view()).ok());
+        else if (breaker == QLatin1String("blocked"))
+            QVERIFY(f.queue.engineBlock(x, { QStringLiteral("resources"), {} }, Lifecycle::Queued));
+        else if (breaker == QLatin1String("postNow"))
+            QVERIFY(f.queue.postNow(x, f.queue.view()).ok());
+        settle();
+        QVERIFY(f.shown().contains(x)); // always seen
+        if (breaker == QLatin1String("postNow"))
+            return; // placed after the post being sent, among the rows always shown
+        QCOMPARE(f.shown().size(), 16);
+        for (int row = 0; row < 16; ++row)
+            QVERIFY(f.panel->foldSummaryAt(row).isEmpty());
+    }
+
+    //! A post folded leaves the selection; a summary row is never selected,
+    //! not even by Ctrl+A.
+    void aFoldNeverHoldsTheSelection()
+    {
+        Fixture f;
+        QList<qint64> ids;
+        for (int i = 0; i < 12; ++i)
+            ids << f.add(QStringLiteral("p%1").arg(i));
+        f.select({ ids[5] });
+        QCOMPARE(f.panel->selectedPostIds(), (QList<qint64>{ ids[5] }));
+        ids << f.add(QStringLiteral("p12"));
+        settle();
+        QVERIFY(f.panel->selectedPostIds().isEmpty()); // folded: never a target unseen
+        QVERIFY(!f.enabled(QueuePanel::Command::Hold));
+        f.panel->table()->selectRow(3); // the summary
+        QVERIFY(!f.panel->table()->selectionModel()->isRowSelected(3, {}));
+        QVERIFY(f.panel->selectedPostIds().isEmpty());
+        f.panel->table()->setFocus();
+        QTest::keyClick(f.panel->table(), Qt::Key_A, Qt::ControlModifier);
+        settle();
+        QVERIFY(!f.panel->table()->selectionModel()->isRowSelected(3, {}));
+        QCOMPARE(f.panel->selectedPostIds(), (QList<qint64>{ ids[0], ids[1], ids[2] }));
+    }
+
+    //! Enter on a summary row, a click on it or its menu shows the run, which
+    //! stays shown while its posts are queued.
+    void aFoldIsShownByKeyClickOrMenu()
+    {
+        {
+            Fixture f;
+            QList<qint64> ids;
+            for (int i = 0; i < 13; ++i)
+                ids << f.add(QStringLiteral("p%1").arg(i));
+            settle();
+            QCOMPARE(f.shown().size(), 4);
+            f.panel->table()->selectionModel()->setCurrentIndex(f.model()->index(3, 1),
+                                                                QItemSelectionModel::NoUpdate);
+            QTest::keyClick(f.panel->table(), Qt::Key_Return);
+            settle();
+            QCOMPARE(f.shown().size(), 13);
+            QVERIFY(f.panel->table()->dragEnabled());
+            f.add(QStringLiteral("p13")); // joins the run shown: shown too
+            settle();
+            QCOMPARE(f.shown().size(), 14);
+        }
+        {
+            Fixture f;
+            QList<qint64> ids;
+            for (int i = 0; i < 13; ++i)
+                ids << f.add(QStringLiteral("p%1").arg(i));
+            f.panel->resize(860, 600);
+            f.panel->show();
+            settle();
+            f.select({ ids[0] }); // what a double click would open, were it let through
+            QSignalSpy edits(f.panel.get(), &QueuePanel::editRequested);
+            QTableView *table = f.panel->table();
+            // A double click as Qt delivers it: press, release, then a double
+            // click event in place of the second press, and a release. With
+            // Ctrl, which keeps the selection the summary row does not join;
+            // on the rank, the one cell the summary and the shown post share.
+            const QPoint at(table->columnViewportPosition(0) + 8,
+                            table->rowViewportPosition(3) + table->rowHeight(3) / 2);
+            QTest::mousePress(table->viewport(), Qt::LeftButton, Qt::ControlModifier, at);
+            QTest::mouseRelease(table->viewport(), Qt::LeftButton, Qt::ControlModifier, at);
+            QMouseEvent again(QEvent::MouseButtonDblClick,
+                              QPointF(at),
+                              QPointF(table->viewport()->mapToGlobal(at)),
+                              Qt::LeftButton,
+                              Qt::LeftButton,
+                              Qt::ControlModifier);
+            QApplication::sendEvent(table->viewport(), &again);
+            QTest::mouseRelease(table->viewport(), Qt::LeftButton, Qt::ControlModifier, at);
+            settle();
+            QCOMPARE(f.shown().size(), 13); // shown by its click
+            QCOMPARE(edits.count(), 0);     // and its double click opens nothing
+            // Later, a double click on a post opens it, as it always did.
+            QTest::qWait(QApplication::doubleClickInterval() + 50);
+            const QPoint post = table->visualRect(f.model()->index(1, 1)).center();
+            QTest::mouseClick(table->viewport(), Qt::LeftButton, {}, post);
+            QTest::mouseDClick(table->viewport(), Qt::LeftButton, {}, post);
+            settle();
+            QCOMPARE(edits.count(), 1);
+        }
+        {
+            Fixture f;
+            QList<qint64> ids;
+            for (int i = 0; i < 13; ++i)
+                ids << f.add(QStringLiteral("p%1").arg(i));
+            settle();
+            QTableView *table = f.panel->table();
+            QTimer pick;
+            connect(&pick, &QTimer::timeout, this, [&] {
+                auto *menu = qobject_cast<QMenu *>(QApplication::activePopupWidget());
+                if (!menu)
+                    return;
+                for (QAction *action : menu->actions())
+                    if (action->text() == QStringLiteral("Show and select them"))
+                        action->trigger();
+                menu->close();
+            });
+            pick.start(5);
+            emit table->customContextMenuRequested(
+                table->visualRect(f.model()->index(3, 1)).center());
+            pick.stop();
+            settle();
+            QCOMPARE(f.shown().size(), 13);
+            QCOMPARE(f.panel->selectedPostIds(), ids.mid(3));
+        }
+    }
+
+    //! A search shows the posts it finds, folded or not.
+    void aSearchShowsFoldedPostsDirectly()
+    {
+        Fixture f;
+        QList<qint64> ids;
+        for (int i = 0; i < 13; ++i)
+            ids << f.add(QStringLiteral("post-%1").arg(i, 2, 10, QLatin1Char('0')));
+        settle();
+        QCOMPARE(f.shown().size(), 4);
+        f.panel->findChild<QLineEdit *>(QStringLiteral("queueSearch"))
+            ->setText(QStringLiteral("post-09"));
+        settle();
+        QCOMPARE(f.shown(), (QList<qint64>{ ids[9] }));
+        for (int row = 0; row < 13; ++row)
+            QVERIFY(f.panel->foldSummaryAt(row).isEmpty());
+        f.panel->findChild<QLineEdit *>(QStringLiteral("queueSearch"))->clear();
+        settle();
+        QCOMPARE(f.shown().size(), 4); // folded again
+    }
+
+    //! Up and Down step over a folded run whole: its posts keep their order.
+    void upAndDownStepOverAFold()
+    {
+        Fixture f;
+        QList<qint64> ids;
+        for (int i = 0; i < 13; ++i)
+            ids << f.add(QStringLiteral("p%1").arg(i));
+        const qint64 x = f.addAs(QStringLiteral("x"), Origin::Quick);
+        settle();
+        QCOMPARE(f.shown().size(), 5); // three, the summary, x
+        f.select({ x });
+        f.panel->trigger(QueuePanel::Command::Up);
+        settle();
+        QList<qint64> above = ids.mid(0, 3);
+        above << x << ids.mid(3);
+        QCOMPARE(f.queue.order(), above);
+        QVERIFY(f.panel->foldSummaryAt(4).contains(QStringLiteral("10 posts"))); // still one run
+        f.select({ x });
+        f.panel->trigger(QueuePanel::Command::Down);
+        settle();
+        QList<qint64> below = ids;
+        below << x;
+        QCOMPARE(f.queue.order(), below);
+    }
+
+    //! More than 200 posts: one summary row, then all of them once shown.
+    void aLongQueueFoldsIntoOneRow()
+    {
+        Fixture f;
+        for (int i = 0; i < 230; ++i)
+            f.queue.submit(makeOptions(QStringLiteral("auto-%1").arg(i, 3, 10, QLatin1Char('0'))),
+                           Origin::Auto);
+        settle();
+        QCOMPARE(f.shown().size(), 4);
+        QVERIFY(f.panel->foldSummaryAt(3).startsWith(QStringLiteral("Auto Posting: 227 posts")));
+        const QString shots = qEnvironmentVariable("NGPOST_QUEUE_SHOT_DIR");
+        if (!shots.isEmpty()) {
+            f.panel->resize(860, 360);
+            settle();
+            QVERIFY(f.panel->grab().save(shots + "/c7b5-folded.png"));
+        }
+        f.panel->table()->selectionModel()->setCurrentIndex(f.model()->index(3, 1),
+                                                            QItemSelectionModel::NoUpdate);
+        QTest::keyClick(f.panel->table(), Qt::Key_Space);
+        settle();
+        QCOMPARE(f.shown().size(), 230);
+        if (!shots.isEmpty())
+            QVERIFY(f.panel->grab().save(shots + "/c7b5-shown.png"));
+    }
     // --- filters and search (lot C7b.2) ------------------------------------------------
 
     //! One origin at a time, counted over the whole session; the attention

@@ -9501,6 +9501,22 @@ Se eliminarán su archivo de configuración bajo &lt;configDir&gt;/vpn/ y sus cr
         <source>Other instances (%1)</source>
         <translation>Otras instancias (%1)</translation>
     </message>
+    <message>
+        <source>Auto Posting: %1 posts waiting (%2), #%3 to #%4. Click or press Enter to show them.</source>
+        <translation>Publicación automática: %1 posts en espera (%2), n.º %3 a %4. Haga clic o pulse Intro para mostrarlos.</translation>
+    </message>
+    <message>
+        <source>Dragging is off while posts are folded: show them to reorder.</source>
+        <translation>Arrastrar está desactivado mientras haya posts plegados: muéstrelos para reordenar.</translation>
+    </message>
+    <message>
+        <source>Show them</source>
+        <translation>Mostrarlos</translation>
+    </message>
+    <message>
+        <source>Show and select them</source>
+        <translation>Mostrarlos y seleccionarlos</translation>
+    </message>
 </context>
 <context>
     <name>QueueTableModel</name>

@@ -9500,6 +9500,22 @@ Seine Konfigurationsdatei unter &lt;configDir&gt;/vpn/ und seine Zugangsdaten im
         <source>Other instances (%1)</source>
         <translation>Andere Instanzen (%1)</translation>
     </message>
+    <message>
+        <source>Auto Posting: %1 posts waiting (%2), #%3 to #%4. Click or press Enter to show them.</source>
+        <translation>Auto-Posting: %1 wartende Posts (%2), Nr. %3 bis %4. Klicken oder Eingabe drücken, um sie anzuzeigen.</translation>
+    </message>
+    <message>
+        <source>Dragging is off while posts are folded: show them to reorder.</source>
+        <translation>Ziehen ist aus, solange Posts eingeklappt sind: zeigen Sie sie an, um neu zu ordnen.</translation>
+    </message>
+    <message>
+        <source>Show them</source>
+        <translation>Anzeigen</translation>
+    </message>
+    <message>
+        <source>Show and select them</source>
+        <translation>Anzeigen und auswählen</translation>
+    </message>
 </context>
 <context>
     <name>QueueTableModel</name>

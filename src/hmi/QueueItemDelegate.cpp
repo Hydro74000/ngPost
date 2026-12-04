@@ -171,6 +171,10 @@ void QueueItemDelegate::paint(QPainter *p,
     const QueueEntry *e = _model->entryAt(index.row());
     if (!e)
         return;
+    if (const auto summary = _summaries.constFind(e->postId); summary != _summaries.cend()) {
+        paintSummary(p, opt, *summary); // its row spans the table (lot C7b.5)
+        return;
+    }
     p->save();
     p->setRenderHint(QPainter::Antialiasing);
     const bool selected = opt.state & QStyle::State_Selected;
@@ -221,5 +225,33 @@ void QueueItemDelegate::paint(QPainter *p,
                     QFontMetrics(font).elidedText(index.data().toString(), elide, text.width()));
     }
     }
+    p->restore();
+}
+
+void QueueItemDelegate::paintSummary(QPainter *p,
+                                     const QStyleOptionViewItem &opt,
+                                     const QString &summary) const
+{
+    // A folded run: one quiet row, a disclosure arrow, never a selection.
+    p->save();
+    const QPalette &pal = opt.palette;
+    p->fillRect(opt.rect, pal.color(QPalette::AlternateBase));
+    const QColor fg = pal.color(QPalette::Text);
+    const int side = opt.rect.height() / 3;
+    const QPoint at(opt.rect.left() + 14, opt.rect.center().y());
+    p->setRenderHint(QPainter::Antialiasing);
+    p->setPen(Qt::NoPen);
+    p->setBrush(fg);
+    p->drawPolygon(QPolygon({ at + QPoint(-side / 2, -side / 2),
+                              at + QPoint(side / 2, 0),
+                              at + QPoint(-side / 2, side / 2) }));
+    QFont font = opt.font;
+    font.setItalic(true);
+    p->setFont(font);
+    p->setPen(fg);
+    const QRect text = opt.rect.adjusted(28, 0, -8, 0);
+    p->drawText(text,
+                Qt::AlignVCenter | Qt::AlignLeft,
+                QFontMetrics(font).elidedText(summary, Qt::ElideRight, text.width()));
     p->restore();
 }

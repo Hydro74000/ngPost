@@ -38,6 +38,9 @@ using queueicons::Glyph;
 namespace
 {
 
+//! Auto posts waiting in a row from which they fold into one row (plan §4.3).
+constexpr int kFoldFrom = 10;
+
 const char *kConfirmPostNowKey = "Queue/confirmPostNow";
 
 QString commandError(const QueueCommandResult &result)
@@ -155,10 +158,22 @@ public:
     bool keySelecting() const { return _keySelecting; }
     std::function<void()> released;     //!< after each left-button release
     std::function<void()> freshGesture; //!< a new left press: the user selects anew
+    std::function<bool(int)> foldHead;  //!< the row sums up a folded run (lot C7b.5)
+    std::function<void(int)> unfoldRow; //!< shows the run that row sums up
 
 protected:
     void keyPressEvent(QKeyEvent *event) override
     {
+        // On a folded run's row, Enter, Space or Right shows its posts.
+        const QModelIndex at = currentIndex();
+        const bool unfoldKey = event->key() == Qt::Key_Return || event->key() == Qt::Key_Enter
+            || event->key() == Qt::Key_Space || event->key() == Qt::Key_Right;
+        if (unfoldKey && at.isValid() && foldHead && foldHead(at.row()) && unfoldRow
+            && !(event->modifiers() & ~Qt::KeypadModifier)) {
+            unfoldRow(at.row());
+            event->accept();
+            return;
+        }
         // A key brings back, of the posts dropped earlier, only those whose
         // rows it asks to select (Ctrl+A all, Tab or Space its row, a Shift
         // range its rows); one that asks nothing (a modifier alone, an arrow at
@@ -300,6 +315,10 @@ QueuePanel::QueuePanel(PostQueue *queue, QueueExecutor *executor, QWidget *paren
             &QueueTableModel::moveRequested,
             this,
             [this](const QList<qint64> &ids, int targetRow, const QueueView &seen) {
+        if (!_folds.isEmpty() && !isFiltered() && showsSession()) { // folded in the meantime
+            _message->setText(tr("Dragging is off while posts are folded: show them to reorder."));
+            return;
+        }
         if (isFiltered()
             || !showsSession()) { // a drop's place among hidden rows is ambiguous (C7b.2)
             _message->setText(tr("Dragging is off while a filter or a search is on: "
@@ -801,16 +820,19 @@ bool QueuePanel::shows(const QueueEntry &entry, const QString &needle) const
 void QueuePanel::applyFilter()
 {
     const QString needle = _search->text().trimmed();
+    updateFolds();
     int shown = 0;
     bool selectedHidden = false;
     for (int row = 0; row < _model->rowCount(); ++row) {
         const QueueEntry *entry = _model->entryAt(row);
-        const bool show = entry && shows(*entry, needle);
+        const qint64 id = _model->postIdAt(row);
+        const bool show = entry && shows(*entry, needle) && !_folded.contains(id);
         _table->setRowHidden(row, !show);
         shown += show ? 1 : 0;
-        if (!show && _table->selectionModel()->isRowSelected(row, {})) {
+        // Hidden, or summed up in a folded run's row: out of the selection.
+        if ((!show || _folds.contains(id)) && _table->selectionModel()->isRowSelected(row, {})) {
             selectedHidden = true;
-            _dropped.insert(_model->postIdAt(row));
+            _dropped.insert(id);
         }
     }
     if (selectedHidden || !_dropped.isEmpty())
@@ -819,9 +841,11 @@ void QueuePanel::applyFilter()
     // Where a drop lands among hidden rows is ambiguous: no drag and drop;
     // nor among the posts not restored, which move nowhere (128.1).
     const bool session = showsSession();
-    _model->setReorderEnabled(!filtered && session);
+    // Nor across a folded run, whose posts are not seen (plan §4.3).
+    const bool reorder = !filtered && session && _folds.isEmpty();
+    _model->setReorderEnabled(reorder);
     _model->setFileDropsEnabled(!filtered && session && !_unavailable.contains(Command::AddFiles));
-    _table->setDragEnabled(!filtered && session);
+    _table->setDragEnabled(reorder);
     _filterNote->setText(!filtered ? QString()
                              : shown == 0
                              ? tr("No post matches")
@@ -830,6 +854,105 @@ void QueuePanel::applyFilter()
     // The commands follow: a user's filter deselects what it hides (a
     // selection change), and a post hidden as it changes comes with a
     // dataChanged whose updateActions is connected after this (109.2).
+}
+
+QList<QueuePanel::Fold> QueuePanel::computeFolds() const
+{
+    // Only this session's list, unfiltered: a search shows what it finds.
+    QList<Fold> folds;
+    if (isFiltered() || !showsSession())
+        return folds;
+    const int rows = _model->rowCount();
+    // The post being sent and the three after it stay as they are; without
+    // one, the first three (plan §4.3, sequence 100.5).
+    int from = 3;
+    for (int row = 0; row < rows; ++row)
+        if (const QueueEntry *entry = _model->entryAt(row);
+            entry && entry->slot == Slot::Transfer) {
+            from = row + 4;
+            break;
+        }
+    const qint64 target = _queue->intent().isNull() ? 0 : _queue->intent().targetPostId;
+    Fold run;
+    const auto close = [&] {
+        bool shownByUser = false;
+        for (qint64 id : std::as_const(run.ids))
+            shownByUser = shownByUser || _unfolded.contains(id);
+        if (run.ids.size() >= kFoldFrom && !shownByUser)
+            folds << run;
+        run = {};
+    };
+    for (int row = from; row < rows; ++row) {
+        const QueueEntry *e = _model->entryAt(row);
+        // Anything that asks to be seen breaks a run: held, blocked, resuming
+        // what it already sent, or the target of "post now".
+        const bool foldable = e && e->origin == Origin::Auto && e->lifecycle == Lifecycle::Queued
+            && !e->held && !e->blocked.isBlocked() && !e->transferManifestEngaged
+            && e->postId != target;
+        if (!foldable) {
+            close();
+            continue;
+        }
+        run.ids << e->postId;
+        run.bytes += e->sourceBytes;
+    }
+    close();
+    return folds;
+}
+
+void QueuePanel::updateFolds()
+{
+    QSet<qint64> queued;
+    for (int row = 0; row < _model->rowCount(); ++row)
+        queued.insert(_model->postIdAt(row));
+    _unfolded.intersect(queued); // shown runs forgotten once their posts are gone
+    _folds.clear();
+    _folded.clear();
+    _table->clearSpans();
+    QHash<qint64, QString> summaries;
+    for (const Fold &fold : computeFolds()) {
+        const qint64 head = fold.ids.first();
+        _folds.insert(head, fold);
+        for (int i = 1; i < fold.ids.size(); ++i)
+            _folded.insert(fold.ids.at(i));
+        const int row = _model->rowOf(head);
+        _table->setSpan(row, 0, 1, QueueTableModel::ColumnCount);
+        summaries.insert(head, foldSummaryAt(row));
+    }
+    _delegate->setSummaries(summaries);
+    _table->viewport()->update();
+}
+
+bool QueuePanel::isFoldHead(int row) const
+{
+    return row >= 0 && _folds.contains(_model->postIdAt(row));
+}
+
+QString QueuePanel::foldSummaryAt(int row) const
+{
+    if (!isFoldHead(row))
+        return {};
+    const Fold fold = _folds.value(_model->postIdAt(row));
+    return tr("Auto Posting: %1 posts waiting (%2), #%3 to #%4. Click or press Enter to show "
+              "them.")
+        .arg(static_cast<int>(fold.ids.size()))
+        .arg(QueueTableModel::sizeText(fold.bytes))
+        .arg(row + 1)
+        .arg(row + static_cast<int>(fold.ids.size()));
+}
+
+void QueuePanel::unfold(qint64 head, bool select)
+{
+    const auto fold = _folds.constFind(head);
+    if (fold == _folds.cend())
+        return;
+    const QList<qint64> ids = fold->ids;
+    for (qint64 id : ids)
+        _unfolded.insert(id); // shown, it stays so while it is queued
+    applyFilter();
+    if (select)
+        selectPosts(ids); // a fresh selection, as asked
+    updateActions();
 }
 
 void QueuePanel::dropHiddenFromSelection()
@@ -900,7 +1023,7 @@ void QueuePanel::buildTable()
     _table->setModel(_model);
     QItemSelectionModel *byDefault = _table->selectionModel();
     auto *rows = new ShownRowsSelectionModel(_model, [this](int row) {
-        return _table->isRowHidden(row)
+        return _table->isRowHidden(row) || isFoldHead(row) // a summary is no post (C7b.5)
             || (!static_cast<QueueTableView *>(_table)->keySelecting()
                 && _dropped.contains(_model->postIdAt(row)));
     }, _table);
@@ -911,7 +1034,8 @@ void QueuePanel::buildTable()
         for (const QItemSelectionRange &range : asked)
             for (int row = range.top(); row <= range.bottom(); ++row)
                 // Shown rows only: one still hidden is not selected (126.1).
-                back = (!_table->isRowHidden(row) && _dropped.remove(_model->postIdAt(row)))
+                back = (!_table->isRowHidden(row) && !isFoldHead(row)
+                        && _dropped.remove(_model->postIdAt(row)))
                     || back;
         // The targets changed even if Qt's selection does not (126.2).
         if (back)
@@ -919,7 +1043,10 @@ void QueuePanel::buildTable()
     };
     _table->setSelectionModel(rows);
     delete byDefault;
-    _table->setItemDelegate(new QueueItemDelegate(_model, _table));
+    _delegate = new QueueItemDelegate(_model, _table);
+    _table->setItemDelegate(_delegate);
+    view->foldHead = [this](int row) { return isFoldHead(row); };
+    view->unfoldRow = [this](int row) { unfold(_model->postIdAt(row), false); };
     _table->setShowGrid(false);
     _table->verticalHeader()->hide();
     _table->verticalHeader()->setDefaultSectionSize(QFontMetrics(font()).height() + 14);
@@ -951,7 +1078,17 @@ void QueuePanel::buildTable()
             &QItemSelectionModel::selectionChanged,
             this,
             &QueuePanel::updateActions);
+    // A click on a folded run's row shows its posts; the double click it may
+    // start opens nothing on the row that comes there (lot C7b.5).
+    connect(_table, &QAbstractItemView::clicked, this, [this](const QModelIndex &index) {
+        if (!index.isValid() || !isFoldHead(index.row()))
+            return;
+        _unfoldClick.setRemainingTime(QApplication::doubleClickInterval());
+        unfold(_model->postIdAt(index.row()), false);
+    });
     connect(_table, &QAbstractItemView::doubleClicked, this, [this] {
+        if (!_unfoldClick.hasExpired())
+            return;
         trigger(_actions[Command::Resolve]->isEnabled() ? Command::Resolve : Command::Edit);
     });
     static_cast<QVBoxLayout *>(layout())->addWidget(_table, 1);
@@ -977,13 +1114,26 @@ QList<qint64> QueuePanel::selectedPostIds() const
     std::sort(sorted.begin(), sorted.end());
     for (int row : sorted)
         if (!_table->isRowHidden(row) // Ctrl+A selects them too (review 107.1)
-            && !_dropped.contains(_model->postIdAt(row)))
+            && !isFoldHead(row) && !_dropped.contains(_model->postIdAt(row)))
             ids << _model->postIdAt(row);
     return ids;
 }
 
 void QueuePanel::selectPosts(const QList<qint64> &postIds)
 {
+    // Asked for by name: the folded runs holding any are shown first (C7b.5).
+    QList<qint64> heads;
+    for (auto it = _folds.cbegin(); it != _folds.cend(); ++it)
+        for (qint64 id : postIds)
+            if (it->ids.contains(id)) {
+                heads << it.key();
+                break;
+            }
+    for (qint64 head : std::as_const(heads))
+        for (qint64 id : _folds.value(head).ids)
+            _unfolded.insert(id);
+    if (!heads.isEmpty())
+        applyFilter();
     _dropped.clear(); // asked for by name: a fresh selection
     QItemSelection selection;
     for (qint64 id : postIds) {
@@ -1201,13 +1351,31 @@ void QueuePanel::moveBy(int delta)
     const QList<qint64> &ids = on.ids;
     if (ids.isEmpty())
         return;
+    // A folded run counts as one row: stepped over whole, its posts never
+    // swapped one by one with what moves past them (plan §4.3, lot C7b.5).
+    const auto runOf = [this](int row) -> const Fold * {
+        if (row < 0 || row >= _model->rowCount())
+            return nullptr;
+        const qint64 id = _model->postIdAt(row);
+        for (auto it = _folds.cbegin(); it != _folds.cend(); ++it)
+            if (it->ids.contains(id))
+                return &it.value();
+        return nullptr;
+    };
     if (delta < 0) {
-        moveTo(ids, std::max(0, _model->rowOf(ids.first()) - 1), on.seen);
+        int target = std::max(0, _model->rowOf(ids.first()) - 1);
+        if (const Fold *run = runOf(target))
+            target = _model->rowOf(run->ids.first());
+        moveTo(ids, target, on.seen);
         return;
     }
     const int last = _model->rowOf(ids.last());
-    if (last + 1 < _model->rowCount())
-        moveTo(ids, last + 2, on.seen);
+    if (last + 1 >= _model->rowCount())
+        return;
+    int over = last + 1; // the row stepped over
+    if (const Fold *run = runOf(over))
+        over = _model->rowOf(run->ids.last());
+    moveTo(ids, over + 1, on.seen);
 }
 
 void QueuePanel::toggleHold()
@@ -1295,6 +1463,24 @@ void QueuePanel::postNow(const Targets &on)
 
 void QueuePanel::showContextMenu(const QPoint &pos)
 {
+    // A folded run's row: show its posts, or show and select them, the only
+    // things done to a run as a whole (plan §4.3, sequence 100.5).
+    if (const QModelIndex at = _table->indexAt(pos); at.isValid() && isFoldHead(at.row())) {
+        const qint64 head = _model->postIdAt(at.row());
+        QMenu menu(this);
+        int chosen = 0; // 1 show, 2 show and select
+        connect(menu.addAction(tr("Show them")), &QAction::triggered, &menu, [&chosen] {
+            chosen = 1;
+        });
+        connect(menu.addAction(tr("Show and select them")), &QAction::triggered, &menu, [&chosen] {
+            chosen = 2;
+        });
+        const auto hold = holdShutdown();
+        menu.exec(_table->viewport()->mapToGlobal(pos));
+        if (chosen > 0)
+            unfold(head, chosen == 2);
+        return;
+    }
     if (selectedPostIds().isEmpty())
         return;
     QMenu menu(this);

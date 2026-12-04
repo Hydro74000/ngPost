@@ -15,6 +15,7 @@
 #include "queue/PostQueue.h"
 #include "queue/QueueExecutor.h"
 
+#include <QDeadlineTimer>
 #include <QFrame>
 #include <QHash>
 #include <QSet>
@@ -32,6 +33,7 @@ class QTableView;
 class QToolButton;
 class QueueTableModel;
 class ForeignQueuesView;
+class QueueItemDelegate;
 
 class QueuePanel : public QFrame
 {
@@ -81,6 +83,9 @@ public:
     void showBlocked();
     //! An origin, an attention chip or a search hides some posts.
     bool isFiltered() const;
+    //! What the row summing up a folded run of Auto posts says; empty for any
+    //! other row (lot C7b.5).
+    QString foldSummaryAt(int row) const;
     //! Asks the other instances' queues again (foreignQueuesRequested()).
     void requestForeignQueues();
     //! The answer to request @p generation: the lists read, or nothing and
@@ -126,6 +131,18 @@ private:
     void updateDomains();
     //! This session's posts in the table: no other list over it.
     bool showsSession() const;
+    //! A run of Auto posts waiting in a row, shown as one summary row: that of
+    //! its first post, ids.first() (plan §4.3, lot C7b.5).
+    struct Fold
+    {
+        QList<qint64> ids;
+        qint64 bytes = 0;
+    };
+    QList<Fold> computeFolds() const;
+    void updateFolds();
+    bool isFoldHead(int row) const;
+    //! Shows the run @p head sums up; @p select selects its posts then.
+    void unfold(qint64 head, bool select);
     QList<qint64> shownLot() const;
     void restoreLot();
     void abandonLot();
@@ -190,6 +207,11 @@ private:
     ForeignQueuesView *_foreign = nullptr; //!< over the table while shown
     bool _foreignShown = false;
     int _foreignGeneration = 0; //!< of the last request
+    QueueItemDelegate *_delegate = nullptr;
+    QHash<qint64, Fold> _folds;  //!< by the post whose row sums them up
+    QSet<qint64> _folded;        //!< every post of a fold but its summary's
+    QSet<qint64> _unfolded;      //!< posts of runs the user showed: they stay shown
+    QDeadlineTimer _unfoldClick; //!< a click just unfolded: its double click opens nothing
     //! Posts hidden while selected: never selected again, nor targets, before
     //! the user's next fresh gesture in the table (reviews 120.1, 121.1).
     QSet<qint64> _dropped;

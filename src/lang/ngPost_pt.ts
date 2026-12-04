@@ -9500,6 +9500,22 @@ O seu ficheiro de configuração em &lt;configDir&gt;/vpn/ e as suas credenciais
         <source>Other instances (%1)</source>
         <translation>Outras instâncias (%1)</translation>
     </message>
+    <message>
+        <source>Auto Posting: %1 posts waiting (%2), #%3 to #%4. Click or press Enter to show them.</source>
+        <translation>Publicação automática: %1 posts em espera (%2), n.º %3 a %4. Clique ou prima Enter para os mostrar.</translation>
+    </message>
+    <message>
+        <source>Dragging is off while posts are folded: show them to reorder.</source>
+        <translation>Arrastar está desativado enquanto houver posts recolhidos: mostre-os para reordenar.</translation>
+    </message>
+    <message>
+        <source>Show them</source>
+        <translation>Mostrá-los</translation>
+    </message>
+    <message>
+        <source>Show and select them</source>
+        <translation>Mostrá-los e selecioná-los</translation>
+    </message>
 </context>
 <context>
     <name>QueueTableModel</name>

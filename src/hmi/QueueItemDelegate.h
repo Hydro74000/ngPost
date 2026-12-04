@@ -11,6 +11,7 @@
 #ifndef HMI_QUEUEITEMDELEGATE_H
 #define HMI_QUEUEITEMDELEGATE_H
 
+#include <QHash>
 #include <QStyledItemDelegate>
 
 class QueueTableModel;
@@ -26,9 +27,17 @@ public:
                const QStyleOptionViewItem &option,
                const QModelIndex &index) const override;
     QSize sizeHint(const QStyleOptionViewItem &option, const QModelIndex &index) const override;
+    //! The rows summing up a folded run of Auto posts, by the post whose row
+    //! they take, with what they say (lot C7b.5).
+    void setSummaries(const QHash<qint64, QString> &summaries) { _summaries = summaries; }
 
 private:
+    void paintSummary(QPainter *painter,
+                      const QStyleOptionViewItem &option,
+                      const QString &summary) const;
+
     QueueTableModel *_model;
+    QHash<qint64, QString> _summaries;
 };
 
 #endif // HMI_QUEUEITEMDELEGATE_H
