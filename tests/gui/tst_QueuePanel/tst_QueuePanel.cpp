@@ -918,6 +918,9 @@ private slots:
         QVERIFY(f.queue.setHeld({ x }, false, f.queue.view()).ok());
         settle(); // its anchor hidden
         QCOMPARE(f.panel->selectedPostIds(), (QList<qint64>{ b, c }));
+        // Outside a selection move a hidden row keeps its empty place: no
+        // repaint walk, nothing shown to accessibility at another's place (113).
+        QVERIFY(table->visualRect(f.model()->index(f.model()->rowOf(x), 1)).isEmpty());
         QTest::keyClick(table, Qt::Key_Up, Qt::ShiftModifier);
         QCOMPARE(f.panel->selectedPostIds(), (QList<qint64>{ b })); // never a
     }

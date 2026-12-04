@@ -19,6 +19,7 @@
 #include <QMessageBox>
 #include <QPushButton>
 #include <QScopeGuard>
+#include <QScopedValueRollback>
 #include <QSettings>
 #include <QShortcut>
 #include <QTableView>
@@ -116,15 +117,17 @@ private:
 
 //! A hidden row has no place on screen: Qt then takes the top left corner for
 //! it, and a Shift range anchored on a row the filter just hid would start
-//! at the top of the table (review 112.1). Such a row stands here for its
-//! nearest shown neighbour toward the current row.
+//! at the top of the table (review 112.1). While a key or the mouse moves
+//! the selection, and only then, such a row stands for its nearest shown
+//! neighbour toward the current row; elsewhere (repaints, accessibility) it
+//! keeps its empty place (review 113).
 class QueueTableView : public QTableView
 {
 public:
     using QTableView::QTableView;
     QRect visualRect(const QModelIndex &index) const override
     {
-        if (!index.isValid() || !isRowHidden(index.row()))
+        if (!_movingSelection || !index.isValid() || !isRowHidden(index.row()))
             return QTableView::visualRect(index);
         const int toward = currentIndex().row() >= index.row() ? 1 : -1;
         for (int step : { toward, -toward })
@@ -134,6 +137,26 @@ public:
                         model()->index(row, index.column(), index.parent()));
         return QTableView::visualRect(index);
     }
+
+protected:
+    void keyPressEvent(QKeyEvent *event) override
+    {
+        const QScopedValueRollback<bool> moving(_movingSelection, true);
+        QTableView::keyPressEvent(event);
+    }
+    void mousePressEvent(QMouseEvent *event) override
+    {
+        const QScopedValueRollback<bool> moving(_movingSelection, true);
+        QTableView::mousePressEvent(event);
+    }
+    void mouseMoveEvent(QMouseEvent *event) override
+    {
+        const QScopedValueRollback<bool> moving(_movingSelection, true);
+        QTableView::mouseMoveEvent(event);
+    }
+
+private:
+    bool _movingSelection = false;
 };
 
 } // namespace
