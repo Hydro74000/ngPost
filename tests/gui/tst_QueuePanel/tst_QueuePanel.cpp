@@ -1096,7 +1096,9 @@ private slots:
             QCOMPARE(f.shown().size(), 4);
             f.panel->table()->selectionModel()->setCurrentIndex(f.model()->index(3, 1),
                                                                 QItemSelectionModel::NoUpdate);
-            QTest::keyClick(f.panel->table(), Qt::Key_Plus);
+            QTest::keyClick(f.panel->table(),
+                            Qt::Key_Plus,
+                            Qt::ShiftModifier); // as AZERTY types it
             settle();
             QCOMPARE(f.shown().size(), 13);
             QVERIFY(f.panel->table()->dragEnabled());
@@ -1261,6 +1263,8 @@ private slots:
         QTest::newRow("Space") << int(Qt::Key_Space) << int(Qt::NoModifier);
         QTest::newRow("Enter") << int(Qt::Key_Return) << int(Qt::NoModifier);
         QTest::newRow("Shift+Enter") << int(Qt::Key_Return) << int(Qt::ShiftModifier);
+        QTest::newRow("Delete") << int(Qt::Key_Delete) << int(Qt::NoModifier); // 146.1
+        QTest::newRow("F2") << int(Qt::Key_F2) << int(Qt::NoModifier);
     }
 
     void keysOnASummaryRowNeverActOnTheSelection()
@@ -1276,10 +1280,12 @@ private slots:
             f.queue.engineBlock(ids[2], { QStringLiteral("resources"), {} }, Lifecycle::Queued));
         settle();
         QSignalSpy resolves(f.panel.get(), &QueuePanel::resolveRequested);
+        QSignalSpy edits(f.panel.get(), &QueuePanel::editRequested);
         f.panel->show();
         f.panel->activateWindow();
         QVERIFY(QTest::qWaitForWindowActive(f.panel.get()));
-        f.select({ ids[2] }); // held by Space, resolved by Enter, posted next by Shift+Enter
+        f.select({ ids[2] }); // held by Space, resolved by Enter, posted next by Shift+Enter,
+                              // removed by Delete, opened by F2
         QVERIFY(f.enabled(QueuePanel::Command::Hold) && f.enabled(QueuePanel::Command::Resolve));
         QTableView *table = f.panel->table();
         table->setFocus();
@@ -1287,7 +1293,9 @@ private slots:
                                                  QItemSelectionModel::NoUpdate);
         const QList<qint64> order = f.queue.order();
         const auto mods = Qt::KeyboardModifiers(modifiers);
-        const QString text = key == Qt::Key_Space ? QStringLiteral(" ") : QStringLiteral("\r");
+        const QString text = key == Qt::Key_Space ? QStringLiteral(" ")
+            : key == Qt::Key_Return               ? QStringLiteral("\r")
+                                                  : QString();
         QTest::keyPress(table, Qt::Key(key), mods);
         for (int i = 0; i < 3; ++i) // held down
             if (!qt_sendShortcutOverrideEvent(table, 0, key, mods, text, true, 1)) {
@@ -1299,6 +1307,7 @@ private slots:
         QCOMPARE(f.shown().size(), 5); // still folded
         QVERIFY(!f.queue.find(ids[2])->held);
         QCOMPARE(resolves.count(), 0);
+        QCOMPARE(edits.count(), 0);
         QCOMPARE(f.queue.order(), order);
     }
 
@@ -1424,6 +1433,32 @@ private slots:
                               : (QList<qint64>{ c, a, b })); // the witness
             f.select({ c });
         }
+    }
+
+    //! A repeat never unfolds: a key held while its row became a summary shows
+    //! nothing until pressed for it (146.3).
+    void aRepeatNeverUnfolds()
+    {
+        Fixture f;
+        QList<qint64> ids;
+        for (int i = 0; i < 12; ++i)
+            ids << f.add(QStringLiteral("p%1").arg(i));
+        QTableView *table = f.panel->table();
+        table->selectionModel()->setCurrentIndex(f.model()->index(3, 1),
+                                                 QItemSelectionModel::NoUpdate);
+        QTest::keyPress(table, Qt::Key_Right); // an ordinary row: the cursor moves
+        f.add(QStringLiteral("p12"));          // the row now sums up a run
+        QVERIFY(!f.panel->foldSummaryAt(3).isEmpty());
+        QKeyEvent repeat(QEvent::KeyPress, Qt::Key_Right, Qt::NoModifier, QString(), true);
+        QApplication::sendEvent(table, &repeat);
+        settle();
+        QCOMPARE(f.shown().size(), 4); // still folded
+        QTest::keyRelease(table, Qt::Key_Right);
+        table->selectionModel()->setCurrentIndex(f.model()->index(3, 1),
+                                                 QItemSelectionModel::NoUpdate);
+        QTest::keyClick(table, Qt::Key_Right); // pressed for it
+        settle();
+        QCOMPARE(f.shown().size(), 13);
     }
 
     //! The key that unfolds is one no command uses: held down after unfolding,

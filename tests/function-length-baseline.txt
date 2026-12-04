@@ -1815,7 +1815,7 @@
 32	src/hmi/QueuePanel.cpp	QueuePanel::buildHeader()
 22	src/hmi/QueuePanel.cpp	QueuePanel::buildLotBar()
 41	src/hmi/QueuePanel.cpp	QueuePanel::buildRestoreBanner()
-92	src/hmi/QueuePanel.cpp	QueuePanel::buildTable()
+99	src/hmi/QueuePanel.cpp	QueuePanel::buildTable()
 14	src/hmi/QueuePanel.cpp	QueuePanel::buildToolbar()
 10	src/hmi/QueuePanel.cpp	QueuePanel::captured( const QList<qint64> & ids) const
 43	src/hmi/QueuePanel.cpp	QueuePanel::computeFolds() const
@@ -1875,7 +1875,7 @@
 12	src/hmi/QueuePanel.cpp	QueueTableView::setSelection( const QRect & rect , QItemSelectionModel :: SelectionFlags command)
 9	src/hmi/QueuePanel.cpp	QueueTableView::shownNear( int row , int toward) const
 9	src/hmi/QueuePanel.cpp	QueueTableView::stopDragSelecting()
-5	src/hmi/QueuePanel.cpp	QueueTableView::unfolds( const QKeyEvent * event) const
+8	src/hmi/QueuePanel.cpp	QueueTableView::unfolds( const QKeyEvent * event) const
 8	src/hmi/QueuePanel.cpp	QueueTableView::visualRect( const QModelIndex & index) const
 10	src/hmi/QueuePanel.cpp	RepeatsIgnored::eventFilter( QObject * watched , QEvent * event)
 7	src/hmi/QueuePanel.cpp	ShownRowsSelectionModel::ShownRowsSelectionModel( QAbstractItemModel * model , std :: function<bool(int)> hidden , QObject * parent)

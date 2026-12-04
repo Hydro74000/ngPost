@@ -179,6 +179,7 @@ public:
     std::function<void()> freshGesture; //!< a new left press: the user selects anew
     std::function<bool(int)> foldHead;  //!< the row sums up a folded run (lot C7b.5)
     std::function<void(int)> unfoldRow; //!< shows the run that row sums up
+    std::function<bool(const QKeyEvent *)> commandKey; //!< a panel command's shortcut
 
 protected:
     bool onSummary() const
@@ -187,21 +188,26 @@ protected:
         return at.isValid() && foldHead && foldHead(at.row());
     }
     //! On a folded run's row, Right or + shows its posts: keys no command
-    //! uses, whose repeats then only move the cursor (review 145).
+    //! uses, whose repeats then only move the cursor (review 145). A key
+    //! pressed for it only, never a repeat of one held while the row became a
+    //! summary (146.3); + with Shift too, as some layouts type it (146.2).
     bool unfolds(const QKeyEvent *event) const
     {
-        const bool unfoldKey = event->key() == Qt::Key_Right || event->key() == Qt::Key_Plus;
-        return unfoldKey && onSummary() && unfoldRow && !(event->modifiers() & ~Qt::KeypadModifier);
+        const bool plus = event->key() == Qt::Key_Plus;
+        const Qt::KeyboardModifiers allowed = plus ? Qt::KeypadModifier | Qt::ShiftModifier
+                                                   : Qt::KeypadModifier;
+        return (plus || event->key() == Qt::Key_Right) && !event->isAutoRepeat() && onSummary()
+            && unfoldRow && !(event->modifiers() & ~allowed);
     }
-    //! Enter and Space, whatever the modifiers, do nothing on a summary row:
-    //! the commands they start (resolve, post next or now, hold) would act on
-    //! a selection the row is not (139.2). Held down, they still do nothing,
-    //! the row staying current.
+    //! On a summary row, Enter, Space and every panel command's shortcut do
+    //! nothing, whatever the modifiers: they would act on a selection the row
+    //! is not (139.2, 146.1). Held down, they still do nothing, the row
+    //! staying current.
     bool inertOnSummary(const QKeyEvent *event) const
     {
         const bool activation = event->key() == Qt::Key_Return || event->key() == Qt::Key_Enter
             || event->key() == Qt::Key_Space;
-        return activation && onSummary();
+        return onSummary() && (activation || (commandKey && commandKey(event)));
     }
     bool event(QEvent *event) override
     {
@@ -1109,6 +1115,13 @@ void QueuePanel::buildTable()
     _table->setItemDelegate(_delegate);
     view->foldHead = [this](int row) { return isFoldHead(row); };
     view->unfoldRow = [this](int row) { unfold(_folds.value(_model->postIdAt(row)).ids, false); };
+    view->commandKey = [this](const QKeyEvent *key) {
+        const QKeySequence pressed(key->keyCombination());
+        for (const QAction *action : std::as_const(_actions))
+            if (!action->shortcut().isEmpty() && action->shortcut() == pressed)
+                return true;
+        return false;
+    };
     _table->setShowGrid(false);
     _table->verticalHeader()->hide();
     _table->verticalHeader()->setDefaultSectionSize(QFontMetrics(font()).height() + 14);
