@@ -160,7 +160,7 @@ public:
     }
 
 private:
-    std::shared_ptr<int> _held; //!< shared by a menu and its submenus
+    std::shared_ptr<int> _held; //!< the table's, shared with every menu and submenu
 };
 
 //! The queue's table. Rows may come and go, or be hidden, while a key or
@@ -194,8 +194,9 @@ public:
     std::function<void()> freshGesture; //!< a new left press: the user selects anew
     std::function<bool(int)> foldHead;  //!< the row sums up a folded run (lot C7b.5)
     std::function<void(int)> unfoldRow; //!< shows the run that row sums up
-    //! The key that unfolded a run, still held down; 0 otherwise.
-    int unfoldingKey() const { return _unfoldingKey; }
+    //! The key that unfolded a run, while it is held down (0 otherwise): one
+    //! state with the panel's menus, any of which may see it released (144.2).
+    std::shared_ptr<int> unfoldingKey() const { return _unfoldingKey; }
 
 protected:
     //! On a folded run's row, Enter, Space or Right shows its posts.
@@ -207,23 +208,21 @@ protected:
         return unfoldKey && at.isValid() && foldHead && foldHead(at.row()) && unfoldRow
             && !(event->modifiers() & ~Qt::KeypadModifier);
     }
-    //! The key that unfolded, held down: its repeats are no keystroke of their
-    //! own on the rows it brought (140.1).
-    bool repeatsUnfolding(const QKeyEvent *event) const
+    //! The key that unfolded, still held down: no press of it, repeated or
+    //! sent anew by the platform (Windows does when a modifier is pressed,
+    //! 144.1), is a keystroke of its own until it is seen released (140.1).
+    bool holdsUnfolding(const QKeyEvent *event) const
     {
-        return _unfoldingKey != 0 && event->key() == _unfoldingKey && event->isAutoRepeat();
+        return *_unfoldingKey != 0 && event->key() == *_unfoldingKey;
     }
     bool event(QEvent *event) override
     {
-        // Taken before the commands' shortcuts (Space holds, Enter resolves),
-        // which would act on a selection the summary row is not (139.2).
+        // Taken before the commands' shortcuts (Space holds, Enter resolves,
+        // Shift+Enter posts next), which would act on a selection the summary
+        // row is not (139.2).
         if (event->type() == QEvent::ShortcutOverride) {
             const auto *key = static_cast<QKeyEvent *>(event);
-            // Pressed anew, released elsewhere (a menu, 143.2): a shortcut may
-            // take this press before keyPressEvent() sees it.
-            if (!key->isAutoRepeat() && key->key() == _unfoldingKey)
-                _unfoldingKey = 0;
-            if (unfolds(key) || repeatsUnfolding(key)) {
+            if (unfolds(key) || holdsUnfolding(key)) {
                 event->accept();
                 return true;
             }
@@ -232,20 +231,18 @@ protected:
     }
     void keyReleaseEvent(QKeyEvent *event) override
     {
-        if (!event->isAutoRepeat() && event->key() == _unfoldingKey)
-            _unfoldingKey = 0;
+        if (!event->isAutoRepeat() && event->key() == *_unfoldingKey)
+            *_unfoldingKey = 0; // released: its next press is a key of its own
         QTableView::keyReleaseEvent(event);
     }
     void keyPressEvent(QKeyEvent *event) override
     {
-        if (!event->isAutoRepeat() && event->key() == _unfoldingKey)
-            _unfoldingKey = 0; // pressed anew: released somewhere else meanwhile (141.2)
-        if (repeatsUnfolding(event)) {
+        if (holdsUnfolding(event)) {
             event->accept();
             return;
         }
         if (unfolds(event)) {
-            _unfoldingKey = event->key();
+            *_unfoldingKey = event->key();
             unfoldRow(currentIndex().row());
             event->accept();
             return;
@@ -308,7 +305,7 @@ protected:
     void hideEvent(QHideEvent *event) override
     {
         stopDragSelecting();
-        _unfoldingKey = 0;
+        *_unfoldingKey = 0;
         QTableView::hideEvent(event);
     }
     void focusOutEvent(QFocusEvent *event) override
@@ -317,7 +314,7 @@ protected:
         // Its release goes elsewhere (141.2); not to a popup the table keeps
         // the focus under, whose shortcuts still ask the table first (142.1).
         if (event->reason() != Qt::PopupFocusReason)
-            _unfoldingKey = 0;
+            *_unfoldingKey = 0;
         QTableView::focusOutEvent(event);
     }
     //! Qt selects from the point the mouse was pressed: a row that slid there
@@ -369,7 +366,7 @@ private:
     qint64 _pressedPost = 0;
     qint64 _anchorPost = 0; //!< the post Qt anchors a Shift range on
     bool _keySelecting = false;
-    int _unfoldingKey = 0;
+    std::shared_ptr<int> _unfoldingKey = std::make_shared<int>(0);
 };
 
 } // namespace
@@ -1563,9 +1560,8 @@ void QueuePanel::showContextMenu(const QPoint &pos)
     if (const QModelIndex at = _table->indexAt(pos); at.isValid() && isFoldHead(at.row())) {
         const QList<qint64> run = _folds.value(_model->postIdAt(at.row())).ids;
         QMenu menu(this);
-        menu.installEventFilter(new RepeatsIgnored(
-            &menu,
-            std::make_shared<int>(static_cast<QueueTableView *>(_table)->unfoldingKey())));
+        menu.installEventFilter(
+            new RepeatsIgnored(&menu, static_cast<QueueTableView *>(_table)->unfoldingKey()));
         int chosen = 0; // 1 show, 2 show and select
         connect(menu.addAction(tr("Show them")), &QAction::triggered, &menu, [&chosen] {
             chosen = 1;
@@ -1582,7 +1578,7 @@ void QueuePanel::showContextMenu(const QPoint &pos)
     if (selectedPostIds().isEmpty())
         return;
     QMenu menu(this);
-    const auto held = std::make_shared<int>(static_cast<QueueTableView *>(_table)->unfoldingKey());
+    const auto held = static_cast<QueueTableView *>(_table)->unfoldingKey(); // one state (144.2)
     menu.installEventFilter(new RepeatsIgnored(&menu, held));
     menu.addAction(_actions[Command::PostNow]);
     menu.addAction(_actions[Command::PostNext]);
