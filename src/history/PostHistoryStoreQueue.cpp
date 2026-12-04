@@ -2124,23 +2124,25 @@ std::optional<QList<queue::ForeignQueue>> PostHistoryStore::foreignQueues(
         return std::nullopt;
     // What each owner's lock file tells, after the read, never taking it: a
     // claim at another instance's start must find it as it is (review 134.1).
+    // Looked at once per owner and read, its lists alike (review 137.1).
+    QHash<QString, queue::ForeignQueue::Owner> told;
     for (int i = 0; i < queues.size(); ++i) {
         QSet<QString> held = owners.at(i);
         held.remove(QString());
         if (held.isEmpty() && owners.at(i).contains(QString()))
             queues[i].owner = queue::ForeignQueue::Owner::Nobody;
         else if (held.size() == 1 && owners.at(i).size() == 1) {
-            switch (queue::OwnerLock::peek(_dbPath, *held.cbegin())) {
-            case queue::OwnerLock::Vitality::Alive:
-                queues[i].owner = queue::ForeignQueue::Owner::Alive;
-                break;
-            case queue::OwnerLock::Vitality::Dead:
-                queues[i].owner = queue::ForeignQueue::Owner::Ended;
-                break;
-            case queue::OwnerLock::Vitality::Unknown:
-                queues[i].owner = queue::ForeignQueue::Owner::Unknown;
-                break;
+            const QString holder = *held.cbegin();
+            if (!told.contains(holder)) {
+                const auto vitality = queue::OwnerLock::peek(_dbPath, holder);
+                told.insert(holder,
+                            vitality == queue::OwnerLock::Vitality::Alive
+                                ? queue::ForeignQueue::Owner::Alive
+                                : vitality == queue::OwnerLock::Vitality::Dead
+                                ? queue::ForeignQueue::Owner::Ended
+                                : queue::ForeignQueue::Owner::Unknown);
             }
+            queues[i].owner = told.value(holder);
         } else
             queues[i].owner = queue::ForeignQueue::Owner::Unknown; // several, or mixed
     }
