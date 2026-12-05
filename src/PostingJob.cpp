@@ -66,12 +66,78 @@ bool toolOver(ToolState state)
         || state == ToolState::Exited || state == ToolState::Unproven;
 }
 
-//! @p tail as a terminal shows it, line by line: rar and 7-Zip redraw their
-//! progress with backspaces, par2cmdline and ParPar with carriage returns.
-QStringList shownLines(const QByteArray &tail)
+//! The progress formats of the tools, each in its own words. rar and 7-Zip
+//! redraw it after their backspaces (7-Zip, told -bsp1, at a line start
+//! first), par2cmdline as "Processing: 57.0%", ParPar as
+//! "Calculating :  57.00%". A file name is never one: none follows a
+//! backspace, nor starts a line with those words. MultiPar has none here.
+enum class ProgressFormat {
+    None,
+    Archiver,
+    Par2cmdline,
+    ParPar
+};
+
+const QRegularExpression *progressPattern(ProgressFormat format)
+{
+    static const QRegularExpression archiver(QStringLiteral("[\\x08\\r\\n] {0,8}(\\d{1,3})%"));
+    static const QRegularExpression par2cmdline(
+        QStringLiteral("[\\r\\n](?:Processing|Constructing): {0,8}(\\d{1,3})(?:\\.\\d{1,3})?%"));
+    static const QRegularExpression parpar(QStringLiteral(
+        "[\\r\\n](?:Calculating|Finished) {0,24}: {0,8}(\\d{1,3})(?:\\.\\d{1,3})?%"));
+    switch (format) {
+    case ProgressFormat::Archiver: return &archiver;
+    case ProgressFormat::Par2cmdline: return &par2cmdline;
+    case ProgressFormat::ParPar: return &parpar;
+    case ProgressFormat::None: break;
+    }
+    return nullptr;
+}
+
+//! The end of a read kept with the next one: longer than any progress, so a
+//! percentage cut by a read is read whole, and what two reads bring tells
+//! what one read of the same bytes tells.
+constexpr qsizetype kProgressCarry = 96;
+//! What is kept of what a tool wrote, its end, in whole lines.
+constexpr qsizetype kToolKept = qsizetype(16) * 1024;
+
+//! The last percentage @p output tells in @p format, -1 if none; @p carry
+//! holds the end of the reads before, a line start before the first.
+int readProgress(ProgressFormat format, QByteArray &carry, const QByteArray &output)
+{
+    const QRegularExpression *pattern = progressPattern(format);
+    if (!pattern)
+        return -1;
+    const QByteArray window = (carry.isEmpty() ? QByteArray("\n") : carry) + output;
+    carry = window.right(kProgressCarry);
+    int percent = -1;
+    for (auto it = pattern->globalMatch(QString::fromLatin1(window)); it.hasNext();)
+        if (const int value = it.next().captured(1).toInt(); value <= 100)
+            percent = value;
+    return percent;
+}
+
+//! @p output added to @p kept, of which only its end stays, in whole lines: a
+//! line cut short, with a piece of a secret maybe, never stays.
+void keepEnd(QByteArray &kept, const QByteArray &output)
+{
+    kept += output;
+    if (kept.size() <= kToolKept)
+        return;
+    kept = kept.right(kToolKept);
+    const auto lineEnd = std::find_if(kept.cbegin(), kept.cend(), [](char c) {
+        return c == '\n' || c == '\r';
+    });
+    kept = lineEnd == kept.cend() ? QByteArray() : kept.mid(lineEnd - kept.cbegin() + 1);
+}
+
+//! What a tool printed, as a terminal shows it, line by line, without
+//! ParPar's progress: every secret of @p args masked first, before a
+//! backspace could leave a piece of one.
+QStringList shownLines(const QByteArray &printed, const QStringList &args)
 {
     QString shown;
-    for (const QChar c : QString::fromLocal8Bit(tail)) {
+    for (const QChar c : SecretMasker::maskedText(QString::fromLocal8Bit(printed), args)) {
         if (c != QLatin1Char('\b'))
             shown += c;
         else if (!shown.isEmpty() && shown.back() != QLatin1Char('\n')
@@ -79,66 +145,31 @@ QStringList shownLines(const QByteArray &tail)
             shown.chop(1);
     }
     static const QRegularExpression lineEnd(QStringLiteral("[\\r\\n]"));
-    return shown.split(lineEnd, Qt::SkipEmptyParts);
-}
-
-//! The percentage a progress line of a tool shows, -1 for another line. It
-//! starts with it (7-Zip " 57% + name") or ends with it (rar "Adding name  57%",
-//! par2cmdline "Processing: 57.0%", ParPar "Calculating :  57.00%"): a
-//! percentage in a file name is not one.
-int percentOf(const QString &line)
-{
-    static const QRegularExpression leading(QStringLiteral("^\\s*(\\d{1,3})(?:[.,]\\d+)?\\s*%"));
-    static const QRegularExpression trailing(QStringLiteral("(\\d{1,3})(?:[.,]\\d+)?\\s*%\\s*$"));
-    QRegularExpressionMatch match = leading.match(line);
-    if (!match.hasMatch())
-        match = trailing.match(line);
-    return match.hasMatch() ? match.captured(1).toInt() : -1;
-}
-
-//! How far a tool says it is at the end of @p tail, what it printed so far on
-//! one stream: its last line, -1 when that line is no progress. A percentage
-//! printed in two reads is read whole.
-int currentPercent(const QByteArray &tail)
-{
-    const QStringList lines = shownLines(tail);
-    for (auto line = lines.crbegin(); line != lines.crend(); ++line) {
-        if (line->trimmed().isEmpty())
-            continue; // 7-Zip blanks its line before the next
-        const int percent = percentOf(*line);
-        return percent <= 100 ? percent : -1;
+    static const QRegularExpression parparProgress(
+        QStringLiteral("^(?:Calculating|Finished) *: *\\d{1,3}(?:\\.\\d+)?%$"));
+    QStringList lines;
+    for (const QString &raw : shown.split(lineEnd, Qt::SkipEmptyParts)) {
+        const QString line = raw.simplified();
+        if (!line.isEmpty() && !parparProgress.match(line).hasMatch())
+            lines << line;
     }
-    return -1;
+    return lines;
 }
 
-//! The last words of @p tail, its secrets masked: its last line, and the one
-//! before when both fit, without the lines of its progress. The last line
-//! goes first: the cause is there, after a long path maybe.
-QString lastWords(const QByteArray &tail, const QStringList &args)
+//! The last words of @p lines: the last one, and the one before when both
+//! fit. The last goes first: the cause is there, after a long path maybe.
+QString lastWords(const QStringList &lines)
 {
-    QStringList said;
-    for (const QString &raw : shownLines(tail)) {
-        const QString line = SecretMasker::maskedText(raw, args).simplified();
-        if (!line.isEmpty() && percentOf(line) < 0)
-            said << line;
-    }
-    if (said.isEmpty())
+    if (lines.isEmpty())
         return {};
     constexpr qsizetype kMax = 300;
-    const QString &last = said.last();
+    const QString &last = lines.last();
     if (last.size() > kMax)
         return QStringLiteral("...") + last.right(kMax - 3);
-    const QString both = said.size() > 1 ? said.at(said.size() - 2) + QStringLiteral(" / ") + last
-                                         : last;
+    const QString both = lines.size() > 1
+        ? lines.at(lines.size() - 2) + QStringLiteral(" / ") + last
+        : last;
     return both.size() > kMax ? last : both;
-}
-
-//! What a tool said before it failed, for a failure message more telling than
-//! an exit code: its error output's last words, else its output's.
-QString toolSaid(const QByteArray &out, const QByteArray &err, const QStringList &args)
-{
-    const QString said = lastWords(err, args);
-    return said.isEmpty() ? lastWords(out, args) : said;
 }
 
 //! 7-Zip prints its progress, read for the queue, only on a terminal unless
@@ -152,15 +183,6 @@ void askProgress(QStringList &args)
         args << QStringLiteral("-bsp1");
 }
 
-//! A tool's output, kept for its progress and the end of what it said.
-void noteToolOutput(int &percent, QByteArray &tail, const QByteArray &output)
-{
-    tail += output;
-    if (tail.size() > 2048)
-        tail = tail.right(2048);
-    if (const int value = currentPercent(tail); value >= 0)
-        percent = value;
-}
 } // namespace
 
 namespace
@@ -354,16 +376,30 @@ QStringList buildPar2Args(const QString &configuredArgs,
 } // namespace
 
 #ifdef NGPOST_TESTING
-int PostingJob::currentPercentForTest(const QByteArray &tail)
+int PostingJob::progressForTest(const QString &tool, const QList<QByteArray> &reads)
 {
-    return currentPercent(tail);
+    const ProgressFormat format = tool == QLatin1String("parpar") ? ProgressFormat::ParPar
+        : tool == QLatin1String("par2cmdline")                    ? ProgressFormat::Par2cmdline
+                                                                  : ProgressFormat::Archiver;
+    QByteArray carry;
+    int percent = -1;
+    for (const QByteArray &read : reads)
+        if (const int value = readProgress(format, carry, read); value >= 0)
+            percent = value;
+    return percent;
 }
 
-QString PostingJob::toolSaidForTest(const QByteArray &out,
-                                    const QByteArray &err,
-                                    const QStringList &args)
+QString PostingJob::toolSaidForTest(const QByteArray &errors, const QStringList &args)
 {
-    return toolSaid(out, err, args);
+    return lastWords(shownLines(errors, args));
+}
+
+QByteArray PostingJob::keptForTest(const QList<QByteArray> &reads)
+{
+    QByteArray kept;
+    for (const QByteArray &read : reads)
+        keepEnd(kept, read);
+    return kept;
 }
 
 QStringList PostingJob::buildPar2ArgsForTest(const QString &configuredArgs,
@@ -3907,6 +3943,7 @@ bool PostingJob::startCompressFiles(const QString &cmdRar,
 
 void PostingJob::onCompressionFinished(int exitCode, QProcess::ExitStatus exitStatus)
 {
+    _settleToolOutput();
     if (_preparationStopped || _finishIfCanceled())
         return;
     if (_ngPost->debugMode())
@@ -4080,6 +4117,7 @@ bool PostingJob::startGenPar2(const QString &tmpFolder, const QString &archiveNa
 
 void PostingJob::onGenPar2Finished(int exitCode, QProcess::ExitStatus exitStatus)
 {
+    _settleToolOutput();
     if (_preparationStopped || _finishIfCanceled())
         return;
     if (_ngPost->debugMode())
@@ -4151,9 +4189,11 @@ void PostingJob::_createExtProc()
 void PostingJob::_prepareLegacyProcess(void (PostingJob::*onEnd)(int, QProcess::ExitStatus))
 {
     _toolPercent = -1; // a new tool, in a queue runtime too: nothing said yet
-    _toolTail.clear();
-    _toolErrTail.clear();
+    _toolCarry.clear();
+    _toolErrors.clear();
+    _toolOutput.clear();
     _toolArgs.clear();
+    _toolSaid.clear();
     if (_queueRuntime)
         return;
     if (!_extProc)
@@ -4167,8 +4207,41 @@ void PostingJob::_prepareLegacyProcess(void (PostingJob::*onEnd)(int, QProcess::
 
 QString PostingJob::_withToolWords(const QString &error) const
 {
-    const QString said = toolSaid(_toolTail, _toolErrTail, _toolArgs);
-    return said.isEmpty() ? error : QStringLiteral("%1 (%2)").arg(error, said);
+    return _toolSaid.isEmpty() ? error : QStringLiteral("%1 (%2)").arg(error, _toolSaid);
+}
+
+void PostingJob::_noteProgress(const QByteArray &output, bool errorOutput)
+{
+    // Each tool prints its progress on one stream only, in its own words.
+    ProgressFormat format = ProgressFormat::None;
+    if (!_extProcIsPar2)
+        format = errorOutput ? ProgressFormat::None : ProgressFormat::Archiver;
+    else if (_par2Tool == par2::Tool::ParPar)
+        format = errorOutput ? ProgressFormat::ParPar : ProgressFormat::None;
+    else if (_par2Tool == par2::Tool::Par2cmdline)
+        format = errorOutput ? ProgressFormat::None : ProgressFormat::Par2cmdline;
+    if (const int value = readProgress(format, _toolCarry, output); value >= 0)
+        _toolPercent = value;
+}
+
+void PostingJob::_settleToolOutput()
+{
+    if (_toolErrors.isEmpty() && _toolOutput.isEmpty())
+        return; // told already, or nothing to tell
+    // Masked as a whole: a secret a read cut, or a line break inside, is
+    // masked all the same (review 151.2).
+    const QStringList errors = shownLines(_toolErrors, _toolArgs);
+    _toolSaid = lastWords(errors);
+    // ParPar writes its own output there, told in debug mode only.
+    const bool parpar = _extProcIsPar2 && _par2Tool == par2::Tool::ParPar;
+    if (!errors.isEmpty() && !parpar)
+        _error(errors.join(QLatin1Char('\n')));
+    else if (!errors.isEmpty() && _ngPost->debugMode())
+        _log(errors.join(QLatin1Char('\n')));
+    if (_ngPost->debugMode() && !_toolOutput.isEmpty())
+        _log(shownLines(_toolOutput, _toolArgs).join(QLatin1Char('\n')));
+    _toolErrors.clear();
+    _toolOutput.clear();
 }
 
 void PostingJob::_cleanExtProc()
@@ -4320,6 +4393,7 @@ void PostingJob::_stopSupervisedTool()
 
 void PostingJob::_onToolStopped()
 {
+    _settleToolOutput(); // before any end of it is told
     const ToolState state = _tool->state();
     const bool ranNothing = !_toolAllowed || !_toolFailure.isEmpty();
     const bool unproven = state == ToolState::Unproven && !ranNothing;
@@ -4799,9 +4873,9 @@ void PostingJob::onExtProcReadyReadStandardOutput()
 
 void PostingJob::_onToolOutput(const QByteArray &output)
 {
-    noteToolOutput(_toolPercent, _toolTail, output); // its progress and last words
-    if (_ngPost->debugMode()) // what it prints may repeat its password (7-Zip does)
-        _log(SecretMasker::maskedText(QString::fromLocal8Bit(output), _toolArgs), false);
+    _noteProgress(output, false);
+    if (_ngPost->debugMode()) // told masked once it ends: it may repeat a password
+        keepEnd(_toolOutput, output);
     else if (_isActiveJob) {
         if (!_limitProcDisplay || ++_nbProcDisp % 42 == 0)
             _log("*", false);
@@ -4815,18 +4889,12 @@ void PostingJob::onExtProcReadyReadStandardError()
 
 void PostingJob::_onToolErrorOutput(const QByteArray &output)
 {
-    noteToolOutput(_toolPercent, _toolErrTail, output); // parpar's progress is there
-    if (_extProcIsPar2 && (_par2Tool == par2::Tool::ParPar)) {
-        if (_ngPost->debugMode())
-            _log(QString::fromLocal8Bit(output), false);
-        else if (_isActiveJob) {
-            if (!_limitProcDisplay || ++_nbProcDisp % 42 == 0)
-                _log("*", false);
-        }
-        return;
-    }
-
-    _error(SecretMasker::maskedText(QString::fromLocal8Bit(output), _toolArgs));
+    _noteProgress(output, true);  // ParPar's progress is there
+    keepEnd(_toolErrors, output); // told masked once it ends: it may repeat a password
+    const bool parpar = _extProcIsPar2 && (_par2Tool == par2::Tool::ParPar);
+    if (parpar && !_ngPost->debugMode() && _isActiveJob
+        && (!_limitProcDisplay || ++_nbProcDisp % 42 == 0))
+        _log("*", false);
 }
 
 bool PostingJob::_checkTmpFolder() const

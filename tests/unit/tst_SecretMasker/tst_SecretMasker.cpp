@@ -67,6 +67,10 @@ void TestSecretMasker::glued_secret_is_masked_data()
     // Over-masking an unrelated "-p..." switch costs a less precise log line;
     // under-masking a password costs the password.
     QTest::newRow("any -p prefix") << "-password" << "-p********";
+    // rar and 7z read their switches in any case: so does the mask, which
+    // keeps the switch as written (review 151.1).
+    QTest::newRow("7z -P") << "-PS3cret" << "-P********";
+    QTest::newRow("rar -HP") << "-HpS3cret" << "-Hp********";
 }
 
 void TestSecretMasker::glued_secret_is_masked()
@@ -142,6 +146,11 @@ void TestSecretMasker::tool_output_never_contains_a_password_of_its_arguments()
              QStringLiteral("******** / ********"));
     QCOMPARE(SecretMasker::maskedText("nothing to hide: -p", { "a", "-p", "-mx0" }),
              QStringLiteral("nothing to hide: -p"));
+    // -P as -p; a line break in a secret: masked whole, and line by line
+    QCOMPARE(SecretMasker::maskedText("-PUserS3cret", { "-PUserS3cret" }),
+             QStringLiteral("-P********"));
+    QCOMPARE(SecretMasker::maskedText("-pPost\nS3cret / Post\r\nS3cret", { "-pPost\nS3cret" }),
+             QStringLiteral("-p******** / ********\r\n********"));
 }
 
 QTEST_APPLESS_MAIN(TestSecretMasker)

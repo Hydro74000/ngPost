@@ -2367,7 +2367,7 @@ void TestPostFlow::cli_parity_path_overrides_configured_engine()
     QVERIFY(writeFakeTool(
         root + "/par2",
         "#!/bin/sh\nprintf '%s\\n' \"$@\" > '" + captured
-            + "'\necho 'Processing: 40.0%'\necho 'Could not read source.bin'\nexit 9\n"));
+            + "'\necho 'Processing: 40.0%'\necho 'Could not read source.bin' >&2\nexit 9\n"));
     QFile input(root + "/source.bin");
     QVERIFY(input.open(QIODevice::WriteOnly));
     input.write("payload");

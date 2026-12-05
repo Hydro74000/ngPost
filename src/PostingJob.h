@@ -121,9 +121,11 @@ private:
     bool _extProcIsPar2;
     ushort _nbProcDisp;
     int _toolPercent = -1;   //!< the last percentage its running tool printed; -1 none yet
-    QByteArray _toolTail;    //!< the end of its tool's output, for its failure message
-    QByteArray _toolErrTail; //!< the end of its tool's error output, likewise
+    QByteArray _toolCarry;   //!< the end of its tool's last read: a percentage may go on
+    QByteArray _toolErrors;  //!< its tool's error output, whole lines, told once it ends
+    QByteArray _toolOutput;  //!< its tool's output, likewise (debug mode only)
     QStringList _toolArgs;   //!< its tool's arguments: their secrets are masked in its words
+    QString _toolSaid;       //!< the last words of its ended tool, masked, for its failure
 
 #ifdef __USE_TMP_RAM__
     QString _tmpPath; //!< can be overwritten by _ngPost->_ramPath
@@ -443,14 +445,15 @@ public:
     void recordHistoryArticleUnknown(NntpArticle *article, const QString &reason);
 
 #ifdef NGPOST_TESTING
-    //! How far a tool says it is at the end of what it printed, -1 if it
-    //! does not (tests).
-    static int currentPercentForTest(const QByteArray &tail);
-    //! What a tool's output and error output tails say, for its failure
-    //! message, the secrets of @p args masked (tests).
-    static QString toolSaidForTest(const QByteArray &out,
-                                   const QByteArray &err = {},
-                                   const QStringList &args = {});
+    //! The percentage @p tool ("rar", "7zip", "par2cmdline", "parpar") last
+    //! told in @p reads of the stream it prints its progress on, -1 if none
+    //! (tests).
+    static int progressForTest(const QString &tool, const QList<QByteArray> &reads);
+    //! The last words of a tool that wrote @p errors on its error output, the
+    //! secrets of @p args masked (tests).
+    static QString toolSaidForTest(const QByteArray &errors, const QStringList &args = {});
+    //! What is kept of what a tool wrote in @p reads (tests).
+    static QByteArray keptForTest(const QList<QByteArray> &reads);
     static QStringList buildPar2ArgsForTest(const QString &configuredArgs,
                                             bool useParPar,
                                             bool useMultiPar,
@@ -773,6 +776,11 @@ private:
     void _cleanExtProc();
     //! @p error, with what its tool last said when it said something.
     QString _withToolWords(const QString &error) const;
+    //! A read of its running tool's output or error output, for its progress.
+    void _noteProgress(const QByteArray &output, bool errorOutput);
+    //! Once its tool ended: what it wrote, masked as a whole, to the log; its
+    //! last words for its failure message. Nothing of it is told before.
+    void _settleToolOutput();
     void _createExtProc();
     void _prepareLegacyProcess(void (PostingJob::*onEnd)(int, QProcess::ExitStatus));
     PostHistoryService *_recordHistoryArticleEnd(NntpArticle *article,

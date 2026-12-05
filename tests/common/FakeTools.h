@@ -8,8 +8,9 @@
 //   linger=<path> (a descendant writes its pid there, then lives on 2 min)
 //   args=<path> (its arguments, one per line)   extra=<name> (a file next to its output)
 //   ignoreterm (POSIX)   sleep=<ms>   write=<bytes> (into its archive or .par2)
-//   out=<text>   err=<text> (a line on its output or its error output, \n a new line)
-//   part=<text> (on its output, no line end: what a read may cut)
+//   out=<text>   err=<text> (a line on its output or its error output, \n a new
+//   line, \b a backspace)   part=<text>   errpart=<text> (the same, no line end:
+//   what a read may cut)
 //   exit=<code>
 // Shared by the queue tests (lot C5.12): use NGPOST_TEST_MAIN_WITH(Test,
 // faketools::main).
@@ -133,11 +134,13 @@ inline bool runAction(const QString &name,
         ::signal(SIGTERM, SIG_IGN);
 #endif
     } else if (name == QLatin1String("out") || name == QLatin1String("err")
-               || name == QLatin1String("part")) {
-        FILE *stream = name == QLatin1String("err") ? stderr : stdout;
-        QByteArray line =
-            QString(value).replace(QLatin1String("\\n"), QLatin1String("\n")).toLocal8Bit();
-        if (name != QLatin1String("part"))
+               || name == QLatin1String("part") || name == QLatin1String("errpart")) {
+        FILE *stream = name.startsWith(QLatin1String("err")) ? stderr : stdout;
+        QByteArray line = QString(value)
+                              .replace(QLatin1String("\\n"), QLatin1String("\n"))
+                              .replace(QLatin1String("\\b"), QLatin1String("\b"))
+                              .toLocal8Bit();
+        if (!name.endsWith(QLatin1String("part")))
             line += '\n';
         std::fwrite(line.constData(), 1, static_cast<size_t>(line.size()), stream);
         std::fflush(stream);

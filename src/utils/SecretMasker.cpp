@@ -9,6 +9,8 @@
 
 #include "SecretMasker.h"
 
+#include <QRegularExpression>
+
 #include <algorithm>
 
 namespace
@@ -21,15 +23,16 @@ constexpr char const *kGluedSecretSwitches[] = {
     "-p",  //!< 7z: password; also rar's password-without-header-encryption
 };
 
-//! The switch \a arg glues a secret to, empty when it carries none.
+//! The switch \a arg glues a secret to, as written, empty when it carries
+//! none. In any case: rar and 7z read -P and -HP as -p and -hp.
 QString secretSwitch(QString const &arg)
 {
     for (char const *sw : kGluedSecretSwitches) {
         QString const prefix = QString::fromLatin1(sw);
         // A bare switch carries no secret: rar and 7z then prompt for the
         // password on their own, and blanking it would hide which mode ran.
-        if (arg.size() > prefix.size() && arg.startsWith(prefix))
-            return prefix;
+        if (arg.size() > prefix.size() && arg.startsWith(prefix, Qt::CaseInsensitive))
+            return arg.left(prefix.size());
     }
     return {};
 }
@@ -60,9 +63,17 @@ QString maskedArgs(QStringList const &args)
 QString maskedText(QString text, QStringList const &args)
 {
     QStringList secrets;
-    for (QString const &arg : args)
-        if (QString const sw = secretSwitch(arg); !sw.isEmpty())
-            secrets << arg.mid(sw.size());
+    for (QString const &arg : args) {
+        QString const sw = secretSwitch(arg);
+        if (sw.isEmpty())
+            continue;
+        // whole, and line by line: a tool prints a line break as one
+        QString const secret = arg.mid(sw.size());
+        secrets << secret;
+        static QRegularExpression const lineEnd(QStringLiteral("[\\r\\n]"));
+        if (secret.contains(lineEnd))
+            secrets << secret.split(lineEnd, Qt::SkipEmptyParts);
+    }
     // the longest first: a secret inside another never leaves a piece of it
     std::sort(secrets.begin(), secrets.end(), [](QString const &a, QString const &b) {
         return a.size() > b.size();
