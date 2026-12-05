@@ -4675,8 +4675,8 @@ Ihre aktive Konfigurationsdatei ist:
     </message>
     <message>
         <location line="+27"/>
-        <source>## RAR EXTRA options (the first &apos;a&apos; and &apos;-idp&apos; will be added automatically)</source>
-        <translation>## RAR EXTRA-Optionen (die ersten &apos;a&apos; und &apos;-idp&apos; werden automatisch hinzugefügt)</translation>
+        <source>## RAR EXTRA options (the first &apos;a&apos; will be added automatically)</source>
+        <translation>## RAR EXTRA-Optionen (das erste &apos;a&apos; wird automatisch hinzugefügt)</translation>
     </message>
     <message>
         <location line="+1"/>

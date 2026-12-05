@@ -25,18 +25,31 @@ PostingJobExecutor::PostingJobExecutor(const PostQueue *queue,
 {
     // What a preparation made is durable (lot C5.8): nothing is kept here.
     _progressTimer = new QTimer(this);
+    _progressTimer->setObjectName(QStringLiteral("progressTimer")); // tests watch it stop
     _progressTimer->setInterval(500);
     connect(_progressTimer, &QTimer::timeout, this, &PostingJobExecutor::reportProgress);
 }
 
 void PostingJobExecutor::reportProgress()
 {
-    bool transferring = false;
+    bool active = false;
     for (auto it = _runtimes.cbegin(); it != _runtimes.cend(); ++it) {
         const PostingJob *job = it->job;
-        if (!job || it->phase != Phase::Transferring)
+        if (!job)
             continue;
-        transferring = true;
+        // A preparation: what its tool says, once it has said a percentage
+        // (user test 2026-12-04: the queue showed 0 % throughout).
+        if (it->phase == Phase::Preparing) {
+            if (!it->stepRunning)
+                continue; // prepared, waiting: nothing runs
+            active = true;
+            if (job->toolPercent() >= 0)
+                emit stepProgress(it.key(), it->step, job->toolPercent());
+            continue;
+        }
+        if (it->phase != Phase::Transferring)
+            continue;
+        active = true;
         // Over the whole post: a resume does not start again from 0 %.
         const uint total = job->nbArticlesOfPost();
         const int percent = total == 0
@@ -44,7 +57,7 @@ void PostingJobExecutor::reportProgress()
             : static_cast<int>(qMin<quint64>(100, quint64(job->nbArticlesDone()) * 100 / total));
         emit progress(it.key(), percent, job->bytesPerSecond());
     }
-    if (!transferring)
+    if (!active)
         _progressTimer->stop();
 }
 
@@ -170,7 +183,12 @@ void PostingJobExecutor::prepareStep(qint64 postId,
         runtime.setId = setId;
         _runtimes.insert(postId, runtime);
     }
-    job->runPreparationStep(step); // a step that cannot start reports it too
+    Runtime &runtime = _runtimes[postId];
+    runtime.stepRunning = true; // before: a step may end at once
+    runtime.step = step;
+    emit stepProgress(postId, step, 0); // its view starts from nothing, under its own name
+    _progressTimer->start();            // its tool's progress, every 500 ms
+    job->runPreparationStep(step);      // a step that cannot start reports it too
 }
 
 void PostingJobExecutor::onStepEnded(qint64 postId,
@@ -184,6 +202,7 @@ void PostingJobExecutor::onStepEnded(qint64 postId,
 {
     if (!isCurrent(postId, job, runId, Phase::Preparing) || _runtimes[postId].setId != setId)
         return; // a replaced runtime, or one being stopped
+    _runtimes[postId].stepRunning = false;
     // Nothing else runs now. A job still holding renamed sources keeps the
     // only map back to their names: it stays until they are restored. One
     // whose tool ended unproven stays with its slot: the tool may still write.

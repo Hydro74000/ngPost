@@ -8,6 +8,7 @@
 //   linger=<path> (a descendant writes its pid there, then lives on 2 min)
 //   args=<path> (its arguments, one per line)   extra=<name> (a file next to its output)
 //   ignoreterm (POSIX)   sleep=<ms>   write=<bytes> (into its archive or .par2)
+//   out=<text>   err=<text> (a line on its output or its error output, \n a new line)
 //   exit=<code>
 // Shared by the queue tests (lot C5.12): use NGPOST_TEST_MAIN_WITH(Test,
 // faketools::main).
@@ -23,6 +24,7 @@
 #include <QString>
 
 #include <chrono>
+#include <cstdio>
 #include <cstring>
 #include <string>
 #include <thread>
@@ -129,6 +131,12 @@ inline bool runAction(const QString &name,
 #ifndef Q_OS_WIN
         ::signal(SIGTERM, SIG_IGN);
 #endif
+    } else if (name == QLatin1String("out") || name == QLatin1String("err")) {
+        FILE *stream = name == QLatin1String("out") ? stdout : stderr;
+        const QByteArray line =
+            QString(value).replace(QLatin1String("\\n"), QLatin1String("\n")).toLocal8Bit() + '\n';
+        std::fwrite(line.constData(), 1, static_cast<size_t>(line.size()), stream);
+        std::fflush(stream);
     } else if (name == QLatin1String("sleep")) {
         std::this_thread::sleep_for(std::chrono::milliseconds(value.toInt()));
     } else if (name == QLatin1String("write")) {

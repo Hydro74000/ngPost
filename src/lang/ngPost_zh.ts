@@ -4645,8 +4645,8 @@ Your active configuration file is:
     </message>
     <message>
         <location line="+16"/>
-        <source>## RAR EXTRA options (the first &apos;a&apos; and &apos;-idp&apos; will be added automatically)</source>
-        <translation>##RAR额外选项（参数“a”以及“-idp”将会被自动添加）</translation>
+        <source>## RAR EXTRA options (the first &apos;a&apos; will be added automatically)</source>
+        <translation>##RAR额外选项（参数“a”将会被自动添加）</translation>
     </message>
     <message>
         <location line="+1"/>

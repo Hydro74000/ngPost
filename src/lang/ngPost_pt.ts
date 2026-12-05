@@ -4644,8 +4644,8 @@ O seu ficheiro de configuração activo é:
     </message>
     <message>
         <location line="+16"/>
-        <source>## RAR EXTRA options (the first &apos;a&apos; and &apos;-idp&apos; will be added automatically)</source>
-        <translation>## Opções RAR EXTRA (os primeiros &apos;a&apos; e &apos;-idp&apos; serão adicionados automaticamente)</translation>
+        <source>## RAR EXTRA options (the first &apos;a&apos; will be added automatically)</source>
+        <translation>## Opções RAR EXTRA (o primeiro &apos;a&apos; será adicionado automaticamente)</translation>
     </message>
     <message>
         <location line="+1"/>

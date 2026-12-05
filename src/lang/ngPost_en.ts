@@ -4644,7 +4644,7 @@ One thing does change for such a script: the old configuration file has no POST_
     </message>
     <message>
         <location line="+16"/>
-        <source>## RAR EXTRA options (the first &apos;a&apos; and &apos;-idp&apos; will be added automatically)</source>
+        <source>## RAR EXTRA options (the first &apos;a&apos; will be added automatically)</source>
         <translation></translation>
     </message>
     <message>

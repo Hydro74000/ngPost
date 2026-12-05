@@ -120,6 +120,9 @@ private:
     bool _limitProcDisplay;
     bool _extProcIsPar2;
     ushort _nbProcDisp;
+    int _toolPercent = -1;   //!< the last percentage its running tool printed; -1 none yet
+    QByteArray _toolTail;    //!< the end of its tool's output, for its failure message
+    QByteArray _toolErrTail; //!< the end of its tool's error output, likewise
 
 #ifdef __USE_TMP_RAM__
     QString _tmpPath; //!< can be overwritten by _ngPost->_ramPath
@@ -439,6 +442,11 @@ public:
     void recordHistoryArticleUnknown(NntpArticle *article, const QString &reason);
 
 #ifdef NGPOST_TESTING
+    //! The last percentage in a tool's output, -1 if none (tests).
+    static int lastPercentForTest(const QByteArray &output);
+    //! What a tool's output and error output tails say, for its failure
+    //! message (tests).
+    static QString toolSaidForTest(const QByteArray &out, const QByteArray &err = {});
     static QStringList buildPar2ArgsForTest(const QString &configuredArgs,
                                             bool useParPar,
                                             bool useMultiPar,
@@ -474,6 +482,9 @@ public:
     //! only "exited", or a proof the history does not hold yet): the runtime
     //! keeps its files, names and slot, after its preparation too.
     bool holdsUnprovenTool() const;
+    //! How far the tool of its running preparation step says it is: its last
+    //! printed percentage, -1 before any.
+    int toolPercent() const { return _toolPercent; }
     //! Starts the transfer of a queued post. A post that packs must give a
     //! valid @p manifest: its original files are never published instead. A
     //! queue runtime reads it from its set in the history (lot C5.8).

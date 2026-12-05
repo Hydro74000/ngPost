@@ -6775,7 +6775,7 @@ void NgPost::_writeConfigArchive(QTextStream &stream)
            << tr("## Automatic paths use the selected tool from the current bundle or the system. Custom paths must point to an executable.") << "\n"
            << (!_rarPathConfig.isEmpty() ? QString("RAR_PATH = %1\n").arg(_rarPathConfig) : QString())
            << "\n"
-           << tr("## RAR EXTRA options (the first 'a' and '-idp' will be added automatically)") << "\n"
+           << tr("## RAR EXTRA options (the first 'a' will be added automatically)") << "\n"
            << tr("## -hp will be added if you use a password with --gen_pass, --rar_pass or using the HMI") << "\n"
            << tr("## -v42m will be added with --rar_size or using the HMI") << "\n"
            << tr("## you could change the compression level, lock the archive, add redundancy...") << "\n"

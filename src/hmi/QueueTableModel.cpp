@@ -38,6 +38,14 @@ QueueTableModel::QueueTableModel(PostQueue *queue, QueueExecutor *executor, QObj
     if (executor) {
         connect(executor, &QueueExecutor::progress, this, &QueueTableModel::onProgress);
         connect(executor, &QueueExecutor::stepProgress, this, &QueueTableModel::onStepProgress);
+        // A step over: the next one starts from nothing, never from the last
+        // step's 100 %.
+        connect(executor, &QueueExecutor::stepFinished, this, [this](qint64 postId) {
+            if (const auto live = _live.find(postId); live != _live.end()) {
+                live->percent = -1;
+                updateRow(postId);
+            }
+        });
     }
     _rows = _queue->snapshot(_domain);
     _view = _queue->view(_domain);

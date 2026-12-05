@@ -39,6 +39,7 @@
 #include <QSqlDatabase>
 #include <QSqlError>
 #include <QSqlQuery>
+#include <QTimer>
 #include <QUuid>
 #include <QThread>
 #include <QElapsedTimer>
@@ -1093,6 +1094,136 @@ private slots:
 #else
         QVERIFY(QDir(env.archiveDir(QStringLiteral("noparity"))).exists());
 #endif
+    }
+
+    //! What a tool prints is read for its progress (rar "  57%", parpar
+    //! "Calculating :  40.00%") and for the reason it gives when it fails.
+    void toolOutputIsReadForProgressAndReasons()
+    {
+        QCOMPARE(PostingJob::lastPercentForTest("  12%"), 12);
+        QCOMPARE(PostingJob::lastPercentForTest("\b\b\b\b  57%"), 57);
+        QCOMPARE(PostingJob::lastPercentForTest("Calculating       :  80.00%Finished : 100.00%"),
+                 100);
+        QCOMPARE(PostingJob::lastPercentForTest("150%"), -1);
+        QCOMPARE(PostingJob::lastPercentForTest("no progress here"), -1);
+        QCOMPARE(PostingJob::toolSaidForTest("Scanning input file(s)...Unable to obtain OpenCL "
+                                             "device info\nEnter `parpar --help` for usage\n"),
+                 QStringLiteral("Scanning input file(s)...Unable to obtain OpenCL device info / "
+                                "Enter `parpar --help` for usage"));
+        QCOMPARE(PostingJob::toolSaidForTest("Calculating :  40.00%\nERROR: disk full\n  57%\n"),
+                 QStringLiteral("ERROR: disk full"));
+        // rar and 7-Zip redraw their progress with backspaces: as a terminal shows it
+        QCOMPARE(PostingJob::toolSaidForTest("  12%\b\b\b\b  57%"), QString());
+        QCOMPARE(PostingJob::toolSaidForTest(
+                     "Adding    a.bin        \b\b\b\b  6%\b\b\b\b100%\b\b\b\b\b"
+                     "  OK \nDone\n"),
+                 QStringLiteral("Adding a.bin OK / Done"));
+        QCOMPARE(PostingJob::toolSaidForTest(
+                     "  0%\b\b\b\b    \b\b\b\b 95% + a.bin\b\b\b\b\b\b\b\b\b\b\b\b\b"
+                     "             \b\b\b\b\b\b\b\b\b\b\b\b\b"),
+                 QString());
+        // its error output says why, when it says something
+        QCOMPARE(PostingJob::toolSaidForTest("Adding    a.bin    \b\b\b\b 12%",
+                                             "\nERROR: Cannot create the volume\n"),
+                 QStringLiteral("ERROR: Cannot create the volume"));
+        QCOMPARE(PostingJob::toolSaidForTest("Cannot open a.bin\n", "Processing: 40.0%\r"),
+                 QStringLiteral("Cannot open a.bin"));
+    }
+
+    //! A preparation tool's progress reaches the queue while it runs, and stops
+    //! with it (user test 2026-12-04: the queue tab showed 0 % throughout).
+    void aToolsProgressReachesTheQueue_data()
+    {
+        QTest::addColumn<bool>("par2");
+        QTest::addColumn<bool>("sevenZip");
+        QTest::newRow("rar, on its output") << false << false;
+        QTest::newRow("7-Zip, told to print it") << false << true;
+        QTest::newRow("parpar, on its error output") << true << false;
+    }
+
+    void aToolsProgressReachesTheQueue()
+    {
+        QFETCH(bool, par2);
+        QFETCH(bool, sevenZip);
+        Env env;
+        QString error;
+        const QString arguments = env.sandbox.rootPath() + QStringLiteral("/arguments");
+        const QString script = par2
+            ? QStringLiteral("err=Calculating       :  12.00%;sleep=700;err=Calculating       :  "
+                             "57.00%;sleep=700;write=4000")
+            : QStringLiteral("args=%1;out=  12% + progress.bin;sleep=700;out=  57%;sleep=700;"
+                             "write=40000")
+                  .arg(arguments);
+        QVERIFY2(par2 ? env.start(&error, {}, {}, script) : env.start(&error, script),
+                 qPrintable(error));
+        PersistedQueueOptions options = env.post(QStringLiteral("progress"), !par2, par2);
+        if (sevenZip) {
+            options.job.rarTool = QStringLiteral("7zip");
+            options.archiverFamily = QStringLiteral("7zip");
+        }
+        const qint64 id = env.submit(options);
+        const QString run = env.queue->find(id)->runId;
+        QSignalSpy steps(env.executor.get(), &QueueExecutor::stepFinished);
+        QSignalSpy progress(env.executor.get(), &QueueExecutor::stepProgress);
+        const PrepStep step = par2 ? PrepStep::Par2 : PrepStep::Compress;
+        env.executor->prepareStep(id, run, env.beginSet(id), step);
+        QTRY_COMPARE_WITH_TIMEOUT(steps.size(), 1, 15000);
+        QVERIFY(steps.first().at(4).toBool());
+        QList<int> told;
+        for (const QList<QVariant> &signal : std::as_const(progress)) {
+            QCOMPARE(signal.at(0).toLongLong(), id);
+            QCOMPARE(signal.at(1).value<PrepStep>(), step);
+            told << signal.at(2).toInt();
+        }
+        QVERIFY(!told.isEmpty());
+        QCOMPARE(told.first(), 0); // announced as it starts, under its own name
+        QVERIFY2(told.contains(57), qPrintable(QString::number(told.size())));
+        const qsizetype after = progress.size();
+        QTest::qWait(1200); // over: nothing more is told, nothing is watched
+        QCOMPARE(progress.size(), after);
+        const auto *timer = env.executor->findChild<QTimer *>(QStringLiteral("progressTimer"));
+        QVERIFY(timer);
+        QVERIFY(!timer->isActive());
+        if (par2)
+            return;
+        QFile args(arguments);
+        QVERIFY(args.open(QIODevice::ReadOnly));
+        const QList<QByteArray> passed = args.readAll().split('\n');
+        // what makes the real tools print it: 7-Zip told -bsp1, rar not told -idp
+        QCOMPARE(passed.contains("-bsp1"), sevenZip);
+        QVERIFY(!passed.contains("-idp"));
+    }
+
+    //! A tool that fails says why in its step's error, not only its exit code.
+    void aFailedToolSaysWhy()
+    {
+        for (const bool par2 : { false, true }) {
+            Env env;
+            QString error;
+            const QString script = par2
+                ? QStringLiteral("err=Scanning input file(s)...Unable to obtain OpenCL device "
+                                 "info\\nEnter `parpar --help` for usage;exit=1")
+                : QStringLiteral("out=Creating archive;err=ERROR: Cannot create the volume;"
+                                 "out=Adding    a.bin  OK;out=Done;exit=3");
+            QVERIFY2(par2 ? env.start(&error, {}, {}, script) : env.start(&error, script),
+                     qPrintable(error));
+            const qint64 id = env.submit(env.post(QStringLiteral("failing"), !par2, par2));
+            const QString run = env.queue->find(id)->runId;
+            QSignalSpy steps(env.executor.get(), &QueueExecutor::stepFinished);
+            env.executor->prepareStep(id,
+                                      run,
+                                      env.beginSet(id),
+                                      par2 ? PrepStep::Par2 : PrepStep::Compress);
+            QTRY_COMPARE_WITH_TIMEOUT(steps.size(), 1, 15000);
+            QVERIFY(!steps.first().at(4).toBool());
+            const QString stepErr = steps.first().at(5).toString();
+            // its error output first: rar's goes on writing its output after
+            const QString said = par2
+                ? QStringLiteral("par2 generation: 1 (Scanning input file(s)...Unable to obtain "
+                                 "OpenCL device info / Enter `parpar --help` for usage)")
+                : QStringLiteral("compression: 3 (ERROR: Cannot create the volume)");
+            QVERIFY2(stepErr.contains(said), qPrintable(stepErr));
+        }
     }
 
     void stoppingBeforeTheToolRunsProvesItNeverRan()

@@ -106,6 +106,8 @@ private:
         QString setId;
         Phase phase = Phase::Preparing;
         bool ended = false;        //!< the transfer end was already reported
+        bool stepRunning = false;  //!< a preparation step runs: its tool's progress is told
+        queue::PrepStep step = queue::PrepStep::Compress; //!< the step it runs or last ran
         bool quiesceAsked = false; //!< its preparation's stop awaits its answer
         //! Flushing: what follows once the history holds its confirmations, a
         //! kept interruption or the transfer's own end (lot C6.5)...

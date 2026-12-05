@@ -317,7 +317,7 @@ PS: pour des systèmes plus vieux GLIBC < 2.24, voici une version compilée sous
 #RAR_PATH = /usr/bin/rar
 RAR_PATH = /usr/bin/7z
 
-## RAR EXTRA options (the first 'a' and '-idp' will be added automatically)
+## RAR EXTRA options (the first 'a' will be added automatically)
 ## -hp will be added if you use a password with --gen_pass, --rar_pass or using the HMI
 ## -v42m will be added with --rar_size or using the HMI
 ## you could change the compression level, lock the archive, add redundancy...

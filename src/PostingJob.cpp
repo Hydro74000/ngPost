@@ -65,6 +65,79 @@ bool toolOver(ToolState state)
     return state == ToolState::Idle || state == ToolState::StoppedVerified
         || state == ToolState::Exited || state == ToolState::Unproven;
 }
+
+//! The last percentage a tool printed in @p output, -1 if none: rar and
+//! par2cmdline print "  57%", parpar "Calculating :  57.31%".
+int lastPercent(const QByteArray &output)
+{
+    static const QRegularExpression percent(QStringLiteral("(\\d{1,3})(?:[.,]\\d+)?\\s*%"));
+    int last = -1;
+    for (auto it = percent.globalMatch(QString::fromLocal8Bit(output)); it.hasNext();) {
+        const int value = it.next().captured(1).toInt();
+        if (value <= 100)
+            last = value;
+    }
+    return last;
+}
+
+//! The last lines of @p tail as a terminal shows them (rar and 7-Zip redraw
+//! their progress with backspaces), without the lines of its progress.
+QString lastWords(const QByteArray &tail)
+{
+    QString shown;
+    for (const QChar c : QString::fromLocal8Bit(tail)) {
+        if (c != QLatin1Char('\b'))
+            shown += c;
+        else if (!shown.isEmpty() && shown.back() != QLatin1Char('\n')
+                 && shown.back() != QLatin1Char('\r'))
+            shown.chop(1);
+    }
+    // a progress line ends with its percentage: "  57%", "12%  57%", "Calculating :  40.00%"
+    static const QRegularExpression progressLine(QStringLiteral("\\d(?:[.,]\\d+)?\\s*%$"));
+    QStringList said;
+    for (const QString &raw : shown.split(QRegularExpression(QStringLiteral("[\\r\\n]")))) {
+        const QString line = raw.simplified();
+        if (!line.isEmpty() && !progressLine.match(line).hasMatch())
+            said << line;
+    }
+    const QString last = said.mid(std::max<qsizetype>(0, said.size() - 2))
+                             .join(QStringLiteral(" / "));
+    return last.size() > 300 ? last.left(297) + QStringLiteral("...") : last;
+}
+
+//! What a tool said before it failed, for a failure message more telling than
+//! an exit code: its error output's last words, else its output's.
+QString toolSaid(const QByteArray &out, const QByteArray &err)
+{
+    const QString said = lastWords(err);
+    return said.isEmpty() ? lastWords(out) : said;
+}
+
+//! @p error, with what the tool said before it failed when it said something.
+QString withToolWords(const QString &error, const QByteArray &out, const QByteArray &err)
+{
+    const QString said = toolSaid(out, err);
+    return said.isEmpty() ? error : QStringLiteral("%1 (%2)").arg(error, said);
+}
+
+//! 7-Zip prints its progress, read for the queue, only on a terminal unless
+//! told: -bsp1, when its arguments choose no stream for it.
+void askProgress(QStringList &args)
+{
+    const auto chosen = [](const QString &arg) { return arg.startsWith(QLatin1String("-bsp")); };
+    if (std::none_of(args.cbegin(), args.cend(), chosen))
+        args << QStringLiteral("-bsp1");
+}
+
+//! A tool's output, kept for its progress and the end of what it said.
+void noteToolOutput(int &percent, QByteArray &tail, const QByteArray &output)
+{
+    if (const int value = lastPercent(output); value >= 0)
+        percent = value;
+    tail += output;
+    if (tail.size() > 2048)
+        tail = tail.right(2048);
+}
 } // namespace
 
 namespace
@@ -258,6 +331,16 @@ QStringList buildPar2Args(const QString &configuredArgs,
 } // namespace
 
 #ifdef NGPOST_TESTING
+int PostingJob::lastPercentForTest(const QByteArray &output)
+{
+    return lastPercent(output);
+}
+
+QString PostingJob::toolSaidForTest(const QByteArray &out, const QByteArray &err)
+{
+    return toolSaid(out, err);
+}
+
 QStringList PostingJob::buildPar2ArgsForTest(const QString &configuredArgs,
                                              bool useParPar,
                                              bool useMultiPar,
@@ -968,6 +1051,7 @@ void PostingJob::_chooseTmpPath(bool par2Only)
 
 bool PostingJob::runPreparationStep(queue::PrepStep step)
 {
+    _toolPercent = -1; // not the last step's: a supervised tool leaves it at its end
     if (!_stepDriven) {
         _stepDriven = true;
         _logStart();
@@ -3682,14 +3766,13 @@ bool PostingJob::startCompressFiles(const QString &cmdRar,
     }
 
     // 2.: create rar args (rar a -v50m -ed -ep1 -m0 -hp"$PASS" "$TMP_FOLDER/$RAR_NAME.rar" "${FILES[@]}")
-    //    QStringList args = {"a", "-idp", "-ep1", compressLevel, QString("%1/%2.rar").arg(archiveTmpFolder).arg(archiveName)};
     // Use QProcess::splitCommand so quoted values (paths, switches like -p"my key")
     // survive intact — plain split(' ') was breaking on any embedded space.
     QStringList args = QProcess::splitCommand(_rarArgs);
     if (!args.contains("a"))
         args.prepend("a");
-    if (!_use7z && !args.contains("-idp"))
-        args << "-idp";
+    if (_use7z)
+        askProgress(args); // rar prints it unless told -idp: no longer added
     if (!pass.isEmpty()) {
         if (_use7z) {
             if (!args.contains("-mhe=on"))
@@ -3830,7 +3913,9 @@ void PostingJob::onCompressionFinished(int exitCode, QProcess::ExitStatus exitSt
             error = queue::stepError(queue::kStepStoreFailed,
                                      QStringLiteral("source move not recorded"));
         } else if (failed) {
-            error = tr("Error during compression: %1").arg(exitCode);
+            error = withToolWords(tr("Error during compression: %1").arg(exitCode),
+                                  _toolTail,
+                                  _toolErrTail);
             _error(error);
             if (const QString full = _outOfSpaceError(); !full.isEmpty())
                 error = full; // told before its partial files go (review 66b.1)
@@ -3842,7 +3927,9 @@ void PostingJob::onCompressionFinished(int exitCode, QProcess::ExitStatus exitSt
         return;
     }
     if (failed) {
-        _error(tr("Error during compression: %1").arg(exitCode));
+        _error(withToolWords(tr("Error during compression: %1").arg(exitCode),
+                             _toolTail,
+                             _toolErrTail));
         _cleanCompressDir();
         _abortBeforeTransfer();
     } else {
@@ -3987,7 +4074,9 @@ void PostingJob::onGenPar2Finished(int exitCode, QProcess::ExitStatus exitStatus
     const bool failed = exitCode != 0 || exitStatus != QProcess::NormalExit;
     QString error;
     if (failed)
-        error = tr("Error during par2 generation: %1").arg(exitCode);
+        error = withToolWords(tr("Error during par2 generation: %1").arg(exitCode),
+                              _toolTail,
+                              _toolErrTail);
     else if (!wrote)
         error = tr("The par2 tool ended without an error but wrote no par2 file, so nothing "
                    "is posted. Its arguments are probably written for another tool: check "
@@ -4041,6 +4130,9 @@ void PostingJob::_createExtProc()
 //! supervised (_startSupervisedTool).
 void PostingJob::_prepareLegacyProcess(void (PostingJob::*onEnd)(int, QProcess::ExitStatus))
 {
+    _toolPercent = -1; // a new tool, in a queue runtime too: nothing said yet
+    _toolTail.clear();
+    _toolErrTail.clear();
     if (_queueRuntime)
         return;
     if (!_extProc)
@@ -4057,6 +4149,7 @@ void PostingJob::_cleanExtProc()
     delete _extProc;
     _extProc = nullptr;
     _extProcIsPar2 = false;
+    _toolPercent = -1; // over: its last words stay for its failure message
     if (_ngPost->debugFull())
         _log(tr("External process deleted."));
 }
@@ -4674,11 +4767,12 @@ void PostingJob::onExtProcError(QProcess::ProcessError error)
 
 void PostingJob::onExtProcReadyReadStandardOutput()
 {
-    _onToolOutput(_ngPost->debugMode() ? _extProc->readAllStandardOutput() : QByteArray());
+    _onToolOutput(_extProc->readAllStandardOutput());
 }
 
 void PostingJob::_onToolOutput(const QByteArray &output)
 {
+    noteToolOutput(_toolPercent, _toolTail, output); // its progress and last words
     if (_ngPost->debugMode())
         _log(output, false);
     else if (_isActiveJob) {
@@ -4694,6 +4788,7 @@ void PostingJob::onExtProcReadyReadStandardError()
 
 void PostingJob::_onToolErrorOutput(const QByteArray &output)
 {
+    noteToolOutput(_toolPercent, _toolErrTail, output); // parpar's progress is there
     if (_extProcIsPar2 && (_par2Tool == par2::Tool::ParPar)) {
         if (_ngPost->debugMode())
             _log(QString::fromLocal8Bit(output), false);

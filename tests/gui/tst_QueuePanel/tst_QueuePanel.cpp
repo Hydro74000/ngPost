@@ -2698,6 +2698,12 @@ private slots:
         settle();
         QCOMPARE(f.cell(0, QueueTableModel::ProgressColumn), QStringLiteral("PAR2 42 %"));
         QCOMPARE(f.model()->index(0, 0).data(QueueTableModel::PercentRole).toInt(), 42);
+        // Its step over, the next starts from nothing, never from its 100 %.
+        emit f.executor
+            .stepFinished(a, QString(), QStringLiteral("s"), PrepStep::Par2, true, {}, 0);
+        settle();
+        QCOMPARE(f.model()->index(0, 0).data(QueueTableModel::PercentRole).toInt(), -1);
+        QCOMPARE(f.cell(0, QueueTableModel::ProgressColumn), QStringLiteral("PAR2 0 %"));
     }
 
     //! A blocked entry says why in its tooltip, with what its reason holds

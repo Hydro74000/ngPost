@@ -4665,8 +4665,8 @@ Su archivo de configuración activo es:
     </message>
     <message>
         <location line="+16"/>
-        <source>## RAR EXTRA options (the first &apos;a&apos; and &apos;-idp&apos; will be added automatically)</source>
-        <translation>## RAR opciones EXTRA (la primera &apos;a&apos; y &apos;-idp&apos; se añadirán automáticamente)</translation>
+        <source>## RAR EXTRA options (the first &apos;a&apos; will be added automatically)</source>
+        <translation>## RAR opciones EXTRA (la primera &apos;a&apos; se añadirá automáticamente)</translation>
     </message>
     <message>
         <location line="+1"/>

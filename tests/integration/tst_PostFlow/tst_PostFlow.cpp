@@ -2364,8 +2364,10 @@ void TestPostFlow::cli_parity_path_overrides_configured_engine()
     HomeSandbox sandbox;
     const auto root = sandbox.rootPath();
     const auto captured = root + "/arguments";
-    QVERIFY(writeFakeTool(root + "/par2",
-                          "#!/bin/sh\nprintf '%s\\n' \"$@\" > '" + captured + "'\nexit 9\n"));
+    QVERIFY(writeFakeTool(
+        root + "/par2",
+        "#!/bin/sh\nprintf '%s\\n' \"$@\" > '" + captured
+            + "'\necho 'Processing: 40.0%'\necho 'Could not read source.bin'\nexit 9\n"));
     QFile input(root + "/source.bin");
     QVERIFY(input.open(QIODevice::WriteOnly));
     input.write("payload");
@@ -2396,6 +2398,8 @@ void TestPostFlow::cli_parity_path_overrides_configured_engine()
                                out);
     QVERIFY2(code > 0, qPrintable(out));
     QVERIFY2(out.contains("ignored for this run"), qPrintable(out));
+    // its failure says what the tool said, not only its exit code
+    QVERIFY2(out.contains("par2 generation: 9 (Could not read source.bin)"), qPrintable(out));
     QFile args(captured);
     QVERIFY2(args.open(QIODevice::ReadOnly), qPrintable(out));
     const auto text = args.readAll();
