@@ -123,6 +123,7 @@ private:
     int _toolPercent = -1;   //!< the last percentage its running tool printed; -1 none yet
     QByteArray _toolTail;    //!< the end of its tool's output, for its failure message
     QByteArray _toolErrTail; //!< the end of its tool's error output, likewise
+    QStringList _toolArgs;   //!< its tool's arguments: their secrets are masked in its words
 
 #ifdef __USE_TMP_RAM__
     QString _tmpPath; //!< can be overwritten by _ngPost->_ramPath
@@ -442,11 +443,14 @@ public:
     void recordHistoryArticleUnknown(NntpArticle *article, const QString &reason);
 
 #ifdef NGPOST_TESTING
-    //! The last percentage in a tool's output, -1 if none (tests).
-    static int lastPercentForTest(const QByteArray &output);
+    //! How far a tool says it is at the end of what it printed, -1 if it
+    //! does not (tests).
+    static int currentPercentForTest(const QByteArray &tail);
     //! What a tool's output and error output tails say, for its failure
-    //! message (tests).
-    static QString toolSaidForTest(const QByteArray &out, const QByteArray &err = {});
+    //! message, the secrets of @p args masked (tests).
+    static QString toolSaidForTest(const QByteArray &out,
+                                   const QByteArray &err = {},
+                                   const QStringList &args = {});
     static QStringList buildPar2ArgsForTest(const QString &configuredArgs,
                                             bool useParPar,
                                             bool useMultiPar,
@@ -767,6 +771,8 @@ private:
     void _onToolErrorOutput(const QByteArray &output);
     void _terminateExternalProcess();
     void _cleanExtProc();
+    //! @p error, with what its tool last said when it said something.
+    QString _withToolWords(const QString &error) const;
     void _createExtProc();
     void _prepareLegacyProcess(void (PostingJob::*onEnd)(int, QProcess::ExitStatus));
     PostHistoryService *_recordHistoryArticleEnd(NntpArticle *article,

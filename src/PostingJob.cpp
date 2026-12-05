@@ -66,23 +66,9 @@ bool toolOver(ToolState state)
         || state == ToolState::Exited || state == ToolState::Unproven;
 }
 
-//! The last percentage a tool printed in @p output, -1 if none: rar and
-//! par2cmdline print "  57%", parpar "Calculating :  57.31%".
-int lastPercent(const QByteArray &output)
-{
-    static const QRegularExpression percent(QStringLiteral("(\\d{1,3})(?:[.,]\\d+)?\\s*%"));
-    int last = -1;
-    for (auto it = percent.globalMatch(QString::fromLocal8Bit(output)); it.hasNext();) {
-        const int value = it.next().captured(1).toInt();
-        if (value <= 100)
-            last = value;
-    }
-    return last;
-}
-
-//! The last lines of @p tail as a terminal shows them (rar and 7-Zip redraw
-//! their progress with backspaces), without the lines of its progress.
-QString lastWords(const QByteArray &tail)
+//! @p tail as a terminal shows it, line by line: rar and 7-Zip redraw their
+//! progress with backspaces, par2cmdline and ParPar with carriage returns.
+QStringList shownLines(const QByteArray &tail)
 {
     QString shown;
     for (const QChar c : QString::fromLocal8Bit(tail)) {
@@ -92,39 +78,76 @@ QString lastWords(const QByteArray &tail)
                  && shown.back() != QLatin1Char('\r'))
             shown.chop(1);
     }
-    // a progress line ends with its percentage: "  57%", "12%  57%", "Calculating :  40.00%"
-    static const QRegularExpression progressLine(QStringLiteral("\\d(?:[.,]\\d+)?\\s*%$"));
+    static const QRegularExpression lineEnd(QStringLiteral("[\\r\\n]"));
+    return shown.split(lineEnd, Qt::SkipEmptyParts);
+}
+
+//! The percentage a progress line of a tool shows, -1 for another line. It
+//! starts with it (7-Zip " 57% + name") or ends with it (rar "Adding name  57%",
+//! par2cmdline "Processing: 57.0%", ParPar "Calculating :  57.00%"): a
+//! percentage in a file name is not one.
+int percentOf(const QString &line)
+{
+    static const QRegularExpression leading(QStringLiteral("^\\s*(\\d{1,3})(?:[.,]\\d+)?\\s*%"));
+    static const QRegularExpression trailing(QStringLiteral("(\\d{1,3})(?:[.,]\\d+)?\\s*%\\s*$"));
+    QRegularExpressionMatch match = leading.match(line);
+    if (!match.hasMatch())
+        match = trailing.match(line);
+    return match.hasMatch() ? match.captured(1).toInt() : -1;
+}
+
+//! How far a tool says it is at the end of @p tail, what it printed so far on
+//! one stream: its last line, -1 when that line is no progress. A percentage
+//! printed in two reads is read whole.
+int currentPercent(const QByteArray &tail)
+{
+    const QStringList lines = shownLines(tail);
+    for (auto line = lines.crbegin(); line != lines.crend(); ++line) {
+        if (line->trimmed().isEmpty())
+            continue; // 7-Zip blanks its line before the next
+        const int percent = percentOf(*line);
+        return percent <= 100 ? percent : -1;
+    }
+    return -1;
+}
+
+//! The last words of @p tail, its secrets masked: its last line, and the one
+//! before when both fit, without the lines of its progress. The last line
+//! goes first: the cause is there, after a long path maybe.
+QString lastWords(const QByteArray &tail, const QStringList &args)
+{
     QStringList said;
-    for (const QString &raw : shown.split(QRegularExpression(QStringLiteral("[\\r\\n]")))) {
-        const QString line = raw.simplified();
-        if (!line.isEmpty() && !progressLine.match(line).hasMatch())
+    for (const QString &raw : shownLines(tail)) {
+        const QString line = SecretMasker::maskedText(raw, args).simplified();
+        if (!line.isEmpty() && percentOf(line) < 0)
             said << line;
     }
-    const QString last = said.mid(std::max<qsizetype>(0, said.size() - 2))
-                             .join(QStringLiteral(" / "));
-    return last.size() > 300 ? last.left(297) + QStringLiteral("...") : last;
+    if (said.isEmpty())
+        return {};
+    constexpr qsizetype kMax = 300;
+    const QString &last = said.last();
+    if (last.size() > kMax)
+        return QStringLiteral("...") + last.right(kMax - 3);
+    const QString both = said.size() > 1 ? said.at(said.size() - 2) + QStringLiteral(" / ") + last
+                                         : last;
+    return both.size() > kMax ? last : both;
 }
 
 //! What a tool said before it failed, for a failure message more telling than
 //! an exit code: its error output's last words, else its output's.
-QString toolSaid(const QByteArray &out, const QByteArray &err)
+QString toolSaid(const QByteArray &out, const QByteArray &err, const QStringList &args)
 {
-    const QString said = lastWords(err);
-    return said.isEmpty() ? lastWords(out) : said;
-}
-
-//! @p error, with what the tool said before it failed when it said something.
-QString withToolWords(const QString &error, const QByteArray &out, const QByteArray &err)
-{
-    const QString said = toolSaid(out, err);
-    return said.isEmpty() ? error : QStringLiteral("%1 (%2)").arg(error, said);
+    const QString said = lastWords(err, args);
+    return said.isEmpty() ? lastWords(out, args) : said;
 }
 
 //! 7-Zip prints its progress, read for the queue, only on a terminal unless
 //! told: -bsp1, when its arguments choose no stream for it.
 void askProgress(QStringList &args)
 {
-    const auto chosen = [](const QString &arg) { return arg.startsWith(QLatin1String("-bsp")); };
+    const auto chosen = [](const QString &arg) {
+        return arg.startsWith(QLatin1String("-bsp"), Qt::CaseInsensitive); // as 7-Zip reads it
+    };
     if (std::none_of(args.cbegin(), args.cend(), chosen))
         args << QStringLiteral("-bsp1");
 }
@@ -132,11 +155,11 @@ void askProgress(QStringList &args)
 //! A tool's output, kept for its progress and the end of what it said.
 void noteToolOutput(int &percent, QByteArray &tail, const QByteArray &output)
 {
-    if (const int value = lastPercent(output); value >= 0)
-        percent = value;
     tail += output;
     if (tail.size() > 2048)
         tail = tail.right(2048);
+    if (const int value = currentPercent(tail); value >= 0)
+        percent = value;
 }
 } // namespace
 
@@ -331,14 +354,16 @@ QStringList buildPar2Args(const QString &configuredArgs,
 } // namespace
 
 #ifdef NGPOST_TESTING
-int PostingJob::lastPercentForTest(const QByteArray &output)
+int PostingJob::currentPercentForTest(const QByteArray &tail)
 {
-    return lastPercent(output);
+    return currentPercent(tail);
 }
 
-QString PostingJob::toolSaidForTest(const QByteArray &out, const QByteArray &err)
+QString PostingJob::toolSaidForTest(const QByteArray &out,
+                                    const QByteArray &err,
+                                    const QStringList &args)
 {
-    return toolSaid(out, err);
+    return toolSaid(out, err, args);
 }
 
 QStringList PostingJob::buildPar2ArgsForTest(const QString &configuredArgs,
@@ -3868,6 +3893,7 @@ bool PostingJob::startCompressFiles(const QString &cmdRar,
         _log(QString("%1...\n").arg(tr("Compressing files")));
     _limitProcDisplay = false;
     _extProcIsPar2 = false;
+    _toolArgs = args; // its secrets, masked in what it prints
     if (_queueRuntime)
         return _startSupervisedTool(cmdRar, args);
     _extProc->start(cmdRar, args);
@@ -3913,9 +3939,7 @@ void PostingJob::onCompressionFinished(int exitCode, QProcess::ExitStatus exitSt
             error = queue::stepError(queue::kStepStoreFailed,
                                      QStringLiteral("source move not recorded"));
         } else if (failed) {
-            error = withToolWords(tr("Error during compression: %1").arg(exitCode),
-                                  _toolTail,
-                                  _toolErrTail);
+            error = _withToolWords(tr("Error during compression: %1").arg(exitCode));
             _error(error);
             if (const QString full = _outOfSpaceError(); !full.isEmpty())
                 error = full; // told before its partial files go (review 66b.1)
@@ -3927,9 +3951,7 @@ void PostingJob::onCompressionFinished(int exitCode, QProcess::ExitStatus exitSt
         return;
     }
     if (failed) {
-        _error(withToolWords(tr("Error during compression: %1").arg(exitCode),
-                             _toolTail,
-                             _toolErrTail));
+        _error(_withToolWords(tr("Error during compression: %1").arg(exitCode)));
         _cleanCompressDir();
         _abortBeforeTransfer();
     } else {
@@ -4074,9 +4096,7 @@ void PostingJob::onGenPar2Finished(int exitCode, QProcess::ExitStatus exitStatus
     const bool failed = exitCode != 0 || exitStatus != QProcess::NormalExit;
     QString error;
     if (failed)
-        error = withToolWords(tr("Error during par2 generation: %1").arg(exitCode),
-                              _toolTail,
-                              _toolErrTail);
+        error = _withToolWords(tr("Error during par2 generation: %1").arg(exitCode));
     else if (!wrote)
         error = tr("The par2 tool ended without an error but wrote no par2 file, so nothing "
                    "is posted. Its arguments are probably written for another tool: check "
@@ -4133,6 +4153,7 @@ void PostingJob::_prepareLegacyProcess(void (PostingJob::*onEnd)(int, QProcess::
     _toolPercent = -1; // a new tool, in a queue runtime too: nothing said yet
     _toolTail.clear();
     _toolErrTail.clear();
+    _toolArgs.clear();
     if (_queueRuntime)
         return;
     if (!_extProc)
@@ -4142,6 +4163,12 @@ void PostingJob::_prepareLegacyProcess(void (PostingJob::*onEnd)(int, QProcess::
             this,
             onEnd,
             Qt::QueuedConnection);
+}
+
+QString PostingJob::_withToolWords(const QString &error) const
+{
+    const QString said = toolSaid(_toolTail, _toolErrTail, _toolArgs);
+    return said.isEmpty() ? error : QStringLiteral("%1 (%2)").arg(error, said);
 }
 
 void PostingJob::_cleanExtProc()
@@ -4773,8 +4800,8 @@ void PostingJob::onExtProcReadyReadStandardOutput()
 void PostingJob::_onToolOutput(const QByteArray &output)
 {
     noteToolOutput(_toolPercent, _toolTail, output); // its progress and last words
-    if (_ngPost->debugMode())
-        _log(output, false);
+    if (_ngPost->debugMode()) // what it prints may repeat its password (7-Zip does)
+        _log(SecretMasker::maskedText(QString::fromLocal8Bit(output), _toolArgs), false);
     else if (_isActiveJob) {
         if (!_limitProcDisplay || ++_nbProcDisp % 42 == 0)
             _log("*", false);
@@ -4799,7 +4826,7 @@ void PostingJob::_onToolErrorOutput(const QByteArray &output)
         return;
     }
 
-    _error(QString::fromLocal8Bit(output));
+    _error(SecretMasker::maskedText(QString::fromLocal8Bit(output), _toolArgs));
 }
 
 bool PostingJob::_checkTmpFolder() const

@@ -33,6 +33,10 @@ QString maskedArg(QString const &arg);
 //! maskedArg() over \a args, joined the way a command line reads. Use this
 //! instead of QStringList::join() for anything that reaches a log.
 QString maskedArgs(QStringList const &args);
+
+//! \a text with every secret \a args carry replaced by mask(): what a tool
+//! prints may repeat one of its arguments (7z does, on a duplicate -p).
+QString maskedText(QString text, QStringList const &args);
 }
 
 #endif // SECRETMASKER_H
