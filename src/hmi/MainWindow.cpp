@@ -1280,7 +1280,7 @@ int MainWindow::_startupIdOf(int tabIndex) const
 {
     if (tabIndex < 0)
         return -1;
-    if (_queueTab && tabIndex == _ui->postTabWidget->indexOf(_queueTab))
+    if (tabIndex == _ui->postTabWidget->indexOf(_startupQueueTab())) // -1 for none
         return kQueueStartupId;
     if (tabIndex == _fixedTab(FixedTab::Quick))
         return kQuickStartupId;
@@ -1295,9 +1295,14 @@ int MainWindow::_startupTabIndex() const
     case kQuickStartupId: return _fixedTab(FixedTab::Quick);
     case kAutoStartupId: return _fixedTab(FixedTab::Auto);
     case kHistoryStartupId: return _fixedTab(FixedTab::History);
-    case kQueueStartupId: return _queueTab ? _ui->postTabWidget->indexOf(_queueTab) : -1;
+    case kQueueStartupId: return _ui->postTabWidget->indexOf(_startupQueueTab());
     default: return -1;
     }
+}
+
+QWidget *MainWindow::_startupQueueTab() const
+{
+    return (_ngPost && _ngPost->queueEngineEnabled()) ? _queueTab : nullptr;
 }
 
 void MainWindow::_applyStartupTab()

@@ -306,6 +306,8 @@ private slots:
     void a_blocked_post_says_why_and_is_tried_again();
     void a_restored_queue_asks_in_the_drawer_data();
     void a_restored_queue_asks_in_the_drawer();
+    void a_restored_queue_comes_before_the_pinned_tab_data();
+    void a_restored_queue_comes_before_the_pinned_tab();
     //! A stop signal or the end of the session: Qt then closes the windows,
     //! which must not ask whether to quit while a post is being sent.
     void stop_request_closes_a_posting_window_without_asking();
@@ -2742,6 +2744,17 @@ void pickStartupEntry(MainWindow *window, int tabIndex)
 
 //! Whether that entry is ticked in the context menu of \a tabIndex -- false
 //! too when the entry is not there at all, which no caller expects.
+//! The tab's menu offers "Open this tab on startup".
+bool hasStartupEntry(MainWindow *window, int tabIndex)
+{
+    QMenu menu;
+    window->fillTabContextMenuForTest(menu, tabIndex);
+    for (const QAction *action : menu.actions())
+        if (action->text() == QLatin1String("Open this tab on startup"))
+            return true;
+    return false;
+}
+
 bool startupEntryIsTicked(MainWindow *window, int tabIndex)
 {
     QMenu menu;
@@ -3006,6 +3019,39 @@ void TestMainWindow::pinned_startup_tab_opens_on_the_next_start()
             QVERIFY(!startupEntryIsTicked(window, quickAt()));
         QSettings guiSettings(guiSettingsPath(), QSettings::IniFormat);
         QCOMPARE(guiSettings.value(QStringLiteral("MainWindow/startupTab")).toInt(), savedId);
+    }
+
+    // The queue preview (NGPOST_QUEUE_PREVIEW) without the queue engine: its
+    // tab is no queue tab to open at startup. Id 3 opens Quick Post, with
+    // nothing in bold or ticked, and stays saved (design 154).
+    if (!queueTabs()) {
+        {
+            QSettings guiSettings(guiSettingsPath(), QSettings::IniFormat);
+            guiSettings.setValue(QStringLiteral("MainWindow/startupTab"), 3);
+        }
+        qputenv("NGPOST_QUEUE_PREVIEW", "1");
+        const auto unsetPreview = qScopeGuard([] { qunsetenv("NGPOST_QUEUE_PREVIEW"); });
+        NgPost ngPost(argc, argv);
+        const QString parseError = ngPost.parseDefaultConfig();
+        QVERIFY2(parseError.isEmpty(), qPrintable(parseError));
+        MainWindow *window = ngPost.mainWindowForTest();
+        QVERIFY(window);
+        window->init(&ngPost);
+
+        auto *tabs = window->findChild<QTabWidget *>(QStringLiteral("postTabWidget"));
+        QVERIFY(tabs);
+        auto *tabBar = qobject_cast<StartupTabBar *>(tabs->tabBar());
+        QVERIFY(tabBar);
+        QVERIFY(window->queueTab());
+        QCOMPARE(tabs->indexOf(window->queueTab()), 0);
+        const int quick = quickAt() + 1; // after the preview's tab
+        QCOMPARE(tabs->currentIndex(), quick);
+        QCOMPARE(tabBar->startupTab(), -1);
+        QVERIFY(!hasStartupEntry(window, 0)); // not offered at all
+        QVERIFY(hasStartupEntry(window, quick));
+        QVERIFY(!startupEntryIsTicked(window, quick));
+        QSettings guiSettings(guiSettingsPath(), QSettings::IniFormat);
+        QCOMPARE(guiSettings.value(QStringLiteral("MainWindow/startupTab")).toInt(), 3);
     }
 
     // A value pointing at no fixed tab (an old setting, a hand edited file)
@@ -5900,6 +5946,45 @@ void TestMainWindow::a_blocked_post_says_why_and_is_tried_again()
     QVERIFY(!retryOffered);
 }
 
+namespace
+{
+//! An earlier session: two posts queued, the queue paused before anything
+//! starts, then gone without closing anything. Empty when it went so.
+QString leaveTwoPausedPosts(const QString &root, const QString &conf)
+{
+    QFile file(PathHelper::configFilePath());
+    if (!file.open(QIODevice::WriteOnly | QIODevice::Text))
+        return QStringLiteral("could not write %1").arg(file.fileName());
+    file.write(conf.toUtf8());
+    file.close();
+    int argc = 1;
+    QByteArray arg0("tst_MainWindow");
+    char *argv[] = { arg0.data(), nullptr };
+    auto earlier = std::make_unique<NgPost>(argc, argv);
+    if (const QString error = earlier->parseDefaultConfig(); !error.isEmpty())
+        return error;
+    for (int i = 0; i < 2; ++i) {
+        const QString path = root + QString("/restored-%1.bin").arg(i);
+        QFile source(path);
+        if (!source.open(QIODevice::WriteOnly))
+            return QStringLiteral("could not write %1").arg(path);
+        source.write(QByteArray(64000, char('r' + i)));
+        source.close();
+        PostingJobOptions options;
+        options.files = { QFileInfo(path) };
+        options.inputPaths = { path };
+        options.nzbFilePath = root + QString("/restored-%1.nzb").arg(i);
+        options.grpList = { "alt.binaries.test" };
+        options.from = "poster@example.invalid";
+        options.articleSizeBytes = 16384;
+        if (!earlier->admitPost(options, queue::Origin::Cli).accepted)
+            return QStringLiteral("%1 was not queued").arg(path);
+        earlier->postQueue()->setPaused(true); // before anything starts
+    }
+    return QString();
+}
+} // namespace
+
 void TestMainWindow::a_restored_queue_asks_in_the_drawer_data()
 {
     QTest::addColumn<QString>("answer");
@@ -5929,32 +6014,8 @@ void TestMainWindow::a_restored_queue_asks_in_the_drawer()
     int argc = 1;
     QByteArray arg0("tst_MainWindow");
     char *argv[] = { arg0.data(), nullptr };
-    {
-        // An earlier session: two posts queued, the queue paused, then gone
-        // without closing anything.
-        QFile file(PathHelper::configFilePath());
-        QVERIFY(file.open(QIODevice::WriteOnly | QIODevice::Text));
-        file.write(conf.toUtf8());
-        file.close();
-        auto earlier = std::make_unique<NgPost>(argc, argv);
-        QVERIFY(earlier->parseDefaultConfig().isEmpty());
-        for (int i = 0; i < 2; ++i) {
-            const QString path = root + QString("/restored-%1.bin").arg(i);
-            QFile source(path);
-            QVERIFY(source.open(QIODevice::WriteOnly));
-            source.write(QByteArray(64000, char('r' + i)));
-            source.close();
-            PostingJobOptions options;
-            options.files = { QFileInfo(path) };
-            options.inputPaths = { path };
-            options.nzbFilePath = root + QString("/restored-%1.nzb").arg(i);
-            options.grpList = { "alt.binaries.test" };
-            options.from = "poster@example.invalid";
-            options.articleSizeBytes = 16384;
-            QVERIFY(earlier->admitPost(options, queue::Origin::Cli).accepted);
-            earlier->postQueue()->setPaused(true); // before anything starts
-        }
-    }
+    const QString left = leaveTwoPausedPosts(root, conf);
+    QVERIFY2(left.isEmpty(), qPrintable(left));
     NgPost ngPost(argc, argv);
     QString error;
     auto *window = bootWindow(ngPost, conf, &error);
@@ -6011,6 +6072,64 @@ void TestMainWindow::a_restored_queue_asks_in_the_drawer()
         }
     }
     queue->setPaused(true); // nothing more is sent before the end
+}
+
+void TestMainWindow::a_restored_queue_comes_before_the_pinned_tab_data()
+{
+    QTest::addColumn<int>("savedId");
+    QTest::newRow("auto") << 1;
+    QTest::newRow("history") << 2;
+}
+
+// Posts restored from an earlier session wait for a decision: the Queue tab is
+// in front at startup, whichever tab is pinned, and the pin stays (design 154).
+void TestMainWindow::a_restored_queue_comes_before_the_pinned_tab()
+{
+    if (qEnvironmentVariable("NGPOST_QUEUE_ENGINE") != QLatin1String("1"))
+        QSKIP("only the queue engine restores what an earlier session left");
+    QFETCH(int, savedId);
+    HomeSandbox sandbox;
+    ngpost::tests::MockNntpServer mock;
+    QVERIFY(mock.start({ "--slow-mode-ms", "150" }));
+    const auto root = sandbox.rootPath();
+    const QString conf = QString("GROUPS = alt.binaries.test\nthread = 1\nnzbPath = %1\n"
+                                 "[server]\nhost = 127.0.0.1\nport = %2\nssl = false\n"
+                                 "connection = 1\n")
+                             .arg(root)
+                             .arg(mock.port());
+    const QString left = leaveTwoPausedPosts(root, conf);
+    QVERIFY2(left.isEmpty(), qPrintable(left));
+    {
+        QSettings guiSettings(guiSettingsPath(), QSettings::IniFormat);
+        guiSettings.setValue(QStringLiteral("MainWindow/startupTab"), savedId);
+    }
+    int argc = 1;
+    QByteArray arg0("tst_MainWindow");
+    char *argv[] = { arg0.data(), nullptr };
+    NgPost ngPost(argc, argv);
+    const QString parseError = ngPost.parseDefaultConfig();
+    QVERIFY2(parseError.isEmpty(), qPrintable(parseError));
+    // Restored before the window is built, as at a real start.
+    ngPost.restorePersistedQueueForTest(true);
+    MainWindow *window = ngPost.mainWindowForTest();
+    QVERIFY(window);
+    window->init(&ngPost);
+    window->show();
+
+    auto *tabs = window->findChild<QTabWidget *>(QStringLiteral("postTabWidget"));
+    QVERIFY(tabs);
+    auto *tabBar = qobject_cast<StartupTabBar *>(tabs->tabBar());
+    QVERIFY(tabBar);
+    QVERIFY(window->queuePanel());
+    QCOMPARE(tabs->currentWidget(), window->queueTab());
+    QTRY_VERIFY_WITH_TIMEOUT(window->queuePanel()->restoreBanner()->isVisible(), 5000);
+    const int pinned = savedId == 1 ? autoAt() : historyAt();
+    QCOMPARE(tabBar->startupTab(), pinned); // still in bold
+    QVERIFY(startupEntryIsTicked(window, pinned));
+    QVERIFY(!startupEntryIsTicked(window, 0));
+    QSettings guiSettings(guiSettingsPath(), QSettings::IniFormat);
+    QCOMPARE(guiSettings.value(QStringLiteral("MainWindow/startupTab")).toInt(), savedId);
+    ngPost.postQueue()->setPaused(true); // nothing is sent before the end
 }
 
 void TestMainWindow::closing_follows_queue_keep_on_close_data()
@@ -6473,11 +6592,15 @@ void TestMainWindow::a_queued_post_leaves_its_tab_and_opens_again()
     QCOMPARE(order.size(), 2);
     QTRY_VERIFY_WITH_TIMEOUT(mock.receivedArticles().size() > 1, 20000);
 
-    // "Open": its own tab back, following its transfer.
+    // "Open": its own tab back, following its transfer, at the end of the
+    // bar, after the Quick Post tabs already there (design 154).
+    QPointer<PostingWidget> extra = window->addNewQuickTab();
+    QCOMPARE(tabs->indexOf(extra), tabs->count() - 1);
     QueuePanel *panel = window->queuePanel();
     panel->selectPosts({ order.first() });
     panel->trigger(QueuePanel::Command::Edit);
-    QVERIFY(tabs->indexOf(first) >= 0);
+    QCOMPARE(tabs->indexOf(first), tabs->count() - 1);
+    QVERIFY(tabs->indexOf(extra) >= 0 && tabs->indexOf(extra) < tabs->indexOf(first));
     QCOMPARE(tabs->currentWidget(), first.data());
     QVERIFY(first->isPosting());
     // Closed again: out of the bar, the post goes on, no question.
@@ -6520,6 +6643,8 @@ void TestMainWindow::a_queued_post_leaves_its_tab_and_opens_again()
             ->remove({ order.first() }, queue::RemovePolicy::Default, ngPost.postQueue()->view())
             .ok());
     QTRY_VERIFY_WITH_TIMEOUT(first && tabs->indexOf(first) >= 0 && first->canSubmit(), 20000);
+    QCOMPARE(tabs->indexOf(first), tabs->count() - 1); // at the end again
+    QVERIFY(tabs->indexOf(extra) >= 0);
     QTRY_VERIFY_WITH_TIMEOUT(!ngPost.postQueue()->find(order.last()), 30000);
     QTRY_VERIFY_WITH_TIMEOUT(second.isNull(), 5000);
     ngPost.postQueue()->setPaused(true); // nothing more is sent before the end

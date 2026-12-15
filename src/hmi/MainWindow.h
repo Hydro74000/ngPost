@@ -535,6 +535,9 @@ private:
     //! Where the startup tab is, -1 when none is picked or it is not there
     //! (the queue tab without the queue engine).
     int _startupTabIndex() const;
+    //! The queue tab when it can open at startup: only with the queue engine,
+    //! never the preview's (NGPOST_QUEUE_PREVIEW) alone.
+    QWidget *_startupQueueTab() const;
     PostingWidget *_getPostWidget(int tabIndex) const;
     int _getPostWidgetIndex(PostingWidget *postWidget) const;
     //! Every posting tab, the default one included, in visual order.
