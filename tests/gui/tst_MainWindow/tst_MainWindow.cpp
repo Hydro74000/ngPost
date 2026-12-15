@@ -612,10 +612,25 @@ private slots:
 
 namespace
 {
-//! The queue engine adds its pinned "Queue" tab to the bar (lot C7a.6).
+//! The queue engine adds its "Queue" tab, first in the bar (lot C7a.6, design 154).
 int queueTabs()
 {
     return qEnvironmentVariable("NGPOST_QUEUE_ENGINE") == QLatin1String("1") ? 1 : 0;
+}
+
+//! Where the fixed tabs are: after the queue tab, first in the bar with the
+//! queue engine (design 154).
+int historyAt()
+{
+    return queueTabs();
+}
+int autoAt()
+{
+    return 1 + queueTabs();
+}
+int quickAt()
+{
+    return 2 + queueTabs();
 }
 
 //! The queue engine: a queued post's tab back in the bar, as "Open" does.
@@ -959,7 +974,7 @@ void TestMainWindow::post_info_row_exposes_a_checkbox_and_its_button()
 
     auto *tabs = window->findChild<QTabWidget *>(QStringLiteral("postTabWidget"));
     QVERIFY(tabs);
-    QWidget *quickTab = tabs->widget(2);
+    QWidget *quickTab = tabs->widget(quickAt());
     QVERIFY(quickTab);
 
     // One discreet checkbox on the tab, everything else behind a button
@@ -1017,7 +1032,7 @@ void TestMainWindow::post_info_stays_on_across_tabs_and_posts()
     };
 
     // the first tab
-    auto *first = boxOf(tabs->widget(2));
+    auto *first = boxOf(tabs->widget(quickAt()));
     QVERIFY(first);
     QVERIFY2(first->isChecked(), "a configured model should tick the box on its own");
 
@@ -1528,8 +1543,8 @@ void TestMainWindow::save_config_persists_rar_max_and_par2_pct()
 
     auto *tabs = window->findChild<QTabWidget *>(QStringLiteral("postTabWidget"));
     QVERIFY2(tabs, "postTabWidget not found");
-    tabs->setCurrentIndex(0);
-    QWidget *quickTab = tabs->widget(2);
+    tabs->setCurrentIndex(historyAt());
+    QWidget *quickTab = tabs->widget(quickAt());
     QVERIFY(quickTab);
 
     auto *redundancy = quickTab->findChild<QSpinBox *>(QStringLiteral("redundancySB"));
@@ -1853,7 +1868,7 @@ void TestMainWindow::posting_tab_lines_are_in_the_new_order()
 
     auto *tabs = window->findChild<QTabWidget *>(QStringLiteral("postTabWidget"));
     QVERIFY2(tabs, "postTabWidget not found");
-    QWidget *quickTab = tabs->widget(2);
+    QWidget *quickTab = tabs->widget(quickAt());
     QVERIFY(quickTab);
 
     auto *column = quickTab->findChild<QVBoxLayout *>(QStringLiteral("verticalLayout"));
@@ -2089,7 +2104,7 @@ void TestMainWindow::greyed_controls_say_what_they_need()
 
     auto *tabs = window->findChild<QTabWidget *>(QStringLiteral("postTabWidget"));
     QVERIFY(tabs);
-    QWidget *quickTab = tabs->widget(2);
+    QWidget *quickTab = tabs->widget(quickAt());
     QVERIFY(quickTab);
 
     auto *compress = quickTab->findChild<QCheckBox *>(QStringLiteral("compressCB"));
@@ -2170,7 +2185,7 @@ void TestMainWindow::uncompressed_post_announces_no_password()
 
     auto *tabs = window->findChild<QTabWidget *>(QStringLiteral("postTabWidget"));
     QVERIFY(tabs);
-    auto *quickTab = qobject_cast<PostingWidget *>(tabs->widget(2));
+    auto *quickTab = qobject_cast<PostingWidget *>(tabs->widget(quickAt()));
     QVERIFY(quickTab);
     auto *compress = quickTab->findChild<QCheckBox *>(QStringLiteral("compressCB"));
     auto *nzbPass = quickTab->findChild<QCheckBox *>(QStringLiteral("nzbPassCB"));
@@ -2203,7 +2218,7 @@ void TestMainWindow::state_tooltips_survive_a_language_change()
 
     auto *tabs = window->findChild<QTabWidget *>(QStringLiteral("postTabWidget"));
     QVERIFY(tabs);
-    auto *quickTab = qobject_cast<PostingWidget *>(tabs->widget(2));
+    auto *quickTab = qobject_cast<PostingWidget *>(tabs->widget(quickAt()));
     QVERIFY(quickTab);
 
     auto *compress = quickTab->findChild<QCheckBox *>(QStringLiteral("compressCB"));
@@ -2237,7 +2252,7 @@ void TestMainWindow::auto_post_tab_greys_the_same_controls_as_a_posting_tab()
 
     auto *tabs = window->findChild<QTabWidget *>(QStringLiteral("postTabWidget"));
     QVERIFY(tabs);
-    QWidget *autoTab = tabs->widget(1);
+    QWidget *autoTab = tabs->widget(autoAt());
     QVERIFY(autoTab);
 
     // The paths and the volume size are gone from here too: one dialog owns them.
@@ -2282,7 +2297,7 @@ void TestMainWindow::default_archive_password_still_reaches_the_posting_tabs()
 
     auto *tabs = window->findChild<QTabWidget *>(QStringLiteral("postTabWidget"));
     QVERIFY(tabs);
-    QWidget *quickTab = tabs->widget(2);
+    QWidget *quickTab = tabs->widget(quickAt());
     QVERIFY(quickTab);
     auto *nzbPassEdit = quickTab->findChild<QLineEdit *>(QStringLiteral("nzbPassEdit"));
     QVERIFY(nzbPassEdit);
@@ -2332,7 +2347,7 @@ void TestMainWindow::default_quick_post_reset_restores_the_configured_packing()
 
     auto *tabs = window->findChild<QTabWidget *>(QStringLiteral("postTabWidget"));
     QVERIFY(tabs);
-    auto *quick = qobject_cast<PostingWidget *>(tabs->widget(2));
+    auto *quick = qobject_cast<PostingWidget *>(tabs->widget(quickAt()));
     QVERIFY(quick);
     auto *compress = quick->findChild<QCheckBox *>(QStringLiteral("compressCB"));
     auto *par2 = quick->findChild<QCheckBox *>(QStringLiteral("par2CB"));
@@ -2422,9 +2437,9 @@ void TestMainWindow::auto_posting_chooses_the_archive_password()
     files->addItem(source.fileName());
     QVERIFY(QMetaObject::invokeMethod(automatic, "onGenQuickPosts"));
     auto *tabs = window->findChild<QTabWidget *>(QStringLiteral("postTabWidget"));
-    // The last post tab: before the queue tab, with the queue engine.
-    auto *post = qobject_cast<PostingWidget *>(tabs->widget(tabs->count() - 1 - queueTabs()));
-    QVERIFY(post && post != tabs->widget(2));
+    // The last post tab: at the end of the bar.
+    auto *post = qobject_cast<PostingWidget *>(tabs->widget(tabs->count() - 1));
+    QVERIFY(post && post != tabs->widget(quickAt()));
     auto *passCB = post->findChild<QCheckBox *>(QStringLiteral("nzbPassCB"));
     QString const pass = post->findChild<QLineEdit *>(QStringLiteral("nzbPassEdit"))->text();
     // The same password reaches a monitored file.
@@ -2512,7 +2527,7 @@ void TestMainWindow::auto_posting_password_choice_is_saved_from_any_tab()
     // The user picks "none", then saves with Quick Post #1 in front.
     choice->setCurrentIndex(0);
     emit choice->activated(0);
-    window->findChild<QTabWidget *>(QStringLiteral("postTabWidget"))->setCurrentIndex(2);
+    window->findChild<QTabWidget *>(QStringLiteral("postTabWidget"))->setCurrentIndex(quickAt());
     ngPost.saveConfig();
     QFile conf(PathHelper::configFilePath());
     QVERIFY(conf.open(QIODevice::ReadOnly | QIODevice::Text));
@@ -2602,7 +2617,7 @@ void TestMainWindow::keep_archives_default_is_owned_by_the_dialog()
 
     auto *tabs = window->findChild<QTabWidget *>(QStringLiteral("postTabWidget"));
     QVERIFY(tabs);
-    QWidget *quickTab = tabs->widget(2);
+    QWidget *quickTab = tabs->widget(quickAt());
     QVERIFY(quickTab);
     auto *keepRar = quickTab->findChild<QCheckBox *>(QStringLiteral("keepRarCB"));
     QVERIFY(keepRar);
@@ -2856,31 +2871,34 @@ void TestMainWindow::startup_tab_is_the_quick_post_until_one_is_pinned()
 
     // Nothing pinned: the quick post tab, and no title in bold.
     QCOMPARE(window->startupTabForTest(), -1);
-    QCOMPARE(tabs->currentIndex(), 2);
+    QCOMPARE(tabs->currentIndex(), quickAt());
     QCOMPARE(tabBar->startupTab(), -1);
 
+    // The queue tab first, with the queue engine (design 154).
     QCOMPARE(tabs->count(), 3 + queueTabs());
-    QVERIFY(tabs->widget(0)->findChild<QTableWidget *>("historyTable"));
-    QVERIFY(qobject_cast<AutoPostWidget *>(tabs->widget(1)));
-    auto *quick = qobject_cast<PostingWidget *>(tabs->widget(2));
+    if (queueTabs())
+        QCOMPARE(tabs->widget(0), window->queueTab());
+    QVERIFY(tabs->widget(historyAt())->findChild<QTableWidget *>("historyTable"));
+    QVERIFY(qobject_cast<AutoPostWidget *>(tabs->widget(autoAt())));
+    auto *quick = qobject_cast<PostingWidget *>(tabs->widget(quickAt()));
     QVERIFY(quick);
     QCOMPARE(quick->jobNumber(), 1u);
     for (const QString &language : ngPost.languages()) {
         ngPost.changeLanguage(language);
         QCoreApplication::processEvents();
-        QCOMPARE(tabs->tabText(0), QCoreApplication::translate("MainWindow", "History"));
-        QCOMPARE(tabs->tabText(1), ngPost.folderMonitoringName());
-        QCOMPARE(tabs->tabText(2), QString("%1 #1").arg(ngPost.quickJobName()));
+        QCOMPARE(tabs->tabText(historyAt()), QCoreApplication::translate("MainWindow", "History"));
+        QCOMPARE(tabs->tabText(autoAt()), ngPost.folderMonitoringName());
+        QCOMPARE(tabs->tabText(quickAt()), QString("%1 #1").arg(ngPost.quickJobName()));
         QCOMPARE(tabs->currentWidget(), quick);
     }
-    // Fixed tabs must stay open, including Quick Post now at index 2.
-    for (int index = 0; index < 3; ++index)
+    // Fixed tabs must stay open, the queue tab and Quick Post #1 included.
+    for (int index = 0; index < 3 + queueTabs(); ++index)
         QVERIFY(QMetaObject::invokeMethod(tabBar, "tabCloseRequested", Q_ARG(int, index)));
     QCOMPARE(tabs->count(), 3 + queueTabs());
     QCOMPARE(tabs->currentWidget(), quick);
 
-    // The three fixed tabs offer the option, unticked...
-    for (int tabIndex = 0; tabIndex < 3; ++tabIndex) {
+    // The three fixed tabs, and the queue tab, offer the option, unticked...
+    for (int tabIndex = 0; tabIndex < 3 + queueTabs(); ++tabIndex) {
         QMenu menu;
         window->fillTabContextMenuForTest(menu, tabIndex);
         QAction *startup = menu.actions().value(0);
@@ -2901,30 +2919,44 @@ void TestMainWindow::startup_tab_is_the_quick_post_until_one_is_pinned()
 
     // Pin the history tab: bold right away, saved right away, and the user is
     // left on the tab they were reading.
-    pickStartupEntry(window, 0);
-    QCOMPARE(window->startupTabForTest(), 0);
-    QCOMPARE(tabBar->startupTab(), 0);
-    QCOMPARE(tabs->currentIndex(), 2);
+    pickStartupEntry(window, historyAt());
+    QCOMPARE(window->startupTabForTest(), historyAt());
+    QCOMPARE(tabBar->startupTab(), historyAt());
+    QCOMPARE(tabs->currentIndex(), quickAt());
     {
         QSettings guiSettings(guiSettingsPath(), QSettings::IniFormat);
         QCOMPARE(guiSettings.value(QStringLiteral("MainWindow/startupTab")).toInt(), 2);
     }
 
     // The tick follows the pinned tab, and only it.
-    QVERIFY(startupEntryIsTicked(window, 0));
-    QVERIFY(!startupEntryIsTicked(window, 1));
+    QVERIFY(startupEntryIsTicked(window, historyAt()));
+    QVERIFY(!startupEntryIsTicked(window, autoAt()));
 
     // Pinning another tab moves the setting rather than adding one.
-    pickStartupEntry(window, 1);
-    QCOMPARE(tabBar->startupTab(), 1);
+    pickStartupEntry(window, autoAt());
+    QCOMPARE(tabBar->startupTab(), autoAt());
     {
         QSettings guiSettings(guiSettingsPath(), QSettings::IniFormat);
         QCOMPARE(guiSettings.value(QStringLiteral("MainWindow/startupTab")).toInt(), 1);
     }
 
+    // The queue tab can be the startup one too, under id 3 (design 154).
+    if (queueTabs()) {
+        pickStartupEntry(window, 0);
+        QCOMPARE(tabBar->startupTab(), 0);
+        QVERIFY(startupEntryIsTicked(window, 0));
+        QVERIFY(!startupEntryIsTicked(window, autoAt()));
+        {
+            QSettings guiSettings(guiSettingsPath(), QSettings::IniFormat);
+            QCOMPARE(guiSettings.value(QStringLiteral("MainWindow/startupTab")).toInt(), 3);
+        }
+        pickStartupEntry(window, autoAt());
+        QCOMPARE(tabBar->startupTab(), autoAt());
+    }
+
     // Picking it again on the tab that is already the startup one clears the
     // setting: back to unspecified, and the key leaves the file.
-    pickStartupEntry(window, 1);
+    pickStartupEntry(window, autoAt());
     QCOMPARE(window->startupTabForTest(), -1);
     QCOMPARE(tabBar->startupTab(), -1);
     {
@@ -2943,8 +2975,10 @@ void TestMainWindow::pinned_startup_tab_opens_on_the_next_start()
     QByteArray arg0("tst_MainWindow");
     char *argv[] = { arg0.data(), nullptr };
 
-    // Existing preference IDs retain their meanings across the visual reorder.
-    for (int savedId = 0; savedId < 3; ++savedId) {
+    // Existing preference IDs retain their meanings across the visual reorder;
+    // the queue tab's, 3, is nothing picked without the queue engine, and kept
+    // for when it is back (design 154).
+    for (int savedId = 0; savedId < 4; ++savedId) {
         {
             QSettings guiSettings(guiSettingsPath(), QSettings::IniFormat);
             guiSettings.setValue(QStringLiteral("MainWindow/startupTab"), savedId);
@@ -2961,10 +2995,17 @@ void TestMainWindow::pinned_startup_tab_opens_on_the_next_start()
         auto *tabBar = qobject_cast<StartupTabBar *>(tabs->tabBar());
         QVERIFY(tabBar);
 
-        const int expectedIndex = 2 - savedId;
-        QCOMPARE(tabs->currentIndex(), expectedIndex);
-        QCOMPARE(tabBar->startupTab(), expectedIndex);
-        QVERIFY(startupEntryIsTicked(window, expectedIndex));
+        const int pinned = savedId == 3
+            ? (queueTabs() ? 0 : -1)
+            : QList<int>{ quickAt(), autoAt(), historyAt() }.at(savedId);
+        QCOMPARE(tabs->currentIndex(), pinned < 0 ? quickAt() : pinned);
+        QCOMPARE(tabBar->startupTab(), pinned);
+        if (pinned >= 0)
+            QVERIFY(startupEntryIsTicked(window, pinned));
+        else
+            QVERIFY(!startupEntryIsTicked(window, quickAt()));
+        QSettings guiSettings(guiSettingsPath(), QSettings::IniFormat);
+        QCOMPARE(guiSettings.value(QStringLiteral("MainWindow/startupTab")).toInt(), savedId);
     }
 
     // A value pointing at no fixed tab (an old setting, a hand edited file)
@@ -2986,7 +3027,7 @@ void TestMainWindow::pinned_startup_tab_opens_on_the_next_start()
         auto *tabBar = qobject_cast<StartupTabBar *>(tabs->tabBar());
         QVERIFY(tabBar);
 
-        QCOMPARE(tabs->currentIndex(), 2);
+        QCOMPARE(tabs->currentIndex(), quickAt());
         QCOMPARE(tabBar->startupTab(), -1);
     }
 }
@@ -3435,7 +3476,7 @@ void TestMainWindow::post_all_tabs_submits_only_prepared_posts()
     auto *button = window->findChild<QPushButton *>("postAllTabsButton");
     QVERIFY(button && tabs);
     QVERIFY(!button->isEnabled());
-    auto *first = qobject_cast<PostingWidget *>(tabs->widget(2));
+    auto *first = qobject_cast<PostingWidget *>(tabs->widget(quickAt()));
     auto *second = window->addNewQuickTab();
     auto *third = window->addNewQuickTab();
     auto *missing = window->addNewQuickTab();
@@ -3516,7 +3557,7 @@ void TestMainWindow::par2_dialog_defaults_overrides_and_cancel()
     auto *window = bootWindow(ngPost, conf, &err);
     QVERIFY2(window, qPrintable(err));
     auto *tabs = window->findChild<QTabWidget *>("postTabWidget");
-    auto *first = qobject_cast<PostingWidget *>(tabs->widget(2));
+    auto *first = qobject_cast<PostingWidget *>(tabs->widget(quickAt()));
     auto *second = window->addNewQuickTab();
     auto *firstPct = first->findChild<QSpinBox *>("redundancySB");
     auto *secondPct = second->findChild<QSpinBox *>("redundancySB");
@@ -4075,7 +4116,7 @@ void TestMainWindow::queued_post_keeps_rar_and_par2_settings()
     auto *window = bootWindow(ngPost, conf, &err);
     QVERIFY2(window, qPrintable(err));
     auto *tabs = window->findChild<QTabWidget *>("postTabWidget");
-    QPointer<PostingWidget> first = qobject_cast<PostingWidget *>(tabs->widget(2));
+    QPointer<PostingWidget> first = qobject_cast<PostingWidget *>(tabs->widget(quickAt()));
     QPointer<PostingWidget> second = window->addNewQuickTab();
     QFile firstFile(root + "/first.bin"), secondFile(root + "/second.bin");
     QVERIFY(firstFile.open(QIODevice::WriteOnly));
@@ -4150,7 +4191,7 @@ void TestMainWindow::post_all_continues_after_overwrite_declined_and_auto_close(
     auto *window = bootWindow(ngPost, conf, &err);
     QVERIFY2(window, qPrintable(err));
     auto *tabs = window->findChild<QTabWidget *>("postTabWidget");
-    auto *first = qobject_cast<PostingWidget *>(tabs->widget(2));
+    auto *first = qobject_cast<PostingWidget *>(tabs->widget(quickAt()));
     QPointer<PostingWidget> second = window->addNewQuickTab();
     for (auto *post : { first, second.data() }) {
         const QString path = sandbox.rootPath() + (post == first ? "/existing.bin" : "/fresh.bin");
@@ -5633,7 +5674,7 @@ void TestMainWindow::closing_keeps_the_queue_before_the_window_goes()
     QVERIFY2(window, qPrintable(error));
     window->show();
     auto *tabs = window->findChild<QTabWidget *>("postTabWidget");
-    QList<QPointer<PostingWidget>> posts{ qobject_cast<PostingWidget *>(tabs->widget(2)),
+    QList<QPointer<PostingWidget>> posts{ qobject_cast<PostingWidget *>(tabs->widget(quickAt())),
                                           window->addNewQuickTab() };
     for (int i = 0; i < posts.size(); ++i) {
         QFile file(root + QString("/kept-%1.bin").arg(i));
@@ -5704,7 +5745,7 @@ void TestMainWindow::the_queue_drawer_shows_the_queue_that_posts()
     QVERIFY2(window, qPrintable(error));
     window->show();
     auto *tabs = window->findChild<QTabWidget *>("postTabWidget");
-    QList<QPointer<PostingWidget>> posts{ qobject_cast<PostingWidget *>(tabs->widget(2)),
+    QList<QPointer<PostingWidget>> posts{ qobject_cast<PostingWidget *>(tabs->widget(quickAt())),
                                           window->addNewQuickTab() };
     for (int i = 0; i < posts.size(); ++i) {
         QFile file(root + QString("/drawn-%1.bin").arg(i));
@@ -5723,10 +5764,10 @@ void TestMainWindow::the_queue_drawer_shows_the_queue_that_posts()
     // Posts made from files dropped on it (lot C7a.7b), and "Open".
     QVERIFY(panel->action(QueuePanel::Command::AddFiles)->isVisible());
     QVERIFY(panel->action(QueuePanel::Command::Edit)->isVisible());
-    // The queue is a tab, pinned after the post tabs (D1, lot C7a.6).
+    // The queue is a tab, first in the bar (D1, lot C7a.6, design 154).
     QVERIFY(window->queueTab());
-    QCOMPARE(tabs->indexOf(window->queueTab()), tabs->count() - 1);
-    tabs->setCurrentIndex(0);
+    QCOMPARE(tabs->indexOf(window->queueTab()), 0);
+    tabs->setCurrentIndex(historyAt());
     toggle->click();
     QCOMPARE(tabs->currentWidget(), window->queueTab());
     QVERIFY(panel->isVisible());
@@ -5769,7 +5810,7 @@ void TestMainWindow::a_blocked_post_says_why_and_is_tried_again()
     QVERIFY2(window, qPrintable(error));
     window->show();
     auto *tabs = window->findChild<QTabWidget *>("postTabWidget");
-    auto *post = qobject_cast<PostingWidget *>(tabs->widget(2));
+    auto *post = qobject_cast<PostingWidget *>(tabs->widget(quickAt()));
     QVERIFY(post);
     QFile file(root + "/blocked.bin");
     QVERIFY(file.open(QIODevice::WriteOnly));
@@ -6018,7 +6059,7 @@ void TestMainWindow::closing_follows_queue_keep_on_close()
     QVERIFY2(window, qPrintable(error));
     window->show();
     auto *tabs = window->findChild<QTabWidget *>("postTabWidget");
-    QList<QPointer<PostingWidget>> posts{ qobject_cast<PostingWidget *>(tabs->widget(2)),
+    QList<QPointer<PostingWidget>> posts{ qobject_cast<PostingWidget *>(tabs->widget(quickAt())),
                                           window->addNewQuickTab() };
     for (int i = 0; i < posts.size(); ++i) {
         QFile file(root + QString("/closing-%1.bin").arg(i));
@@ -6106,7 +6147,7 @@ void TestMainWindow::the_stop_button_says_what_stops()
     QVERIFY2(window, qPrintable(error));
     window->show();
     auto *tabs = window->findChild<QTabWidget *>("postTabWidget");
-    QList<QPointer<PostingWidget>> posts{ qobject_cast<PostingWidget *>(tabs->widget(2)),
+    QList<QPointer<PostingWidget>> posts{ qobject_cast<PostingWidget *>(tabs->widget(quickAt())),
                                           window->addNewQuickTab() };
     for (int i = 0; i < posts.size(); ++i) {
         QFile file(root + QString("/stopped-%1.bin").arg(i));
@@ -6200,7 +6241,7 @@ void TestMainWindow::the_stop_dialogs_act_on_what_they_showed()
     QVERIFY2(window, qPrintable(error));
     window->show();
     auto *tabs = window->findChild<QTabWidget *>("postTabWidget");
-    QList<QPointer<PostingWidget>> posts{ qobject_cast<PostingWidget *>(tabs->widget(2)),
+    QList<QPointer<PostingWidget>> posts{ qobject_cast<PostingWidget *>(tabs->widget(quickAt())),
                                           window->addNewQuickTab() };
     for (int i = 0; i < posts.size(); ++i) {
         QFile file(root + QString("/shown-%1.bin").arg(i));
@@ -6318,7 +6359,7 @@ void TestMainWindow::post_now_asks_again_when_the_post_sent_changed()
     QVERIFY2(window, qPrintable(error));
     window->show();
     auto *tabs = window->findChild<QTabWidget *>("postTabWidget");
-    QList<QPointer<PostingWidget>> posts{ qobject_cast<PostingWidget *>(tabs->widget(2)),
+    QList<QPointer<PostingWidget>> posts{ qobject_cast<PostingWidget *>(tabs->widget(quickAt())),
                                           window->addNewQuickTab(),
                                           window->addNewQuickTab() };
     for (int i = 0; i < posts.size(); ++i) {
@@ -6408,9 +6449,10 @@ void TestMainWindow::a_queued_post_leaves_its_tab_and_opens_again()
     window->show();
     auto *tabs = window->findChild<QTabWidget *>("postTabWidget");
     QVERIFY(window->queueTab());
-    QPointer<PostingWidget> first = qobject_cast<PostingWidget *>(tabs->widget(2));
+    QPointer<PostingWidget> first = qobject_cast<PostingWidget *>(tabs->widget(quickAt()));
     QPointer<PostingWidget> second = window->addNewQuickTab();
-    QCOMPARE(tabs->indexOf(window->queueTab()), tabs->count() - 1); // new tabs before it
+    QCOMPARE(tabs->indexOf(window->queueTab()), 0);
+    QCOMPARE(tabs->indexOf(second), tabs->count() - 1); // new tabs at the end
     for (int i = 0; i < 2; ++i) {
         QFile file(root + QString("/tabbed-%1.bin").arg(i));
         QVERIFY(file.open(QIODevice::WriteOnly));
@@ -6422,7 +6464,7 @@ void TestMainWindow::a_queued_post_leaves_its_tab_and_opens_again()
     // Out of the bar, its post queued; a new draft in the default place.
     QCOMPARE(tabs->indexOf(first), -1);
     QCOMPARE(tabs->currentWidget(), window->queueTab());
-    auto *draft = qobject_cast<PostingWidget *>(tabs->widget(2));
+    auto *draft = qobject_cast<PostingWidget *>(tabs->widget(quickAt()));
     QVERIFY(draft && draft != first);
     QVERIFY(draft->jobNumber() > second->jobNumber());
     second->postFiles(true);
@@ -6465,7 +6507,8 @@ void TestMainWindow::a_queued_post_leaves_its_tab_and_opens_again()
     QCOMPARE(tabs->count(), before + 1);
     auto *opened = qobject_cast<PostingWidget *>(tabs->currentWidget());
     QVERIFY(opened && opened->queuedPostId() == admitted.postId);
-    QCOMPARE(tabs->indexOf(window->queueTab()), tabs->count() - 1);
+    QCOMPARE(tabs->indexOf(window->queueTab()), 0);
+    QCOMPARE(tabs->indexOf(opened), tabs->count() - 1); // back at the end of the bar
 
     // Stopped: the first one's tab comes back, a draft to post again; the
     // second, sent, has no tab left.
@@ -6508,7 +6551,7 @@ void TestMainWindow::a_waiting_queued_post_is_edited_from_its_tab()
     QVERIFY2(window, qPrintable(error));
     window->show();
     auto *tabs = window->findChild<QTabWidget *>("postTabWidget");
-    QPointer<PostingWidget> first = qobject_cast<PostingWidget *>(tabs->widget(2));
+    QPointer<PostingWidget> first = qobject_cast<PostingWidget *>(tabs->widget(quickAt()));
     QPointer<PostingWidget> second = window->addNewQuickTab();
     for (int i = 0; i < 2; ++i) {
         QFile file(root + QString("/edited-%1.bin").arg(i));
@@ -6703,7 +6746,7 @@ void TestMainWindow::a_queued_post_edit_keeps_to_what_it_holds()
             file.write(QByteArray(bytes, 'h'));
         return file.fileName();
     };
-    QPointer<PostingWidget> first = qobject_cast<PostingWidget *>(tabs->widget(2));
+    QPointer<PostingWidget> first = qobject_cast<PostingWidget *>(tabs->widget(quickAt()));
     QPointer<PostingWidget> second = window->addNewQuickTab();
     first->addPath(make("held-big.bin", 20 * 1024 * 1024), 0);
     const QString kept = make("held-a.bin", 32000);
@@ -7244,12 +7287,17 @@ void TestMainWindow::files_dropped_on_the_window_are_copied_never_moved()
     static_cast<QObject *>(window)->event(&moveOnly);
     QVERIFY(!moveOnly.isAccepted());
     // On the History tab, nothing takes them: never confirmed (91.2).
-    window->findChild<QTabWidget *>("postTabWidget")->setCurrentIndex(0);
+    window->findChild<QTabWidget *>("postTabWidget")->setCurrentIndex(historyAt());
+    QVERIFY(window->findChild<QTabWidget *>("postTabWidget")
+                ->currentWidget()
+                ->findChild<QTableWidget *>("historyTable"));
     QDragEnterEvent history(QPoint(10, 10), Qt::CopyAction, &mime, Qt::LeftButton, Qt::NoModifier);
     static_cast<QObject *>(window)->event(&history);
     QVERIFY(!history.isAccepted());
     // The Auto Posting tab takes them, but not while it monitors (92.2).
-    window->findChild<QTabWidget *>("postTabWidget")->setCurrentIndex(1);
+    window->findChild<QTabWidget *>("postTabWidget")->setCurrentIndex(autoAt());
+    QVERIFY(qobject_cast<AutoPostWidget *>(
+        window->findChild<QTabWidget *>("postTabWidget")->currentWidget()));
     auto dragged = [&] {
         QDragEnterEvent onAuto(QPoint(10, 10), Qt::CopyAction, &mime, Qt::LeftButton, {});
         static_cast<QObject *>(window)->event(&onAuto);
@@ -7457,7 +7505,7 @@ void TestMainWindow::an_abandoned_lot_keeps_what_a_resume_needs()
                          earlierCandidates.cend(),
                          [postId](const auto &post) { return post.id == postId; }));
     auto *tabs = window->findChild<QTabWidget *>(QStringLiteral("postTabWidget"));
-    tabs->setCurrentIndex(2); // away from the history
+    tabs->setCurrentIndex(quickAt()); // away from the history
     QTimer answer;
     connect(&answer, &QTimer::timeout, this, [] {
         if (auto *box = qobject_cast<QMessageBox *>(QApplication::activeModalWidget()))
@@ -7477,7 +7525,7 @@ void TestMainWindow::an_abandoned_lot_keeps_what_a_resume_needs()
     QVERIFY(std::any_of(candidates.cbegin(), candidates.cend(), [postId](const auto &post) {
         return post.id == postId;
     })); // taken up again from the history
-    tabs->setCurrentIndex(0); // shown there as soon as opened, without Refresh (129.2)
+    tabs->setCurrentIndex(historyAt()); // shown there as soon as opened, without Refresh (129.2)
     QTRY_VERIFY_WITH_TIMEOUT(resumeShows(), 5000);
     QTest::qWait(500);
     QCOMPARE(static_cast<int>(mock.receivedArticles().size()), sent); // nothing more sent
@@ -7696,7 +7744,7 @@ void TestMainWindow::other_instances_queues_are_shown_read_only()
     // Looked at: read, then offered.
     window->show();
     auto *tabs = window->findChild<QTabWidget *>(QStringLiteral("postTabWidget"));
-    tabs->setCurrentIndex(2);
+    tabs->setCurrentIndex(quickAt());
     tabs->setCurrentWidget(window->queueTab());
     auto *other = panel->findChild<QToolButton *>(QStringLiteral("queueDomain_foreign"));
     QTRY_VERIFY_WITH_TIMEOUT(other->isVisibleTo(panel), 5000);
@@ -8016,7 +8064,7 @@ void TestMainWindow::stop_request_closes_a_posting_window_without_asking()
     QVERIFY2(window, qPrintable(error));
     window->show();
     auto *tabs = window->findChild<QTabWidget *>("postTabWidget");
-    auto *post = qobject_cast<PostingWidget *>(tabs->widget(2));
+    auto *post = qobject_cast<PostingWidget *>(tabs->widget(quickAt()));
     QFile source(root + "/source.bin");
     QVERIFY(source.open(QIODevice::WriteOnly));
     QVERIFY(source.resize(8 * 1024 * 1024));
@@ -8082,7 +8130,7 @@ void TestMainWindow::shutdown_waits_for_every_post()
         &error);
     QVERIFY2(window, qPrintable(error));
     auto *tabs = window->findChild<QTabWidget *>("postTabWidget");
-    auto *first = qobject_cast<PostingWidget *>(tabs->widget(2));
+    auto *first = qobject_cast<PostingWidget *>(tabs->widget(quickAt()));
     QList<QPointer<PostingWidget>> posts{ first };
     for (int i = 1; i < 5; ++i)
         posts << window->addNewQuickTab();
@@ -8257,7 +8305,7 @@ void TestMainWindow::shutdown_requires_new_completed_post()
     auto *window = bootWindow(ngPost, shutdownTestConfig(root, mock.port()), &error);
     QVERIFY2(window, qPrintable(error));
     auto *tabs = window->findChild<QTabWidget *>("postTabWidget");
-    QPointer<PostingWidget> defaultPost = qobject_cast<PostingWidget *>(tabs->widget(2));
+    QPointer<PostingWidget> defaultPost = qobject_cast<PostingWidget *>(tabs->widget(quickAt()));
     QPointer<PostingWidget> other = window->addNewQuickTab();
     QPointer<PostingWidget> completed = startDefault ? defaultPost : other;
     QPointer<PostingWidget> blocker = startDefault ? other : defaultPost;
@@ -8280,7 +8328,7 @@ void TestMainWindow::shutdown_requires_new_completed_post()
     }
     QVERIFY(armTestShutdown(window));
     // The queue engine put a new draft in the place of a default tab sent.
-    defaultPost = qobject_cast<PostingWidget *>(tabs->widget(2));
+    defaultPost = qobject_cast<PostingWidget *>(tabs->widget(quickAt()));
     // Finish-check signals from old tabs must never grant shutdown eligibility.
     defaultPost->findChild<QPushButton *>("clearFilesButton")->click();
     if (other)
@@ -8323,7 +8371,7 @@ void TestMainWindow::shutdown_waits_during_vpn_confirmation()
     auto *window = bootWindow(ngPost, shutdownTestConfig(root, mock.port()), &error);
     QVERIFY2(window, qPrintable(error));
     auto *tabs = window->findChild<QTabWidget *>("postTabWidget");
-    auto *first = qobject_cast<PostingWidget *>(tabs->widget(2));
+    auto *first = qobject_cast<PostingWidget *>(tabs->widget(quickAt()));
     auto *last = window->addNewQuickTab();
     QVERIFY(addShutdownTestFile(first, root + "/first.bin"));
     QVERIFY(addShutdownTestFile(last, root + "/last.bin"));
@@ -8390,7 +8438,7 @@ void TestMainWindow::shutdown_waits_for_posts_added_after_completion()
     auto *window = bootWindow(ngPost, shutdownTestConfig(root, mock.port()), &error);
     QVERIFY2(window, qPrintable(error));
     auto *tabs = window->findChild<QTabWidget *>("postTabWidget");
-    auto *first = qobject_cast<PostingWidget *>(tabs->widget(2));
+    auto *first = qobject_cast<PostingWidget *>(tabs->widget(quickAt()));
     auto *second = window->addNewQuickTab();
     QVERIFY(addShutdownTestFile(first, root + "/first.bin"));
     QVERIFY(addShutdownTestFile(second, root + "/second.bin"));
@@ -8436,7 +8484,7 @@ void TestMainWindow::shutdown_requires_an_actual_transfer()
         &error);
     QVERIFY2(window, qPrintable(error));
     auto *post = qobject_cast<PostingWidget *>(
-        window->findChild<QTabWidget *>("postTabWidget")->widget(2));
+        window->findChild<QTabWidget *>("postTabWidget")->widget(quickAt()));
     QVERIFY(addShutdownTestFile(post, root + "/failed.bin"));
     QVERIFY(armTestShutdown(window));
     post->findChild<QCheckBox *>("compressCB")->setChecked(true);
@@ -8497,7 +8545,7 @@ void TestMainWindow::shutdown_handles_terminal_connection_loss()
                               &error);
     QVERIFY2(window, qPrintable(error));
     auto *tabs = window->findChild<QTabWidget *>("postTabWidget");
-    auto *prepared = qobject_cast<PostingWidget *>(tabs->widget(2));
+    auto *prepared = qobject_cast<PostingWidget *>(tabs->widget(quickAt()));
     if (preparedPost)
         QVERIFY(addShutdownTestFile(prepared, root + "/later.bin"));
     QFile file(root + "/large.bin");
@@ -8635,7 +8683,7 @@ void TestMainWindow::shutdown_ignores_requested_cancellation()
     auto *window = bootWindow(ngPost, shutdownTestConfig(root, mock.port()), &error);
     QVERIFY2(window, qPrintable(error));
     auto *tabs = window->findChild<QTabWidget *>("postTabWidget");
-    auto *post = qobject_cast<PostingWidget *>(tabs->widget(2));
+    auto *post = qobject_cast<PostingWidget *>(tabs->widget(quickAt()));
     QFile source(root + "/source.bin");
     QVERIFY(source.open(QIODevice::WriteOnly));
     QVERIFY(source.resize(stopAction.endsWith("completion") ? 4096 : 8 * 1024 * 1024));
@@ -8796,7 +8844,7 @@ void TestMainWindow::shutdown_waits_during_input_dialogs()
     auto *window = bootWindow(ngPost, shutdownTestConfig(root, mock.port()), &error);
     QVERIFY2(window, qPrintable(error));
     auto *tabs = window->findChild<QTabWidget *>("postTabWidget");
-    auto *first = qobject_cast<PostingWidget *>(tabs->widget(2));
+    auto *first = qobject_cast<PostingWidget *>(tabs->widget(quickAt()));
     auto *empty = window->addNewQuickTab();
     QVERIFY(addShutdownTestFile(first, root + "/first.bin"));
     QVERIFY(QDir().mkpath(root + "/input"));
@@ -8912,7 +8960,7 @@ void TestMainWindow::shutdown_waits_during_post_all_overwrite()
     auto *window = bootWindow(ngPost, shutdownTestConfig(root, mock.port()), &error);
     QVERIFY2(window, qPrintable(error));
     auto *tabs = window->findChild<QTabWidget *>("postTabWidget");
-    auto *running = qobject_cast<PostingWidget *>(tabs->widget(2));
+    auto *running = qobject_cast<PostingWidget *>(tabs->widget(quickAt()));
     auto *prepared = window->addNewQuickTab();
     QVERIFY(addShutdownTestFile(running, root + "/running.bin"));
     QVERIFY(addShutdownTestFile(prepared, root + "/prepared.bin"));
@@ -8979,7 +9027,7 @@ void TestMainWindow::shutdown_rechecks_are_coalesced_and_only_when_armed()
     auto *window = bootWindow(ngPost, shutdownTestConfig(root, mock.port()), &error);
     QVERIFY2(window, qPrintable(error));
     auto *post = qobject_cast<PostingWidget *>(
-        window->findChild<QTabWidget *>("postTabWidget")->widget(2));
+        window->findChild<QTabWidget *>("postTabWidget")->widget(quickAt()));
     const auto addBurst = [&](const QString &prefix) {
         for (int i = 0; i < 50; ++i)
             if (!addShutdownTestFile(post, root + QString("/%1-%2.bin").arg(prefix).arg(i)))
@@ -9052,7 +9100,7 @@ void TestMainWindow::global_post_controls_pause_resume_and_cancel()
              PostingControlIcon::icon(PostingControlIcon::Glyph::Stop, dark)
                  .pixmap(stop->iconSize())
                  .toImage());
-    auto *first = qobject_cast<PostingWidget *>(tabs->widget(2));
+    auto *first = qobject_cast<PostingWidget *>(tabs->widget(quickAt()));
     auto *second = window->addNewQuickTab();
     auto *third = window->addNewQuickTab();
     auto *empty = window->addNewQuickTab();
@@ -9155,7 +9203,7 @@ void TestMainWindow::global_post_controls_translations()
     auto *window = bootWindow(ngPost, shutdownTestConfig(sandbox.rootPath(), mock.port()), &err);
     QVERIFY2(window, qPrintable(err));
     auto *tabs = window->findChild<QTabWidget *>("postTabWidget");
-    auto *first = qobject_cast<PostingWidget *>(tabs->widget(2));
+    auto *first = qobject_cast<PostingWidget *>(tabs->widget(quickAt()));
     auto *second = window->addNewQuickTab();
     auto *third = window->addNewQuickTab();
     for (auto *post : { first, second }) {
@@ -9217,7 +9265,7 @@ void TestMainWindow::stopped_post_tab_icon()
     auto *window = bootWindow(ngPost, shutdownTestConfig(sandbox.rootPath(), mock.port()), &err);
     QVERIFY2(window, qPrintable(err));
     auto *tabs = window->findChild<QTabWidget *>("postTabWidget");
-    auto *first = qobject_cast<PostingWidget *>(tabs->widget(2));
+    auto *first = qobject_cast<PostingWidget *>(tabs->widget(quickAt()));
     auto *second = withPending ? window->addNewQuickTab() : nullptr;
     for (auto *post : { first, second }) {
         if (!post)
@@ -9262,7 +9310,7 @@ void TestMainWindow::global_cancel_during_confirmation()
     auto *window = bootWindow(ngPost, shutdownTestConfig(sandbox.rootPath(), mock.port()), &error);
     QVERIFY2(window, qPrintable(error));
     auto *tabs = window->findChild<QTabWidget *>("postTabWidget");
-    auto *first = qobject_cast<PostingWidget *>(tabs->widget(2));
+    auto *first = qobject_cast<PostingWidget *>(tabs->widget(quickAt()));
     auto *second = window->addNewQuickTab();
     auto *third = window->addNewQuickTab();
     for (auto *post : { first, second, third })
@@ -9340,7 +9388,7 @@ void TestMainWindow::global_cancel_external_tool()
                               &error);
     QVERIFY2(window, qPrintable(error));
     auto *tabs = window->findChild<QTabWidget *>("postTabWidget");
-    auto *post = qobject_cast<PostingWidget *>(tabs->widget(2));
+    auto *post = qobject_cast<PostingWidget *>(tabs->widget(quickAt()));
     if (prepack) {
         QFile input(sandbox.rootPath() + "/active.bin");
         QVERIFY(input.open(QIODevice::WriteOnly));
@@ -9404,7 +9452,7 @@ void TestMainWindow::canceled_job_never_starts()
     auto *window = bootWindow(ngPost, shutdownTestConfig(sandbox.rootPath(), mock.port()), &error);
     QVERIFY2(window, qPrintable(error));
     auto *tabs = window->findChild<QTabWidget *>("postTabWidget");
-    auto *post = qobject_cast<PostingWidget *>(tabs->widget(2));
+    auto *post = qobject_cast<PostingWidget *>(tabs->widget(quickAt()));
     QVERIFY(addShutdownTestFile(post, sandbox.rootPath() + "/source.bin"));
     PostingJobOptions options;
     options.files = post->previewFiles();
@@ -9507,7 +9555,7 @@ void TestMainWindow::global_pause_holds_pending_and_new_posts()
                               &error);
     QVERIFY2(window, qPrintable(error));
     auto *tabs = window->findChild<QTabWidget *>("postTabWidget");
-    auto *first = qobject_cast<PostingWidget *>(tabs->widget(2));
+    auto *first = qobject_cast<PostingWidget *>(tabs->widget(quickAt()));
     auto *second = window->addNewQuickTab();
     auto *third = window->addNewQuickTab();
     for (auto *post : { first, second, third })
@@ -9572,7 +9620,7 @@ void TestMainWindow::resumed_queue_packs_one_post_at_a_time()
     QVERIFY2(window, qPrintable(error));
     auto *tabs = window->findChild<QTabWidget *>("postTabWidget");
     auto *pause = window->findChild<QPushButton *>("pauseButton");
-    auto *blocker = qobject_cast<PostingWidget *>(tabs->widget(2));
+    auto *blocker = qobject_cast<PostingWidget *>(tabs->widget(quickAt()));
     QVERIFY(addShutdownTestFile(blocker, sandbox.rootPath() + "/blocker.bin"));
     blocker->onPostFiles();
     pause->click();
@@ -9648,7 +9696,7 @@ void TestMainWindow::quick_post_numbers_icons_and_palette()
                  QString("Start Quick Post #%1").arg(post->displayNumber()));
     }
     QCOMPARE(fourth->displayNumber(), 4u);
-    const QImage icon = tabs->tabIcon(2).pixmap(24, 24).toImage();
+    const QImage icon = tabs->tabIcon(quickAt()).pixmap(24, 24).toImage();
     QVERIFY(!icon.isNull());
     bool yellow = false;
     for (int y = 0; y < icon.height(); ++y)
@@ -9666,7 +9714,8 @@ void TestMainWindow::quick_post_numbers_icons_and_palette()
         palette.setColor(QPalette::WindowText, dark ? QColor(Qt::white) : QColor(Qt::black));
         qApp->setPalette(palette);
         QCoreApplication::processEvents();
-        QCOMPARE(tabs->tabBar()->tabTextColor(2), dark ? QColor(Qt::white) : QColor(Qt::black));
+        QCOMPARE(tabs->tabBar()->tabTextColor(quickAt()),
+                 dark ? QColor(Qt::white) : QColor(Qt::black));
     }
 }
 
@@ -9681,11 +9730,11 @@ void TestMainWindow::quick_post_numbering_lifecycle_and_reset()
     auto *window = bootWindow(ngPost, "GROUPS = alt.binaries.test\n", &error);
     QVERIFY2(window, qPrintable(error));
     auto *tabs = window->findChild<QTabWidget *>("postTabWidget");
-    auto *first = qobject_cast<PostingWidget *>(tabs->widget(2));
+    auto *first = qobject_cast<PostingWidget *>(tabs->widget(quickAt()));
     QVERIFY(first);
     QCOMPARE(first->jobNumber(), 1u);
     QCOMPARE(first->displayNumber(), 1u);
-    QVERIFY(tabs->tabText(2).endsWith("#1"));
+    QVERIFY(tabs->tabText(quickAt()).endsWith("#1"));
 
     // 1. Sequential additions when idle
     auto *second = window->addNewQuickTab();
@@ -9779,7 +9828,7 @@ void TestMainWindow::quick_post_numbering_with_backend_queue()
     auto *extra = window->addNewQuickTab();
     QCOMPARE(extra->jobNumber(), 2u);
     auto *first = qobject_cast<PostingWidget *>(
-        window->findChild<QTabWidget *>("postTabWidget")->widget(2));
+        window->findChild<QTabWidget *>("postTabWidget")->widget(quickAt()));
     QVERIFY(addShutdownTestFile(first, sandbox.rootPath() + "/source.bin"));
     PostingJobOptions options;
     options.files = first->previewFiles();
@@ -9823,7 +9872,7 @@ void TestMainWindow::quick_post_numbering_from_new_and_auto_tabs()
     auto *add = window->findChild<QToolButton *>("newQuickTabButton");
     QVERIFY(add);
     add->click();
-    auto *second = qobject_cast<PostingWidget *>(tabs->widget(3));
+    auto *second = qobject_cast<PostingWidget *>(tabs->widget(quickAt() + 1));
     QVERIFY(second);
     QCOMPARE(second->jobNumber(), 2u);
     QCOMPARE(tabs->currentWidget(), second);
@@ -9842,15 +9891,16 @@ void TestMainWindow::quick_post_numbering_from_new_and_auto_tabs()
     }
     QVERIFY(QMetaObject::invokeMethod(automatic, "onGenQuickPosts"));
     QCOMPARE(tabs->count(), 6 + queueTabs());
-    for (int index = 4; index <= 5; ++index) {
+    for (int index = quickAt() + 2; index <= quickAt() + 3; ++index) {
         auto *post = qobject_cast<PostingWidget *>(tabs->widget(index));
         QVERIFY(post);
-        QCOMPARE(post->jobNumber(), uint(index - 1));
+        QCOMPARE(post->jobNumber(), uint(index - quickAt() + 1));
         QCOMPARE(post->previewFiles().size(), 1);
         QVERIFY(tabs->tabText(index).endsWith(QString("#%1").arg(post->jobNumber())));
     }
     // The UI close path also preserves the high-water mark.
-    QVERIFY(QMetaObject::invokeMethod(tabs->tabBar(), "tabCloseRequested", Q_ARG(int, 5)));
+    QVERIFY(
+        QMetaObject::invokeMethod(tabs->tabBar(), "tabCloseRequested", Q_ARG(int, quickAt() + 3)));
     QCOMPARE(window->addNewQuickTab()->jobNumber(), 5u);
     QVERIFY(!ngPost.hasPostingJobs());
 }
@@ -9880,7 +9930,7 @@ void TestMainWindow::progress_label_tracks_the_running_post()
     auto *label = window->findChild<QLabel *>("jobLabel");
     QVERIFY(label);
     QCOMPARE(label->text(), QString("<b><u>Post #1</u></b>"));
-    auto *post = qobject_cast<PostingWidget *>(tabs->widget(2));
+    auto *post = qobject_cast<PostingWidget *>(tabs->widget(quickAt()));
     if (number == 3) {
         auto *second = window->addNewQuickTab();
         post = window->addNewQuickTab();
@@ -9917,7 +9967,7 @@ void TestMainWindow::progress_label_tracks_the_running_post()
         QCOMPARE(label->text(), expected);
     }
     // Select History, whose index is unrelated to the running post's number.
-    tabs->setCurrentIndex(0);
+    tabs->setCurrentIndex(historyAt());
     for (const QString &language : ngPost.languages()) {
         ngPost.changeLanguage(language);
         QCoreApplication::processEvents();
@@ -9954,7 +10004,7 @@ void TestMainWindow::global_cancel_preserves_history_and_resume()
     auto *history = ngPost.historyService();
     QVERIFY(history);
     auto *tabs = window->findChild<QTabWidget *>("postTabWidget");
-    auto *first = qobject_cast<PostingWidget *>(tabs->widget(2));
+    auto *first = qobject_cast<PostingWidget *>(tabs->widget(quickAt()));
     auto *queued = window->addNewQuickTab();
     const QString source = sandbox.rootPath() + "/source.bin";
     QFile file(source);
@@ -10151,7 +10201,7 @@ void TestMainWindow::stop_then_post_all_restarts_stopped_tabs()
     auto *stop = window->findChild<QPushButton *>("stopAllTabsButton");
     auto *close = window->findChild<QPushButton *>("closeAllTabsButton");
     QVERIFY(all && stop && close);
-    const QList<PostingWidget *> posts{ qobject_cast<PostingWidget *>(tabs->widget(2)),
+    const QList<PostingWidget *> posts{ qobject_cast<PostingWidget *>(tabs->widget(quickAt())),
                                         window->addNewQuickTab() };
     QList<QFileInfoList> sources;
     for (auto *post : posts) {
@@ -10253,7 +10303,7 @@ void TestMainWindow::queue_engine_posts_a_par2_only_tab()
                               &error);
     QVERIFY2(window, qPrintable(error));
     auto *tabs = window->findChild<QTabWidget *>("postTabWidget");
-    auto *post = qobject_cast<PostingWidget *>(tabs->widget(2));
+    auto *post = qobject_cast<PostingWidget *>(tabs->widget(quickAt()));
     QFile source(root + "/parity-only.bin");
     QVERIFY(source.open(QIODevice::WriteOnly));
     source.write(QByteArray(64000, 'p'));
@@ -10297,7 +10347,7 @@ void TestMainWindow::nzb_path_change_offers_to_move_prepared_tabs()
     auto *window = bootWindow(ngPost, shutdownTestConfig(root, mock.port()), &error);
     QVERIFY2(window, qPrintable(error));
     auto *tabs = window->findChild<QTabWidget *>("postTabWidget");
-    const QList<PostingWidget *> posts{ qobject_cast<PostingWidget *>(tabs->widget(2)),
+    const QList<PostingWidget *> posts{ qobject_cast<PostingWidget *>(tabs->widget(quickAt())),
                                         window->addNewQuickTab() };
     auto *blank = window->addNewQuickTab();
     for (auto *post : posts)
@@ -10366,7 +10416,7 @@ void TestMainWindow::close_all_tabs_resets_to_quick_post_one()
     auto *stop = window->findChild<QPushButton *>("stopAllTabsButton");
     auto *close = window->findChild<QPushButton *>("closeAllTabsButton");
     QVERIFY(stop && close);
-    auto *first = qobject_cast<PostingWidget *>(tabs->widget(2));
+    auto *first = qobject_cast<PostingWidget *>(tabs->widget(quickAt()));
     // Nothing to close yet: the cross holds Stop's place, greyed.
     QVERIFY(stop->isHidden() && !close->isHidden() && !close->isEnabled());
     QCOMPARE(close->size(), stop->size());
@@ -10684,7 +10734,7 @@ void TestMainWindow::new_quick_tab_button_stays_visible_and_answers_ctrl_t()
     QCOMPARE(tabs->count(), 24 + queueTabs());
     auto *clicked = qobject_cast<PostingWidget *>(tabs->currentWidget());
     QVERIFY(clicked);
-    QCOMPARE(tabs->currentIndex(), tabs->count() - 1 - queueTabs()); // before the queue tab
+    QCOMPARE(tabs->currentIndex(), tabs->count() - 1); // at the end of the bar
     QCOMPARE(clicked->jobNumber(), 22u);
     QTRY_VERIFY(bar->rect().contains(bar->tabRect(bar->currentIndex())));
 
@@ -10709,25 +10759,31 @@ void TestMainWindow::full_tab_bar_shrinks_quick_posts_but_keeps_their_number()
     auto *tabs = window->findChild<QTabWidget *>("postTabWidget");
     QTabBar *bar = tabs->tabBar();
     window->addNewQuickTab();
+    if (queueTabs()) // a count of several digits (design 154)
+        tabs->setTabText(0, QStringLiteral("Queue (1284)"));
     window->resize(1600, 800);
     window->show();
+    tabs->setCurrentIndex(quickAt()); // the same tab in front for both measures
     QCoreApplication::processEvents();
-    const int historyWidth = bar->tabRect(0).width();
-    const int autoWidth = bar->tabRect(1).width();
-    const int quickWidth = bar->tabRect(3).width();
+    const int queueWidth = bar->tabRect(0).width();
+    const int historyWidth = bar->tabRect(historyAt()).width();
+    const int autoWidth = bar->tabRect(autoAt()).width();
+    const int quickWidth = bar->tabRect(quickAt() + 1).width();
 
     for (int i = 0; i < 20; ++i)
         window->addNewQuickTab();
     window->resize(900, 800);
+    tabs->setCurrentIndex(quickAt());
     QCoreApplication::processEvents();
-    QCOMPARE(bar->tabRect(0).width(), historyWidth);
-    QCOMPARE(bar->tabRect(1).width(), autoWidth);
-    QVERIFY(bar->tabRect(3).width() < quickWidth);
+    QCOMPARE(bar->tabRect(0).width(), queueWidth);
+    QCOMPARE(bar->tabRect(historyAt()).width(), historyWidth);
+    QCOMPARE(bar->tabRect(autoAt()).width(), autoWidth);
+    QVERIFY(bar->tabRect(quickAt() + 1).width() < quickWidth);
 
     QFont bold = bar->font();
     bold.setBold(true);
     const QFontMetrics metrics(bold);
-    for (int index = 2; index < tabs->count(); ++index) {
+    for (int index = quickAt(); index < tabs->count(); ++index) {
         const QString text = tabs->tabText(index);
         const QString number = text.mid(text.lastIndexOf('#'));
         const int least = metrics.horizontalAdvance(QChar(0x2026) + number)
@@ -10870,6 +10926,8 @@ void TestMainWindow::tab_scroll_arrows_ctrl_click_run_to_either_end()
     QTest::mouseClick(left, Qt::LeftButton, Qt::ControlModifier);
     QVERIFY(!left->isEnabled());
     QVERIFY(bar->tabRect(0).left() >= 0);
+    if (queueTabs())
+        QCOMPARE(tabs->widget(0), window->queueTab());
     QCOMPARE(tabs->currentIndex(), 12);
 
     // A plain click still scrolls one step at a time.
@@ -11012,7 +11070,7 @@ void TestMainWindow::posting_widget_copy_actions_integrate_inside_textboxes()
 
     auto *tabs = window->findChild<QTabWidget *>("postTabWidget");
     QVERIFY(tabs);
-    auto *post = qobject_cast<PostingWidget *>(tabs->widget(2));
+    auto *post = qobject_cast<PostingWidget *>(tabs->widget(quickAt()));
     QVERIFY(post);
 
     auto *compressEdit = post->findChild<QLineEdit *>("compressNameEdit");
@@ -11120,7 +11178,7 @@ void TestMainWindow::pending_clock_icon_adapts_to_dark_mode()
 
     auto *tabs = window->findChild<QTabWidget *>("postTabWidget");
     QVERIFY(tabs);
-    auto *first = qobject_cast<PostingWidget *>(tabs->widget(2));
+    auto *first = qobject_cast<PostingWidget *>(tabs->widget(quickAt()));
     QVERIFY(first);
 
     const auto original = qApp->palette();
@@ -11277,7 +11335,7 @@ void TestMainWindow::canceled_job_ignores_queued_file_notifications()
     auto *window = bootWindow(ngPost, shutdownTestConfig(sandbox.rootPath(), mock.port()), &error);
     QVERIFY2(window, qPrintable(error));
     auto *tabs = window->findChild<QTabWidget *>("postTabWidget");
-    auto *post = qobject_cast<PostingWidget *>(tabs->widget(2));
+    auto *post = qobject_cast<PostingWidget *>(tabs->widget(quickAt()));
     QVERIFY(addShutdownTestFile(post, sandbox.rootPath() + "/late.bin"));
     PostingJobOptions options;
     options.files = post->previewFiles();
@@ -11660,7 +11718,7 @@ void TestMainWindow::posting_widget_and_auto_post_auto_scroll_to_active_files()
 
     auto *tabs = window->findChild<QTabWidget *>("postTabWidget");
     QVERIFY(tabs);
-    auto *quick = qobject_cast<PostingWidget *>(tabs->widget(2));
+    auto *quick = qobject_cast<PostingWidget *>(tabs->widget(quickAt()));
     QVERIFY(quick);
     auto *filesList = quick->findChild<QListWidget *>("filesList");
     QVERIFY(filesList);
@@ -11734,7 +11792,7 @@ bool rowCentred(QListWidget *list, int row)
 QListWidget *showQuickPostWithManyFiles(MainWindow *window, PostingWidget **quick)
 {
     auto *tabs = window->findChild<QTabWidget *>("postTabWidget");
-    *quick = tabs ? qobject_cast<PostingWidget *>(tabs->widget(2)) : nullptr;
+    *quick = tabs ? qobject_cast<PostingWidget *>(tabs->widget(quickAt())) : nullptr;
     if (!*quick)
         return nullptr;
     tabs->setCurrentWidget(*quick);
@@ -11912,7 +11970,7 @@ void TestMainWindow::quick_post_files_are_locked_until_the_post_is_stopped()
     auto *window = bootWindow(ngPost, shutdownTestConfig(sandbox.rootPath(), mock.port()), &err);
     QVERIFY2(window, qPrintable(err));
     auto *tabs = window->findChild<QTabWidget *>("postTabWidget");
-    auto *active = qobject_cast<PostingWidget *>(tabs->widget(2));
+    auto *active = qobject_cast<PostingWidget *>(tabs->widget(quickAt()));
     auto *queued = window->addNewQuickTab();
     const QString extra = sandbox.rootPath() + "/extra.bin";
     QFile extraFile(extra);
@@ -11990,7 +12048,7 @@ void TestMainWindow::quick_post_files_stay_locked_once_posted()
     auto *window = bootWindow(ngPost, shutdownTestConfig(root, mock.port()), &err);
     QVERIFY2(window, qPrintable(err));
     auto *post = qobject_cast<PostingWidget *>(
-        window->findChild<QTabWidget *>("postTabWidget")->widget(2));
+        window->findChild<QTabWidget *>("postTabWidget")->widget(quickAt()));
     QVERIFY(addShutdownTestFile(post, root + "/posted.bin"));
     QFile extra(root + "/extra.bin");
     QVERIFY(extra.open(QIODevice::WriteOnly));
@@ -12057,7 +12115,7 @@ void TestMainWindow::auto_post_list_follows_the_started_job()
     QCOMPARE(bar->value(), startedValue);
 
     // Nothing scrolls while the Auto tab is in the background.
-    tabs->setCurrentIndex(2);
+    tabs->setCurrentIndex(quickAt());
     QVERIFY(!autoList->isVisible());
     autoWidget->updateStartedJob(QStringLiteral("/test/folder_160"));
     QCOMPARE(autoList->item(161)->foreground().color(), window->sPostingColor);
@@ -12111,7 +12169,7 @@ void TestMainWindow::auto_posting_tab_never_changes_new_quick_posts()
                                     &err);
     QVERIFY2(window, qPrintable(err));
     auto *tabs = window->findChild<QTabWidget *>(QStringLiteral("postTabWidget"));
-    auto *quick = qobject_cast<PostingWidget *>(tabs->widget(2));
+    auto *quick = qobject_cast<PostingWidget *>(tabs->widget(quickAt()));
     AutoPostWidget *automatic = window->autoWidget();
     QVERIFY(quick && automatic);
 
@@ -12122,7 +12180,7 @@ void TestMainWindow::auto_posting_tab_never_changes_new_quick_posts()
     automatic->findChild<QCheckBox *>(QStringLiteral("startJobsCB"))->setChecked(false);
     automatic->findChild<QListWidget *>(QStringLiteral("filesList"))->addItem(release);
     QVERIFY(QMetaObject::invokeMethod(automatic, "onGenQuickPosts"));
-    auto *generated = qobject_cast<PostingWidget *>(tabs->widget(tabs->count() - 1 - queueTabs()));
+    auto *generated = qobject_cast<PostingWidget *>(tabs->widget(tabs->count() - 1));
     QVERIFY(generated && generated != quick);
     QVERIFY(!isTicked(generated, "compressCB"));
     QVERIFY(isTicked(generated, "par2CB"));
@@ -12159,7 +12217,7 @@ void TestMainWindow::quick_post_choices_never_rewrite_the_defaults()
                                     &err);
     QVERIFY2(window, qPrintable(err));
     auto *tabs = window->findChild<QTabWidget *>(QStringLiteral("postTabWidget"));
-    auto *quick = qobject_cast<PostingWidget *>(tabs->widget(2));
+    auto *quick = qobject_cast<PostingWidget *>(tabs->widget(quickAt()));
     QVERIFY(quick);
     tabs->setCurrentWidget(quick);
     quick->findChild<QCheckBox *>(QStringLiteral("compressCB"))->setChecked(false);
@@ -12220,7 +12278,8 @@ void TestMainWindow::auto_posting_settings_survive_a_restart()
         redundancy->setValue(12);
         pass->setCurrentIndex(0);
         // Saved with a Quick Post in front.
-        window->findChild<QTabWidget *>(QStringLiteral("postTabWidget"))->setCurrentIndex(2);
+        window->findChild<QTabWidget *>(QStringLiteral("postTabWidget"))
+            ->setCurrentIndex(quickAt());
         ngPost.saveConfig();
         saved = savedConfiguration();
     }
@@ -12326,7 +12385,7 @@ void TestMainWindow::monitored_posts_use_the_auto_posting_settings()
     // The post in front, with choices of its own, is saved first: that used to
     // write them where a monitored file read its packing.
     auto *tabs = window->findChild<QTabWidget *>(QStringLiteral("postTabWidget"));
-    auto *quick = qobject_cast<PostingWidget *>(tabs->widget(2));
+    auto *quick = qobject_cast<PostingWidget *>(tabs->widget(quickAt()));
     tabs->setCurrentWidget(quick);
     quick->findChild<QSpinBox *>(QStringLiteral("nameLengthSB"))->setValue(12);
     quick->findChild<QCheckBox *>(QStringLiteral("keepRarCB"))->setChecked(false);

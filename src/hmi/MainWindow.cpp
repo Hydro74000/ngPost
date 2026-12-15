@@ -181,13 +181,13 @@ constexpr int kLogBudgetBytes[] = {
 };
 constexpr int kLogMaxDebugLevel = int(sizeof kLogBudgetBytes / sizeof *kLogBudgetBytes) - 1;
 
-//! Stable preference IDs retain the original order: quick=0, auto=1, history=2.
-//! The visual order is reversed; no key means Quick Post.
+//! Stable preference IDs: quick=0, auto=1, history=2, queue=3, whatever their
+//! place in the bar; no key means Quick Post.
 const QString kStartupTabKey = QStringLiteral("MainWindow/startupTab");
-constexpr int kHistoryTab = 0;
-constexpr int kAutoPostTab = 1;
-constexpr int kQuickPostTab = 2;
-constexpr int kNbFixedTabs = 3;
+constexpr int kQuickStartupId = 0;
+constexpr int kAutoStartupId = 1;
+constexpr int kHistoryStartupId = 2;
+constexpr int kQueueStartupId = 3;
 
 //! What sTabWidgetStyle puts around the contents of an unselected tab, the
 //! tallest: a 2px border above and below, and a 2px top margin.
@@ -233,13 +233,13 @@ const QString kHistoryColumnsKey = QStringLiteral("MainWindow/historyColumns");
 //! others leave (see MainWindow::_fitHistoryColumns).
 constexpr int kHistoryNameColumn = 1;
 
-//! The pinned tab, or -1 when nothing valid is pinned.
+//! The stable id of the pinned tab, or -1 when nothing valid is pinned.
 int readStartupTab()
 {
     QSettings guiSettings(guiSettingsFilePath(), QSettings::IniFormat);
-    bool      ok    = false;
-    int const index = guiSettings.value(kStartupTabKey, -1).toInt(&ok);
-    return (ok && index >= 0 && index < kNbFixedTabs) ? kNbFixedTabs - 1 - index : -1;
+    bool ok = false;
+    int const id = guiSettings.value(kStartupTabKey, -1).toInt(&ok);
+    return (ok && id >= kQuickStartupId && id <= kQueueStartupId) ? id : -1;
 }
 }
 
@@ -270,16 +270,16 @@ const QList<const char *> MainWindow::sServerListHeaders = {
 const QVector<int> MainWindow::sServerListSizes   = {30, 200, 50, 30, 60, 100, 150, 150, sDeleteColumnWidth};
 
 
-MainWindow::MainWindow(QWidget *parent) :
-    QMainWindow(parent),
-    _ui(new Ui::MainWindow),
-    _ngPost(nullptr),
-    _state(STATE::IDLE),
-    _quickJobTab(nullptr),
-    _autoPostTab(nullptr),
-    _startupTab(-1),
-    _logBlockCap(0),
-    _logCharacterCap(0)
+MainWindow::MainWindow(QWidget *parent)
+    : QMainWindow(parent)
+    , _ui(new Ui::MainWindow)
+    , _ngPost(nullptr)
+    , _state(STATE::IDLE)
+    , _quickJobTab(nullptr)
+    , _autoPostTab(nullptr)
+    , _startupTabId(-1)
+    , _logBlockCap(0)
+    , _logCharacterCap(0)
 {
     setAcceptDrops(true);
 
@@ -375,16 +375,19 @@ void MainWindow::init(NgPost *ngPost)
     _ui->postTabWidget->clear();
     _ui->postTabWidget->setUsesScrollButtons(true);
     _ui->postTabWidget->setStyleSheet(sTabWidgetStyle);
+    // The queue tab, when it exists, goes before them (_initEngineQueuePanel).
     _ui->postTabWidget->addTab(_buildHistoryTab(), QIcon(":/icons/monitor.png"), tr("History"));
-    tabBar->setTabToolTip(kHistoryTab, tr("Post history, statistics and resume center"));
+    tabBar->setTabToolTip(_fixedTab(FixedTab::History),
+                          tr("Post history, statistics and resume center"));
     _ui->postTabWidget->addTab(_autoPostTab,
                                QIcon(":/icons/auto.png"),
                                _ngPost->folderMonitoringName());
-    tabBar->setTabToolTip(kAutoPostTab, _ngPost->folderMonitoringName());
+    tabBar->setTabToolTip(_fixedTab(FixedTab::Auto), _ngPost->folderMonitoringName());
     _ui->postTabWidget->addTab(_quickJobTab,
                                QIcon(":/icons/quick.svg"),
                                QString("%1 #1").arg(_ngPost->quickJobName()));
-    tabBar->setTabToolTip(kQuickPostTab, tr("Default %1").arg(_ngPost->quickJobName()));
+    tabBar->setTabToolTip(_fixedTab(FixedTab::Quick),
+                          tr("Default %1").arg(_ngPost->quickJobName()));
 
     connect(tabBar, &QWidget::customContextMenuRequested, this, &MainWindow::onTabContextMenu);
     connect(tabBar, &QTabBar::tabCloseRequested,          this, &MainWindow::onCloseJob);
@@ -395,7 +398,7 @@ void MainWindow::init(NgPost *ngPost)
     _ui->postTabWidget->setTabsClosable(true);
     _buildPostingControls();
     _ui->postTabWidget->installEventFilter(this);
-    // The queue tab, pinned after the fixed tabs (lot C7a.6).
+    // The queue tab, first in the bar (lot C7a.6, design 154).
     _initEngineQueuePanel();
 
     refreshJobLabel();
@@ -414,7 +417,7 @@ void MainWindow::init(NgPost *ngPost)
     // Every tab is built: open on the one the user pinned from the tab context
     // menu. Nothing pinned is the quick post tab, where ngPost has always
     // started.
-    _startupTab = readStartupTab();
+    _startupTabId = readStartupTab();
     _applyStartupTab();
     // Posts restored from an earlier session wait for a decision: the queue
     // tab comes first (lot C7a.6).
@@ -766,8 +769,8 @@ bool MainWindow::eventFilter(QObject *obj, QEvent *event)
         QKeyEvent *keyEvent = static_cast<QKeyEvent *>(event);
         qDebug() << "[MainWindow] getting key event: " << keyEvent->key();
         int currentTabIdx = _ui->postTabWidget->currentIndex();
-        if (currentTabIdx == kAutoPostTab)
-            static_cast<AutoPostWidget*>(_ui->postTabWidget->currentWidget())->handleKeyEvent(keyEvent);
+        if (_ui->postTabWidget->currentWidget() == _autoPostTab)
+            _autoPostTab->handleKeyEvent(keyEvent);
         else if (PostingWidget *postWidget = _getPostWidget(currentTabIdx))
             postWidget->handleKeyEvent(keyEvent);
     }
@@ -797,7 +800,7 @@ bool MainWindow::_currentTabTakesDrops() const
 {
     // The Auto Posting tab, or a Quick Post tab taking files: nothing else
     // here does anything with them (91.2).
-    if (_ui->postTabWidget->currentIndex() == kAutoPostTab)
+    if (_ui->postTabWidget->currentWidget() == _autoPostTab)
         return _autoPostTab->takesDrops(); // not while it monitors (92.2)
     auto *post = qobject_cast<PostingWidget *>(_ui->postTabWidget->currentWidget());
     return post && post->takesFiles();
@@ -810,8 +813,7 @@ void MainWindow::dropEvent(QDropEvent *e)
         return e->ignore();
     e->setDropAction(Qt::CopyAction);
     e->accept();
-    int currentTabIdx = _ui->postTabWidget->currentIndex();
-    if (currentTabIdx == kAutoPostTab)
+    if (_ui->postTabWidget->currentWidget() == _autoPostTab)
         _autoPostTab->handleDropEvent(e);
     else if (PostingWidget *postWidget = qobject_cast<PostingWidget*>(_ui->postTabWidget->currentWidget()))
         postWidget->handleDropEvent(e);
@@ -1161,15 +1163,17 @@ void MainWindow::_retranslate()
     if (_zoomBtn)
         _zoomBtn->setToolTip(tr("UI Zoom: %1% (Click to adjust)").arg(_ngPost->uiZoom()));
 
+    const int quick = _fixedTab(FixedTab::Quick);
     tabBar->setTabText(
-        kQuickPostTab,
+        quick,
         QString("%1 #%2").arg(_ngPost->quickJobName()).arg(_quickJobTab->displayNumber()));
-    tabBar->setTabToolTip(kQuickPostTab, tr("Default %1").arg(_ngPost->quickJobName()));
-    tabBar->setTabText(kAutoPostTab, _ngPost->folderMonitoringName());
-    tabBar->setTabToolTip(kAutoPostTab, _ngPost->folderMonitoringName());
-    tabBar->setTabText(kHistoryTab, tr("History"));
-    tabBar->setTabToolTip(kHistoryTab, tr("Post history, statistics and resume center"));
-    for (int i = kNbFixedTabs; i < tabBar->count(); ++i)
+    tabBar->setTabToolTip(quick, tr("Default %1").arg(_ngPost->quickJobName()));
+    tabBar->setTabText(_fixedTab(FixedTab::Auto), _ngPost->folderMonitoringName());
+    tabBar->setTabToolTip(_fixedTab(FixedTab::Auto), _ngPost->folderMonitoringName());
+    tabBar->setTabText(_fixedTab(FixedTab::History), tr("History"));
+    tabBar->setTabToolTip(_fixedTab(FixedTab::History),
+                          tr("Post history, statistics and resume center"));
+    for (int i = _fixedTab(FixedTab::FirstPost); i < tabBar->count(); ++i)
         if (auto *post = _getPostWidget(i))
             tabBar->setTabText(
                 i,
@@ -1185,7 +1189,7 @@ void MainWindow::_retranslate()
 
     _quickJobTab->retranslate();
     _autoPostTab->retranslate();
-    for (int i = kNbFixedTabs; i < _ui->postTabWidget->count(); ++i)
+    for (int i = _fixedTab(FixedTab::FirstPost); i < _ui->postTabWidget->count(); ++i)
         if (PostingWidget *postWidget = _getPostWidget(i))
             postWidget->retranslate();
     // Out of the bar, a queued post's tab comes back in today's language.
@@ -1240,13 +1244,13 @@ void MainWindow::onTabContextMenu(const QPoint &point)
 
 void MainWindow::_fillTabContextMenu(QMenu &menu, int tabIndex)
 {
-    // Only the three fixed tabs can be the startup one: the quick post tabs
-    // after them are created on the fly and gone by the next launch.
-    if (tabIndex >= 0 && tabIndex < kNbFixedTabs)
-    {
+    // Only the queue and the three fixed tabs can be the startup one: the
+    // quick post tabs after them are created on the fly and gone by the next
+    // launch. Ticked by identity: the same tab whatever its place.
+    if (const int id = _startupIdOf(tabIndex); id >= 0) {
         QAction *startupAction = menu.addAction(tr("Open this tab on startup"));
         startupAction->setCheckable(true);
-        startupAction->setChecked(_startupTab == tabIndex);
+        startupAction->setChecked(_startupTabId == id);
         connect(startupAction, &QAction::triggered,
                 this, [this, tabIndex]() { onToggleStartupTab(tabIndex); });
         menu.addSeparator();
@@ -1265,31 +1269,66 @@ StartupTabBar *MainWindow::_startupTabBar() const
     return _ui->postTabWidget->startupTabBar();
 }
 
+int MainWindow::_fixedTab(FixedTab tab) const
+{
+    // Contiguous, after the queue tab: a new default Quick Post tab takes the
+    // place of the one it replaces (_replaceDefaultQuickTab).
+    return static_cast<int>(tab) + (_queueTab ? 1 : 0);
+}
+
+int MainWindow::_startupIdOf(int tabIndex) const
+{
+    if (tabIndex < 0)
+        return -1;
+    if (_queueTab && tabIndex == _ui->postTabWidget->indexOf(_queueTab))
+        return kQueueStartupId;
+    if (tabIndex == _fixedTab(FixedTab::Quick))
+        return kQuickStartupId;
+    if (tabIndex == _fixedTab(FixedTab::Auto))
+        return kAutoStartupId;
+    return tabIndex == _fixedTab(FixedTab::History) ? kHistoryStartupId : -1;
+}
+
+int MainWindow::_startupTabIndex() const
+{
+    switch (_startupTabId) {
+    case kQuickStartupId: return _fixedTab(FixedTab::Quick);
+    case kAutoStartupId: return _fixedTab(FixedTab::Auto);
+    case kHistoryStartupId: return _fixedTab(FixedTab::History);
+    case kQueueStartupId: return _queueTab ? _ui->postTabWidget->indexOf(_queueTab) : -1;
+    default: return -1;
+    }
+}
+
 void MainWindow::_applyStartupTab()
 {
-    _startupTabBar()->setStartupTab(_startupTab);
-    _ui->postTabWidget->setCurrentIndex(_startupTab < 0 ? kQuickPostTab : _startupTab);
+    // The queue tab picked, without the queue engine: the quick post tab,
+    // unbolded; the setting stays for when the engine is back (design 154).
+    const int index = _startupTabIndex();
+    _startupTabBar()->setStartupTab(index);
+    _ui->postTabWidget->setCurrentIndex(index < 0 ? _fixedTab(FixedTab::Quick) : index);
 }
 
 void MainWindow::onToggleStartupTab(int tabIndex)
 {
-    if (tabIndex < 0 || tabIndex >= kNbFixedTabs)
+    const int id = _startupIdOf(tabIndex);
+    if (id < 0)
         return;
 
     // Picking the tab that already opens at startup takes the setting away:
     // back to nothing chosen, which is the quick post tab again.
-    _startupTab = (_startupTab == tabIndex) ? -1 : tabIndex;
+    _startupTabId = (_startupTabId == id) ? -1 : id;
 
     QSettings guiSettings(guiSettingsFilePath(), QSettings::IniFormat);
-    if (_startupTab < 0)
+    if (_startupTabId < 0)
         guiSettings.remove(kStartupTabKey);
     else
-        guiSettings.setValue(kStartupTabKey, kNbFixedTabs - 1 - _startupTab);
+        guiSettings.setValue(kStartupTabKey, _startupTabId);
     guiSettings.sync(); // saved now, not when ngPost is closed
 
-    // The bold moves at once; the tick is read from _startupTab the next time
-    // the menu is opened, so it follows on its own.
-    _startupTabBar()->setStartupTab(_startupTab);
+    // The bold moves at once; the tick is read from _startupTabId the next
+    // time the menu is opened, so it follows on its own.
+    _startupTabBar()->setStartupTab(_startupTabIndex());
 }
 
 bool MainWindow::hasUnsubmittedPosts() const
@@ -1328,7 +1367,7 @@ void MainWindow::_connectPostingWidget(PostingWidget *post)
 bool MainWindow::hasFinishedPosts() const
 {
     // Closable post tabs are the ones after the fixed tabs.
-    for (int idx = kNbFixedTabs; idx < _ui->postTabWidget->count(); ++idx) {
+    for (int idx = _fixedTab(FixedTab::FirstPost); idx < _ui->postTabWidget->count(); ++idx) {
         PostingWidget *postWidget = _getPostWidget(idx);
         if (postWidget && postWidget->isPostingFinished())
             return true;
@@ -1339,7 +1378,7 @@ bool MainWindow::hasFinishedPosts() const
 void MainWindow::onCloseAllFinishedQuickTabs()
 {
     // go backwards as we may delete the current tab ;)
-    for (int idx = _ui->postTabWidget->count() - 1; idx >= kNbFixedTabs; --idx) {
+    for (int idx = _ui->postTabWidget->count() - 1; idx >= _fixedTab(FixedTab::FirstPost); --idx) {
         PostingWidget *postWidget = _getPostWidget(idx);
         if (postWidget && postWidget->isPostingFinished())
             onCloseJob(idx);
@@ -1783,8 +1822,9 @@ void MainWindow::updateConfigFromUi()
     // settings, so a save no longer depends on where the user stands.
     _autoPostTab->udatePostingParams();
     int const currentTabIdx = _ui->postTabWidget->currentIndex();
-    PostingWidget *postWidget = currentTabIdx == kQuickPostTab ? _quickJobTab
-                                                               : _getPostWidget(currentTabIdx);
+    PostingWidget *postWidget = currentTabIdx == _fixedTab(FixedTab::Quick)
+        ? _quickJobTab
+        : _getPostWidget(currentTabIdx);
     if (postWidget)
         postWidget->udatePostingParams();
 }
@@ -2915,7 +2955,7 @@ int MainWindow::_serverRow(QObject *delButton)
 
 PostingWidget *MainWindow::_getPostWidget(int tabIndex) const
 {
-    if (tabIndex >= kNbFixedTabs && tabIndex < _ui->postTabWidget->count())
+    if (tabIndex >= _fixedTab(FixedTab::FirstPost) && tabIndex < _ui->postTabWidget->count())
         return qobject_cast<PostingWidget*>(_ui->postTabWidget->widget(tabIndex));
     else
         return nullptr;
@@ -2924,7 +2964,7 @@ PostingWidget *MainWindow::_getPostWidget(int tabIndex) const
 int MainWindow::_getPostWidgetIndex(PostingWidget *postWidget) const
 {
     int nbJob = _ui->postTabWidget->count();
-    for (int i = kNbFixedTabs; i < nbJob; ++i) {
+    for (int i = _fixedTab(FixedTab::FirstPost); i < nbJob; ++i) {
         if (_ui->postTabWidget->widget(i) == postWidget)
             return i;
     }
@@ -3277,7 +3317,7 @@ void MainWindow::onNewQuickTab()
 void MainWindow::onCloseJob(int index)
 {
     qDebug() << "onCloseJob on tab: " << index << ", count: " << _ui->postTabWidget->count();
-    if (index >= kNbFixedTabs) {
+    if (index >= _fixedTab(FixedTab::FirstPost)) {
         PostingWidget *postWidget = _getPostWidget(index);
         if (!postWidget)
             return;
@@ -3320,7 +3360,7 @@ void MainWindow::closeTab(PostingWidget *postWidget)
     if (postWidget == _quickJobTab)
     {
         postWidget->resetForNextPost();
-        _ui->postTabWidget->tabBar()->setTabToolTip(kQuickPostTab,
+        _ui->postTabWidget->tabBar()->setTabToolTip(_fixedTab(FixedTab::Quick),
                                                     tr("Default %1").arg(_ngPost->quickJobName()));
         return;
     }
@@ -3489,7 +3529,7 @@ void MainWindow::_refreshHistoryIfStale()
 {
     // Read again only once shown: a selection being made there is never reset
     // under the user's eyes (review 129.2).
-    if (!_historyStale || _ui->postTabWidget->currentIndex() != kHistoryTab)
+    if (!_historyStale || _ui->postTabWidget->currentIndex() != _fixedTab(FixedTab::History))
         return;
     _refreshHistoryViews();
 }

@@ -1390,7 +1390,7 @@
 68	src/hmi/MainWindow.cpp	MainWindow::_addReleaseNotes( QDialog * dialog , const QString & notes)
 100	src/hmi/MainWindow.cpp	MainWindow::_addServer( NntpServerParams * serverParam)
 12	src/hmi/MainWindow.cpp	MainWindow::_applyLogCapacity( int debugLevel)
-5	src/hmi/MainWindow.cpp	MainWindow::_applyStartupTab()
+8	src/hmi/MainWindow.cpp	MainWindow::_applyStartupTab()
 9	src/hmi/MainWindow.cpp	MainWindow::_applyVpnPlatformVisibility()
 20	src/hmi/MainWindow.cpp	MainWindow::_applyZoomFont( const QFont & f , qreal scale)
 25	src/hmi/MainWindow.cpp	MainWindow::_askHowToCloseWith( int total)
@@ -1416,6 +1416,7 @@
 21	src/hmi/MainWindow.cpp	MainWindow::_fillTabContextMenu( QMenu & menu , int tabIndex)
 28	src/hmi/MainWindow.cpp	MainWindow::_fitHistoryColumns( bool toContents)
 23	src/hmi/MainWindow.cpp	MainWindow::_fitPostingControls()
+6	src/hmi/MainWindow.cpp	MainWindow::_fixedTab( FixedTab tab) const
 7	src/hmi/MainWindow.cpp	MainWindow::_getPostWidget( int tabIndex) const
 9	src/hmi/MainWindow.cpp	MainWindow::_getPostWidgetIndex( PostingWidget * postWidget) const
 4	src/hmi/MainWindow.cpp	MainWindow::_hasTabsToReset() const
@@ -1468,7 +1469,7 @@
 14	src/hmi/MainWindow.cpp	MainWindow::_repositionZoomPopup()
 17	src/hmi/MainWindow.cpp	MainWindow::_resetHistoryColumns()
 21	src/hmi/MainWindow.cpp	MainWindow::_restoreHistoryColumns()
-58	src/hmi/MainWindow.cpp	MainWindow::_retranslate()
+60	src/hmi/MainWindow.cpp	MainWindow::_retranslate()
 120	src/hmi/MainWindow.cpp	MainWindow::_retranslateHistoryTab()
 9	src/hmi/MainWindow.cpp	MainWindow::_saveHistoryColumns()
 8	src/hmi/MainWindow.cpp	MainWindow::_saveLogBoxState() const
@@ -1483,7 +1484,9 @@
 17	src/hmi/MainWindow.cpp	MainWindow::_showUpdateLink()
 16	src/hmi/MainWindow.cpp	MainWindow::_showZoomLevel( int percent)
 37	src/hmi/MainWindow.cpp	MainWindow::_startResumePost( qint64 postId , bool askConfirmation)
+12	src/hmi/MainWindow.cpp	MainWindow::_startupIdOf( int tabIndex) const
 4	src/hmi/MainWindow.cpp	MainWindow::_startupTabBar() const
+10	src/hmi/MainWindow.cpp	MainWindow::_startupTabIndex() const
 38	src/hmi/MainWindow.cpp	MainWindow::_submitPreparedTabs( const PreparedTabs & posts , PostAllRestore restore , quint64 generation)
 12	src/hmi/MainWindow.cpp	MainWindow::_toggleZoomPopup()
 33	src/hmi/MainWindow.cpp	MainWindow::_trimLogPane() const
@@ -1496,13 +1499,13 @@
 97	src/hmi/MainWindow.cpp	MainWindow::closeEvent( QCloseEvent * event)
 26	src/hmi/MainWindow.cpp	MainWindow::closeTab( PostingWidget * postWidget)
 10	src/hmi/MainWindow.cpp	MainWindow::dragEnterEvent( QDragEnterEvent * e)
-13	src/hmi/MainWindow.cpp	MainWindow::dropEvent( QDropEvent * e)
+12	src/hmi/MainWindow.cpp	MainWindow::dropEvent( QDropEvent * e)
 17	src/hmi/MainWindow.cpp	MainWindow::eventFilter( QObject * obj , QEvent * event)
 4	src/hmi/MainWindow.cpp	MainWindow::fixedArchivePassword() const
 4	src/hmi/MainWindow.cpp	MainWindow::hasAutoCompress() const
 10	src/hmi/MainWindow.cpp	MainWindow::hasFinishedPosts() const
 9	src/hmi/MainWindow.cpp	MainWindow::hasUnsubmittedPosts() const
-78	src/hmi/MainWindow.cpp	MainWindow::init( NgPost * ngPost)
+81	src/hmi/MainWindow.cpp	MainWindow::init( NgPost * ngPost)
 4	src/hmi/MainWindow.cpp	MainWindow::isDarkMode() const
 8	src/hmi/MainWindow.cpp	MainWindow::log( const QString & aMsg , bool newline) const
 4	src/hmi/MainWindow.cpp	MainWindow::logBlockCountForTest() const
@@ -1531,7 +1534,7 @@
 5	src/hmi/MainWindow.cpp	MainWindow::onSetProgressBarRange( int nbArticles)
 19	src/hmi/MainWindow.cpp	MainWindow::onShutdownToggled( bool checked)
 10	src/hmi/MainWindow.cpp	MainWindow::onTabContextMenu( const QPoint & point)
-20	src/hmi/MainWindow.cpp	MainWindow::onToggleStartupTab( int tabIndex)
+21	src/hmi/MainWindow.cpp	MainWindow::onToggleStartupTab( int tabIndex)
 7	src/hmi/MainWindow.cpp	MainWindow::onUniqueFromToggled( bool checked)
 11	src/hmi/MainWindow.cpp	MainWindow::onVpnSettingsClicked()
 18	src/hmi/MainWindow.cpp	MainWindow::onVpnStateChanged( VpnManager :: State newState)
@@ -1547,7 +1550,7 @@
 10	src/hmi/MainWindow.cpp	MainWindow::showEvent( QShowEvent * event)
 4	src/hmi/MainWindow.cpp	MainWindow::toBeImplemented()
 6	src/hmi/MainWindow.cpp	MainWindow::updateAutoPostingParams()
-19	src/hmi/MainWindow.cpp	MainWindow::updateConfigFromUi()
+20	src/hmi/MainWindow.cpp	MainWindow::updateConfigFromUi()
 18	src/hmi/MainWindow.cpp	MainWindow::updateJobTab( QWidget * postWidget , const QColor & color , const QIcon & icon , const QString & tooltip)
 41	src/hmi/MainWindow.cpp	MainWindow::updateParams()
 14	src/hmi/MainWindow.cpp	MainWindow::updatePostAllButton()
@@ -1597,10 +1600,10 @@
 74	src/hmi/MainWindowQueue.cpp	MainWindow::_attachQueuePanel( queue :: PostQueue * queue , queue :: QueueExecutor * executor)
 25	src/hmi/MainWindowQueue.cpp	MainWindow::_clearRestoredLot()
 31	src/hmi/MainWindowQueue.cpp	MainWindow::_connectRestoreBanner()
-22	src/hmi/MainWindowQueue.cpp	MainWindow::_ensureQueueTab()
+25	src/hmi/MainWindowQueue.cpp	MainWindow::_ensureQueueTab()
 39	src/hmi/MainWindowQueue.cpp	MainWindow::_initEngineQueuePanel()
 6	src/hmi/MainWindowQueue.cpp	MainWindow::_initQueuePanel()
-15	src/hmi/MainWindowQueue.cpp	MainWindow::_insertQuickTab( PostingWidget * post)
+13	src/hmi/MainWindowQueue.cpp	MainWindow::_insertQuickTab( PostingWidget * post)
 13	src/hmi/MainWindowQueue.cpp	MainWindow::_keepTabOutOfBar( qint64 postId , PostingWidget * post)
 11	src/hmi/MainWindowQueue.cpp	MainWindow::_onQueueCounts( int total , int blocked)
 36	src/hmi/MainWindowQueue.cpp	MainWindow::_openQueuedPost( qint64 postId)

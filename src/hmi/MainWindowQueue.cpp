@@ -41,7 +41,7 @@
 
 void MainWindow::_initQueuePanel()
 {
-    // Its tab comes in init(), after the fixed tabs.
+    // Its tab comes in init(), before the fixed tabs.
     if (queue::QueuePreview::requested())
         _queuePreview = new queue::QueuePreview(this);
 }
@@ -99,7 +99,10 @@ void MainWindow::_ensureQueueTab()
     waiting->setAlignment(Qt::AlignCenter);
     box->addWidget(waiting);
     QTabBar *bar = _ui->postTabWidget->tabBar();
-    const int index = _ui->postTabWidget->addTab(
+    // First in the bar, before History (design 154): the fixed tabs move one
+    // place right (_fixedTab).
+    const int index = _ui->postTabWidget->insertTab(
+        0,
         _queueTab,
         queueicons::icon(queueicons::Glyph::List, palette().color(QPalette::ButtonText)),
         QString());
@@ -141,10 +144,8 @@ void MainWindow::_insertQuickTab(PostingWidget *post)
     const QIcon kept = post->property(kTabIconProperty).value<QIcon>();
     const QIcon icon = kept.isNull() ? QIcon(":/icons/quick.svg") : kept;
     const QString tip = post->property(kTabToolTipProperty).toString();
-    // Before the queue tab, which stays pinned at the right (lot C7a.6).
-    const int queueAt = _queueTab ? _ui->postTabWidget->indexOf(_queueTab) : -1;
-    const int index = queueAt >= 0 ? _ui->postTabWidget->insertTab(queueAt, post, icon, title)
-                                   : _ui->postTabWidget->addTab(post, icon, title);
+    // At the end of the bar, the queue tab being first (design 154).
+    const int index = _ui->postTabWidget->addTab(post, icon, title);
     _ui->postTabWidget->setTabToolTip(index, tip.isEmpty() ? title : tip);
     if (!kept.isNull())
         _ui->postTabWidget->tabBar()->setTabTextColor(index, post->postingTextColor());

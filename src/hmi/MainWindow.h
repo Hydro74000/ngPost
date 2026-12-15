@@ -164,10 +164,10 @@ private:
     QString _offeredNzbPath;
     void _offerNzbPathToTabs();
 
-    //! Tab opened when ngPost starts: 0 history, 1 folder monitoring,
-    //! 2 quick post, and -1 when the user never picked one -- which is the quick
-    //! post tab, without a setting written anywhere.
-    int             _startupTab;
+    //! Tab opened when ngPost starts, by its stable id: 0 quick post, 1 folder
+    //! monitoring, 2 history, 3 queue, and -1 when the user never picked one --
+    //! which is the quick post tab, without a setting written anywhere.
+    int _startupTabId;
 
     //! An unattributed VPN state seen at startup. Recorded rather than shown
     //! in a modal: nothing is broken, ngPost still runs and still posts to
@@ -285,7 +285,7 @@ public:
     bool resumePostForTest(qint64 id) { return _startResumePost(id, true); }
     QTableWidget *resumeTableForTest() const { return _resumeTable; }
     void     fitHistoryColumnsForTest(bool toContents) { _fitHistoryColumns(toContents); }
-    int      startupTabForTest() const { return _startupTab; }
+    int startupTabForTest() const { return _startupTabIndex(); }
     int      logBlockCapForTest() const { return _logBlockCap; }
     int      logBlockCountForTest() const;
     int      logMaxBlockCharactersForTest() const;
@@ -519,6 +519,22 @@ private:
 
     void _addServer(NntpServerParams *serverParam);
     int  _serverRow(QObject *delButton);
+    //! The tabs always there, in this order, after the queue tab, which comes
+    //! first when it exists. FirstPost: where the extra Quick Post tabs start.
+    enum class FixedTab {
+        History,
+        Auto,
+        Quick,
+        FirstPost
+    };
+    //! Where @p tab is in the bar.
+    int _fixedTab(FixedTab tab) const;
+    //! The stable id of the tab at @p tabIndex as a startup tab, -1 for one
+    //! that cannot be (an extra Quick Post tab).
+    int _startupIdOf(int tabIndex) const;
+    //! Where the startup tab is, -1 when none is picked or it is not there
+    //! (the queue tab without the queue engine).
+    int _startupTabIndex() const;
     PostingWidget *_getPostWidget(int tabIndex) const;
     int _getPostWidgetIndex(PostingWidget *postWidget) const;
     //! Every posting tab, the default one included, in visual order.
