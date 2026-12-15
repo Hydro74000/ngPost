@@ -793,8 +793,8 @@ private:
     //! @p error, with what its tool last said when it said something.
     QString _withToolWords(const QString &error) const;
     //! Its tool, rar or 7-Zip or else its PAR2 tool if @p par2, starts with
-    //! @p args: their secrets are masked in what it prints, and its progress
-    //! is read on the stream they send it to.
+    //! @p args: an archiver's secrets are masked in what it prints, and its
+    //! progress is read on the stream they send it to.
     void _toolStarts(bool par2, const QStringList &args);
     //! A read of its running tool's output or error output, for its progress.
     void _noteProgress(const QByteArray &output, bool errorOutput);

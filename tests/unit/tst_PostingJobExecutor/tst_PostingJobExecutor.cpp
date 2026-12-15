@@ -1122,13 +1122,20 @@ private slots:
             { "parpar", "Calculating       :  57.00%\rFinished          : 100.00%\r", 100 },
             { "rar", "\n150%", -1 },
             { "rar", "\b\b\b\b 99%\b\b\b\b100%", 100 },
-            // a missing file 7-Zip names at a line start, after its progress
-            // (7-Zip 26.02, review 152): never as wide as a percentage
+            // the names 7-Zip starts a line with, after its progress or on its
+            // error output: missing files, listed ones (-bb3), never read; nor
+            // the first measure of a line, its next redraw is (7-Zip 26.02,
+            // reviews 152-153)
             { "7zip",
-              "\n 97%\b\b\b\b    \b\b\b\b\nScan WARNINGS for files and folders:\n\n"
-              "50% off.txt : errno=2\n",
+              "\b\b\b\b 97%\b\b\b\b    \b\b\b\b\nScan WARNINGS for files and folders:\n\n"
+              "100% off.txt : errno=2\n 50% gone.txt : errno=2\n50% off.txt : errno=2\n",
               97 },
-            { "7zip", "\nWARNING: errno=2\n50% off.txt\n\n", -1 },
+            { "7zip", "\nWARNING: errno=2\n100% off.txt\n 50% gone.txt\n\n", -1 },
+            { "7zip",
+              "\b\b\b\b+ in/ 50% x.bin\n  0%\b\b\b\b    \b\b\b\b+ in/100% off.txt\n  4% 1"
+              "\b\b\b\b\b\b      \b\b\b\b\b\b 12% 1",
+              12 },
+            { "7zip", "\n 57% + a.bin", -1 },
         };
         for (const Sample &sample : samples) {
             const QString tool = QString::fromLatin1(sample.tool);
@@ -1344,6 +1351,11 @@ private slots:
                              "info\\nEnter `parpar --help` for usage;exit=1"),
               QStringLiteral("par2 generation: 1 (Scanning input file(s)...Unable to obtain "
                              "OpenCL device info / Enter `parpar --help` for usage)") },
+            // a PAR2 tool's switch is no password: ParPar's -p16 (review 153.2)
+            { QStringLiteral("parpar"),
+              QStringLiteral("err=Calculating       :  12.00%\\nERROR: cannot read "
+                             "/data/volume-16.bin;exit=1"),
+              QStringLiteral("par2 generation: 1 (ERROR: cannot read /data/volume-16.bin)") },
             // its error output only: rar goes on writing its output after
             { QStringLiteral("rar"),
               QStringLiteral("out=Creating archive;err=ERROR: Cannot create the volume;"
@@ -1355,7 +1367,7 @@ private slots:
               QStringLiteral("compression: 7 (-P******** / -p********)") },
         };
         for (const Case &c : cases) {
-            const bool par2 = c.tool == QLatin1String("par2");
+            const bool par2 = c.tool.startsWith(QLatin1String("par"));
             Env env;
             QString error;
             QVERIFY2(par2 ? env.start(&error, {}, {}, c.script) : env.start(&error, c.script),
@@ -1366,6 +1378,10 @@ private slots:
                 options.archiverFamily = c.tool;
                 options.job.rarArgs = QStringLiteral("-mx0 -PUserS3cret");
                 options.job.rarPass = QStringLiteral("PostS3cret");
+            } else if (c.tool == QLatin1String("parpar")) {
+                options.job.par2Tool = par2::Tool::ParPar;
+                options.par2Family = par2::toolName(par2::Tool::ParPar);
+                options.job.par2Arguments = QStringLiteral("-s1M -p16");
             }
             const qint64 id = env.submit(options);
             const QString run = env.queue->find(id)->runId;

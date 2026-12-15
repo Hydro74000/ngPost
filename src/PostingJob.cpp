@@ -69,15 +69,17 @@ bool toolOver(ToolState state)
 
 //! The progress formats of the tools, each in its own words. rar and 7-Zip
 //! redraw it after their backspaces, three characters wide ("  6%", " 57%",
-//! "100%"; 7-Zip, told -bsp1, at a line start first), par2cmdline as
-//! "Processing: 57.0%", ParPar as "Calculating :  57.00%". A file name is
-//! never one: none follows a backspace; 7-Zip starts a line with a missing
-//! "50% off.txt", never as wide (review 152). MultiPar has none here.
+//! "100%"), par2cmdline as "Processing: 57.0%", ParPar as
+//! "Calculating :  57.00%". A file name is never one: none follows a
+//! backspace, nor starts a line with those words. 7-Zip starts a line with a
+//! missing "100% off.txt", and with the first measure of a line: that one is
+//! not read, the next redraw is (rar 7.23, 7-Zip 26.02, reviews 152-153).
+//! MultiPar has none here.
 using ProgressFormat = PostingJob::ProgressFormat;
 
 const QRegularExpression *progressPattern(ProgressFormat format)
 {
-    static const QRegularExpression archiver(QStringLiteral("[\\x08\\r\\n](  \\d| \\d\\d|100)%"));
+    static const QRegularExpression archiver(QStringLiteral("\\x08(  \\d| \\d\\d|100)%"));
     static const QRegularExpression par2cmdline(
         QStringLiteral("[\\r\\n](?:Processing|Constructing): {0,8}(\\d{1,3})(?:\\.\\d{1,3})?%"));
     static const QRegularExpression parpar(QStringLiteral(
@@ -4280,7 +4282,9 @@ QString PostingJob::_withToolWords(const QString &error) const
 void PostingJob::_toolStarts(bool par2, const QStringList &args)
 {
     _extProcIsPar2 = par2;
-    _toolArgs = args;
+    // A PAR2 tool takes no password: ParPar's -p16 is a slice count, never
+    // to be masked in what it prints (review 153.2).
+    _toolArgs = par2 ? QStringList() : args;
     const QString tool = par2 ? par2ToolName(_par2Tool)
                               : (_use7z ? QStringLiteral("7zip") : QStringLiteral("rar"));
     std::tie(_toolFormat, _toolProgressOnErrors) = progressSource(tool, args);

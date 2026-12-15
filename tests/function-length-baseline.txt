@@ -670,7 +670,7 @@
 10	src/PostingJob.cpp	PostingJob::_stopSupervisedTool()
 33	src/PostingJob.cpp	PostingJob::_syncPreparedFiles( QString * failure)
 11	src/PostingJob.cpp	PostingJob::_terminateExternalProcess()
-8	src/PostingJob.cpp	PostingJob::_toolStarts( bool par2 , const QStringList & args)
+10	src/PostingJob.cpp	PostingJob::_toolStarts( bool par2 , const QStringList & args)
 15	src/PostingJob.cpp	PostingJob::_toolStopProven() const
 7	src/PostingJob.cpp	PostingJob::_unrestoredOriginals( QMap<QString,QString> const & stillObfuscated)
 4	src/PostingJob.cpp	PostingJob::_warn( const QString & warning) const
