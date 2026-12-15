@@ -620,7 +620,7 @@
 4	src/PostingJob.cpp	PostingJob::_log( const QString & aMsg , bool newline) const
 17	src/PostingJob.cpp	PostingJob::_logStart()
 11	src/PostingJob.cpp	PostingJob::_mergedPauseReason( PauseReason current , PauseReason incoming)
-13	src/PostingJob.cpp	PostingJob::_noteProgress( const QByteArray & output , bool errorOutput)
+9	src/PostingJob.cpp	PostingJob::_noteProgress( const QByteArray & output , bool errorOutput)
 12	src/PostingJob.cpp	PostingJob::_obfuscateBeforeCompression( QString const & tmpFolder , QString const & archiveName)
 69	src/PostingJob.cpp	PostingJob::_obfuscateInputFileNames( QString const & tmpFolder , QString const & archiveName)
 49	src/PostingJob.cpp	PostingJob::_obfuscateQueuedSource( const QFileInfo & fileInfo , const QString & randomBase)
@@ -637,7 +637,7 @@
 17	src/PostingJob.cpp	PostingJob::_postInfoParentSwapForTest( const QString & path)
 6	src/PostingJob.cpp	PostingJob::_postInfoTemplatePath() const
 18	src/PostingJob.cpp	PostingJob::_postInfoWanted() const
-18	src/PostingJob.cpp	PostingJob::_prepareLegacyProcess((PostingJob::*onEnd)(int,QProcess::ExitStatus))
+22	src/PostingJob.cpp	PostingJob::_prepareLegacyProcess((PostingJob::*onEnd)(int,QProcess::ExitStatus))
 8	src/PostingJob.cpp	PostingJob::_preparePostersArticles()
 59	src/PostingJob.cpp	PostingJob::_printStats() const
 19	src/PostingJob.cpp	PostingJob::_protectedPaths() const
@@ -661,7 +661,7 @@
 52	src/PostingJob.cpp	PostingJob::_restoreQueuedSources()
 27	src/PostingJob.cpp	PostingJob::_resumeManifestIntact()
 16	src/PostingJob.cpp	PostingJob::_runPostActions( bool nzbReady)
-19	src/PostingJob.cpp	PostingJob::_settleToolOutput()
+21	src/PostingJob.cpp	PostingJob::_settleToolOutput()
 13	src/PostingJob.cpp	PostingJob::_stageCopy( const QString & source , const QString & staged)
 29	src/PostingJob.cpp	PostingJob::_stagePostInfo( const QString & staged , const QString & body , bool secret , std :: optional<NativeFileIdentity> * identity , QString * error) const
 31	src/PostingJob.cpp	PostingJob::_startPosterThreads( int nbPosters , int nbCon)
@@ -670,6 +670,7 @@
 10	src/PostingJob.cpp	PostingJob::_stopSupervisedTool()
 33	src/PostingJob.cpp	PostingJob::_syncPreparedFiles( QString * failure)
 11	src/PostingJob.cpp	PostingJob::_terminateExternalProcess()
+8	src/PostingJob.cpp	PostingJob::_toolStarts( bool par2 , const QStringList & args)
 15	src/PostingJob.cpp	PostingJob::_toolStopProven() const
 7	src/PostingJob.cpp	PostingJob::_unrestoredOriginals( QMap<QString,QString> const & stillObfuscated)
 4	src/PostingJob.cpp	PostingJob::_warn( const QString & warning) const
@@ -683,7 +684,7 @@
 9	src/PostingJob.cpp	PostingJob::finishTransfer()
 13	src/PostingJob.cpp	PostingJob::flushHistoryLater( const std :: function<void(bool flushed)> & done)
 4	src/PostingJob.cpp	PostingJob::holdsUnprovenTool() const
-7	src/PostingJob.cpp	PostingJob::keptForTest( const QList<QByteArray> & reads)
+8	src/PostingJob.cpp	PostingJob::keptForTest( const QList<QByteArray> & reads)
 20	src/PostingJob.cpp	PostingJob::manifestOf( const PostHistoryStore :: ArtifactSetRecord & set)
 14	src/PostingJob.cpp	PostingJob::nbArticlesUnknown() const
 10	src/PostingJob.cpp	PostingJob::noticeArtifactsKept()
@@ -703,7 +704,8 @@
 21	src/PostingJob.cpp	PostingJob::pause( PauseReason reason)
 11	src/PostingJob.cpp	PostingJob::postInfoData() const
 9	src/PostingJob.cpp	PostingJob::preparedSetStopProven() const
-12	src/PostingJob.cpp	PostingJob::progressForTest( const QString & tool , const QList<QByteArray> & reads)
+10	src/PostingJob.cpp	PostingJob::progressForTest( const QString & tool , const QList<QByteArray> & reads)
+7	src/PostingJob.cpp	PostingJob::progressStreamForTest( const QString & tool , const QStringList & args)
 12	src/PostingJob.cpp	PostingJob::publishDeliverable( QString * error)
 10	src/PostingJob.cpp	PostingJob::quiescePreparation()
 4	src/PostingJob.cpp	PostingJob::recordHistoryArticleFailed( NntpArticle * article , const QString & reason)
@@ -719,10 +721,10 @@
 6	src/PostingJob.cpp	PostingJob::settleSources()
 7	src/PostingJob.cpp	PostingJob::sourceMovesRefusal()
 4	src/PostingJob.cpp	PostingJob::sslSupportInfo()
-142	src/PostingJob.cpp	PostingJob::startCompressFiles( const QString & cmdRar , const QString & tmpFolder , const QString & archiveName , const QString & pass , uint volSize)
+141	src/PostingJob.cpp	PostingJob::startCompressFiles( const QString & cmdRar , const QString & tmpFolder , const QString & archiveName , const QString & pass , uint volSize)
 100	src/PostingJob.cpp	PostingJob::startGenPar2( const QString & tmpFolder , const QString & archiveName , uint redundancy)
 4	src/PostingJob.cpp	PostingJob::supportsSsl()
-4	src/PostingJob.cpp	PostingJob::toolSaidForTest( const QByteArray & errors , const QStringList & args)
+4	src/PostingJob.cpp	PostingJob::toolSaidForTest( const QByteArray & errors , const QStringList & args , bool parpar)
 19	src/PostingJob.cpp	PostingJob::transferOutcome() const
 7	src/PostingJob.cpp	PostingJob::waitForVpnAfterUserResume()
 67	src/PostingJob.cpp	PostingJob::~PostingJob()
@@ -732,18 +734,20 @@
 8	src/PostingJob.cpp	isInlineRedundancyArg( const QString & arg , bool useMultiPar , bool useParPar)
 8	src/PostingJob.cpp	isParParAutoSliceLimitArg( const QString & arg)
 5	src/PostingJob.cpp	isSeparateRedundancyArg( const QString & arg , bool useParPar)
-11	src/PostingJob.cpp	keepEnd( QByteArray & kept , const QByteArray & output)
+19	src/PostingJob.cpp	keepEnd( QByteArray & kept , bool & cut , const QByteArray & output)
 13	src/PostingJob.cpp	lastWords( const QStringList & lines)
 19	src/PostingJob.cpp	normalizeParParSliceSize( QStringList & args)
 12	src/PostingJob.cpp	occupyHeadForTest( const QString & path)
 8	src/PostingJob.cpp	par2RedundancyArg( bool useParPar , bool useMultiPar , uint redundancy)
+6	src/PostingJob.cpp	par2ToolName( par2 :: Tool tool)
 13	src/PostingJob.cpp	parParInputSlicesEndIndex( const QStringList & args)
 15	src/PostingJob.cpp	progressPattern( ProgressFormat format)
+35	src/PostingJob.cpp	progressSource( const QString & tool , const QStringList & args)
 13	src/PostingJob.cpp	readProgress( ProgressFormat format , QByteArray & carry , const QByteArray & output)
 4	src/PostingJob.cpp	renameNoReplace( QString const & from , QString const & to)
 16	src/PostingJob.cpp	repairedDeliverable( const PostHistoryStore :: DeliverableFacts & facts , bool succeeded)
 39	src/PostingJob.cpp	restoreObfuscatedPaths( QMap<QString,QString> & paths , QString & stagingPath , NgPost * ngPost , QList<QPair<QString,QString>> * failedRestores = nullptr)
-21	src/PostingJob.cpp	shownLines( const QByteArray & printed , const QStringList & args)
+21	src/PostingJob.cpp	shownLines( const QByteArray & printed , const QStringList & args , bool parpar)
 5	src/PostingJob.cpp	toolOver( ToolState state)
 9	src/PostingJob.h	PostingJob::_getNextFile()
 1	src/PostingJob.h	PostingJob::activationStoreFailed() const

@@ -78,6 +78,13 @@ public:
     using ResumeFileState = PostingJobResumeFileState;
 
     enum class PauseReason { None, User, ConnectionBackoff, VpnRecovery };
+    //! How a preparation tool prints its progress, in its own words.
+    enum class ProgressFormat {
+        None,
+        Archiver,
+        Par2cmdline,
+        ParPar
+    };
     Q_ENUM(PauseReason)
 
 private:
@@ -121,9 +128,13 @@ private:
     bool _extProcIsPar2;
     ushort _nbProcDisp;
     int _toolPercent = -1;   //!< the last percentage its running tool printed; -1 none yet
+    ProgressFormat _toolFormat = ProgressFormat::None; //!< how its running tool prints it
+    bool _toolProgressOnErrors = false; //!< on its error output, as its arguments chose
     QByteArray _toolCarry;   //!< the end of its tool's last read: a percentage may go on
     QByteArray _toolErrors;  //!< its tool's error output, whole lines, told once it ends
     QByteArray _toolOutput;  //!< its tool's output, likewise (debug mode only)
+    bool _toolErrorsCut = false; //!< cut in a line that goes on: skipped up to its end
+    bool _toolOutputCut = false; //!< likewise
     QStringList _toolArgs;   //!< its tool's arguments: their secrets are masked in its words
     QString _toolSaid;       //!< the last words of its ended tool, masked, for its failure
 
@@ -449,9 +460,14 @@ public:
     //! told in @p reads of the stream it prints its progress on, -1 if none
     //! (tests).
     static int progressForTest(const QString &tool, const QList<QByteArray> &reads);
+    //! Where @p tool, given @p args, prints its progress: "out", "err" or
+    //! "none" (tests).
+    static QString progressStreamForTest(const QString &tool, const QStringList &args);
     //! The last words of a tool that wrote @p errors on its error output, the
-    //! secrets of @p args masked (tests).
-    static QString toolSaidForTest(const QByteArray &errors, const QStringList &args = {});
+    //! secrets of @p args masked, ParPar's progress dropped if @p parpar (tests).
+    static QString toolSaidForTest(const QByteArray &errors,
+                                   const QStringList &args = {},
+                                   bool parpar = false);
     //! What is kept of what a tool wrote in @p reads (tests).
     static QByteArray keptForTest(const QList<QByteArray> &reads);
     static QStringList buildPar2ArgsForTest(const QString &configuredArgs,
@@ -776,6 +792,10 @@ private:
     void _cleanExtProc();
     //! @p error, with what its tool last said when it said something.
     QString _withToolWords(const QString &error) const;
+    //! Its tool, rar or 7-Zip or else its PAR2 tool if @p par2, starts with
+    //! @p args: their secrets are masked in what it prints, and its progress
+    //! is read on the stream they send it to.
+    void _toolStarts(bool par2, const QStringList &args);
     //! A read of its running tool's output or error output, for its progress.
     void _noteProgress(const QByteArray &output, bool errorOutput);
     //! Once its tool ended: what it wrote, masked as a whole, to the log; its

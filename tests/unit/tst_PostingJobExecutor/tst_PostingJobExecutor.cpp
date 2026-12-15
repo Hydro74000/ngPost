@@ -48,6 +48,7 @@
 #include <QtTest>
 
 #include <algorithm>
+#include <tuple>
 #include <cerrno>
 #include <chrono>
 #include <cstdlib>
@@ -1120,6 +1121,14 @@ private slots:
             { "parpar", "Calculating       :  57.00%\r", 57 },
             { "parpar", "Calculating       :  57.00%\rFinished          : 100.00%\r", 100 },
             { "rar", "\n150%", -1 },
+            { "rar", "\b\b\b\b 99%\b\b\b\b100%", 100 },
+            // a missing file 7-Zip names at a line start, after its progress
+            // (7-Zip 26.02, review 152): never as wide as a percentage
+            { "7zip",
+              "\n 97%\b\b\b\b    \b\b\b\b\nScan WARNINGS for files and folders:\n\n"
+              "50% off.txt : errno=2\n",
+              97 },
+            { "7zip", "\nWARNING: errno=2\n50% off.txt\n\n", -1 },
         };
         for (const Sample &sample : samples) {
             const QString tool = QString::fromLatin1(sample.tool);
@@ -1143,8 +1152,13 @@ private slots:
         QCOMPARE(PostingJob::toolSaidForTest("\nCannot create /x/a.rar\nNo such file or directory"),
                  QStringLiteral("Cannot create /x/a.rar / No such file or directory"));
         // ParPar's progress, on the same stream, is no word; a path's % is one
-        QCOMPARE(PostingJob::toolSaidForTest("Calculating       :  40.00%\rERROR: disk full\n"),
+        QCOMPARE(PostingJob::toolSaidForTest("Calculating       :  40.00%\rERROR: disk full\n",
+                                             {},
+                                             true),
                  QStringLiteral("ERROR: disk full"));
+        // another tool's line in those words is one of its words (review 152.3)
+        QCOMPARE(PostingJob::toolSaidForTest("Command Line Error:\nFinished : 57%\n"),
+                 QStringLiteral("Command Line Error: / Finished : 57%"));
         QCOMPARE(PostingJob::toolSaidForTest("\nCannot open /data/15%\n"),
                  QStringLiteral("Cannot open /data/15%"));
         // the last line first: a long one before it never pushes it out
@@ -1169,6 +1183,42 @@ private slots:
         QCOMPARE(PostingJob::keptForTest({ stream }), QByteArray("end\n"));
         QCOMPARE(PostingJob::keptForTest({ stream.left(9000), stream.mid(9000) }),
                  QByteArray("end\n"));
+        // the line a cut left goes on in the reads after: skipped up to its
+        // end, whatever the reads (review 152.1)
+        const QByteArray longLine = "head\n-pPost" + QByteArray(17000, 'z') + "S3cret\nend\n";
+        QCOMPARE(PostingJob::keptForTest({ longLine.left(16390), longLine.mid(16390) }),
+                 QByteArray("end\n"));
+        for (qsizetype at = 1; at < longLine.size(); at += 97) {
+            for (const QList<QByteArray> &reads :
+                 { QList<QByteArray>{ longLine.left(at), longLine.mid(at) },
+                   QList<QByteArray>{ longLine.left(at),
+                                      longLine.mid(at, 5),
+                                      longLine.mid(at + 5) } }) {
+                const QByteArray kept = PostingJob::keptForTest(reads);
+                QVERIFY2(!kept.contains("S3cret") && !kept.contains('z') && kept.endsWith("end\n"),
+                         qPrintable(QString::number(at)));
+            }
+        }
+        // the stream a tool prints its progress on, as its arguments chose:
+        // only that one is read (review 152.2)
+        const QList<std::tuple<const char *, QStringList, const char *>> streams{
+            { "rar", {}, "out" },
+            { "rar", { "a", "-IERR" }, "err" },
+            { "7zip", { "a", "-bsp1" }, "out" },
+            { "7zip", { "a", "-BSP2" }, "err" },
+            { "7zip", { "a", "-bsp2", "-bsp1" }, "out" },
+            { "7zip", { "a", "-bsp0" }, "none" },
+            { "par2cmdline", { "c", "-r10" }, "out" },
+            { "parpar", { "-s1M" }, "err" },
+            { "parpar", { "--progress", "stdout" }, "out" },
+            { "parpar", { "--progress=stdout" }, "out" },
+            { "parpar", { "--progress", "none" }, "none" },
+            { "parpar", { "--progress=stdout", "--progress", "stderr" }, "err" },
+            { "", {}, "none" },
+        };
+        for (const auto &[tool, args, printsOn] : streams)
+            QCOMPARE(PostingJob::progressStreamForTest(QString::fromLatin1(tool), args),
+                     QString::fromLatin1(printsOn));
     }
 
     //! A preparation tool's progress reaches the queue while it runs, and stops
@@ -1185,17 +1235,26 @@ private slots:
             << "args=%1;out=Creating archive;part=Adding    15%.bin    ;part=\\b\\b\\b\\b 12%;"
                "sleep=700;part=\\b\\b\\b\\b 5;sleep=300;part=7%;sleep=700;write=40000"
             << false;
+        // what would be read on the other stream: never
         QTest::newRow("7-Zip, told to print it, a percentage in a name")
             << "7zip" << QString()
             << "args=%1;out=Creating archive: a.7z;part=  12% + progress.bin;sleep=700;"
+               "errpart=\\b\\b\\b\\b 15%;"
                "part=\\b\\b\\b\\b\\b\\b\\b\\b\\b\\b\\b\\b\\b\\b\\b\\b 57% + 15%.bin;sleep=700;"
                "write=40000"
             << true;
-        QTest::newRow("7-Zip, its own stream chosen")
+        QTest::newRow("7-Zip, its error output chosen")
             << "7zip" << "-mx0 -BSP2"
-            << "args=%1;out=Creating archive: a.7z;part=  12% + progress.bin;sleep=700;"
-               "part=\\b\\b\\b\\b\\b\\b\\b\\b\\b\\b\\b\\b\\b\\b\\b\\b 57% + 15%.bin;sleep=700;"
+            << "args=%1;out=Creating archive: a.7z;part=\\b\\b\\b\\b 15%;"
+               "errpart=  12% + progress.bin;sleep=700;"
+               "errpart=\\b\\b\\b\\b\\b\\b\\b\\b\\b\\b\\b\\b\\b\\b\\b\\b 57% + 15%.bin;sleep=700;"
                "write=40000"
+            << false;
+        QTest::newRow("rar, its error output chosen")
+            << "rar" << "-ierr"
+            << "args=%1;err=Creating archive;errpart=Adding    15%.bin    ;"
+               "part=\\b\\b\\b\\b 15%;errpart=\\b\\b\\b\\b 12%;sleep=700;"
+               "errpart=\\b\\b\\b\\b 57%;sleep=700;write=40000"
             << false;
         QTest::newRow("par2cmdline, on its output")
             << "par2cmdline" << QString()
@@ -1264,7 +1323,8 @@ private slots:
         // what makes the real tools print it: 7-Zip told -bsp1 unless it chose
         // its own stream, rar never told -idp
         QCOMPARE(passed.contains("-bsp1"), toldBsp1);
-        QCOMPARE(passed.contains("-BSP2"), !extraArgs.isEmpty());
+        for (const QString &arg : QProcess::splitCommand(extraArgs))
+            QVERIFY2(passed.contains(arg.toUtf8()), qPrintable(arg));
         QVERIFY(!passed.contains("-idp"));
     }
 
