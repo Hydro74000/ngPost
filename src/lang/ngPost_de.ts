@@ -9520,6 +9520,106 @@ Seine Konfigurationsdatei unter &lt;configDir&gt;/vpn/ und seine Zugangsdaten im
         <source>One of these posts was folded meanwhile: nothing was done.</source>
         <translation>Einer dieser Posts wurde inzwischen eingeklappt: Es wurde nichts getan.</translation>
     </message>
+    <message>
+        <source>Held: release it first</source>
+        <translation>Angehalten: zuerst fortsetzen</translation>
+    </message>
+    <message>
+        <source>Blocked: resolve it first</source>
+        <translation>Blockiert: zuerst beheben</translation>
+    </message>
+    <message>
+        <source>Being prepared</source>
+        <translation>Wird vorbereitet</translation>
+    </message>
+    <message>
+        <source>Already being sent</source>
+        <translation>Wird bereits gesendet</translation>
+    </message>
+    <message>
+        <source>Being finalized</source>
+        <translation>Wird abgeschlossen</translation>
+    </message>
+    <message>
+        <source>Not restored: restore its lot first</source>
+        <translation>Nicht wiederhergestellt: zuerst seinen Stapel wiederherstellen</translation>
+    </message>
+    <message>
+        <source>Another instance&apos;s post</source>
+        <translation>Post einer anderen Instanz</translation>
+    </message>
+    <message>
+        <source>Being stopped or recovered</source>
+        <translation>Wird angehalten oder wiederhergestellt</translation>
+    </message>
+    <message>
+        <source>The switch to the post to post now is in progress</source>
+        <translation>Der Wechsel zum sofort zu postenden Post läuft</translation>
+    </message>
+    <message>
+        <source>Nothing to resolve</source>
+        <translation>Nichts zu beheben</translation>
+    </message>
+    <message>
+        <source>Not being finalized</source>
+        <translation>Wird nicht abgeschlossen</translation>
+    </message>
+    <message>
+        <source>Already held</source>
+        <translation>Bereits angehalten</translation>
+    </message>
+    <message>
+        <source>Not held</source>
+        <translation>Nicht angehalten</translation>
+    </message>
+    <message>
+        <source>Not possible now (%1)</source>
+        <translation>Derzeit nicht möglich (%1)</translation>
+    </message>
+    <message>
+        <source>Open the NZB folder</source>
+        <translation>NZB-Ordner öffnen</translation>
+    </message>
+    <message>
+        <source>Go to tab</source>
+        <translation>Zur Registerkarte wechseln</translation>
+    </message>
+    <message>
+        <source>Select a post first</source>
+        <translation>Zuerst einen Post auswählen</translation>
+    </message>
+    <message>
+        <source>One post at a time</source>
+        <translation>Nur ein Post auf einmal</translation>
+    </message>
+    <message>
+        <source>Other instances&apos; posts are only shown</source>
+        <translation>Posts anderer Instanzen werden nur angezeigt</translation>
+    </message>
+    <message>
+        <source>Not restored: restore their lot first</source>
+        <translation>Nicht wiederhergestellt: zuerst ihren Stapel wiederherstellen</translation>
+    </message>
+    <message>
+        <source>%1 (“%2”)</source>
+        <translation>%1 („%2“)</translation>
+    </message>
+    <message>
+        <source>No NZB file for this post</source>
+        <translation>Keine NZB-Datei für diesen Post</translation>
+    </message>
+    <message>
+        <source>The NZB folder does not exist yet</source>
+        <translation>Der NZB-Ordner existiert noch nicht</translation>
+    </message>
+    <message>
+        <source>This post left the list meanwhile: nothing was opened.</source>
+        <translation>Dieser Post hat die Liste inzwischen verlassen: Es wurde nichts geöffnet.</translation>
+    </message>
+    <message>
+        <source>%1: nothing was opened.</source>
+        <translation>%1: Es wurde nichts geöffnet.</translation>
+    </message>
 </context>
 <context>
     <name>QueueTableModel</name>

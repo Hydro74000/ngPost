@@ -2742,8 +2742,6 @@ void pickStartupEntry(MainWindow *window, int tabIndex)
     startup->trigger();
 }
 
-//! Whether that entry is ticked in the context menu of \a tabIndex -- false
-//! too when the entry is not there at all, which no caller expects.
 //! The tab's menu offers "Open this tab on startup".
 bool hasStartupEntry(MainWindow *window, int tabIndex)
 {
@@ -2755,6 +2753,8 @@ bool hasStartupEntry(MainWindow *window, int tabIndex)
     return false;
 }
 
+//! Whether that entry is ticked in the context menu of \a tabIndex -- false
+//! too when the entry is not there at all (hasStartupEntry() tells).
 bool startupEntryIsTicked(MainWindow *window, int tabIndex)
 {
     QMenu menu;
@@ -6597,16 +6597,25 @@ void TestMainWindow::a_queued_post_leaves_its_tab_and_opens_again()
     QPointer<PostingWidget> extra = window->addNewQuickTab();
     QCOMPARE(tabs->indexOf(extra), tabs->count() - 1);
     QueuePanel *panel = window->queuePanel();
+    QAction *open = panel->action(QueuePanel::Command::Edit);
     panel->selectPosts({ order.first() });
+    QCOMPARE(open->text(), QStringLiteral("Open"));
     panel->trigger(QueuePanel::Command::Edit);
     QCOMPARE(tabs->indexOf(first), tabs->count() - 1);
     QVERIFY(tabs->indexOf(extra) >= 0 && tabs->indexOf(extra) < tabs->indexOf(first));
     QCOMPARE(tabs->currentWidget(), first.data());
     QVERIFY(first->isPosting());
+    // Its tab in the bar: "Go to tab", which shows it (sequence 100.6).
+    QCOMPARE(open->text(), QStringLiteral("Go to tab"));
+    tabs->setCurrentWidget(window->queueTab());
+    panel->trigger(QueuePanel::Command::Edit);
+    QCOMPARE(tabs->currentWidget(), first.data());
+    QCOMPARE(tabs->indexOf(first), tabs->count() - 1);
     // Closed again: out of the bar, the post goes on, no question.
     emit tabs->tabBar()->tabCloseRequested(tabs->indexOf(first)); // its cross
     QCOMPARE(tabs->indexOf(first), -1);
     QVERIFY(ngPost.postQueue()->find(order.first()));
+    QCOMPARE(open->text(), QStringLiteral("Open"));
 
     // A post with no tab (command line) gets one when opened.
     const QString path = root + "/cli.bin";
@@ -6630,6 +6639,7 @@ void TestMainWindow::a_queued_post_leaves_its_tab_and_opens_again()
     QCOMPARE(tabs->count(), before + 1);
     auto *opened = qobject_cast<PostingWidget *>(tabs->currentWidget());
     QVERIFY(opened && opened->queuedPostId() == admitted.postId);
+    QCOMPARE(open->text(), QStringLiteral("Go to tab")); // its new tab follows it (161.1)
     QCOMPARE(tabs->indexOf(window->queueTab()), 0);
     QCOMPARE(tabs->indexOf(opened), tabs->count() - 1); // back at the end of the bar
 

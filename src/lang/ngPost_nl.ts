@@ -9525,6 +9525,106 @@ Zijn configuratiebestand onder &lt;configDir&gt;/vpn/ en zijn inloggegevens in d
         <source>One of these posts was folded meanwhile: nothing was done.</source>
         <translation>Een van deze posts is intussen ingeklapt: er is niets gedaan.</translation>
     </message>
+    <message>
+        <source>Held: release it first</source>
+        <translation>Gepauzeerd: eerst hervatten</translation>
+    </message>
+    <message>
+        <source>Blocked: resolve it first</source>
+        <translation>Geblokkeerd: eerst oplossen</translation>
+    </message>
+    <message>
+        <source>Being prepared</source>
+        <translation>Wordt voorbereid</translation>
+    </message>
+    <message>
+        <source>Already being sent</source>
+        <translation>Wordt al verzonden</translation>
+    </message>
+    <message>
+        <source>Being finalized</source>
+        <translation>Wordt afgerond</translation>
+    </message>
+    <message>
+        <source>Not restored: restore its lot first</source>
+        <translation>Niet hersteld: herstel eerst de partij</translation>
+    </message>
+    <message>
+        <source>Another instance&apos;s post</source>
+        <translation>Post van een andere instantie</translation>
+    </message>
+    <message>
+        <source>Being stopped or recovered</source>
+        <translation>Wordt gestopt of hersteld</translation>
+    </message>
+    <message>
+        <source>The switch to the post to post now is in progress</source>
+        <translation>De overstap naar de post die nu geplaatst wordt is bezig</translation>
+    </message>
+    <message>
+        <source>Nothing to resolve</source>
+        <translation>Niets op te lossen</translation>
+    </message>
+    <message>
+        <source>Not being finalized</source>
+        <translation>Wordt niet afgerond</translation>
+    </message>
+    <message>
+        <source>Already held</source>
+        <translation>Al gepauzeerd</translation>
+    </message>
+    <message>
+        <source>Not held</source>
+        <translation>Niet gepauzeerd</translation>
+    </message>
+    <message>
+        <source>Not possible now (%1)</source>
+        <translation>Nu niet mogelijk (%1)</translation>
+    </message>
+    <message>
+        <source>Open the NZB folder</source>
+        <translation>NZB-map openen</translation>
+    </message>
+    <message>
+        <source>Go to tab</source>
+        <translation>Naar tabblad gaan</translation>
+    </message>
+    <message>
+        <source>Select a post first</source>
+        <translation>Selecteer eerst een post</translation>
+    </message>
+    <message>
+        <source>One post at a time</source>
+        <translation>Eén post tegelijk</translation>
+    </message>
+    <message>
+        <source>Other instances&apos; posts are only shown</source>
+        <translation>Posts van andere instanties worden alleen getoond</translation>
+    </message>
+    <message>
+        <source>Not restored: restore their lot first</source>
+        <translation>Niet hersteld: herstel eerst hun partij</translation>
+    </message>
+    <message>
+        <source>%1 (“%2”)</source>
+        <translation>%1 (‘%2’)</translation>
+    </message>
+    <message>
+        <source>No NZB file for this post</source>
+        <translation>Geen NZB-bestand voor deze post</translation>
+    </message>
+    <message>
+        <source>The NZB folder does not exist yet</source>
+        <translation>De NZB-map bestaat nog niet</translation>
+    </message>
+    <message>
+        <source>This post left the list meanwhile: nothing was opened.</source>
+        <translation>Deze post heeft de lijst intussen verlaten: er is niets geopend.</translation>
+    </message>
+    <message>
+        <source>%1: nothing was opened.</source>
+        <translation>%1: er is niets geopend.</translation>
+    </message>
 </context>
 <context>
     <name>QueueTableModel</name>

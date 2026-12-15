@@ -9487,6 +9487,106 @@ Its config file under &lt;configDir&gt;/vpn/ and its credentials in the keychain
         <source>One of these posts was folded meanwhile: nothing was done.</source>
         <translation>One of these posts was folded meanwhile: nothing was done.</translation>
     </message>
+    <message>
+        <source>Held: release it first</source>
+        <translation>Held: release it first</translation>
+    </message>
+    <message>
+        <source>Blocked: resolve it first</source>
+        <translation>Blocked: resolve it first</translation>
+    </message>
+    <message>
+        <source>Being prepared</source>
+        <translation>Being prepared</translation>
+    </message>
+    <message>
+        <source>Already being sent</source>
+        <translation>Already being sent</translation>
+    </message>
+    <message>
+        <source>Being finalized</source>
+        <translation>Being finalized</translation>
+    </message>
+    <message>
+        <source>Not restored: restore its lot first</source>
+        <translation>Not restored: restore its lot first</translation>
+    </message>
+    <message>
+        <source>Another instance&apos;s post</source>
+        <translation>Another instance&apos;s post</translation>
+    </message>
+    <message>
+        <source>Being stopped or recovered</source>
+        <translation>Being stopped or recovered</translation>
+    </message>
+    <message>
+        <source>The switch to the post to post now is in progress</source>
+        <translation>The switch to the post to post now is in progress</translation>
+    </message>
+    <message>
+        <source>Nothing to resolve</source>
+        <translation>Nothing to resolve</translation>
+    </message>
+    <message>
+        <source>Not being finalized</source>
+        <translation>Not being finalized</translation>
+    </message>
+    <message>
+        <source>Already held</source>
+        <translation>Already held</translation>
+    </message>
+    <message>
+        <source>Not held</source>
+        <translation>Not held</translation>
+    </message>
+    <message>
+        <source>Not possible now (%1)</source>
+        <translation>Not possible now (%1)</translation>
+    </message>
+    <message>
+        <source>Open the NZB folder</source>
+        <translation>Open the NZB folder</translation>
+    </message>
+    <message>
+        <source>Go to tab</source>
+        <translation>Go to tab</translation>
+    </message>
+    <message>
+        <source>Select a post first</source>
+        <translation>Select a post first</translation>
+    </message>
+    <message>
+        <source>One post at a time</source>
+        <translation>One post at a time</translation>
+    </message>
+    <message>
+        <source>Other instances&apos; posts are only shown</source>
+        <translation>Other instances&apos; posts are only shown</translation>
+    </message>
+    <message>
+        <source>Not restored: restore their lot first</source>
+        <translation>Not restored: restore their lot first</translation>
+    </message>
+    <message>
+        <source>%1 (“%2”)</source>
+        <translation>%1 (“%2”)</translation>
+    </message>
+    <message>
+        <source>No NZB file for this post</source>
+        <translation>No NZB file for this post</translation>
+    </message>
+    <message>
+        <source>The NZB folder does not exist yet</source>
+        <translation>The NZB folder does not exist yet</translation>
+    </message>
+    <message>
+        <source>This post left the list meanwhile: nothing was opened.</source>
+        <translation>This post left the list meanwhile: nothing was opened.</translation>
+    </message>
+    <message>
+        <source>%1: nothing was opened.</source>
+        <translation>%1: nothing was opened.</translation>
+    </message>
 </context>
 <context>
     <name>QueueTableModel</name>

@@ -18,6 +18,7 @@
 #include <QDeadlineTimer>
 #include <QFrame>
 #include <QHash>
+#include <QKeySequence>
 #include <QSet>
 
 #include <functional>
@@ -52,6 +53,7 @@ public:
         Duplicate,
         Remove,
         Resolve,
+        OpenNzbFolder,
         AddFiles
     };
 
@@ -67,6 +69,9 @@ public:
     QAction *action(Command command) const { return _actions.value(command); }
     //! Commands not offered here (yet): hidden, never enabled.
     void setUnavailable(const QList<QueuePanel::Command> &commands);
+    //! Whether a post's own tab is in the bar: "Open" is then "Go to tab"
+    //! (sequence 100.6). Asked whenever the commands are updated.
+    void setTabShown(std::function<bool(qint64)> shown);
     //! Selects the rows of these posts (tests, "show in queue").
     void selectPosts(const QList<qint64> &postIds);
     QList<qint64> selectedPostIds() const;
@@ -96,6 +101,9 @@ public:
 
 public slots:
     void trigger(QueuePanel::Command command);
+    //! The commands said again: what they depend on outside the queue changed
+    //! (a post's tab came or went).
+    void refreshActions() { updateActions(); }
 
 signals:
     //! Empty list: let the user pick files.
@@ -155,8 +163,19 @@ private:
     void dropHiddenFromSelection();
     void createActions();
     void updateActions();
+    //! Enabled when @p refused is empty; its tooltip says why otherwise.
+    void setCommandState(Command command, const QString &refused);
+    //! Why one of @p ids refuses @p action, naming it among several; empty
+    //! when every one allows it.
+    QString refusal(queue::Action action, const QList<qint64> &ids) const;
+    //! The folder of its NZB; empty, with @p why, when there is none to open.
+    QString nzbFolderOf(qint64 postId, QString *why = nullptr) const;
+    //! Enter, as a double click: Resolve a blocked post, Open any other.
+    void activate();
     void updateFooter();
     void showContextMenu(const QPoint &pos);
+    //! A folded run's menu: show its posts, or show and select them.
+    void showFoldMenu(const QList<qint64> &run, const QPoint &global);
     void report(const queue::QueueCommandResult &result);
     std::shared_ptr<void> holdShutdown() const;
 
@@ -174,6 +193,7 @@ private:
     //! Still at the stage they were shown at; said and false otherwise (102.1).
     bool stillAsShown(const Targets &on);
     void postNow(const Targets &on);
+    void openNzbFolder(const Targets &on);
     void moveBy(int delta);
     void moveTo(const QList<qint64> &ids, int targetRow, const queue::QueueView &seen);
     void toggleHold();
@@ -192,6 +212,9 @@ private:
     QPushButton *_restoreCheck = nullptr;
     QPushButton *_restoreResume = nullptr;
     QHash<Command, QAction *> _actions;
+    QHash<Command, QKeySequence> _keys; //!< as their tooltips say them
+    QAction *_activate = nullptr;       //!< Enter and the keypad's Enter
+    std::function<bool(qint64)> _tabShown;
     QSet<Command> _unavailable;
     std::function<std::shared_ptr<void>()> _guard;
     QHash<int, QToolButton *> _originButtons; //!< by origin, -1 for all of them

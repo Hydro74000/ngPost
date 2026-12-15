@@ -65,6 +65,17 @@ void MainWindow::_initEngineQueuePanel()
             return;
         _attachQueuePanel(_ngPost->postQueue(), _ngPost->queueExecutor());
         connect(_queuePanel, &QueuePanel::editRequested, this, &MainWindow::_openQueuedPost);
+        // Its tab in the bar already: "Open" goes to it (sequence 100.6).
+        _queuePanel->setTabShown([this](qint64 postId) {
+            for (const PostingWidget *post : _postingWidgets())
+                if (post->queuedPostId() == postId)
+                    return true;
+            return false;
+        });
+        connect(_ui->postTabWidget,
+                &StartupTabWidget::tabsChanged,
+                _queuePanel,
+                &QueuePanel::refreshActions);
         // A post that leaves the queue: its tab out of the bar comes back as
         // a draft, or goes with it once sent.
         connect(_ngPost->postQueue(), &queue::PostQueue::entryRemoved, this, [this](qint64 postId) {
@@ -250,6 +261,10 @@ void MainWindow::_openQueuedPost(qint64 postId)
         view->showQueuedOptions(entry->options.job);
     view->openForEdit(); // waiting: its recipe, to change and save (lot C7a.7a)
     _ui->postTabWidget->setCurrentWidget(view);
+    // Its tab follows it only now, after it entered the bar: "Go to tab"
+    // (review 161.1).
+    if (_queuePanel)
+        _queuePanel->refreshActions();
 }
 
 bool MainWindow::_settleQueueEdits(PostingWidget *post)

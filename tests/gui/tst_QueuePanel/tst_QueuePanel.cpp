@@ -17,7 +17,10 @@
 #include <QAbstractButton>
 #include <QAction>
 #include <QApplication>
+#include <QContextMenuEvent>
 #include <QDateTime>
+#include <QDesktopServices>
+#include <QDir>
 #include <QLabel>
 #include <QLineEdit>
 #include <QLocale>
@@ -26,7 +29,9 @@
 #include <QMenu>
 #include <QMessageBox>
 #include <QSortFilterProxyModel>
+#include <QPainter>
 #include <QTimer>
+#include <QToolTip>
 #include <QTreeWidget>
 #include <QMimeData>
 #include <QMouseEvent>
@@ -35,6 +40,7 @@
 #include <QSettings>
 #include <QSignalSpy>
 #include <QTableView>
+#include <QTemporaryDir>
 #include <QtTest>
 
 #include <memory>
@@ -79,7 +85,57 @@ QList<ForeignQueue> twoOtherInstances()
     return { running, ended };
 }
 
+//! Opens the table's context menu with @p event sent to @p receiver, runs
+//! @p onMenu once the menu shows, then closes it. False when none opened.
+bool withMenu(QWidget *receiver,
+              QContextMenuEvent &event,
+              const std::function<void(QMenu *)> &onMenu)
+{
+    bool seen = false;
+    QTimer pick;
+    QObject::connect(&pick, &QTimer::timeout, [&seen, &onMenu] {
+        auto *menu = qobject_cast<QMenu *>(QApplication::activePopupWidget());
+        if (!menu || seen)
+            return;
+        seen = true;
+        onMenu(menu);
+        if (menu->isVisible())
+            menu->close();
+    });
+    pick.start(5);
+    QApplication::sendEvent(receiver, &event);
+    pick.stop();
+    return seen;
+}
+
+//! A context menu asked for at @p pos of @p widget, as Qt sends it.
+QContextMenuEvent menuAt(QContextMenuEvent::Reason reason, const QWidget *widget, QPoint pos)
+{
+    return QContextMenuEvent(reason, pos, widget->mapToGlobal(pos));
+}
+
+QStringList textsOf(const QMenu *menu)
+{
+    QStringList texts;
+    for (const QAction *action : menu->actions())
+        if (!action->isSeparator())
+            texts << action->text();
+    return texts;
+}
+
 } // namespace
+
+//! The URLs ngPost asks the desktop to open, caught instead.
+class UrlCatcher : public QObject
+{
+    Q_OBJECT
+
+public:
+    QList<QUrl> urls;
+
+public slots:
+    void open(const QUrl &url) { urls << url; }
+};
 
 //! The queue's rows without their rank column, for QAbstractItemModelTester.
 class WithoutRank : public QSortFilterProxyModel
@@ -1266,6 +1322,7 @@ private slots:
         QTest::newRow("Delete") << int(Qt::Key_Delete) << int(Qt::NoModifier); // 146.1
         QTest::newRow("F2") << int(Qt::Key_F2) << int(Qt::NoModifier);
         QTest::newRow("keypad Delete") << int(Qt::Key_Delete) << int(Qt::KeypadModifier); // 147.1
+        QTest::newRow("keypad Enter") << int(Qt::Key_Enter) << int(Qt::KeypadModifier);   // 158
     }
 
     void keysOnASummaryRowNeverActOnTheSelection()
@@ -2738,6 +2795,340 @@ private slots:
     }
 
     //! Renders the real drawer for a visual review; runs only on demand.
+    //! Enter does what a double click does: Resolve on a blocked post, Open
+    //! on any other; the keypad's Enter too (review 158).
+    void enterActsAsADoubleClick()
+    {
+        Fixture f;
+        const qint64 a = f.add(QStringLiteral("a"));
+        const qint64 b = f.add(QStringLiteral("b"));
+        QVERIFY(f.queue.engineBlock(a, { QStringLiteral("resources"), {} }, Lifecycle::Queued));
+        settle();
+        QSignalSpy resolves(f.panel.get(), &QueuePanel::resolveRequested);
+        QSignalSpy edits(f.panel.get(), &QueuePanel::editRequested);
+        f.panel->show();
+        f.panel->activateWindow();
+        QVERIFY(QTest::qWaitForWindowActive(f.panel.get()));
+        QTableView *table = f.panel->table();
+        table->setFocus();
+        QTRY_VERIFY(table->hasFocus());
+        f.select({ a });
+        QTest::keyClick(table, Qt::Key_Return);
+        QTest::keyClick(table, Qt::Key_Enter, Qt::KeypadModifier);
+        QCOMPARE(resolves.count(), 2);
+        QCOMPARE(edits.count(), 0);
+        // Resolve still says its key.
+        QVERIFY(f.panel->action(QueuePanel::Command::Resolve)
+                    ->toolTip()
+                    .contains(QKeySequence(Qt::Key_Return).toString(QKeySequence::NativeText)));
+        f.select({ b });
+        QTest::keyClick(table, Qt::Key_Return);
+        QTest::keyClick(table, Qt::Key_Enter, Qt::KeypadModifier);
+        QCOMPARE(edits.count(), 2);
+        QCOMPARE(edits.at(1).at(0).toLongLong(), b);
+        QCOMPARE(resolves.count(), 2);
+    }
+
+    //! A right click on a row outside the selection takes that row alone; on
+    //! a selected row, the selection; on no row, what needs no post. From the
+    //! keyboard, the selection stays (review 158 Q2).
+    void aRightClickTakesTheRowItIsOn()
+    {
+        Fixture f;
+        const qint64 a = f.add(QStringLiteral("a"));
+        const qint64 b = f.add(QStringLiteral("b"));
+        const qint64 c = f.add(QStringLiteral("c"));
+        f.panel->resize(800, 500);
+        f.panel->show();
+        QVERIFY(QTest::qWaitForWindowExposed(f.panel.get()));
+        QTableView *table = f.panel->table();
+        QAction *hold = f.panel->action(QueuePanel::Command::Hold);
+        const auto at = [&f, table](qint64 id) {
+            return table->visualRect(f.model()->index(f.model()->rowOf(id), 1)).center();
+        };
+        f.select({ a, b });
+        QList<qint64> targets;
+        QContextMenuEvent onC = menuAt(QContextMenuEvent::Mouse, table->viewport(), at(c));
+        QVERIFY(withMenu(table->viewport(), onC, [&](QMenu *) {
+            targets = f.panel->selectedPostIds();
+            hold->trigger();
+        }));
+        settle();
+        QCOMPARE(targets, (QList<qint64>{ c }));
+        QVERIFY(f.queue.find(c)->held);
+        QVERIFY(!f.queue.find(a)->held && !f.queue.find(b)->held);
+        QCOMPARE(table->currentIndex().row(), f.model()->rowOf(c));
+
+        f.select({ a, b });
+        QContextMenuEvent onA = menuAt(QContextMenuEvent::Mouse, table->viewport(), at(a));
+        QVERIFY(withMenu(table->viewport(), onA, [&](QMenu *) { hold->trigger(); }));
+        settle();
+        QVERIFY(f.queue.find(a)->held && f.queue.find(b)->held);
+        QCOMPARE(f.panel->selectedPostIds(), (QList<qint64>{ a, b }));
+
+        // On no row, with the mouse's own press and release around it: the
+        // release comes before the menu on Windows (review 161.3).
+        QStringList offered;
+        const QPoint nothing(10, table->viewport()->height() - 4);
+        QVERIFY(!table->indexAt(nothing).isValid());
+        QTimer closer;
+        connect(&closer, &QTimer::timeout, this, [&offered] {
+            if (auto *menu = qobject_cast<QMenu *>(QApplication::activePopupWidget())) {
+                offered = textsOf(menu);
+                menu->close();
+            }
+        });
+        closer.start(5);
+        QTest::mousePress(table->viewport(), Qt::RightButton, {}, nothing);
+        QTest::mouseRelease(table->viewport(), Qt::RightButton, {}, nothing);
+        QContextMenuEvent onNothing = menuAt(QContextMenuEvent::Mouse, table->viewport(), nothing);
+        QApplication::sendEvent(table->viewport(), &onNothing);
+        closer.stop();
+        QCOMPARE(offered, QStringList{ QStringLiteral("Add files…") });
+        QCOMPARE(f.panel->selectedPostIds(), (QList<qint64>{ a, b }));
+
+        f.select({ a });
+        table->selectionModel()->setCurrentIndex(f.model()->index(f.model()->rowOf(c), 1),
+                                                 QItemSelectionModel::NoUpdate);
+        QContextMenuEvent byKey = menuAt(QContextMenuEvent::Keyboard, table, QPoint(5, 5));
+        QVERIFY(withMenu(table, byKey, [&](QMenu *menu) {
+            offered = textsOf(menu);
+            targets = f.panel->selectedPostIds();
+        }));
+        QCOMPARE(targets, (QList<qint64>{ a }));
+        QVERIFY(offered.contains(QStringLiteral("Remove from queue")));
+    }
+
+    //! A greyed out command says why in its tooltip, in the menu and on the
+    //! toolbar: the first post refusing it, named among several (sequence
+    //! 100.6, review 158).
+    void greyedCommandsSayWhy()
+    {
+        Fixture f;
+        const qint64 a = f.add(QStringLiteral("a"));
+        const qint64 b = f.add(QStringLiteral("b"));
+        const qint64 c = f.add(QStringLiteral("c"));
+        QVERIFY(f.queue.engineActivate(a));
+        QVERIFY(f.queue.setHeld({ b }, true, f.queue.view()).ok());
+        settle();
+        const auto tip = [&f](QueuePanel::Command command) {
+            return f.panel->action(command)->toolTip();
+        };
+        using C = QueuePanel::Command;
+        f.select({});
+        QVERIFY2(tip(C::Remove).endsWith("\nSelect a post first"), qPrintable(tip(C::Remove)));
+        f.select({ b });
+        QVERIFY(!f.enabled(C::PostNow));
+        QCOMPARE(tip(C::PostNow),
+                 QStringLiteral("Post now (%1)\nHeld: release it first")
+                     .arg(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_Return)
+                              .toString(QKeySequence::NativeText)));
+        for (QToolButton *button : f.panel->findChildren<QToolButton *>())
+            if (button->defaultAction() == f.panel->action(C::PostNow))
+                QCOMPARE(button->toolTip(), tip(C::PostNow));
+        f.select({ a, c });
+        QVERIFY2(tip(C::Up).endsWith("\nAlready being sent (“a”)"), qPrintable(tip(C::Up)));
+        QVERIFY(tip(C::PostNow).endsWith("\nOne post at a time"));
+        f.select({ b, c });
+        QCOMPARE(f.panel->action(C::Hold)->text(), QStringLiteral("Hold"));
+        QVERIFY2(tip(C::Hold).endsWith("\nAlready held (“b”)"), qPrintable(tip(C::Hold)));
+        f.select({ c });
+        QVERIFY(f.enabled(C::Remove));
+        QCOMPARE(tip(C::Remove),
+                 QStringLiteral("Remove from queue (%1)")
+                     .arg(QKeySequence(QKeySequence::Delete).toString(QKeySequence::NativeText)));
+        // The menu and its Move submenu show them.
+        f.panel->show();
+        QVERIFY(QTest::qWaitForWindowExposed(f.panel.get()));
+        bool tips = false;
+        QContextMenuEvent onC = menuAt(
+            QContextMenuEvent::Mouse,
+            f.panel->table()->viewport(),
+            f.panel->table()->visualRect(f.model()->index(f.model()->rowOf(c), 1)).center());
+        QVERIFY(withMenu(f.panel->table()->viewport(), onC, [&](QMenu *menu) {
+            tips = menu->toolTipsVisible();
+            for (QAction *action : menu->actions())
+                if (action->menu())
+                    tips = tips && action->menu()->toolTipsVisible();
+        }));
+        QVERIFY(tips);
+        // Not restored: their lot's commands only.
+        QVERIFY(f.queue.deferEntries({ c }).ok());
+        settle();
+        f.button(QStringLiteral("queueDomain_deferred"))->click();
+        f.select({ c });
+        QVERIFY(tip(C::PostNow).endsWith("\nNot restored: restore their lot first"));
+    }
+
+    //! "Open" is "Go to tab" while the post's tab is in the bar: asked when
+    //! the commands are updated, and again as a menu opens (sequence 100.6).
+    void openSaysGoToTabWhileItsTabIsShown()
+    {
+        Fixture f;
+        const qint64 a = f.add(QStringLiteral("a"));
+        f.select({ a });
+        QAction *open = f.panel->action(QueuePanel::Command::Edit);
+        QCOMPARE(open->text(), QStringLiteral("Open"));
+        bool shown = false;
+        QList<qint64> asked;
+        f.panel->setTabShown([&shown, &asked](qint64 postId) {
+            asked << postId;
+            return shown;
+        });
+        QCOMPARE(open->text(), QStringLiteral("Open"));
+        shown = true;
+        f.panel->refreshActions();
+        QCOMPARE(open->text(), QStringLiteral("Go to tab"));
+        QCOMPARE(open->toolTip(), QStringLiteral("Go to tab (F2)"));
+        QVERIFY(asked.contains(a));
+        // Gone since, unknown to the panel: its menu asks again.
+        shown = false;
+        f.panel->show();
+        QVERIFY(QTest::qWaitForWindowExposed(f.panel.get()));
+        QSignalSpy edits(f.panel.get(), &QueuePanel::editRequested);
+        QString inMenu;
+        QContextMenuEvent onA = menuAt(
+            QContextMenuEvent::Mouse,
+            f.panel->table()->viewport(),
+            f.panel->table()->visualRect(f.model()->index(0, 1)).center());
+        QVERIFY(withMenu(f.panel->table()->viewport(), onA, [&](QMenu *) {
+            inMenu = open->text();
+            open->trigger();
+        }));
+        QCOMPARE(inMenu, QStringLiteral("Open"));
+        QCOMPARE(edits.count(), 1); // the same command
+    }
+
+    //! "Open the NZB folder": one post whose folder exists, in this session
+    //! or among the posts not restored; checked again when chosen (sequence
+    //! 100.6, review 158).
+    void theNzbFolderOpensWhereItIs()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        UrlCatcher catcher;
+        QDesktopServices::setUrlHandler(QStringLiteral("file"), &catcher, "open");
+        const auto unset = qScopeGuard(
+            [] { QDesktopServices::unsetUrlHandler(QStringLiteral("file")); });
+        Fixture f;
+        const QString folder = dir.path() + QStringLiteral("/nzb");
+        const auto addIn = [&f, &folder](const QString &name) {
+            PersistedQueueOptions options = makeOptions(name);
+            options.job.nzbFilePath = folder + QStringLiteral("/%1.nzb").arg(name);
+            const qint64 id = f.queue.submit(options, Origin::Auto).postIds.value(0);
+            settle();
+            return id;
+        };
+        const qint64 a = addIn(QStringLiteral("a"));
+        const qint64 b = addIn(QStringLiteral("b"));
+        using C = QueuePanel::Command;
+        f.select({ a });
+        QVERIFY(!f.enabled(C::OpenNzbFolder));
+        QVERIFY(f.panel->action(C::OpenNzbFolder)
+                    ->toolTip()
+                    .endsWith("\nThe NZB folder does not exist yet"));
+        QVERIFY(QDir(dir.path()).mkdir(QStringLiteral("nzb")));
+        f.panel->refreshActions();
+        QVERIFY(f.enabled(C::OpenNzbFolder));
+        f.panel->trigger(C::OpenNzbFolder);
+        QCOMPARE(catcher.urls, QList<QUrl>{ QUrl::fromLocalFile(folder) });
+        f.select({ a, b });
+        QVERIFY(!f.enabled(C::OpenNzbFolder));
+
+        // Changed while its menu was open: said, nothing opened.
+        f.panel->show();
+        QVERIFY(QTest::qWaitForWindowExposed(f.panel.get()));
+        const auto menuOn = [&f](qint64 id) {
+            return menuAt(
+                QContextMenuEvent::Mouse,
+                f.panel->table()->viewport(),
+                f.panel->table()->visualRect(f.model()->index(f.model()->rowOf(id), 1)).center());
+        };
+        f.select({ a });
+        QContextMenuEvent onA = menuOn(a);
+        QVERIFY(withMenu(f.panel->table()->viewport(), onA, [&](QMenu *) {
+            QVERIFY(QDir(folder).removeRecursively());
+            f.panel->action(C::OpenNzbFolder)->trigger();
+        }));
+        QCOMPARE(catcher.urls.size(), 1);
+        QCOMPARE(f.panel->lastMessage(),
+                 QStringLiteral("The NZB folder does not exist yet: nothing was opened."));
+        QVERIFY(QDir(dir.path()).mkdir(QStringLiteral("nzb")));
+        f.select({ b });
+        QContextMenuEvent onB = menuOn(b);
+        QVERIFY(withMenu(f.panel->table()->viewport(), onB, [&](QMenu *) {
+            QVERIFY(f.queue.remove({ b }, RemovePolicy::Default, f.queue.view()).ok());
+            settle();
+            f.panel->action(C::OpenNzbFolder)->trigger();
+        }));
+        QCOMPARE(catcher.urls.size(), 1);
+        QCOMPARE(f.panel->lastMessage(),
+                 QStringLiteral("This post left the list meanwhile: nothing was opened."));
+        // Hidden by the filter while its menu was open (review 161.2).
+        auto *search = f.panel->findChild<QLineEdit *>(QStringLiteral("queueSearch"));
+        f.select({ a });
+        QContextMenuEvent onAgain = menuOn(a);
+        QVERIFY(withMenu(f.panel->table()->viewport(), onAgain, [&](QMenu *) {
+            search->setText(QStringLiteral("nothing like it"));
+            settle();
+            f.panel->action(C::OpenNzbFolder)->trigger();
+        }));
+        QCOMPARE(catcher.urls.size(), 1);
+        QCOMPARE(f.panel->lastMessage(),
+                 QStringLiteral("One of these posts is hidden by the filter: nothing was done."));
+        search->clear();
+
+        // Not restored: its folder opens there too, nothing else runs.
+        QVERIFY(f.queue.deferEntries({ a }).ok());
+        settle();
+        f.button(QStringLiteral("queueDomain_deferred"))->click();
+        f.select({ a });
+        QVERIFY(f.enabled(C::OpenNzbFolder));
+        QVERIFY(!f.enabled(C::Remove));
+        f.panel->trigger(C::OpenNzbFolder);
+        QCOMPARE(catcher.urls.size(), 2);
+    }
+
+    //! The menu on a held post, Post now greyed with its reason, for the
+    //! maintainer (NGPOST_QUEUE_SHOT_DIR=<dir>): the popups drawn where they
+    //! open, over the panel.
+    void renderMenuForReview()
+    {
+        const QString shots = qEnvironmentVariable("NGPOST_QUEUE_SHOT_DIR");
+        if (shots.isEmpty())
+            QSKIP("set NGPOST_QUEUE_SHOT_DIR=<dir> to render the menu");
+        Fixture f;
+        const qint64 a = f.add(QStringLiteral("Linux_Mint_22_Cinnamon_x64"));
+        const qint64 b = f.add(QStringLiteral("Debian_13_Netinst"));
+        f.add(QStringLiteral("Fedora-Workstation-Live-43"));
+        QVERIFY(f.queue.engineActivate(a));
+        QVERIFY(f.queue.setHeld({ b }, true, f.queue.view()).ok());
+        settle();
+        f.panel->resize(1100, 520);
+        f.panel->show();
+        QVERIFY(QTest::qWaitForWindowExposed(f.panel.get()));
+        QTableView *table = f.panel->table();
+        const QPoint click = table->visualRect(f.model()->index(f.model()->rowOf(b), 1)).center();
+        QContextMenuEvent onB = menuAt(QContextMenuEvent::Mouse, table->viewport(), click);
+        QPixmap canvas;
+        QVERIFY(withMenu(table->viewport(), onB, [&](QMenu *menu) {
+            canvas = f.panel->grab(); // its row selected by the click
+            QAction *postNow = f.panel->action(QueuePanel::Command::PostNow);
+            const QRect item = menu->actionGeometry(postNow);
+            QToolTip::showText(menu->mapToGlobal(item.center()), postNow->toolTip(), menu);
+            QWidget *tip = nullptr;
+            for (QWidget *widget : QApplication::topLevelWidgets())
+                if (widget->inherits("QTipLabel") && widget->isVisible())
+                    tip = widget;
+            QPainter painter(&canvas);
+            const QPoint at = table->viewport()->mapTo(f.panel.get(), click);
+            painter.drawPixmap(at, menu->grab());
+            if (tip)
+                painter.drawPixmap(at + item.center() + QPoint(14, 10), tip->grab());
+        }));
+        QVERIFY(canvas.save(shots + QStringLiteral("/c7b6a-menu.png")));
+    }
+
     void renderForReview()
     {
         const QString path = qEnvironmentVariable("NGPOST_QUEUE_SHOT");

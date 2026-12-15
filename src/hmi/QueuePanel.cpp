@@ -12,8 +12,11 @@
 #include <QApplication>
 #include <QButtonGroup>
 #include <QCheckBox>
+#include <QContextMenuEvent>
 #include <QCoreApplication>
 #include <QDateTime>
+#include <QDesktopServices>
+#include <QFileInfo>
 #include <QHBoxLayout>
 #include <QHeaderView>
 #include <QItemSelectionModel>
@@ -30,6 +33,7 @@
 #include <QShortcut>
 #include <QTableView>
 #include <QToolButton>
+#include <QUrl>
 #include <QVBoxLayout>
 
 using namespace queue;
@@ -74,6 +78,33 @@ QString commandError(const QueueCommandResult &result)
     const char *text = texts.value(result.errorCode, nullptr);
     return text ? QCoreApplication::translate("QueuePanel", text)
                 : QCoreApplication::translate("QueuePanel", "Refused (%1).").arg(result.errorCode);
+}
+
+//! Why a command is refused, from the code of the first post that refuses it
+//! (sequence 100.6): what its tooltip says.
+QString refusalText(const QString &code)
+{
+    static const QHash<QString, const char *> texts{
+        { QStringLiteral("held"), QT_TRANSLATE_NOOP("QueuePanel", "Held: release it first") },
+        { QStringLiteral("blocked"), QT_TRANSLATE_NOOP("QueuePanel", "Blocked: resolve it first") },
+        { QStringLiteral("preparing"), QT_TRANSLATE_NOOP("QueuePanel", "Being prepared") },
+        { QStringLiteral("active"), QT_TRANSLATE_NOOP("QueuePanel", "Already being sent") },
+        { QStringLiteral("finalizing"), QT_TRANSLATE_NOOP("QueuePanel", "Being finalized") },
+        { QStringLiteral("deferred"),
+          QT_TRANSLATE_NOOP("QueuePanel", "Not restored: restore its lot first") },
+        { QStringLiteral("foreign"), QT_TRANSLATE_NOOP("QueuePanel", "Another instance's post") },
+        { QStringLiteral("busy"), QT_TRANSLATE_NOOP("QueuePanel", "Being stopped or recovered") },
+        { QStringLiteral("intent_switching"),
+          QT_TRANSLATE_NOOP("QueuePanel", "The switch to the post to post now is in progress") },
+        { QStringLiteral("not_blocked"), QT_TRANSLATE_NOOP("QueuePanel", "Nothing to resolve") },
+        { QStringLiteral("not_finalizing"),
+          QT_TRANSLATE_NOOP("QueuePanel", "Not being finalized") },
+        { QStringLiteral("already_held"), QT_TRANSLATE_NOOP("QueuePanel", "Already held") },
+        { QStringLiteral("not_held"), QT_TRANSLATE_NOOP("QueuePanel", "Not held") },
+    };
+    const char *text = texts.value(code, nullptr);
+    return text ? QCoreApplication::translate("QueuePanel", text)
+                : QCoreApplication::translate("QueuePanel", "Not possible now (%1)").arg(code);
 }
 
 QToolButton *toolButton(QAction *action, bool withText)
@@ -180,6 +211,9 @@ public:
     std::function<bool(int)> foldHead;  //!< the row sums up a folded run (lot C7b.5)
     std::function<void(int)> unfoldRow; //!< shows the run that row sums up
     std::function<bool(const QKeyEvent *)> commandKey; //!< a panel command's shortcut
+    //! The context menu being asked for comes from the keyboard (the menu key,
+    //! Shift+F10), not from the mouse.
+    bool menuByKeyboard() const { return _menuByKeyboard; }
 
 protected:
     bool onSummary() const
@@ -211,6 +245,13 @@ protected:
     }
     bool event(QEvent *event) override
     {
+        // The keyboard's menu comes here, the mouse's through the viewport.
+        if (event->type() == QEvent::ContextMenu) {
+            const QScopedValueRollback<bool> keyboard(
+                _menuByKeyboard,
+                static_cast<QContextMenuEvent *>(event)->reason() == QContextMenuEvent::Keyboard);
+            return QTableView::event(event);
+        }
         // Taken before the commands' shortcuts.
         if (event->type() == QEvent::ShortcutOverride) {
             const auto *key = static_cast<QKeyEvent *>(event);
@@ -281,6 +322,14 @@ protected:
     }
     void mouseReleaseEvent(QMouseEvent *event) override
     {
+        // A right click on no row keeps the selection, as where its menu
+        // opens on the press: Qt would clear it on the release, which comes
+        // before the menu on Windows (review 161.3).
+        if (event->button() == Qt::RightButton && !indexAt(event->position().toPoint()).isValid()) {
+            setState(NoState);
+            event->accept();
+            return;
+        }
         QTableView::mouseReleaseEvent(event);
         if (event->button() == Qt::LeftButton && released)
             released();
@@ -346,6 +395,7 @@ private:
     qint64 _pressedPost = 0;
     qint64 _anchorPost = 0; //!< the post Qt anchors a Shift range on
     bool _keySelecting = false;
+    bool _menuByKeyboard = false;
 };
 
 } // namespace
@@ -440,12 +490,9 @@ void QueuePanel::createActions()
         // The table's, once it exists: never while typing in the search
         // field, where Enter or Ctrl+D mean something else (review 107.2).
         a->setShortcutContext(Qt::WidgetShortcut);
-        a->setToolTip(
-            key.isEmpty()
-                ? text
-                : QStringLiteral("%1 (%2)").arg(text, key.toString(QKeySequence::NativeText)));
         connect(a, &QAction::triggered, this, [this, c] { trigger(c); });
         _actions.insert(c, a);
+        _keys.insert(c, key); // its tooltip, set with its state (setCommandState)
     };
     add(Command::PostNow,
         Glyph::Play,
@@ -482,6 +529,15 @@ void QueuePanel::createActions()
         QColor(0xc2, 0x41, 0x0c),
         tr("Resolve…"),
         QKeySequence(Qt::Key_Return));
+    // Enter resolves a blocked post as a double click does, and opens any
+    // other: its own action, the one that knows which (review 158).
+    _actions[Command::Resolve]->setShortcut(QKeySequence());
+    _activate = new QAction(this);
+    _activate->setShortcuts({ QKeySequence(Qt::Key_Return), QKeySequence(Qt::Key_Enter) });
+    _activate->setShortcutContext(Qt::WidgetShortcut);
+    _activate->setAutoRepeat(false);
+    connect(_activate, &QAction::triggered, this, &QueuePanel::activate);
+    add(Command::OpenNzbFolder, Glyph::Folder, ink, tr("Open the NZB folder"), QKeySequence());
     add(Command::AddFiles, Glyph::Plus, ink, tr("Add files…"), QKeySequence());
 }
 
@@ -1103,9 +1159,8 @@ void QueuePanel::wireFolding()
         unfold(_folds.value(_model->postIdAt(index.row())).ids, false);
     });
     connect(_table, &QAbstractItemView::doubleClicked, this, [this] {
-        if (!_unfoldClick.hasExpired())
-            return;
-        trigger(_actions[Command::Resolve]->isEnabled() ? Command::Resolve : Command::Edit);
+        if (_unfoldClick.hasExpired())
+            activate();
     });
 }
 
@@ -1120,6 +1175,7 @@ void QueuePanel::buildTable()
     _table = view;
     for (QAction *action : std::as_const(_actions))
         _table->addAction(action); // their shortcuts work where the posts are
+    _table->addAction(_activate);
     _table->setModel(_model);
     QItemSelectionModel *byDefault = _table->selectionModel();
     auto *rows = new ShownRowsSelectionModel(_model, [this](int row) {
@@ -1241,34 +1297,93 @@ void QueuePanel::updateActions()
     // While the context menu is open, its actions say what they do to its
     // targets, not to a selection changed meanwhile (review 101.2).
     const QList<qint64> ids = targets().ids;
-    auto all = [this, &ids](Action a) {
-        if (ids.isEmpty())
-            return false;
-        for (qint64 id : ids)
-            if (!_queue->capabilityOf(a, id).allowed)
-                return false;
-        return true;
-    };
-    const bool single = ids.size() == 1;
-    const bool held = single && _queue->find(ids.first()) && _queue->find(ids.first())->held;
-    _actions[Command::PostNow]->setEnabled(single && all(Action::PostNow));
-    _actions[Command::PostNext]->setEnabled(all(Action::PostNext));
-    for (Command c : { Command::Top, Command::Up, Command::Down, Command::Bottom })
-        _actions[c]->setEnabled(all(Action::Move));
+    const QueueEntry *one = ids.size() == 1 ? _queue->find(ids.first()) : nullptr;
+    const bool held = one && one->held;
     _actions[Command::Hold]->setText(held ? tr("Release") : tr("Hold"));
-    _actions[Command::Hold]->setEnabled(all(held ? Action::Release : Action::Hold));
-    _actions[Command::Edit]->setEnabled(single); // opening is always possible
-    _actions[Command::Duplicate]->setEnabled(single && all(Action::Duplicate));
-    _actions[Command::Remove]->setEnabled(all(Action::Remove));
-    _actions[Command::Resolve]->setEnabled(single && all(Action::Revalidate));
+    _actions[Command::Edit]->setText(one && _tabShown && _tabShown(one->postId) ? tr("Go to tab")
+                                                                                : tr("Open"));
+    // What refuses each command, said in its tooltip (sequence 100.6).
+    const QString none = ids.isEmpty() ? tr("Select a post first") : QString();
+    const QString single = ids.size() > 1 ? tr("One post at a time") : none;
+    const auto refused = [this, &ids, &none, &single](Action a, bool onePost = false) {
+        const QString first = onePost ? single : none;
+        return first.isEmpty() ? refusal(a, ids) : first;
+    };
+    QHash<Command, QString> why{
+        { Command::PostNow, refused(Action::PostNow, true) },
+        { Command::PostNext, refused(Action::PostNext) },
+        { Command::Hold, refused(held ? Action::Release : Action::Hold) },
+        { Command::Edit, single }, // opening is always possible
+        { Command::Duplicate, refused(Action::Duplicate, true) },
+        { Command::Remove, refused(Action::Remove) },
+        { Command::Resolve, refused(Action::Revalidate, true) },
+        { Command::OpenNzbFolder, single },
+        { Command::AddFiles, QString() },
+    };
+    for (Command c : { Command::Top, Command::Up, Command::Down, Command::Bottom })
+        why.insert(c, refused(Action::Move));
+    if (one && why.value(Command::OpenNzbFolder).isEmpty())
+        nzbFolderOf(one->postId, &why[Command::OpenNzbFolder]);
     // The posts not restored run nothing, nor move: only their lot's own
-    // commands apply (lot C7b.3).
+    // commands apply, and their NZB folder opens (lot C7b.3). Nothing acts on
+    // the other instances' posts (C7b.4).
     if (!showsSession())
-        for (auto it = _actions.cbegin(); it != _actions.cend(); ++it)
-            if (it.key() != Command::AddFiles)
-                it.value()->setEnabled(false);
-    for (Command c : std::as_const(_unavailable))
-        _actions[c]->setEnabled(false);
+        for (auto it = why.begin(); it != why.end(); ++it)
+            if (it.key() != Command::AddFiles
+                && (_foreignShown || it.key() != Command::OpenNzbFolder))
+                it.value() = _foreignShown ? tr("Other instances' posts are only shown")
+                                           : tr("Not restored: restore their lot first");
+    for (auto it = why.cbegin(); it != why.cend(); ++it)
+        setCommandState(it.key(), it.value());
+}
+
+void QueuePanel::setCommandState(Command command, const QString &refused)
+{
+    QAction *action = _actions[command];
+    action->setEnabled(refused.isEmpty() && !_unavailable.contains(command));
+    const QKeySequence key = _keys.value(command);
+    const QString tip = key.isEmpty()
+        ? action->text()
+        : QStringLiteral("%1 (%2)").arg(action->text(), key.toString(QKeySequence::NativeText));
+    action->setToolTip(refused.isEmpty() ? tip : QStringLiteral("%1\n%2").arg(tip, refused));
+}
+
+QString QueuePanel::refusal(Action action, const QList<qint64> &ids) const
+{
+    for (qint64 id : ids) {
+        const Capability capability = _queue->capabilityOf(action, id);
+        if (capability.allowed)
+            continue;
+        const QString why = refusalText(capability.reason);
+        const QueueEntry *entry = _queue->find(id);
+        return ids.size() > 1 && entry ? tr("%1 (“%2”)").arg(why, entry->name) : why;
+    }
+    return {};
+}
+
+QString QueuePanel::nzbFolderOf(qint64 postId, QString *why) const
+{
+    const QueueEntry *entry = _queue->find(postId);
+    const QString nzb = entry ? entry->options.job.nzbFilePath : QString();
+    const QFileInfo folder(nzb.isEmpty() ? QString() : QFileInfo(nzb).absolutePath());
+    if (nzb.isEmpty() || !folder.isDir()) {
+        if (why)
+            *why = nzb.isEmpty() ? tr("No NZB file for this post")
+                                 : tr("The NZB folder does not exist yet");
+        return {};
+    }
+    return folder.absoluteFilePath();
+}
+
+void QueuePanel::setTabShown(std::function<bool(qint64)> shown)
+{
+    _tabShown = std::move(shown);
+    updateActions();
+}
+
+void QueuePanel::activate()
+{
+    trigger(_actions[Command::Resolve]->isEnabled() ? Command::Resolve : Command::Edit);
 }
 
 void QueuePanel::setUnavailable(const QList<Command> &commands)
@@ -1401,6 +1516,10 @@ void QueuePanel::trigger(Command command)
         emit editRequested(on.ids.first());
         return;
     }
+    if (command == Command::OpenNzbFolder) { // nothing changes either
+        openNzbFolder(on);
+        return;
+    }
     const QList<qint64> &ids = on.ids;
     const QueueView &seen = on.seen;
     if (!stillAsShown(on)) // a menu left open while one of them started
@@ -1423,8 +1542,39 @@ void QueuePanel::trigger(Command command)
         if (ids.size() == 1 && _actions[Command::Resolve]->isEnabled())
             emit resolveRequested(ids.first(), seen);
         return;
+    case Command::OpenNzbFolder:
     case Command::AddFiles: return; // handled above
     }
+}
+
+void QueuePanel::openNzbFolder(const Targets &on)
+{
+    // Checked as things are now, the menu having been open a while: the post
+    // still in the list shown, its folder still there (review 158).
+    if (on.ids.size() != 1 || !_actions[Command::OpenNzbFolder]->isEnabled())
+        return;
+    const qint64 id = on.ids.first();
+    const int row = _model->rowOf(id);
+    if (_foreignShown || on.seen.domain != _model->domain() || row < 0) {
+        _message->setText(tr("This post left the list meanwhile: nothing was opened."));
+        return;
+    }
+    if (isFoldHead(row) || _folded.contains(id)) { // as for Open (139.1, 140.2)
+        _message->setText(tr("One of these posts was folded meanwhile: nothing was done."));
+        return;
+    }
+    if (_table->isRowHidden(row)) { // filtered out meanwhile (review 161.2)
+        _message->setText(tr("One of these posts is hidden by the filter: nothing was done."));
+        return;
+    }
+    QString why;
+    const QString folder = nzbFolderOf(id, &why);
+    if (folder.isEmpty()) {
+        _message->setText(tr("%1: nothing was opened.").arg(why));
+        return;
+    }
+    _message->clear();
+    QDesktopServices::openUrl(QUrl::fromLocalFile(folder));
 }
 
 void QueuePanel::moveTo(const QList<qint64> &ids, int targetRow, const QueueView &seen)
@@ -1557,29 +1707,42 @@ void QueuePanel::postNow(const Targets &on)
 
 void QueuePanel::showContextMenu(const QPoint &pos)
 {
+    // From the keyboard: at the current row, the selection kept. From the
+    // mouse: on the row under it, selected alone unless it is selected
+    // already; on no row, what needs no post (review 158 Q2).
+    const bool byKeyboard = static_cast<QueueTableView *>(_table)->menuByKeyboard();
+    const QModelIndex at = byKeyboard ? _table->currentIndex() : _table->indexAt(pos);
+    const QPoint global = _table->viewport()->mapToGlobal(
+        byKeyboard && at.isValid() ? _table->visualRect(at).center() : pos);
     // A folded run's row: show its posts, or show and select them, the only
     // things done to a run as a whole (plan §4.3, sequence 100.5).
-    if (const QModelIndex at = _table->indexAt(pos); at.isValid() && isFoldHead(at.row())) {
-        const QList<qint64> run = _folds.value(_model->postIdAt(at.row())).ids;
-        QMenu menu(this);
-        menu.installEventFilter(new RepeatsIgnored(&menu));
-        int chosen = 0; // 1 show, 2 show and select
-        connect(menu.addAction(tr("Show them")), &QAction::triggered, &menu, [&chosen] {
-            chosen = 1;
-        });
-        connect(menu.addAction(tr("Show and select them")), &QAction::triggered, &menu, [&chosen] {
-            chosen = 2;
-        });
-        const auto hold = holdShutdown();
-        menu.exec(_table->viewport()->mapToGlobal(pos));
-        if (chosen > 0)
-            unfold(run, chosen == 2);
+    if (at.isValid() && isFoldHead(at.row())) {
+        showFoldMenu(_folds.value(_model->postIdAt(at.row())).ids, global);
         return;
     }
-    if (selectedPostIds().isEmpty())
-        return;
+    if (!byKeyboard && at.isValid() && !selectedPostIds().contains(_model->postIdAt(at.row()))) {
+        selectPosts({ _model->postIdAt(at.row()) });
+        _table->selectionModel()->setCurrentIndex(at, QItemSelectionModel::NoUpdate);
+    }
     QMenu menu(this);
     menu.installEventFilter(new RepeatsIgnored(&menu));
+    menu.setToolTipsVisible(true); // why a command is greyed out
+    const auto hold = holdShutdown();
+    if ((!byKeyboard && !at.isValid()) || selectedPostIds().isEmpty()) {
+        if (_unavailable.contains(Command::AddFiles))
+            return;
+        menu.addAction(_actions[Command::AddFiles]);
+        menu.exec(global);
+        return;
+    }
+    // Its commands act on what it was opened on, as shown then (C7b.1), and
+    // say what they do to it now: the post's tab, its NZB folder.
+    _pinned = targets();
+    const auto unpin = qScopeGuard([this] {
+        _pinned.reset();
+        updateActions(); // the selection's again
+    });
+    updateActions();
     menu.addAction(_actions[Command::PostNow]);
     menu.addAction(_actions[Command::PostNext]);
     menu.addSeparator();
@@ -1588,19 +1751,29 @@ void QueuePanel::showContextMenu(const QPoint &pos)
         menu.addAction(_actions[Command::Resolve]);
     QMenu *move = menu.addMenu(tr("Move"));
     move->installEventFilter(new RepeatsIgnored(move)); // a menu of its own (142.2)
+    move->setToolTipsVisible(true);
     for (Command c : { Command::Top, Command::Up, Command::Down, Command::Bottom })
         move->addAction(_actions[c]);
     menu.addSeparator();
     menu.addAction(_actions[Command::Edit]);
     menu.addAction(_actions[Command::Duplicate]);
+    menu.addAction(_actions[Command::OpenNzbFolder]);
     menu.addSeparator();
     menu.addAction(_actions[Command::Remove]);
-    const auto hold = holdShutdown();
-    // Its commands act on what it was opened on, as shown then (C7b.1).
-    _pinned = targets();
-    const auto unpin = qScopeGuard([this] {
-        _pinned.reset();
-        updateActions(); // the selection's again
+    menu.exec(global);
+}
+
+void QueuePanel::showFoldMenu(const QList<qint64> &run, const QPoint &global)
+{
+    QMenu menu(this);
+    menu.installEventFilter(new RepeatsIgnored(&menu));
+    int chosen = 0; // 1 show, 2 show and select
+    connect(menu.addAction(tr("Show them")), &QAction::triggered, &menu, [&chosen] { chosen = 1; });
+    connect(menu.addAction(tr("Show and select them")), &QAction::triggered, &menu, [&chosen] {
+        chosen = 2;
     });
-    menu.exec(_table->viewport()->mapToGlobal(pos));
+    const auto hold = holdShutdown();
+    menu.exec(global);
+    if (chosen > 0)
+        unfold(run, chosen == 2);
 }

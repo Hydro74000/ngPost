@@ -9521,6 +9521,106 @@ Se eliminarán su archivo de configuración bajo &lt;configDir&gt;/vpn/ y sus cr
         <source>One of these posts was folded meanwhile: nothing was done.</source>
         <translation>Uno de estos posts se plegó mientras tanto: no se hizo nada.</translation>
     </message>
+    <message>
+        <source>Held: release it first</source>
+        <translation>En espera: reanúdelo primero</translation>
+    </message>
+    <message>
+        <source>Blocked: resolve it first</source>
+        <translation>Bloqueado: resuélvalo primero</translation>
+    </message>
+    <message>
+        <source>Being prepared</source>
+        <translation>En preparación</translation>
+    </message>
+    <message>
+        <source>Already being sent</source>
+        <translation>Ya se está enviando</translation>
+    </message>
+    <message>
+        <source>Being finalized</source>
+        <translation>En finalización</translation>
+    </message>
+    <message>
+        <source>Not restored: restore its lot first</source>
+        <translation>No restaurado: restaure primero su lote</translation>
+    </message>
+    <message>
+        <source>Another instance&apos;s post</source>
+        <translation>Post de otra instancia</translation>
+    </message>
+    <message>
+        <source>Being stopped or recovered</source>
+        <translation>Deteniéndose o recuperándose</translation>
+    </message>
+    <message>
+        <source>The switch to the post to post now is in progress</source>
+        <translation>El cambio al post que se publica ahora está en curso</translation>
+    </message>
+    <message>
+        <source>Nothing to resolve</source>
+        <translation>Nada que resolver</translation>
+    </message>
+    <message>
+        <source>Not being finalized</source>
+        <translation>No está en finalización</translation>
+    </message>
+    <message>
+        <source>Already held</source>
+        <translation>Ya está en espera</translation>
+    </message>
+    <message>
+        <source>Not held</source>
+        <translation>No está en espera</translation>
+    </message>
+    <message>
+        <source>Not possible now (%1)</source>
+        <translation>No es posible ahora (%1)</translation>
+    </message>
+    <message>
+        <source>Open the NZB folder</source>
+        <translation>Abrir la carpeta del NZB</translation>
+    </message>
+    <message>
+        <source>Go to tab</source>
+        <translation>Ir a la pestaña</translation>
+    </message>
+    <message>
+        <source>Select a post first</source>
+        <translation>Seleccione primero un post</translation>
+    </message>
+    <message>
+        <source>One post at a time</source>
+        <translation>Un post a la vez</translation>
+    </message>
+    <message>
+        <source>Other instances&apos; posts are only shown</source>
+        <translation>Los posts de otras instancias solo se muestran</translation>
+    </message>
+    <message>
+        <source>Not restored: restore their lot first</source>
+        <translation>No restaurados: restaure primero su lote</translation>
+    </message>
+    <message>
+        <source>%1 (“%2”)</source>
+        <translation>%1 («%2»)</translation>
+    </message>
+    <message>
+        <source>No NZB file for this post</source>
+        <translation>Ningún archivo NZB para este post</translation>
+    </message>
+    <message>
+        <source>The NZB folder does not exist yet</source>
+        <translation>La carpeta del NZB aún no existe</translation>
+    </message>
+    <message>
+        <source>This post left the list meanwhile: nothing was opened.</source>
+        <translation>Este post salió de la lista mientras tanto: no se abrió nada.</translation>
+    </message>
+    <message>
+        <source>%1: nothing was opened.</source>
+        <translation>%1: no se abrió nada.</translation>
+    </message>
 </context>
 <context>
     <name>QueueTableModel</name>

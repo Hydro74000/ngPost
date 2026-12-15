@@ -9521,6 +9521,106 @@ Its config file under &lt;configDir&gt;/vpn/ and its credentials in the keychain
         <source>One of these posts was folded meanwhile: nothing was done.</source>
         <translation>其中一个发布在此期间已被折叠：未执行任何操作。</translation>
     </message>
+    <message>
+        <source>Held: release it first</source>
+        <translation>已暂停：请先恢复</translation>
+    </message>
+    <message>
+        <source>Blocked: resolve it first</source>
+        <translation>已阻塞：请先解决</translation>
+    </message>
+    <message>
+        <source>Being prepared</source>
+        <translation>正在准备</translation>
+    </message>
+    <message>
+        <source>Already being sent</source>
+        <translation>已在发送中</translation>
+    </message>
+    <message>
+        <source>Being finalized</source>
+        <translation>正在完成</translation>
+    </message>
+    <message>
+        <source>Not restored: restore its lot first</source>
+        <translation>未恢复：请先恢复其所在批次</translation>
+    </message>
+    <message>
+        <source>Another instance&apos;s post</source>
+        <translation>其他实例的发布</translation>
+    </message>
+    <message>
+        <source>Being stopped or recovered</source>
+        <translation>正在停止或恢复</translation>
+    </message>
+    <message>
+        <source>The switch to the post to post now is in progress</source>
+        <translation>正在切换到要立即发布的发布</translation>
+    </message>
+    <message>
+        <source>Nothing to resolve</source>
+        <translation>无需解决</translation>
+    </message>
+    <message>
+        <source>Not being finalized</source>
+        <translation>未在完成中</translation>
+    </message>
+    <message>
+        <source>Already held</source>
+        <translation>已暂停</translation>
+    </message>
+    <message>
+        <source>Not held</source>
+        <translation>未暂停</translation>
+    </message>
+    <message>
+        <source>Not possible now (%1)</source>
+        <translation>当前不可用（%1）</translation>
+    </message>
+    <message>
+        <source>Open the NZB folder</source>
+        <translation>打开 NZB 文件夹</translation>
+    </message>
+    <message>
+        <source>Go to tab</source>
+        <translation>转到标签页</translation>
+    </message>
+    <message>
+        <source>Select a post first</source>
+        <translation>请先选择一个发布</translation>
+    </message>
+    <message>
+        <source>One post at a time</source>
+        <translation>一次只能一个发布</translation>
+    </message>
+    <message>
+        <source>Other instances&apos; posts are only shown</source>
+        <translation>其他实例的发布仅供查看</translation>
+    </message>
+    <message>
+        <source>Not restored: restore their lot first</source>
+        <translation>未恢复：请先恢复其批次</translation>
+    </message>
+    <message>
+        <source>%1 (“%2”)</source>
+        <translation>%1（“%2”）</translation>
+    </message>
+    <message>
+        <source>No NZB file for this post</source>
+        <translation>此发布没有 NZB 文件</translation>
+    </message>
+    <message>
+        <source>The NZB folder does not exist yet</source>
+        <translation>NZB 文件夹尚不存在</translation>
+    </message>
+    <message>
+        <source>This post left the list meanwhile: nothing was opened.</source>
+        <translation>此发布已在此期间离开列表：未打开任何内容。</translation>
+    </message>
+    <message>
+        <source>%1: nothing was opened.</source>
+        <translation>%1：未打开任何内容。</translation>
+    </message>
 </context>
 <context>
     <name>QueueTableModel</name>
