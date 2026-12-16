@@ -272,6 +272,51 @@ private slots:
         QCOMPARE(dropped.count(), 1);
     }
 
+    //! A move planned, as a drag asks it while it hovers: written nowhere,
+    //! refused as the move itself is, the post being sent said before the
+    //! place kept for a "post now" (lot C7b.6c, design 158).
+    void aMoveIsPlannedAsItIsDoneWithoutWriting()
+    {
+        Fixture f;
+        const qint64 a = f.add(QStringLiteral("a"));
+        const qint64 b = f.add(QStringLiteral("b"));
+        const qint64 c = f.add(QStringLiteral("c"));
+        const qint64 d = f.add(QStringLiteral("d"));
+        QVERIFY(f.queue.engineActivate(a));
+        QVERIFY(f.queue.postNow(c, f.v()).ok());
+        QCOMPARE(f.queue.order(), (QList<qint64>{ a, c, b, d }));
+        const QueueView seen = f.v();
+        const int commits = f.store.commitCount();
+        // Above the post being sent, then on the place kept: each its own
+        // reason, the same for the plan and for the move.
+        for (const auto &[index, code] :
+             { std::pair(0, "before_active"), std::pair(1, "intent_pending") }) {
+            QCOMPARE(f.queue.planMove({ d }, index, seen).error, QString::fromLatin1(code));
+            QCOMPARE(f.queue.move({ d }, index, seen).errorCode, QString::fromLatin1(code));
+        }
+        // Moved along, the post waiting to be posted now frees its place.
+        QVERIFY(f.queue.planMove({ c, b }, 1, seen).error.isEmpty());
+        // Already there: allowed, nothing to change.
+        PostQueue::MovePlan plan = f.queue.planMove({ d, b }, 2, seen);
+        QVERIFY(plan.error.isEmpty());
+        QCOMPARE(plan.index, 2);
+        QCOMPARE(plan.moving, (QList<qint64>{ b, d }));
+        QVERIFY(!plan.changes);
+        plan = f.queue.planMove({ d }, 2, seen);
+        QCOMPARE(plan.index, 2);
+        QCOMPARE(plan.order, (QList<qint64>{ a, c, d, b }));
+        QVERIFY(plan.changes);
+        QCOMPARE(f.store.commitCount(), commits); // planned only
+        QCOMPARE(f.v().orderRevision, seen.orderRevision);
+        QCOMPARE(f.queue.order(), (QList<qint64>{ a, c, b, d }));
+        // Done, it is what was planned; planned again on the view of before,
+        // it is refused as the move would be.
+        QVERIFY(f.queue.move({ d }, 2, seen).ok());
+        QCOMPARE(f.queue.order(), plan.order);
+        QCOMPARE(f.queue.planMove({ b }, 3, seen).error, QStringLiteral("stale_view"));
+        QCOMPARE(f.queue.move({ b }, 3, seen).errorCode, QStringLiteral("stale_view"));
+    }
+
     //! A restored lot set aside (lot C7a.3): its entries, none running, go to
     //! the end of the "not restored" domain in one commit; a "post now"
     //! towards one of them goes too.

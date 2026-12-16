@@ -16,6 +16,7 @@
 #include <QCoreApplication>
 #include <QDateTime>
 #include <QDesktopServices>
+#include <QDragMoveEvent>
 #include <QFileInfo>
 #include <QHBoxLayout>
 #include <QHeaderView>
@@ -26,6 +27,8 @@
 #include <QMenu>
 #include <QMessageBox>
 #include <QMouseEvent>
+#include <QPainter>
+#include <QPointer>
 #include <QPushButton>
 #include <QScopeGuard>
 #include <QScopedValueRollback>
@@ -457,8 +460,219 @@ protected:
             : QPoint(rect.left(), QTableView::visualRect(model()->index(row, 0)).center().y());
         QTableView::setSelection(QRect(from, rect.bottomRight()), command);
     }
+    //! Posts dragged within the table: where dropping them puts them, or why
+    //! not, by the pointer. A drag never changes the layout: the message line
+    //! above the table is left alone until it drops (review 184: a reason
+    //! said there moved the table under the pointer, onto another reason, and
+    //! back). What the last move said goes first: one Qt weighs without the
+    //! queue (files, the dragged rows themselves) says nothing (180.3). Qt
+    //! asks the model whether they may drop at the row its drop would take,
+    //! which asks the rule their move goes by (lot C7b.6c): allowed, where
+    //! they go; refused, why, Qt ignoring the move. Weighed again with the
+    //! pointer still, a place the platform was last told is refused is not
+    //! offered: released there, the platform drops nothing (180.2, 181). Off
+    //! the rows, the table having moved or shrunk under a still pointer,
+    //! nothing is offered (183).
+    void dragMoveEvent(QDragMoveEvent *event) override
+    {
+        if (!_reweighing)
+            _move = lastMove(*event);
+        if (forgetMove)
+            forgetMove();
+        if (offRows(*event))
+            event->ignore();
+        else
+            QTableView::dragMoveEvent(event);
+        if (!_reweighing)
+            _move.accepted = event->isAccepted();
+        _offered = event->isAccepted() && _move.accepted;
+        _hintRow = -1;
+        _hint = dropHint ? dropHint(&_hintRow, _offered) : QString();
+        _hintRefuses = !_offered;
+        if (_hint.isEmpty())
+            _hintRow = -1;
+        viewport()->update();
+    }
+    void dragLeaveEvent(QDragLeaveEvent *event) override
+    {
+        endHint();
+        QTableView::dragLeaveEvent(event);
+    }
+    //! Dropped: the model moves them, where the drag said. Never through
+    //! QTableView's own drop (Qt 6.8 and later): for rows dragged within it,
+    //! it moves them itself, or takes some already in place for a move done
+    //! and accepts, the model never asked (review 180.1). Where the drag last
+    //! offered no place, nothing drops, whatever the platform last heard: a
+    //! move weighed again since may have found none, Qt's own check onto the
+    //! dragged rows differing between a move and a drop (181.1), nor off the
+    //! rows (183.2), nor anywhere but at the place it said: Qt weighs the
+    //! drop where the pointer now is, and the table may have moved with an
+    //! ancestor, no event telling it (185.3). Refused, its reason goes to
+    //! the message line, the drag
+    //! over (184): a platform delivers the drop where it was last told a
+    //! place is offered (the place or the queue changed since); released
+    //! where it was told none is, it ends the drag with a leave, the reason
+    //! said by the pointer until then. A place shown and not taken, whatever
+    //! refused it (off the rows, Qt's own check, the queue), says why
+    //! (185.3 to 187).
+    void dropEvent(QDropEvent *event) override
+    {
+        const bool offered = _offered && !offRows(*event);
+        const int said = _offered ? _hintRow : -1;
+        clearHint();
+        if (offered) {
+            if (dropping)
+                dropping(said);                  // its place weighed anew, held to it
+            QAbstractItemView::dropEvent(event); // NOLINT(bugprone-parent-virtual-call)
+        } else {
+            event->ignore();
+            stopAutoScroll();
+            setState(NoState);
+        }
+        if (!event->isAccepted() && dropRefused)
+            dropRefused(said);
+        if (forgetMove)
+            forgetMove();
+    }
+    //! Qt's auto scroll moves the rows under a still pointer, and sends no
+    //! move (180.2).
+    void scrollContentsBy(int dx, int dy) override
+    {
+        QTableView::scrollContentsBy(dx, dy);
+        reweighDrag();
+    }
+    //! The table itself moved under a still pointer: a message above it on
+    //! more lines or fewer, a bar shown or hidden (review 182), or shrunk
+    //! from below past it (183.2).
+    void moveEvent(QMoveEvent *event) override
+    {
+        QTableView::moveEvent(event);
+        reweighDrag();
+    }
+    void resizeEvent(QResizeEvent *event) override
+    {
+        QTableView::resizeEvent(event);
+        reweighDrag();
+    }
+    //! Between two rows, across the whole table, where they go; refused, no
+    //! line, and why, on several lines in a narrow table (review 184).
+    void paintEvent(QPaintEvent *event) override
+    {
+        QTableView::paintEvent(event);
+        if (_hintRow < 0 || _hint.isEmpty())
+            return;
+        const int rows = model()->rowCount();
+        const int y = _hintRow < rows ? rowViewportPosition(_hintRow)
+            : rows > 0                ? rowViewportPosition(rows - 1) + rowHeight(rows - 1)
+                                      : 0;
+        QPainter p(viewport());
+        p.setRenderHint(QPainter::Antialiasing);
+        const QColor line = palette().color(_hintRefuses ? QPalette::Mid : QPalette::Highlight);
+        if (!_hintRefuses)
+            p.fillRect(QRect(0, y - 1, viewport()->width(), 2), line);
+        const int room = std::max(1, viewport()->width() - 28);
+        const QRect text = QFontMetrics(font()).boundingRect(QRect(0, 0, room, 1 << 16),
+                                                             Qt::TextWordWrap,
+                                                             _hint);
+        const QSize size(text.width() + 12, text.height() + 4);
+        QRect box(QPoint(viewport()->width() - size.width() - 8, y - size.height() / 2), size);
+        box.moveTop(std::clamp(box.top(), 0, std::max(0, viewport()->height() - box.height())));
+        p.setPen(line);
+        p.setBrush(palette().color(QPalette::Base));
+        p.drawRoundedRect(QRectF(box).adjusted(0.5, 0.5, -0.5, -0.5), 4, 4);
+        p.setPen(palette().color(QPalette::Text));
+        p.drawText(box.adjusted(6, 2, -6, -2), Qt::AlignCenter | Qt::TextWordWrap, _hint);
+    }
+
+public:
+    //! After a move of a drag the table takes, the row it drops at and what
+    //! to say there: where they go if @p offered, else why not (or nothing).
+    std::function<QString(int *row, bool offered)> dropHint;
+    //! Before each move is weighed, and once the drag leaves or drops: what
+    //! the last move found goes.
+    std::function<void()> forgetMove;
+    //! Dropped where it offered a place: the row it said they drop at, the
+    //! one the drop must take.
+    std::function<void(int row)> dropping;
+    //! Dropped, Qt taking none in (a drop of rows never is, the queue
+    //! reordering itself): why it was refused, if it was; @p said, the row
+    //! the drag showed a place at, or -1.
+    std::function<void(int said)> dropRefused;
+    //! What the drag under way says (tests).
+    QString hint() const { return _hint; }
+    //! The rows under a still pointer changed (scrolled, the queue
+    //! refreshed, another list shown, the table moved): the drag under way
+    //! is weighed again where the pointer is (180.2, 182), whatever state Qt
+    //! left the table in (a reset ends its own, 181.2).
+    void reweighDrag()
+    {
+        if (!_move.mime)
+            return;
+        QDragMoveEvent again(viewport()->mapFromGlobal(_move.pointer),
+                             _move.actions,
+                             _move.mime,
+                             _move.buttons,
+                             _move.keys);
+        again.setDropAction(_move.action);
+        const QScopedValueRollback<bool> reweighing(_reweighing, true);
+        // Qt would start its auto scroll anew, at its slowest pace.
+        const bool scrolls = hasAutoScroll();
+        setAutoScroll(false);
+        dragMoveEvent(&again);
+        setAutoScroll(scrolls);
+    }
 
 private:
+    //! Rows of this table dragged off its rows: files go to the end of the
+    //! queue wherever they drop (review 183).
+    bool offRows(const QDropEvent &event) const
+    {
+        return !viewport()->rect().contains(event.position().toPoint())
+            && !QueueTableModel::draggedIds(event.mimeData()).isEmpty();
+    }
+    //! The drag gone: nothing more to say, nor to weigh again.
+    void clearHint()
+    {
+        _move = {};
+        _offered = false;
+        _hint.clear();
+        _hintRow = -1;
+        viewport()->update();
+    }
+    void endHint()
+    {
+        clearHint();
+        if (forgetMove)
+            forgetMove();
+    }
+    //! The drag's last move as the platform sent it, and its answer.
+    struct LastMove
+    {
+        QPointer<const QMimeData> mime;
+        QPoint pointer; //!< global: the table may move under it
+        Qt::DropActions actions;
+        Qt::DropAction action = Qt::IgnoreAction;
+        Qt::MouseButtons buttons;
+        Qt::KeyboardModifiers keys;
+        bool accepted = false;
+    };
+    LastMove lastMove(const QDragMoveEvent &event) const
+    {
+        LastMove move;
+        move.mime = event.mimeData();
+        move.pointer = viewport()->mapToGlobal(event.position().toPoint());
+        move.actions = event.possibleActions();
+        move.action = event.dropAction();
+        move.buttons = event.buttons();
+        move.keys = event.modifiers();
+        return move;
+    }
+    LastMove _move;
+    bool _offered = false;     //!< the last move, as weighed last, offers a place
+    bool _hintRefuses = false; //!< what it says is why not
+    bool _reweighing = false;
+    QString _hint;
+    int _hintRow = -1;
     QueueTableModel *queueModel() const { return static_cast<QueueTableModel *>(model()); }
     bool anchorInQueue() const { return _anchorPost && queueModel()->rowOf(_anchorPost) >= 0; }
     qint64 postAt(const QModelIndex &index) const
@@ -535,6 +749,7 @@ QueuePanel::QueuePanel(PostQueue *queue, QueueExecutor *executor, QWidget *paren
             &QueueTableModel::moveRequested,
             this,
             [this](const QList<qint64> &ids, int targetRow, const QueueView &seen) {
+        _dropAnswered = true;                                       // whatever it says now
         if (!_folds.isEmpty() && !isFiltered() && showsSession()) { // folded in the meantime
             _message->setText(tr("Dragging is off while posts are folded: show them to reorder."));
             return;
@@ -666,6 +881,7 @@ void QueuePanel::buildHeader()
     _title->setFont(font);
     header->addWidget(_title);
     _message = new QLabel(this);
+    _message->setObjectName(QStringLiteral("queueMessage"));
     _message->setWordWrap(true);
     header->addWidget(_message, 1);
     const QColor ink = palette().color(QPalette::ButtonText);
@@ -1343,6 +1559,7 @@ void QueuePanel::buildTable()
     _table->setItemDelegate(_delegate);
     wireCancelLinks();
     wireFolding();
+    wireDragHints();
     _table->setShowGrid(false);
     _table->verticalHeader()->hide();
     _table->verticalHeader()->setDefaultSectionSize(QFontMetrics(font()).height() + 14);
@@ -1351,7 +1568,9 @@ void QueuePanel::buildTable()
     _table->setDragDropMode(QAbstractItemView::DragDrop);
     _table->setDefaultDropAction(Qt::MoveAction);
     _table->setDragDropOverwriteMode(false);
-    _table->setDropIndicatorShown(true);
+    // The drag's own line is the only one: Qt keeps its indicator of an
+    // earlier move over a refused one (review 180.3).
+    _table->setDropIndicatorShown(false);
     _table->setContextMenuPolicy(Qt::CustomContextMenu);
     QHeaderView *h = _table->horizontalHeader();
     h->setDefaultAlignment(Qt::AlignLeft | Qt::AlignVCenter);
@@ -1739,16 +1958,109 @@ void QueuePanel::openNzbFolder(const Targets &on)
     QDesktopServices::openUrl(QUrl::fromLocalFile(folder));
 }
 
-void QueuePanel::moveTo(const QList<qint64> &ids, int targetRow, const QueueView &seen)
+//! The place in the queue of rows dropped at @p targetRow: the drop row
+//! counts the moving rows, PostQueue counts without them. A drag's hover and
+//! its drop both go through it (lot C7b.6c, design 158 Q4).
+int QueuePanel::dropIndex(const QList<qint64> &ids, int targetRow) const
 {
-    // The drop row counts the moving rows; PostQueue counts without them.
     int target = targetRow;
     for (qint64 id : ids) {
         const int row = _model->rowOf(id);
         if (row >= 0 && row < targetRow)
             --target;
     }
-    report(_queue->move(ids, std::max(0, target), seen));
+    return std::max(0, target);
+}
+
+void QueuePanel::moveTo(const QList<qint64> &ids, int targetRow, const QueueView &seen)
+{
+    report(_queue->move(ids, dropIndex(ids, targetRow), seen));
+}
+
+namespace
+{
+//! A drop that would not take the place its drag said (reviews 185.3, 186).
+QString rowsMoved()
+{
+    return QueuePanel::tr("The rows moved under the pointer: nothing was moved.");
+}
+} // namespace
+
+//! Whether posts dragged may drop at @p row, asked by Qt at the row its drop
+//! takes, while it hovers and when it drops: by the move's own rule. Allowed,
+//! "N posts → position R" where the first of them goes; refused, the move's
+//! reason (before_active, intent_pending, stale_view...), said by the pointer
+//! while it hovers, in the message line once dropped (review 184). Dropped,
+//! only at the row the drag said (185.3).
+bool QueuePanel::checkDrop(const QList<qint64> &ids, int row, const QueueView &seen)
+{
+    const PostQueue::MovePlan plan = _queue->planMove(ids, dropIndex(ids, row), seen);
+    forgetDrop();
+    _dropHintRow = row;
+    if (_dropSaid >= 0 && row != _dropSaid) {
+        _dropRefusal = rowsMoved();
+        return false;
+    }
+    if (!plan.error.isEmpty()) {
+        _dropRefusal = commandError(QueueCommandResult::rejected(plan.error));
+        return false;
+    }
+    const int position = plan.index + 1;
+    _dropHint = plan.moving.size() == 1
+        ? tr("1 post → position %1").arg(position)
+        : tr("%1 posts → position %2").arg(plan.moving.size()).arg(position);
+    return true;
+}
+
+//! Posts dragged within the table: Qt asks the model where they may drop,
+//! the model asks checkDrop(), the table says what it left (lot C7b.6c).
+void QueuePanel::wireDragHints()
+{
+    auto *view = static_cast<QueueTableView *>(_table);
+    view->dropHint = [this](int *row, bool offered) {
+        *row = _dropHintRow;
+        return offered ? _dropHint : _dropRefusal;
+    };
+    view->forgetMove = [this] {
+        forgetDrop();
+        _dropSaid = -1;
+        _dropAnswered = false;
+    };
+    view->dropping = [this](int row) {
+        forgetDrop();
+        _dropSaid = row;
+    };
+    // A place shown, and the panel never asked to move them there: Qt
+    // weighed the drop elsewhere than the drag (reviews 185.3 to 187).
+    view->dropRefused = [this](int said) {
+        QString why = _dropRefusal;
+        if (why.isEmpty() && said >= 0 && !_dropAnswered)
+            why = rowsMoved();
+        if (!why.isEmpty())
+            _message->setText(why);
+    };
+    _model->setDropCheck([this](const QList<qint64> &ids, int row, const QueueView &seen) {
+        return checkDrop(ids, row, seen);
+    });
+    // The queue refreshed under a still pointer: the drag is weighed again
+    // there, once the panel took the change in (review 180.2).
+    const auto reweigh = [view] { view->reweighDrag(); };
+    connect(_model, &QAbstractItemModel::dataChanged, view, reweigh, Qt::QueuedConnection);
+    connect(_model, &QAbstractItemModel::modelReset, view, reweigh, Qt::QueuedConnection);
+    connect(_model, &QueueTableModel::rowsShifted, view, reweigh, Qt::QueuedConnection);
+}
+
+//! What a drag's last move found goes with its next move, or its end.
+void QueuePanel::forgetDrop()
+{
+    _dropHint.clear();
+    _dropRefusal.clear();
+    _dropHintRow = -1;
+}
+
+QString QueuePanel::dragHint() const
+{
+    return static_cast<const QueueTableView *>(_table)->hint();
 }
 
 void QueuePanel::moveBy(int delta)

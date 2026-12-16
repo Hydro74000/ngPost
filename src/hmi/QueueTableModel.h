@@ -21,6 +21,8 @@
 #include <QMimeData>
 #include <QPointer>
 
+#include <functional>
+
 #include <utility>
 
 //! Rows dragged out of the queue's view, with the queue as it was shown when
@@ -129,6 +131,13 @@ public:
     QString detailText(const queue::QueueEntry &entry) const;
     //! What the target of a pending "post now" waits for (review 158 Q5).
     QString postNowText(const queue::QueueEntry &entry) const;
+    //! The posts a drag of this view's rows carries; none for anything else.
+    static QList<qint64> draggedIds(const QMimeData *data);
+    //! Whether rows dragged may drop at a row, asked where Qt's drop would
+    //! take them (lot C7b.6c).
+    using DropCheck =
+        std::function<bool(const QList<qint64> &ids, int row, const queue::QueueView &seen)>;
+    void setDropCheck(DropCheck check) { _dropCheck = std::move(check); }
 
 public slots:
     void refresh();
@@ -165,6 +174,8 @@ private:
     bool _refreshScheduled = false;
     bool _reorderEnabled = true;
     bool _fileDropsEnabled = true;
+    DropCheck _dropCheck;
+    int dropRow(int row, const QModelIndex &parent) const;
 };
 
 #endif // HMI_QUEUETABLEMODEL_H

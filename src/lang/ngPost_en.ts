@@ -9691,6 +9691,18 @@ Its config file under &lt;configDir&gt;/vpn/ and its credentials in the keychain
         <source>No VPN is required now.</source>
         <translation>No VPN is required now.</translation>
     </message>
+    <message>
+        <source>1 post → position %1</source>
+        <translation>1 post → position %1</translation>
+    </message>
+    <message>
+        <source>%1 posts → position %2</source>
+        <translation>%1 posts → position %2</translation>
+    </message>
+    <message>
+        <source>The rows moved under the pointer: nothing was moved.</source>
+        <translation>The rows moved under the pointer: nothing was moved.</translation>
+    </message>
 </context>
 <context>
     <name>QueueTableModel</name>

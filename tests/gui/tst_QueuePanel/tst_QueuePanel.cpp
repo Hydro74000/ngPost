@@ -24,6 +24,7 @@
 #include <QDir>
 #include <QHelpEvent>
 #include <QLabel>
+#include <QLayout>
 #include <QLineEdit>
 #include <QLocale>
 #include <QToolButton>
@@ -39,6 +40,7 @@
 #include <QMouseEvent>
 #include <QPushButton>
 #include <QScopeGuard>
+#include <QScrollBar>
 #include <QSettings>
 #include <QSignalSpy>
 #include <QTableView>
@@ -243,6 +245,47 @@ private:
         }
         //! Labels of the questions asked that Qt may read as rich text.
         QStringList richLabels;
+    };
+
+    //! Rows dragged over the table as a platform delivers a drag: entered and
+    //! moved, dropped or left (its source() unknown offscreen, lot C7b.6c).
+    struct Dragging
+    {
+        Fixture &f;
+        QWidget *viewport() const { return f.panel->table()->viewport(); }
+        std::unique_ptr<QMimeData> rows(const QList<qint64> &ids) const
+        {
+            QModelIndexList indexes;
+            for (qint64 id : ids)
+                indexes << f.model()->index(f.model()->rowOf(id), 0);
+            return std::unique_ptr<QMimeData>(f.model()->mimeData(indexes));
+        }
+        //! The upper half of a post's row drops before it, the lower half after.
+        QPoint at(qint64 post, bool upper) const
+        {
+            const QRect r = f.panel->table()->visualRect(
+                f.model()->index(f.model()->rowOf(post), QueueTableModel::PostColumn));
+            return QPoint(r.center().x(),
+                          upper ? r.top() + r.height() / 4 : r.bottom() - r.height() / 4);
+        }
+        bool hover(const QMimeData *mime, QPoint p, Qt::DropAction action = Qt::MoveAction) const
+        {
+            QDragEnterEvent enter(p, action, mime, Qt::LeftButton, Qt::NoModifier);
+            QCoreApplication::sendEvent(viewport(), &enter);
+            QDragMoveEvent move(p, action, mime, Qt::LeftButton, Qt::NoModifier);
+            QCoreApplication::sendEvent(viewport(), &move);
+            return move.isAccepted();
+        }
+        void drop(const QMimeData *mime, QPoint p) const
+        {
+            QDropEvent event(QPointF(p), Qt::MoveAction, mime, Qt::LeftButton, Qt::NoModifier);
+            QCoreApplication::sendEvent(viewport(), &event);
+        }
+        void leave() const
+        {
+            QDragLeaveEvent event;
+            QCoreApplication::sendEvent(viewport(), &event);
+        }
     };
 
 private slots:
@@ -714,8 +757,8 @@ private slots:
         settle();
         QVERIFY(!f.model()->dropMimeData(mime.get(), Qt::MoveAction, 3, 0, {}));
         settle();
-        QCOMPARE(f.queue.order(), (QList<qint64>{ c, a, b }));
-        QVERIFY(f.panel->lastMessage().contains(QStringLiteral("changed meanwhile")));
+        QCOMPARE(f.queue.order(), (QList<qint64>{ c, a, b })); // why: said by the
+        // table it drops on (aDragSaysWhereItDropsOrWhyNot, review 184)
         // Each drag its own: an earlier one, still around, keeps its old view
         // and a newer one, begun on the queue as it is, goes through (101.4).
         std::unique_ptr<QMimeData> earlier(f.model()->mimeData({ f.model()->index(0, 0) }));
@@ -3472,6 +3515,445 @@ private slots:
                  qPrintable(facts.last()));
         QVERIFY(f.queue.intent().isNull()); // the second was cancelled: nothing asked for
         QCOMPARE(f.queue.find(d)->lifecycle, Lifecycle::Preparing);
+    }
+
+    //! Posts dragged within the table say by the pointer where they go,
+    //! between two rows ("N posts → position R"), or get the forbidden cursor
+    //! and the reason their drop would get: on the place kept for a "post
+    //! now", above the post being sent, each its own. The message line is
+    //! left alone while they hover, and says the reason once dropped where
+    //! refused (lot C7b.6c, design 158, review 184).
+    void aDragSaysWhereItDropsOrWhyNot()
+    {
+        Fixture f;
+        const qint64 a = f.add(QStringLiteral("a"));
+        const qint64 b = f.add(QStringLiteral("b"));
+        const qint64 c = f.add(QStringLiteral("c"));
+        const qint64 d = f.add(QStringLiteral("d"));
+        const qint64 e = f.add(QStringLiteral("e"));
+        QVERIFY(f.queue.engineActivate(a));
+        QVERIFY(f.queue.postNow(c, f.queue.view()).ok());
+        settle();
+        QCOMPARE(f.queue.order(), (QList<qint64>{ a, c, b, d, e }));
+        f.panel->resize(900, 420);
+        f.panel->show();
+        QVERIFY(QTest::qWaitForWindowExposed(f.panel.get()));
+        QTableView *table = f.panel->table();
+        QVERIFY(!table->showDropIndicator()); // the drag's own line only (review 180.3)
+        const Dragging drag{ f };
+        const auto rowsOf = [&](const QList<qint64> &ids) { return drag.rows(ids); };
+        const auto at = [&](qint64 post, bool upper) { return drag.at(post, upper); };
+        const auto hover = [&](const QMimeData *mime, QPoint p) { return drag.hover(mime, p); };
+        const auto drop = [&](const QMimeData *mime, QPoint p) { drag.drop(mime, p); };
+        const QString shots = qEnvironmentVariable("NGPOST_QUEUE_SHOT_DIR");
+        const QString beforeActive = QStringLiteral(
+            "Nothing goes before the post being sent: use Post now.");
+        const QString kept = QStringLiteral(
+            "That place is kept for the post waiting to be posted now.");
+        const QString stale = QStringLiteral(
+            "The queue changed meanwhile: check the new order and try again.");
+        const std::unique_ptr<QMimeData> dragged = rowsOf({ d });
+        QVERIFY(hover(dragged.get(), at(e, true)));
+        QCOMPARE(f.panel->dragHint(), QStringLiteral("1 post → position 4"));
+        if (!shots.isEmpty())
+            QVERIFY(f.panel->grab().save(shots + "/c7b6c-drag.png"));
+        // On the place kept, then above the post being sent: refused, each
+        // with its reason, the message line left alone; dropped there,
+        // nothing moves and the message line says why.
+        for (const auto &[before, why] : { std::pair(c, kept), std::pair(a, beforeActive) }) {
+            const QString said = f.panel->lastMessage();
+            QVERIFY(!hover(dragged.get(), at(before, true)));
+            QCOMPARE(f.panel->dragHint(), why);
+            QCOMPARE(f.panel->lastMessage(), said);
+            if (!shots.isEmpty() && before == c)
+                QVERIFY(f.panel->grab().save(shots + "/c7b6c-refused.png"));
+            drop(dragged.get(), at(before, true));
+            QVERIFY(f.panel->dragHint().isEmpty());
+            QCOMPARE(f.panel->lastMessage(), why);
+            QCOMPARE(f.queue.order(), (QList<qint64>{ a, c, b, d, e }));
+        }
+        // Over the posts again: what the last drop said stays, as any
+        // command's, the drag's places said by the pointer alone.
+        QVERIFY(hover(dragged.get(), at(c, false)));
+        QCOMPARE(f.panel->dragHint(), QStringLiteral("1 post → position 3"));
+        QVERIFY(!hover(dragged.get(), at(a, false))); // after a: the place kept
+        QCOMPARE(f.panel->dragHint(), kept);
+        QCOMPARE(f.panel->lastMessage(), beforeActive);
+        // Gone from the table: nothing said any more, the message line as it was.
+        drag.leave();
+        QVERIFY(f.panel->dragHint().isEmpty());
+        QCOMPARE(f.panel->lastMessage(), beforeActive);
+        // Two posts below every row: at the end, where they are dropped.
+        const std::unique_ptr<QMimeData> two = rowsOf({ b, d });
+        const QRect last = table->visualRect(f.model()->index(f.model()->rowCount() - 1, 1));
+        const QPoint below(last.center().x(), last.bottom() + 20);
+        QVERIFY(below.y() < table->viewport()->height());
+        QVERIFY(hover(two.get(), below));
+        QCOMPARE(f.panel->dragHint(), QStringLiteral("2 posts → position 4"));
+        drop(two.get(), below);
+        QVERIFY(f.panel->dragHint().isEmpty());
+        QCOMPARE(f.queue.order(), (QList<qint64>{ a, c, e, b, d }));
+        settle();                             // the table shows it
+        QCOMPARE(f.model()->rowOf(b) + 1, 4); // the position it said
+        QVERIFY(f.panel->lastMessage().isEmpty());
+        // A drag of the queue as it was before: refused while it hovers, and
+        // dropped.
+        QVERIFY(!hover(dragged.get(), at(e, false)));
+        QCOMPARE(f.panel->dragHint(), stale);
+        QVERIFY(f.panel->lastMessage().isEmpty());
+        drop(dragged.get(), at(e, false));
+        QCOMPARE(f.panel->lastMessage(), stale);
+        QCOMPARE(f.queue.order(), (QList<qint64>{ a, c, e, b, d }));
+    }
+
+    //! What a hover said goes with the next move, even one Qt weighs without
+    //! the queue (files, the dragged rows themselves), and once the drag
+    //! ends; a hover never touches the message line, a command's message
+    //! staying through it; an allowed drop's place is never said again over
+    //! files (reviews 180.3, 180.4, 184).
+    void aHoverForgetsWhatItSaidAndOnlyThat()
+    {
+        Fixture f;
+        const qint64 a = f.add(QStringLiteral("a"));
+        const qint64 b = f.add(QStringLiteral("b"));
+        const qint64 c = f.add(QStringLiteral("c"));
+        QVERIFY(f.queue.engineActivate(a));
+        settle();
+        f.panel->resize(900, 420);
+        f.panel->show();
+        QVERIFY(QTest::qWaitForWindowExposed(f.panel.get()));
+        const Dragging drag{ f };
+        const QString beforeActive = QStringLiteral(
+            "Nothing goes before the post being sent: use Post now.");
+        QMimeData files;
+        files.setUrls({ QUrl::fromLocalFile(QStringLiteral("/tmp/dropped.bin")) });
+        const std::unique_ptr<QMimeData> mine = drag.rows({ c });
+        QVERIFY(!drag.hover(mine.get(), drag.at(a, true)));
+        QCOMPARE(f.panel->dragHint(), beforeActive);
+        QVERIFY(f.panel->lastMessage().isEmpty());
+        // Files next: weighed without the queue, the posts' refusal gone.
+        QVERIFY(drag.hover(&files, drag.at(b, true), Qt::CopyAction));
+        QVERIFY(f.panel->dragHint().isEmpty());
+        drag.leave();
+        // A command's message stays through a drag, refused or allowed, and
+        // its end.
+        f.select({ b });
+        f.panel->trigger(QueuePanel::Command::Up); // b can't go before a either
+        QCOMPARE(f.panel->lastMessage(), beforeActive);
+        QVERIFY(!drag.hover(mine.get(), drag.at(a, true)));
+        QVERIFY(drag.hover(mine.get(), drag.at(b, true)));
+        QCOMPARE(f.panel->lastMessage(), beforeActive);
+        drag.leave();
+        QVERIFY(f.panel->dragHint().isEmpty());
+        QCOMPARE(f.panel->lastMessage(), beforeActive);
+        // Dropped where it said; files dragged then say nothing of it.
+        QVERIFY(drag.hover(mine.get(), drag.at(b, true)));
+        QCOMPARE(f.panel->dragHint(), QStringLiteral("1 post → position 2"));
+        drag.drop(mine.get(), drag.at(b, true));
+        QCOMPARE(f.queue.order(), (QList<qint64>{ a, c, b }));
+        QVERIFY(f.panel->lastMessage().isEmpty());
+        settle();
+        QVERIFY(drag.hover(&files, drag.at(b, true), Qt::CopyAction));
+        QVERIFY(f.panel->dragHint().isEmpty());
+        drag.leave();
+    }
+
+    //! Rows that change under a still pointer (Qt's auto scroll sends no move,
+    //! a queue refreshed or another list shown sends none either): the drag
+    //! is weighed again where it is, and dropped there where it said, or
+    //! refused with the reason it then says; a place the platform was told
+    //! was refused is never offered until the pointer moves, nor dropped on
+    //! (reviews 180.2, 181, 184).
+    void aDragIsWeighedAgainWhenRowsMoveUnderAStillPointer()
+    {
+        Fixture f;
+        QList<qint64> ids;
+        for (int i = 0; i < 30; ++i)
+            ids << f.addAs(QStringLiteral("p%1").arg(i, 2, 10, QLatin1Char('0')), Origin::Quick);
+        QVERIFY(f.queue.engineActivate(ids.first()));
+        QVERIFY(f.queue.postNow(ids.at(5), f.queue.view()).ok()); // 2nd place kept
+        settle();
+        f.panel->resize(900, 420);
+        f.panel->show();
+        QVERIFY(QTest::qWaitForWindowExposed(f.panel.get()));
+        const Dragging drag{ f };
+        QTableView *table = f.panel->table();
+        QScrollBar *bar = table->verticalScrollBar();
+        QCOMPARE(bar->value(), 0);
+        QVERIFY(bar->maximum() >= 10);
+        const auto scrollRows = [&](int rows) {
+            const bool perItem = table->verticalScrollMode() == QAbstractItemView::ScrollPerItem;
+            bar->setValue(bar->value() + (perItem ? rows : rows * table->rowHeight(0)));
+        };
+        const qint64 moved = ids.last();
+        const std::unique_ptr<QMimeData> mine = drag.rows({ moved });
+        // Before the 2nd row, the place kept: refused. Away from the margins.
+        const QPoint p = drag.at(f.model()->postIdAt(1), true);
+        QVERIFY(p.y() > 2 * table->autoScrollMargin());
+        QVERIFY(!drag.hover(mine.get(), p));
+        QCOMPARE(f.panel->dragHint(),
+                 QStringLiteral("That place is kept for the post waiting to be posted now."));
+        // Five rows on: allowed there, but the platform still refuses it.
+        scrollRows(5);
+        QCOMPARE(table->rowAt(p.y()), 6);
+        QVERIFY(f.panel->dragHint().isEmpty()); // that refusal no longer applies
+        // Released there, nothing drops, whatever reaches the table (181.1),
+        // and no reason is said: there was none.
+        const QList<qint64> unmoved = f.queue.order();
+        drag.drop(mine.get(), p);
+        settle();
+        QCOMPARE(f.queue.order(), unmoved);
+        QVERIFY(f.panel->lastMessage().isEmpty());
+        QVERIFY(drag.hover(mine.get(), p)); // moved: offered
+        QCOMPARE(f.panel->dragHint(), QStringLiteral("1 post → position 7"));
+        // Five more: the row under it now, and dropped there.
+        scrollRows(5);
+        QCOMPARE(table->rowAt(p.y()), 11);
+        QCOMPARE(f.panel->dragHint(), QStringLiteral("1 post → position 12"));
+        drag.drop(mine.get(), p);
+        settle();
+        QCOMPARE(f.model()->rowOf(moved), 11);
+        QCOMPARE(f.queue.order().indexOf(moved), 11);
+        // The queue changed under it: the drag, of the queue as it was,
+        // refused, and dropped there as the platform last heard it may.
+        const std::unique_ptr<QMimeData> again = drag.rows({ moved });
+        QVERIFY(drag.hover(again.get(), p));
+        QVERIFY(!f.panel->dragHint().isEmpty());
+        f.addAs(QStringLiteral("late"), Origin::Quick);
+        settle();
+        const QString stale = QStringLiteral(
+            "The queue changed meanwhile: check the new order and try again.");
+        QCOMPARE(f.panel->dragHint(), stale);
+        QVERIFY(f.panel->lastMessage().isEmpty());
+        const QList<qint64> late = f.queue.order();
+        drag.drop(again.get(), p);
+        settle();
+        QCOMPARE(f.queue.order(), late);
+        QCOMPARE(f.panel->lastMessage(), stale);
+        // Another list shown under a still pointer, Qt resetting the table:
+        // nothing said there any more, nothing dropped (181.2).
+        QVERIFY(f.queue.deferEntries({ ids.at(20) }).ok());
+        settle();
+        const std::unique_ptr<QMimeData> fresh = drag.rows({ moved });
+        QVERIFY(drag.hover(fresh.get(), p));
+        QVERIFY(!f.panel->dragHint().isEmpty());
+        f.button(QStringLiteral("queueDomain_deferred"))->click();
+        settle();
+        QVERIFY(f.panel->dragHint().isEmpty());
+        const QList<qint64> session = f.queue.order();
+        drag.drop(fresh.get(), p);
+        settle();
+        QCOMPARE(f.queue.order(), session);
+    }
+
+    //! The table moved under a still pointer (a message above it on more
+    //! lines or fewer, a bar shown or hidden): the drag is weighed again
+    //! where the pointer is, and dropped where it then said (review 182);
+    //! moved with the window, no event telling it, never dropped elsewhere,
+    //! and the drop says why; nor when Qt refuses it by itself (185.3, 187).
+    void aDragIsWeighedAgainWhenTheTableMovesUnderIt()
+    {
+        Fixture f;
+        QList<qint64> ids;
+        for (int i = 0; i < 12; ++i)
+            ids << f.addAs(QStringLiteral("p%1").arg(i, 2, 10, QLatin1Char('0')), Origin::Quick);
+        QVERIFY(f.queue.engineActivate(ids.first()));
+        settle();
+        f.panel->resize(900, 640);
+        f.panel->show();
+        QVERIFY(QTest::qWaitForWindowExposed(f.panel.get()));
+        const Dragging drag{ f };
+        QTableView *table = f.panel->table();
+        QWidget *viewport = table->viewport();
+        const qint64 moved = ids.last();
+        const std::unique_ptr<QMimeData> mine = drag.rows({ moved });
+        // Room below the table, given to the top later: it moves, same size.
+        const int shift = 2 * table->rowHeight(0);
+        const QMargins margins = f.panel->layout()->contentsMargins();
+        f.panel->layout()->setContentsMargins(margins + QMargins(0, 0, 0, shift));
+        f.panel->layout()->activate();
+        const QRect before = table->geometry();
+        // Still on the screen: before the 6th row.
+        const QPoint pointer = viewport->mapToGlobal(drag.at(ids.at(5), true));
+        QVERIFY(drag.hover(mine.get(), viewport->mapFromGlobal(pointer)));
+        QCOMPARE(f.panel->dragHint(), QStringLiteral("1 post → position 6"));
+        // Everything above the table two rows taller: it moves down under it.
+        f.panel->layout()->setContentsMargins(margins + QMargins(0, shift, 0, 0));
+        f.panel->layout()->activate();
+        QCOMPARE(table->geometry(), before.translated(0, shift));
+        QCOMPARE(table->rowAt(viewport->mapFromGlobal(pointer).y()), 3);
+        QCOMPARE(f.panel->dragHint(), QStringLiteral("1 post → position 4"));
+        drag.drop(mine.get(), viewport->mapFromGlobal(pointer));
+        settle();
+        QCOMPARE(f.queue.order().indexOf(moved), 3);
+        QVERIFY(f.panel->lastMessage().isEmpty());
+        const QString rowsMoved = QStringLiteral(
+            "The rows moved under the pointer: nothing was moved.");
+        // A place shown, and a drop Qt refuses by itself before the model is
+        // asked, as over the dragged rows once the window moved under them
+        // (their source unknown offscreen, an action it takes no drop for
+        // stands in): nothing moves, and the drop says why (review 187).
+        const std::unique_ptr<QMimeData> first = drag.rows({ moved });
+        const QPoint here = drag.at(ids.at(5), true);
+        QVERIFY(drag.hover(first.get(), here));
+        QVERIFY(!f.panel->dragHint().isEmpty());
+        const QList<qint64> unmoved = f.queue.order();
+        QDropEvent link(QPointF(here), Qt::LinkAction, first.get(), Qt::LeftButton, Qt::NoModifier);
+        QCOMPARE(link.dropAction(), Qt::LinkAction);
+        QCoreApplication::sendEvent(viewport, &link);
+        settle();
+        QCOMPARE(f.queue.order(), unmoved);
+        QCOMPARE(f.panel->lastMessage(), rowsMoved);
+        f.select({ ids.at(7) });
+        f.panel->trigger(QueuePanel::Command::Hold); // done: says nothing
+        settle();
+        QVERIFY(f.panel->lastMessage().isEmpty());
+        // The window moved up a row under a still pointer, the table with it
+        // and nothing telling it: the drop takes no place but the one the
+        // drag said, and says why (review 185.3).
+        const std::unique_ptr<QMimeData> again = drag.rows({ moved });
+        const int row = f.model()->rowOf(ids.at(5));
+        const QPoint still = viewport->mapToGlobal(drag.at(ids.at(5), true));
+        QVERIFY(drag.hover(again.get(), viewport->mapFromGlobal(still)));
+        const QString said = f.panel->dragHint();
+        QCOMPARE(said, QStringLiteral("1 post → position %1").arg(row));
+        f.panel->move(f.panel->pos() - QPoint(0, table->rowHeight(0)));
+        QTRY_COMPARE(table->rowAt(viewport->mapFromGlobal(still).y()), row + 1);
+        QCOMPARE(f.panel->dragHint(), said);
+        drag.drop(again.get(), viewport->mapFromGlobal(still));
+        settle();
+        QCOMPARE(f.queue.order(), unmoved);
+        QCOMPARE(f.panel->lastMessage(), rowsMoved);
+    }
+
+    //! A drag never moves the table: what it says goes by the pointer, the
+    //! message line above left alone until it drops, even over two places a
+    //! still pointer in one row takes in turn, refused for reasons of
+    //! different lengths (review 184: the table moved under it, onto the
+    //! other reason, and back). The table moved or shrunk until a still
+    //! pointer is off its rows: nothing offered there, nor dropped (183).
+    void aDragNeverMovesTheTableAndOffersNothingOffTheRows()
+    {
+        Fixture f;
+        QList<qint64> ids;
+        for (int i = 0; i < 12; ++i)
+            ids << f.addAs(QStringLiteral("p%1").arg(i, 2, 10, QLatin1Char('0')), Origin::Quick);
+        QVERIFY(f.queue.engineActivate(ids.first()));
+        QVERIFY(f.queue.postNow(ids.at(2), f.queue.view()).ok()); // 2nd place kept
+        settle();
+        f.panel->resize(900, 640);
+        f.panel->show();
+        QVERIFY(QTest::qWaitForWindowExposed(f.panel.get()));
+        auto *message = f.panel->findChild<QLabel *>(QStringLiteral("queueMessage"));
+        QVERIFY(message);
+        message->setMaximumWidth(80); // a reason said there on several lines
+        settle();
+        const Dragging drag{ f };
+        QTableView *table = f.panel->table();
+        QWidget *viewport = table->viewport();
+        const std::unique_ptr<QMimeData> mine = drag.rows({ ids.last() });
+        const QString beforeActive = QStringLiteral(
+            "Nothing goes before the post being sent: use Post now.");
+        const QString kept = QStringLiteral(
+            "That place is kept for the post waiting to be posted now.");
+        struct Moves : QObject
+        {
+            int count = 0;
+            bool eventFilter(QObject *, QEvent *event) override
+            {
+                count += event->type() == QEvent::Move || event->type() == QEvent::Resize ? 1 : 0;
+                return false;
+            }
+        } moves;
+        table->installEventFilter(&moves);
+        const QRect where = table->geometry();
+        // The first row's two halves: before the post being sent, then on the
+        // place kept after it, each its reason, the table never moving.
+        for (const auto &[upper, why] : { std::pair(true, beforeActive), std::pair(false, kept) }) {
+            QVERIFY(!drag.hover(mine.get(), drag.at(ids.first(), upper)));
+            for (int i = 0; i < 4; ++i)
+                settle();
+            QCOMPARE(f.panel->dragHint(), why);
+            QVERIFY(f.panel->lastMessage().isEmpty());
+        }
+        table->removeEventFilter(&moves);
+        QCOMPARE(moves.count, 0);
+        QCOMPARE(table->geometry(), where);
+        // Dropped there: nothing moves, the message line says why.
+        const QList<qint64> unmoved = f.queue.order();
+        drag.drop(mine.get(), drag.at(ids.first(), false));
+        settle();
+        QCOMPARE(f.queue.order(), unmoved);
+        QCOMPARE(f.panel->lastMessage(), kept);
+        message->setMaximumWidth(QWIDGETSIZE_MAX);
+        settle();
+        // Refused at the top, then the table moved down past the still
+        // pointer: off the rows, its reason no longer said.
+        const QMargins margins = f.panel->layout()->contentsMargins();
+        const QMargins lowered = margins + QMargins(0, 3 * table->rowHeight(0), 0, 0);
+        const std::unique_ptr<QMimeData> middle = drag.rows({ ids.at(3) });
+        const QPoint first = viewport->mapToGlobal(drag.at(ids.first(), true));
+        QVERIFY(!drag.hover(middle.get(), viewport->mapFromGlobal(first)));
+        QCOMPARE(f.panel->dragHint(), beforeActive);
+        f.panel->layout()->setContentsMargins(lowered);
+        f.panel->layout()->activate();
+        QVERIFY(viewport->mapFromGlobal(first).y() < 0);
+        QVERIFY(f.panel->dragHint().isEmpty());
+        drag.leave();
+        f.panel->layout()->setContentsMargins(margins);
+        f.panel->layout()->activate();
+        // Offered near the top, then moved the same way: nothing offered
+        // there, nor dropped (183.1).
+        const QPoint high = viewport->mapToGlobal(drag.at(f.model()->postIdAt(2), true));
+        QVERIFY(drag.hover(middle.get(), viewport->mapFromGlobal(high)));
+        QCOMPARE(f.panel->dragHint(), QStringLiteral("1 post → position 3"));
+        f.panel->layout()->setContentsMargins(lowered);
+        f.panel->layout()->activate();
+        QVERIFY(viewport->mapFromGlobal(high).y() < 0);
+        QVERIFY(f.panel->dragHint().isEmpty());
+        drag.drop(middle.get(), viewport->mapFromGlobal(high));
+        settle();
+        QCOMPARE(f.queue.order(), unmoved);
+        f.panel->layout()->setContentsMargins(margins);
+        f.panel->layout()->activate();
+        // Offered there again, then the window moved down past the still
+        // pointer, nothing telling the table: dropped above its rows, nothing
+        // moves, and the drop says why (review 186).
+        QVERIFY(drag.hover(middle.get(), viewport->mapFromGlobal(high)));
+        QCOMPARE(f.panel->dragHint(), QStringLiteral("1 post → position 3"));
+        QCOMPARE(f.panel->lastMessage(), kept);
+        const QPoint place = f.panel->pos();
+        f.panel->move(place + QPoint(0, 3 * table->rowHeight(0)));
+        QTRY_VERIFY(viewport->mapFromGlobal(high).y() < 0);
+        QCOMPARE(f.panel->dragHint(), QStringLiteral("1 post → position 3"));
+        drag.drop(middle.get(), viewport->mapFromGlobal(high));
+        settle();
+        QCOMPARE(f.queue.order(), unmoved);
+        QCOMPARE(f.panel->lastMessage(),
+                 QStringLiteral("The rows moved under the pointer: nothing was moved."));
+        f.panel->move(place);
+        QTRY_COMPARE(viewport->mapFromGlobal(high), drag.at(f.model()->postIdAt(2), true));
+        // The last row offered, but dropped off the rows (the table moved by
+        // some way no move told of): nothing drops.
+        const int top = table->y();
+        const QPoint lower = viewport->mapToGlobal(drag.at(ids.last(), true));
+        QVERIFY(drag.hover(middle.get(), viewport->mapFromGlobal(lower)));
+        QVERIFY(!f.panel->dragHint().isEmpty());
+        drag.drop(middle.get(), QPoint(viewport->width() / 2, viewport->height() + 5));
+        settle();
+        QCOMPARE(f.queue.order(), unmoved);
+        // Offered again, then the table shrunk from below past it.
+        QVERIFY(drag.hover(mine.get(), viewport->mapFromGlobal(lower)));
+        QVERIFY(!f.panel->dragHint().isEmpty());
+        const int cut = viewport->height() - viewport->mapFromGlobal(lower).y() + 10;
+        f.panel->layout()->setContentsMargins(margins + QMargins(0, 0, 0, cut));
+        f.panel->layout()->activate();
+        QCOMPARE(table->y(), top);
+        QVERIFY(!viewport->rect().contains(viewport->mapFromGlobal(lower)));
+        QVERIFY(f.panel->dragHint().isEmpty());
+        drag.drop(mine.get(), viewport->mapFromGlobal(lower));
+        settle();
+        QCOMPARE(f.queue.order(), unmoved);
     }
 
     //! On the post a "post now" waits for, Post now cancels it: the one shown

@@ -60,9 +60,9 @@ tst_PathHelper                45  Linux
 tst_PostFlow                  40  Linux
 tst_PostHistory               65  Linux
 tst_PostInfoTemplate          39  Linux
-tst_PostQueue                 36  Linux
+tst_PostQueue                 37  Linux
 tst_PostingJobOptionsCodec    28  Linux
-tst_QueuePanel                120  Linux
+tst_QueuePanel                125  Linux
 tst_QueueScheduler            74  Linux
 tst_QueueStoreSqlite         134  Linux
 tst_PostingJobExecutor       113  Linux
@@ -106,9 +106,9 @@ tst_PathHelper                45  Darwin
 tst_PostFlow                  35  Darwin
 tst_PostHistory               65  Darwin
 tst_PostInfoTemplate          39  Darwin
-tst_PostQueue                 36  Darwin
+tst_PostQueue                 37  Darwin
 tst_PostingJobOptionsCodec    28  Darwin
-tst_QueuePanel                120  Darwin
+tst_QueuePanel                125  Darwin
 tst_QueueScheduler            74  Darwin
 tst_QueueStoreSqlite         134  Darwin
 tst_PostingJobExecutor        72  Darwin
@@ -151,9 +151,9 @@ tst_PathHelper                38  Windows
 tst_PostFlow                  31  Windows
 tst_PostHistory               65  Windows
 tst_PostInfoTemplate          36  Windows
-tst_PostQueue                 36  Windows
+tst_PostQueue                 37  Windows
 tst_PostingJobOptionsCodec    28  Windows
-tst_QueuePanel                120  Windows
+tst_QueuePanel                125  Windows
 tst_QueueScheduler            74  Windows
 tst_QueueStoreSqlite         129  Windows
 tst_PostingJobExecutor       109  Windows

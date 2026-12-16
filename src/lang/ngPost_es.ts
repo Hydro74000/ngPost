@@ -9725,6 +9725,18 @@ Se eliminarán su archivo de configuración bajo &lt;configDir&gt;/vpn/ y sus cr
         <source>No VPN is required now.</source>
         <translation>Ahora no se necesita ninguna VPN.</translation>
     </message>
+    <message>
+        <source>1 post → position %1</source>
+        <translation>1 post → posición %1</translation>
+    </message>
+    <message>
+        <source>%1 posts → position %2</source>
+        <translation>%1 posts → posición %2</translation>
+    </message>
+    <message>
+        <source>The rows moved under the pointer: nothing was moved.</source>
+        <translation>Las filas se movieron bajo el puntero: no se ha movido nada.</translation>
+    </message>
 </context>
 <context>
     <name>QueueTableModel</name>

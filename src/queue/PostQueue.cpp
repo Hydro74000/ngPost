@@ -519,31 +519,56 @@ QueueCommandResult PostQueue::duplicate(qint64 postId, const QueueView &seen)
 
 // --- ordering ----------------------------------------------------------------------------
 
-QueueCommandResult PostQueue::move(const QList<qint64> &ids, int targetIndex, const QueueView &seen)
+PostQueue::MovePlan PostQueue::planMove(const QList<qint64> &ids,
+                                        int targetIndex,
+                                        const QueueView &seen) const
 {
-    QString error = checkView(ids, seen, true);
-    if (error.isEmpty())
-        error = checkAction(Action::Move, ids);
-    if (!error.isEmpty())
-        return QueueCommandResult::rejected(error);
+    MovePlan plan;
+    plan.error = checkView(ids, seen, true);
+    if (plan.error.isEmpty())
+        plan.error = checkAction(Action::Move, ids);
+    if (!plan.error.isEmpty())
+        return plan;
 
     const OrderRef ref = resolve(seen.domain, seen.queueId);
     const QList<qint64> current = order(ref.domain, ref.queueId);
-    const QList<qint64> moving = inOrder(current, ids);
+    plan.moving = inOrder(current, ids);
     QList<qint64> result = current;
-    for (qint64 id : moving)
+    for (qint64 id : std::as_const(plan.moving))
         result.removeOne(id);
-    const int minIndex = ref.domain == Domain::Session ? firstFreeIndex(result, moving) : 0;
-    if (targetIndex < minIndex)
-        return QueueCommandResult::rejected(!_intent.isNull() && minIndex > 1
-                                                ? QStringLiteral("intent_pending")
-                                                : QStringLiteral("before_active"));
-    const int at = std::min(targetIndex, static_cast<int>(result.size()));
-    for (int i = 0; i < moving.size(); ++i)
-        result.insert(at + i, moving.at(i));
-    if (result == current)
-        return QueueCommandResult::done(moving);
-    return commitOrder(ref, result, intentTouches(moving));
+    if (ref.domain == Domain::Session) {
+        // The post being sent first, then the place kept for a "post now":
+        // above the post being sent, that is what is said, whatever place is
+        // kept after it (design 158). Moving the post waiting to be posted
+        // now frees its place (firstFreeIndex).
+        const QueueEntry *active = activeEntry();
+        const int afterActive = active && !result.isEmpty() && result.first() == active->postId ? 1
+                                                                                                : 0;
+        if (targetIndex < afterActive) {
+            plan.error = QStringLiteral("before_active");
+            return plan;
+        }
+        if (targetIndex < firstFreeIndex(result, plan.moving)) {
+            plan.error = QStringLiteral("intent_pending");
+            return plan;
+        }
+    }
+    plan.index = std::clamp(targetIndex, 0, static_cast<int>(result.size()));
+    for (int i = 0; i < plan.moving.size(); ++i)
+        result.insert(plan.index + i, plan.moving.at(i));
+    plan.order = result;
+    plan.changes = result != current;
+    return plan;
+}
+
+QueueCommandResult PostQueue::move(const QList<qint64> &ids, int targetIndex, const QueueView &seen)
+{
+    const MovePlan plan = planMove(ids, targetIndex, seen);
+    if (!plan.error.isEmpty())
+        return QueueCommandResult::rejected(plan.error);
+    if (!plan.changes)
+        return QueueCommandResult::done(plan.moving);
+    return commitOrder(resolve(seen.domain, seen.queueId), plan.order, intentTouches(plan.moving));
 }
 
 QueueCommandResult PostQueue::moveToEdge(const QList<qint64> &ids, Edge edge, const QueueView &seen)

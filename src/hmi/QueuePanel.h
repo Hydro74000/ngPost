@@ -90,6 +90,8 @@ public:
     void selectPosts(const QList<qint64> &postIds);
     QList<qint64> selectedPostIds() const;
     QString lastMessage() const;
+    //! What a drag over the table says where it would drop, empty if none.
+    QString dragHint() const;
     //! The restoration banner (lot C7a.3): @p restored posts back from an
     //! earlier session, the queue paused, @p blocked of them to check first;
     //! hidden when @p restored is 0.
@@ -152,6 +154,7 @@ private:
     void wireFolding();
     //! The "Cancel" link on the row a "post now" waits for (review 158 Q5).
     void wireCancelLinks();
+    void wireDragHints();
     void showDomain(queue::Domain domain);
     void updateDomains();
     //! This session's posts in the table: no other list over it.
@@ -238,6 +241,9 @@ private:
     void openNzbFolder(const Targets &on);
     void moveBy(int delta);
     void moveTo(const QList<qint64> &ids, int targetRow, const queue::QueueView &seen);
+    int dropIndex(const QList<qint64> &ids, int targetRow) const;
+    bool checkDrop(const QList<qint64> &ids, int row, const queue::QueueView &seen);
+    void forgetDrop();
     void toggleHold();
     void removeSelected();
     bool confirm(const QString &title, const QString &text) const;
@@ -248,6 +254,11 @@ private:
     QLabel *_title = nullptr;
     QLabel *_footer = nullptr;
     QLabel *_message = nullptr;
+    QString _dropHint;          //!< where the drag under way drops, by its last check
+    QString _dropRefusal;       //!< or why it may not
+    int _dropSaid = -1;         //!< dropped: the row the drag said, the drop's own
+    bool _dropAnswered = false; //!< dropped: the move asked for, answered
+    int _dropHintRow = -1;
     QFrame *_restoreBanner = nullptr;
     QList<QToolButton *> _drawerButtons; //!< enlarge, detach, fold
     QLabel *_restoreText = nullptr;

@@ -9725,6 +9725,18 @@ Its config file under &lt;configDir&gt;/vpn/ and its credentials in the keychain
         <source>No VPN is required now.</source>
         <translation>当前不需要 VPN。</translation>
     </message>
+    <message>
+        <source>1 post → position %1</source>
+        <translation>1 个发布 → 第 %1 位</translation>
+    </message>
+    <message>
+        <source>%1 posts → position %2</source>
+        <translation>%1 个发布 → 第 %2 位</translation>
+    </message>
+    <message>
+        <source>The rows moved under the pointer: nothing was moved.</source>
+        <translation>指针下的行已移动：未移动任何内容。</translation>
+    </message>
 </context>
 <context>
     <name>QueueTableModel</name>

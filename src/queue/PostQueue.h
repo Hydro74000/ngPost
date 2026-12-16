@@ -89,6 +89,18 @@ public:
                                        Origin origin,
                                        int tabNumber = 0,
                                        bool finalizationOnly = false);
+    //! What move() would do, written nowhere: why it is refused, or where the
+    //! moved posts go. A drag asks it while it hovers, its drop moves through
+    //! the same rule (lot C7b.6c, design 158 Q4).
+    struct MovePlan
+    {
+        QString error;        //!< refusal code; empty when allowed
+        int index = -1;       //!< index of the first moved post in the new order
+        QList<qint64> moving; //!< the posts moved, in their order
+        QList<qint64> order;  //!< the order after the move
+        bool changes = false; //!< false: already there
+    };
+    MovePlan planMove(const QList<qint64> &ids, int targetIndex, const QueueView &seen) const;
     QueueCommandResult move(const QList<qint64> &ids, int targetIndex, const QueueView &seen);
     QueueCommandResult moveToEdge(const QList<qint64> &ids, Edge edge, const QueueView &seen);
     QueueCommandResult postNext(const QList<qint64> &ids, const QueueView &seen);

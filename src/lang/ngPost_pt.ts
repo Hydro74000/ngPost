@@ -9724,6 +9724,18 @@ O seu ficheiro de configuração em &lt;configDir&gt;/vpn/ e as suas credenciais
         <source>No VPN is required now.</source>
         <translation>Nenhuma VPN é necessária agora.</translation>
     </message>
+    <message>
+        <source>1 post → position %1</source>
+        <translation>1 post → posição %1</translation>
+    </message>
+    <message>
+        <source>%1 posts → position %2</source>
+        <translation>%1 posts → posição %2</translation>
+    </message>
+    <message>
+        <source>The rows moved under the pointer: nothing was moved.</source>
+        <translation>As linhas mudaram de lugar sob o ponteiro: nada foi movido.</translation>
+    </message>
 </context>
 <context>
     <name>QueueTableModel</name>

@@ -9729,6 +9729,18 @@ Zijn configuratiebestand onder &lt;configDir&gt;/vpn/ en zijn inloggegevens in d
         <source>No VPN is required now.</source>
         <translation>Er is nu geen VPN vereist.</translation>
     </message>
+    <message>
+        <source>1 post → position %1</source>
+        <translation>1 post → positie %1</translation>
+    </message>
+    <message>
+        <source>%1 posts → position %2</source>
+        <translation>%1 posts → positie %2</translation>
+    </message>
+    <message>
+        <source>The rows moved under the pointer: nothing was moved.</source>
+        <translation>De rijen zijn onder de aanwijzer verschoven: er is niets verplaatst.</translation>
+    </message>
 </context>
 <context>
     <name>QueueTableModel</name>

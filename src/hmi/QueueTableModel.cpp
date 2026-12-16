@@ -506,14 +506,35 @@ bool QueueTableModel::canDropMimeData(const QMimeData *data,
                                       int column,
                                       const QModelIndex &parent) const
 {
-    Q_UNUSED(row)
     Q_UNUSED(column)
-    Q_UNUSED(parent)
-    if (data->hasFormat(kIdsMime))
-        return _reorderEnabled && action == Qt::MoveAction;
+    if (data->hasFormat(kIdsMime)) {
+        if (!_reorderEnabled || action != Qt::MoveAction)
+            return false;
+        // Where Qt drops them, by the rule their move goes by: refused, the
+        // forbidden cursor, while hovering as when dropped (lot C7b.6c).
+        const auto *rows = dynamic_cast<const RowsMimeData *>(data);
+        return !rows || !_dropCheck
+            || _dropCheck(draggedIds(data), dropRow(row, parent), rows->seen);
+    }
     // Files are read, never taken: a move would let their source delete them
     // once dropped, whatever ngPost does with them (review 90.1).
     return _fileDropsEnabled && data->hasUrls() && action == Qt::CopyAction;
+}
+
+//! The row rows dropped at (@p row, @p parent) go to: below the rows, the end.
+int QueueTableModel::dropRow(int row, const QModelIndex &parent) const
+{
+    return row >= 0 ? row : parent.isValid() ? parent.row() : rowCount();
+}
+
+QList<qint64> QueueTableModel::draggedIds(const QMimeData *data)
+{
+    QList<qint64> ids;
+    if (!data || !data->hasFormat(kIdsMime))
+        return ids;
+    for (const QByteArray &part : data->data(kIdsMime).split(','))
+        ids << part.toLongLong();
+    return ids;
 }
 
 bool QueueTableModel::dropMimeData(const QMimeData *data,
@@ -525,14 +546,11 @@ bool QueueTableModel::dropMimeData(const QMimeData *data,
     if (!canDropMimeData(data, action, row, column, parent))
         return false;
     if (data->hasFormat(kIdsMime)) {
-        QList<qint64> ids;
-        for (const QByteArray &part : data->data(kIdsMime).split(','))
-            ids << part.toLongLong();
+        const QList<qint64> ids = draggedIds(data);
         const auto *rows = dynamic_cast<const RowsMimeData *>(data);
         if (!rows)
             return false; // rows of no drag of this view: never moved as it is now
-        const int target = row >= 0 ? row : parent.isValid() ? parent.row() : rowCount();
-        emit moveRequested(ids, target, rows->seen);
+        emit moveRequested(ids, dropRow(row, parent), rows->seen);
         return false; // the queue reorders itself; the view must not remove rows
     }
     QStringList paths;

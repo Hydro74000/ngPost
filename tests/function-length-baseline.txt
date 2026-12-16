@@ -1839,31 +1839,35 @@
 1	src/hmi/QueueItemDelegate.h	QueueItemDelegate::setSummaries( const QHash<qint64,QString> & summaries)
 4	src/hmi/QueuePanel.cpp	PressWatcher::PressWatcher( std :: function<void(QObject*)> pressed)
 8	src/hmi/QueuePanel.cpp	PressWatcher::eventFilter( QObject * watched , QEvent * event)
-71	src/hmi/QueuePanel.cpp	QueuePanel::QueuePanel( PostQueue * queue , QueueExecutor * executor , QWidget * parent)
+72	src/hmi/QueuePanel.cpp	QueuePanel::QueuePanel( PostQueue * queue , QueueExecutor * executor , QWidget * parent)
 20	src/hmi/QueuePanel.cpp	QueuePanel::abandonLot()
 4	src/hmi/QueuePanel.cpp	QueuePanel::activate()
 38	src/hmi/QueuePanel.cpp	QueuePanel::applyFilter()
 69	src/hmi/QueuePanel.cpp	QueuePanel::buildFilters()
-32	src/hmi/QueuePanel.cpp	QueuePanel::buildHeader()
+33	src/hmi/QueuePanel.cpp	QueuePanel::buildHeader()
 22	src/hmi/QueuePanel.cpp	QueuePanel::buildLotBar()
 41	src/hmi/QueuePanel.cpp	QueuePanel::buildRestoreBanner()
-85	src/hmi/QueuePanel.cpp	QueuePanel::buildTable()
+88	src/hmi/QueuePanel.cpp	QueuePanel::buildTable()
 14	src/hmi/QueuePanel.cpp	QueuePanel::buildToolbar()
 15	src/hmi/QueuePanel.cpp	QueuePanel::cancelPostNow( const Targets & on)
 13	src/hmi/QueuePanel.cpp	QueuePanel::captured( const QList<qint64> & ids) const
+19	src/hmi/QueuePanel.cpp	QueuePanel::checkDrop( const QList<qint64> & ids , int row , const QueueView & seen)
 43	src/hmi/QueuePanel.cpp	QueuePanel::computeFolds() const
 10	src/hmi/QueuePanel.cpp	QueuePanel::confirm( const QString & title , const QString & text) const
 17	src/hmi/QueuePanel.cpp	QueuePanel::confirmRemoval( const QList<qint64> & ids , QStringList facts)
 66	src/hmi/QueuePanel.cpp	QueuePanel::createActions()
+4	src/hmi/QueuePanel.cpp	QueuePanel::dragHint() const
 22	src/hmi/QueuePanel.cpp	QueuePanel::dropHiddenFromSelection()
+10	src/hmi/QueuePanel.cpp	QueuePanel::dropIndex( const QList<qint64> & ids , int targetRow) const
 9	src/hmi/QueuePanel.cpp	QueuePanel::filterButton( const QString & name , QHBoxLayout * row)
 12	src/hmi/QueuePanel.cpp	QueuePanel::foldSummaryAt( int row) const
+6	src/hmi/QueuePanel.cpp	QueuePanel::forgetDrop()
 4	src/hmi/QueuePanel.cpp	QueuePanel::holdShutdown() const
 5	src/hmi/QueuePanel.cpp	QueuePanel::isFiltered() const
 4	src/hmi/QueuePanel.cpp	QueuePanel::isFoldHead( int row) const
 4	src/hmi/QueuePanel.cpp	QueuePanel::lastMessage() const
 32	src/hmi/QueuePanel.cpp	QueuePanel::moveBy( int delta)
-11	src/hmi/QueuePanel.cpp	QueuePanel::moveTo( const QList<qint64> & ids , int targetRow , const QueueView & seen)
+4	src/hmi/QueuePanel.cpp	QueuePanel::moveTo( const QList<qint64> & ids , int targetRow , const QueueView & seen)
 13	src/hmi/QueuePanel.cpp	QueuePanel::nzbFolderOf( qint64 postId , QString * why) const
 23	src/hmi/QueuePanel.cpp	QueuePanel::openNzbFolder( const Targets & on)
 57	src/hmi/QueuePanel.cpp	QueuePanel::postNow( const Targets & on)
@@ -1904,25 +1908,39 @@
 20	src/hmi/QueuePanel.cpp	QueuePanel::updateFooter()
 25	src/hmi/QueuePanel.cpp	QueuePanel::vpnFact( VpnEffect vpn , const QString & why , const QueueEntry & target) const
 22	src/hmi/QueuePanel.cpp	QueuePanel::wireCancelLinks()
+35	src/hmi/QueuePanel.cpp	QueuePanel::wireDragHints()
 30	src/hmi/QueuePanel.cpp	QueuePanel::wireFolding()
 1	src/hmi/QueuePanel.cpp	QueueTableView::anchorInQueue() const
+8	src/hmi/QueuePanel.cpp	QueueTableView::clearHint()
+5	src/hmi/QueuePanel.cpp	QueueTableView::dragLeaveEvent( QDragLeaveEvent * event)
+20	src/hmi/QueuePanel.cpp	QueueTableView::dragMoveEvent( QDragMoveEvent * event)
 1	src/hmi/QueuePanel.cpp	QueueTableView::dragSelecting() const
+19	src/hmi/QueuePanel.cpp	QueueTableView::dropEvent( QDropEvent * event)
 8	src/hmi/QueuePanel.cpp	QueueTableView::echoOfLink( QMouseEvent * event)
+6	src/hmi/QueuePanel.cpp	QueueTableView::endHint()
 19	src/hmi/QueuePanel.cpp	QueueTableView::event( QEvent * event)
 5	src/hmi/QueuePanel.cpp	QueueTableView::focusOutEvent( QFocusEvent * event)
 5	src/hmi/QueuePanel.cpp	QueueTableView::hideEvent( QHideEvent * event)
+1	src/hmi/QueuePanel.cpp	QueueTableView::hint() const
 6	src/hmi/QueuePanel.cpp	QueueTableView::inertOnSummary( const QKeyEvent * event) const
 32	src/hmi/QueuePanel.cpp	QueueTableView::keyPressEvent( QKeyEvent * event)
 1	src/hmi/QueuePanel.cpp	QueueTableView::keySelecting() const
+11	src/hmi/QueuePanel.cpp	QueueTableView::lastMove( const QDragMoveEvent & event) const
 1	src/hmi/QueuePanel.cpp	QueueTableView::linkGesture() const
 1	src/hmi/QueuePanel.cpp	QueueTableView::menuByKeyboard() const
 5	src/hmi/QueuePanel.cpp	QueueTableView::mouseDoubleClickEvent( QMouseEvent * event)
 12	src/hmi/QueuePanel.cpp	QueueTableView::mouseMoveEvent( QMouseEvent * event)
 25	src/hmi/QueuePanel.cpp	QueueTableView::mousePressEvent( QMouseEvent * event)
 22	src/hmi/QueuePanel.cpp	QueueTableView::mouseReleaseEvent( QMouseEvent * event)
+5	src/hmi/QueuePanel.cpp	QueueTableView::moveEvent( QMoveEvent * event)
+5	src/hmi/QueuePanel.cpp	QueueTableView::offRows( const QDropEvent & event) const
 5	src/hmi/QueuePanel.cpp	QueueTableView::onSummary() const
+27	src/hmi/QueuePanel.cpp	QueueTableView::paintEvent( QPaintEvent * event)
 4	src/hmi/QueuePanel.cpp	QueueTableView::postAt( const QModelIndex & index) const
 1	src/hmi/QueuePanel.cpp	QueueTableView::queueModel() const
+5	src/hmi/QueuePanel.cpp	QueueTableView::resizeEvent( QResizeEvent * event)
+17	src/hmi/QueuePanel.cpp	QueueTableView::reweighDrag()
+5	src/hmi/QueuePanel.cpp	QueueTableView::scrollContentsBy( int dx , int dy)
 9	src/hmi/QueuePanel.cpp	QueueTableView::setLinkPressedLast( bool pressed)
 12	src/hmi/QueuePanel.cpp	QueueTableView::setSelection( const QRect & rect , QItemSelectionModel :: SelectionFlags command)
 9	src/hmi/QueuePanel.cpp	QueueTableView::shownNear( int row , int toward) const
@@ -1935,6 +1953,7 @@
 22	src/hmi/QueuePanel.cpp	ShownRowsSelectionModel::select( const QItemSelection & selection , SelectionFlags command)
 32	src/hmi/QueuePanel.cpp	commandError( const QueueCommandResult & result)
 27	src/hmi/QueuePanel.cpp	refusalText( const QString & code)
+4	src/hmi/QueuePanel.cpp	rowsMoved()
 6	src/hmi/QueuePanel.cpp	showPlainText( QMessageBox & box)
 8	src/hmi/QueuePanel.cpp	toolButton( QAction * action , bool withText)
 1	src/hmi/QueuePanel.h	QueuePanel::action( Command command) const
@@ -1950,12 +1969,14 @@
 28	src/hmi/QueueTableModel.cpp	QueueTableModel::QueueTableModel( PostQueue * queue , QueueExecutor * executor , QObject * parent)
 15	src/hmi/QueueTableModel.cpp	QueueTableModel::blockDetail( const BlockReason & reason)
 29	src/hmi/QueueTableModel.cpp	QueueTableModel::blockText( const BlockReason & reason)
-15	src/hmi/QueueTableModel.cpp	QueueTableModel::canDropMimeData( const QMimeData * data , Qt :: DropAction action , int row , int column , const QModelIndex & parent) const
+20	src/hmi/QueueTableModel.cpp	QueueTableModel::canDropMimeData( const QMimeData * data , Qt :: DropAction action , int row , int column , const QModelIndex & parent) const
 5	src/hmi/QueueTableModel.cpp	QueueTableModel::cancelLinkTip()
 4	src/hmi/QueueTableModel.cpp	QueueTableModel::columnCount( const QModelIndex & parent) const
 44	src/hmi/QueueTableModel.cpp	QueueTableModel::data( const QModelIndex & index , int role) const
 33	src/hmi/QueueTableModel.cpp	QueueTableModel::detailText( const QueueEntry & entry) const
-27	src/hmi/QueueTableModel.cpp	QueueTableModel::dropMimeData( const QMimeData * data , Qt :: DropAction action , int row , int column , const QModelIndex & parent)
+9	src/hmi/QueueTableModel.cpp	QueueTableModel::draggedIds( const QMimeData * data)
+24	src/hmi/QueueTableModel.cpp	QueueTableModel::dropMimeData( const QMimeData * data , Qt :: DropAction action , int row , int column , const QModelIndex & parent)
+4	src/hmi/QueueTableModel.cpp	QueueTableModel::dropRow( int row , const QModelIndex & parent) const
 4	src/hmi/QueueTableModel.cpp	QueueTableModel::entryAt( int row) const
 12	src/hmi/QueueTableModel.cpp	QueueTableModel::flags( const QModelIndex & index) const
 15	src/hmi/QueueTableModel.cpp	QueueTableModel::headerData( int section , Qt :: Orientation orientation , int role) const
@@ -1986,6 +2007,7 @@
 1	src/hmi/QueueTableModel.h	QueueTableModel::live( qint64 postId) const
 1	src/hmi/QueueTableModel.h	QueueTableModel::queue() const
 5	src/hmi/QueueTableModel.h	QueueTableModel::resumable( const queue :: QueueEntry & entry) const
+1	src/hmi/QueueTableModel.h	QueueTableModel::setDropCheck( DropCheck check)
 1	src/hmi/QueueTableModel.h	QueueTableModel::setFileDropsEnabled( bool enabled)
 1	src/hmi/QueueTableModel.h	QueueTableModel::setReorderEnabled( bool enabled)
 1	src/hmi/QueueTableModel.h	QueueTableModel::shownIntent() const
@@ -2331,12 +2353,13 @@
 11	src/queue/PostQueue.cpp	queue::PostQueue::intentTargetValid() const
 7	src/queue/PostQueue.cpp	queue::PostQueue::intentTouches( const QList<qint64> & ids) const
 36	src/queue/PostQueue.cpp	queue::PostQueue::load( QString * error)
-26	src/queue/PostQueue.cpp	queue::PostQueue::move( const QList<qint64> & ids , int targetIndex , const QueueView & seen)
+9	src/queue/PostQueue.cpp	queue::PostQueue::move( const QList<qint64> & ids , int targetIndex , const QueueView & seen)
 12	src/queue/PostQueue.cpp	queue::PostQueue::moveToEdge( const QList<qint64> & ids , Edge edge , const QueueView & seen)
 16	src/queue/PostQueue.cpp	queue::PostQueue::newEntry( const PersistedQueueOptions & options , Origin origin , int tabNumber) const
 5	src/queue/PostQueue.cpp	queue::PostQueue::order( Domain domain , const QString & queueId) const
 4	src/queue/PostQueue.cpp	queue::PostQueue::orderKey( const QString & queueId , Domain domain)
 7	src/queue/PostQueue.cpp	queue::PostQueue::orderUpdate( const OrderRef & ref , const QList<qint64> & ids) const
+41	src/queue/PostQueue.cpp	queue::PostQueue::planMove( const QList<qint64> & ids , int targetIndex , const QueueView & seen) const
 9	src/queue/PostQueue.cpp	queue::PostQueue::postNext( const QList<qint64> & ids , const QueueView & seen)
 42	src/queue/PostQueue.cpp	queue::PostQueue::postNow( qint64 postId , const QueueView & seen , bool replaceExisting)
 4	src/queue/PostQueue.cpp	queue::PostQueue::refusedRecipe( const PersistedQueueOptions & options) const
