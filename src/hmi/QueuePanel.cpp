@@ -36,6 +36,9 @@
 #include <QUrl>
 #include <QVBoxLayout>
 
+#include <algorithm>
+#include <utility>
+
 using namespace queue;
 using queueicons::Glyph;
 
@@ -67,7 +70,7 @@ QString commandError(const QueueCommandResult &result)
         { QStringLiteral("intent_exists"),
           QT_TRANSLATE_NOOP("QueuePanel", "Another post is already waiting to be posted now.") },
         { QStringLiteral("intent_switching"),
-          QT_TRANSLATE_NOOP("QueuePanel", "The switch to that post is in progress.") },
+          QT_TRANSLATE_NOOP("QueuePanel", "The switch to the post to post now is in progress.") },
         { QStringLiteral("manifest_engaged"),
           QT_TRANSLATE_NOOP(
               "QueuePanel",
@@ -78,6 +81,15 @@ QString commandError(const QueueCommandResult &result)
     const char *text = texts.value(result.errorCode, nullptr);
     return text ? QCoreApplication::translate("QueuePanel", text)
                 : QCoreApplication::translate("QueuePanel", "Refused (%1).").arg(result.errorCode);
+}
+
+//! A question naming posts shows their names as they are: Qt would take a
+//! tag in one for rich text (review 166.4). Once its texts are set.
+void showPlainText(QMessageBox &box)
+{
+    box.setTextFormat(Qt::PlainText);
+    for (QLabel *label : box.findChildren<QLabel *>())
+        label->setTextFormat(Qt::PlainText);
 }
 
 //! Why a command is refused, from the code of the first post that refuses it
@@ -96,6 +108,9 @@ QString refusalText(const QString &code)
         { QStringLiteral("busy"), QT_TRANSLATE_NOOP("QueuePanel", "Being stopped or recovered") },
         { QStringLiteral("intent_switching"),
           QT_TRANSLATE_NOOP("QueuePanel", "The switch to the post to post now is in progress") },
+        { QStringLiteral("intent_exists"),
+          QT_TRANSLATE_NOOP("QueuePanel",
+                            "Another post waits to be posted now: cancel its “Post now” first") },
         { QStringLiteral("not_blocked"), QT_TRANSLATE_NOOP("QueuePanel", "Nothing to resolve") },
         { QStringLiteral("not_finalizing"),
           QT_TRANSLATE_NOOP("QueuePanel", "Not being finalized") },
@@ -179,6 +194,27 @@ public:
     }
 };
 
+//! Tells of each mouse press the application gives a widget, wherever it is.
+class PressWatcher : public QObject
+{
+public:
+    explicit PressWatcher(std::function<void(QObject *)> pressed)
+        : _pressed(std::move(pressed))
+    {
+    }
+    bool eventFilter(QObject *watched, QEvent *event) override
+    {
+        if ((event->type() == QEvent::MouseButtonPress
+             || event->type() == QEvent::MouseButtonDblClick)
+            && watched->isWidgetType())
+            _pressed(watched);
+        return QObject::eventFilter(watched, event);
+    }
+
+private:
+    std::function<void(QObject *)> _pressed;
+};
+
 //! The queue's table. Rows may come and go, or be hidden, while a key or
 //! the mouse extends a selection; the range always runs from the post it
 //! started on, wherever it is now, to the post under the pointer or the
@@ -211,6 +247,7 @@ public:
     std::function<bool(int)> foldHead;  //!< the row sums up a folded run (lot C7b.5)
     std::function<void(int)> unfoldRow; //!< shows the run that row sums up
     std::function<bool(const QKeyEvent *)> commandKey; //!< a panel command's shortcut
+    std::function<bool()> linkPressed; //!< the left button went down on a row's link
     //! The context menu being asked for comes from the keyboard (the menu key,
     //! Shift+F10), not from the mouse.
     bool menuByKeyboard() const { return _menuByKeyboard; }
@@ -294,8 +331,51 @@ protected:
                 _anchorPost = postAt(before);
         }
     }
+    //! A left press, double click or release on a row's "Cancel" link is
+    //! its delegate's alone: Qt would select, drag or open (reviews 165.1,
+    //! 166.1, 166.2). True when it was.
+    bool toLink(QMouseEvent *event)
+    {
+        auto *delegate = qobject_cast<QueueItemDelegate *>(itemDelegate());
+        const QPoint at = event->position().toPoint();
+        const QModelIndex index = indexAt(at);
+        if (!delegate || event->button() != Qt::LeftButton || !index.isValid())
+            return false;
+        QStyleOptionViewItem option;
+        initViewItemOption(&option);
+        option.rect = visualRect(index);
+        if (!delegate->cancelRect(option, index).contains(at))
+            return false;
+        static_cast<QAbstractItemDelegate *>(delegate)->editorEvent(event, model(), option, index);
+        event->accept();
+        return true;
+    }
+    bool linkGesture() const { return _linkEcho || (linkPressed && linkPressed()); }
+    //! Qt tells a double click, from the press before it alone, and delivers
+    //! its second press as that double click, never as a press (reviews
+    //! 169.1, 169.2). Begun on a link, it is that link's, whatever it lands
+    //! on: its row may no longer draw it, or draw a new one. Never a second
+    //! "Cancel", a selection, a drag or an "Open" (167.1, 168.1).
+    bool echoOfLink(QMouseEvent *event)
+    {
+        if (event->button() != Qt::LeftButton || !_linkPressedLast)
+            return false;
+        _linkEcho = true;
+        event->accept();
+        return true;
+    }
+    void mouseDoubleClickEvent(QMouseEvent *event) override
+    {
+        if (!echoOfLink(event) && !toLink(event))
+            QTableView::mouseDoubleClickEvent(event);
+    }
     void mousePressEvent(QMouseEvent *event) override
     {
+        if (event->button() == Qt::LeftButton)
+            _linkEcho = false;
+        setLinkPressedLast(toLink(event));
+        if (_linkPressedLast)
+            return; // no selection, no drag, no current row: the link only
         // The post a drag of the mouse selects from. A plain or Ctrl press:
         // the post pressed, or nothing (an empty place, 119.5). A Shift
         // press: the row the keyboard was on, where Qt anchors it (119.2).
@@ -316,6 +396,12 @@ protected:
     }
     void mouseMoveEvent(QMouseEvent *event) override
     {
+        // Pressed on a row's link, the gesture is the link's: Qt, from the
+        // press it last saw, would drag the selected rows or select (165.1).
+        if ((event->buttons() & Qt::LeftButton) && linkGesture()) {
+            event->accept();
+            return;
+        }
         const QScopedValueRollback<bool> moving(_movingSelection, true);
         const QScopedValueRollback<bool> dragging(_mouseMoving, true);
         QTableView::mouseMoveEvent(event);
@@ -330,9 +416,17 @@ protected:
             event->accept();
             return;
         }
-        QTableView::mouseReleaseEvent(event);
+        // The end of a gesture begun on a link: on it, the link cancels;
+        // elsewhere, nothing. Qt never applies a selection it put off (166.2).
+        if (event->button() == Qt::LeftButton && linkGesture()) {
+            if (!std::exchange(_linkEcho, false))
+                toLink(event);
+            event->accept();
+        } else {
+            QTableView::mouseReleaseEvent(event);
+        }
         if (event->button() == Qt::LeftButton && released)
-            released();
+            released(); // forgets a press on a link
     }
     // Minimized, or the focus gone: a release may never come, and Qt's auto
     // scroll would keep extending the selection (119.4).
@@ -381,6 +475,18 @@ private:
                     return r;
         return -1;
     }
+    //! A press on a link is the last one while no other comes, on the table
+    //! or anywhere else in the application: one taking no focus too, never
+    //! the keyboard moving the focus (review 170.1).
+    void setLinkPressedLast(bool pressed)
+    {
+        if (std::exchange(_linkPressedLast, pressed) == pressed)
+            return;
+        if (pressed)
+            qApp->installEventFilter(&_pressWatcher);
+        else
+            qApp->removeEventFilter(&_pressWatcher);
+    }
     void stopDragSelecting()
     {
         stopAutoScroll();
@@ -396,6 +502,12 @@ private:
     qint64 _anchorPost = 0; //!< the post Qt anchors a Shift range on
     bool _keySelecting = false;
     bool _menuByKeyboard = false;
+    bool _linkPressedLast = false; //!< the last press was a link's: so is its double click
+    PressWatcher _pressWatcher{ [this](QObject *on) {
+        if (on != viewport()) // the table's own presses come to mousePressEvent
+            setLinkPressedLast(false);
+    } };
+    bool _linkEcho = false; //!< the gesture under way is that double click's rest
 };
 
 } // namespace
@@ -1133,6 +1245,29 @@ void QueuePanel::updateFilterCounts()
     _heldChip->setVisible(held > 0 || _heldChip->isChecked());
 }
 
+void QueuePanel::wireCancelLinks()
+{
+    // The link on the row a "post now" waits for (review 158 Q5). The rest
+    // of its double click never reaches Qt (QueueTableView::echoOfLink): no
+    // double click of the table is held back for it (168.4).
+    _delegate->setCancelLinks(true);
+    connect(_delegate,
+            &QueueItemDelegate::cancelPostNowClicked,
+            this,
+            [this](qint64 postId, const QString &intentId) {
+        // That one cancelled already, on a row not repainted yet: nothing
+        // more is said. One that could not be cancelled may be clicked again
+        // (review 163.3).
+        if (intentId == _linkCancelled)
+            return;
+        // The one shown when the link was pressed, as for the menu (163.4).
+        Targets on = captured({ postId });
+        on.intentId = intentId;
+        if (cancelPostNow(on))
+            _linkCancelled = intentId;
+    });
+}
+
 void QueuePanel::wireFolding()
 {
     // What folded runs ask of the table: their rows, their keys, a click on
@@ -1155,11 +1290,11 @@ void QueuePanel::wireFolding()
     connect(_table, &QAbstractItemView::clicked, this, [this](const QModelIndex &index) {
         if (!index.isValid() || !isFoldHead(index.row()))
             return;
-        _unfoldClick.setRemainingTime(QApplication::doubleClickInterval());
+        _clickActed.setRemainingTime(QApplication::doubleClickInterval());
         unfold(_folds.value(_model->postIdAt(index.row())).ids, false);
     });
     connect(_table, &QAbstractItemView::doubleClicked, this, [this] {
-        if (_unfoldClick.hasExpired())
+        if (_clickActed.hasExpired())
             activate();
     });
 }
@@ -1167,8 +1302,13 @@ void QueuePanel::wireFolding()
 void QueuePanel::buildTable()
 {
     auto *view = new QueueTableView(this);
-    view->released = [this] { applyFilter(); }; // what a drag left hidden
-    view->freshGesture = [this] {               // the user selects anew
+    view->released = [this] {
+        applyFilter(); // what a drag left hidden
+        _delegate->forgetPress();
+    };
+    view->linkPressed = [this] { return _delegate->linkPressed(); };
+    view->freshGesture = [this] { // the user selects anew
+        _delegate->forgetPress();
         _dropped.clear();
         updateActions(); // what was out of the targets may be in again (124.1)
     };
@@ -1201,6 +1341,7 @@ void QueuePanel::buildTable()
     delete byDefault;
     _delegate = new QueueItemDelegate(_model, _table);
     _table->setItemDelegate(_delegate);
+    wireCancelLinks();
     wireFolding();
     _table->setShowGrid(false);
     _table->verticalHeader()->hide();
@@ -1296,9 +1437,13 @@ void QueuePanel::updateActions()
 {
     // While the context menu is open, its actions say what they do to its
     // targets, not to a selection changed meanwhile (review 101.2).
-    const QList<qint64> ids = targets().ids;
+    const Targets on = targets();
+    const QList<qint64> &ids = on.ids;
     const QueueEntry *one = ids.size() == 1 ? _queue->find(ids.first()) : nullptr;
     const bool held = one && one->held;
+    // On the post a "post now" waits for, Post now cancels it (review 158).
+    const bool cancels = !on.intentId.isEmpty();
+    _actions[Command::PostNow]->setText(cancels ? tr("Cancel “Post now”") : tr("Post now"));
     _actions[Command::Hold]->setText(held ? tr("Release") : tr("Hold"));
     _actions[Command::Edit]->setText(one && _tabShown && _tabShown(one->postId) ? tr("Go to tab")
                                                                                 : tr("Open"));
@@ -1309,8 +1454,22 @@ void QueuePanel::updateActions()
         const QString first = onePost ? single : none;
         return first.isEmpty() ? refusal(a, ids) : first;
     };
+    const PostNowIntent &intent = _queue->intent();
+    const bool switches = intent.state == PostNowIntent::State::Switching;
+    const bool switching = intent.intentId == on.intentId && switches;
+    // One "post now" at a time: another post's waits until that one is
+    // cancelled or done, never asked about then refused (plan §3, 173.3);
+    // once it switches, it can no longer be cancelled (174.2).
+    const QString another = cancels || intent.isNull()
+        ? QString()
+        : refusalText(switches ? QStringLiteral("intent_switching")
+                               : QStringLiteral("intent_exists"));
     QHash<Command, QString> why{
-        { Command::PostNow, refused(Action::PostNow, true) },
+        { Command::PostNow,
+          cancels ? (switching ? refusalText(QStringLiteral("intent_switching")) : QString())
+              : !single.isEmpty()  ? single
+              : !another.isEmpty() ? another
+                                   : refused(Action::PostNow, true) },
         { Command::PostNext, refused(Action::PostNext) },
         { Command::Hold, refused(held ? Action::Release : Action::Hold) },
         { Command::Edit, single }, // opening is always possible
@@ -1388,6 +1547,8 @@ void QueuePanel::activate()
 
 void QueuePanel::setUnavailable(const QList<Command> &commands)
 {
+    if (commands.contains(Command::PostNow)) // nor its row's link
+        _delegate->setCancelLinks(false);
     for (Command c : commands) {
         _unavailable.insert(c);
         _actions[c]->setVisible(false);
@@ -1453,10 +1614,13 @@ QueuePanel::Targets QueuePanel::captured(const QList<qint64> &ids) const
 {
     // The stage the table shows, not the engine's: a preparation that began
     // before the table caught up was never shown (review 103.1).
-    Targets on{ ids, _model->shownView(), {} };
+    Targets on{ ids, _model->shownView(), {}, {} };
     for (qint64 id : ids)
         if (const QueueEntry *e = _model->entryAt(_model->rowOf(id)))
             on.stages.insert(id, { e->lifecycle, e->runId });
+    const PostNowIntent &intent = _model->shownIntent();
+    if (ids.size() == 1 && !intent.isNull() && intent.targetPostId == ids.first())
+        on.intentId = intent.intentId;
     return on;
 }
 
@@ -1468,15 +1632,8 @@ bool QueuePanel::stillAsShown(const Targets &on)
     // said here too, Resolve having no queue command to say it (105.1).
     for (qint64 id : on.ids) {
         const QueueEntry *e = _queue->find(id);
-        const int row = _model->rowOf(id);
-        if (e && row >= 0 && (isFoldHead(row) || _folded.contains(id))) { // 139.1, 140.2
-            _message->setText(tr("One of these posts was folded meanwhile: nothing was done."));
+        if (e && !stillInView(id))
             return false;
-        }
-        if (e && row >= 0 && _table->isRowHidden(row)) { // filtered out meanwhile (C7b.2)
-            _message->setText(tr("One of these posts is hidden by the filter: nothing was done."));
-            return false;
-        }
         if (!e) {
             _message->setText(
                 tr("One of these posts left the queue meanwhile: nothing was changed."));
@@ -1492,6 +1649,20 @@ bool QueuePanel::stillAsShown(const Targets &on)
     return true;
 }
 
+bool QueuePanel::stillInView(qint64 postId)
+{
+    const int row = _model->rowOf(postId);
+    if (row >= 0 && (isFoldHead(row) || _folded.contains(postId))) { // 139.1, 140.2
+        _message->setText(tr("One of these posts was folded meanwhile: nothing was done."));
+        return false;
+    }
+    if (row >= 0 && _table->isRowHidden(row)) { // filtered out meanwhile (C7b.2, 107.3)
+        _message->setText(tr("One of these posts is hidden by the filter: nothing was done."));
+        return false;
+    }
+    return true;
+}
+
 void QueuePanel::trigger(Command command)
 {
     if (command == Command::AddFiles) { // acts on no selected post (104.2)
@@ -1502,22 +1673,19 @@ void QueuePanel::trigger(Command command)
     // Open changes nothing: it shows the post as it is now, whatever the
     // table showed a moment ago.
     if (command == Command::Edit) {
-        if (on.ids.size() != 1 || !_actions[Command::Edit]->isEnabled())
-            return;
-        const int row = _model->rowOf(on.ids.first());
-        if (row >= 0 && (isFoldHead(row) || _folded.contains(on.ids.first()))) { // 139.1, 140.2
-            _message->setText(tr("One of these posts was folded meanwhile: nothing was done."));
-            return;
-        }
-        if (row >= 0 && _table->isRowHidden(row)) { // hidden since its menu opened (107.3)
-            _message->setText(tr("One of these posts is hidden by the filter: nothing was done."));
-            return;
-        }
-        emit editRequested(on.ids.first());
+        if (on.ids.size() == 1 && _actions[Command::Edit]->isEnabled()
+            && stillInView(on.ids.first()))
+            emit editRequested(on.ids.first());
         return;
     }
     if (command == Command::OpenNzbFolder) { // nothing changes either
         openNzbFolder(on);
+        return;
+    }
+    // The "post now" it was shown for, at whatever stage its post is now: one
+    // prepared meanwhile is still cancelled (review 158).
+    if (command == Command::PostNow && !on.intentId.isEmpty()) {
+        cancelPostNow(on);
         return;
     }
     const QList<qint64> &ids = on.ids;
@@ -1559,14 +1727,8 @@ void QueuePanel::openNzbFolder(const Targets &on)
         _message->setText(tr("This post left the list meanwhile: nothing was opened."));
         return;
     }
-    if (isFoldHead(row) || _folded.contains(id)) { // as for Open (139.1, 140.2)
-        _message->setText(tr("One of these posts was folded meanwhile: nothing was done."));
+    if (!stillInView(id)) // as for Open (review 161.2)
         return;
-    }
-    if (_table->isRowHidden(row)) { // filtered out meanwhile (review 161.2)
-        _message->setText(tr("One of these posts is hidden by the filter: nothing was done."));
-        return;
-    }
     QString why;
     const QString folder = nzbFolderOf(id, &why);
     if (folder.isEmpty()) {
@@ -1642,17 +1804,100 @@ void QueuePanel::removeSelected()
     bool ask = ids.size() > 10;
     for (qint64 id : ids)
         ask = ask || _queue->capabilityOf(Action::Remove, id).needsConfirmation;
-    if (ask
-        && !confirm(tr("Remove from the queue"),
-                    tr("Remove the selected posts from the queue (%1)? Posts already started stay "
-                       "resumable from History › Resume; archives are kept or deleted according to "
-                       "Keep Archives.")
-                        .arg(ids.size())))
+    const QStringList facts = ask ? removalFacts(ids) : QStringList();
+    if (ask && !confirmRemoval(ids, facts))
         return;
     // One that started while asked would be stopped, which it never said (101.1).
     if (!stillAsShown(on))
         return;
+    // Said true when asked, no longer: a transfer that started sending meanwhile
+    // keeps for its resume what the question said deleted (review 163.1).
+    if (ask && removalFacts(ids) != facts) {
+        _message->setText(tr("What removing them does changed meanwhile: nothing was done."));
+        return;
+    }
     report(_queue->remove(ids, RemovePolicy::Default, on.seen));
+}
+
+bool QueuePanel::confirmRemoval(const QList<qint64> &ids, QStringList facts)
+{
+    const QueueEntry *one = ids.size() == 1 ? _queue->find(ids.first()) : nullptr;
+    const auto hold = holdShutdown();
+    QMessageBox box(QMessageBox::Question,
+                    tr("Remove from the queue"),
+                    one ? tr("Remove “%1” from the queue?").arg(one->name)
+                        : tr("Remove %1 posts from the queue?").arg(ids.size()),
+                    QMessageBox::Yes | QMessageBox::Cancel,
+                    this);
+    box.button(QMessageBox::Yes)->setText(tr("Remove"));
+    for (QString &fact : facts)
+        fact.prepend(QStringLiteral("• "));
+    box.setInformativeText(facts.join(QLatin1Char('\n')));
+    showPlainText(box);
+    return box.exec() == QMessageBox::Yes;
+}
+
+QStringList QueuePanel::removalFacts(const QList<qint64> &ids) const
+{
+    struct Sets
+    {
+        qint64 bytes = 0;
+        bool unknown = false; //!< one of them has no size recorded
+        bool any = false;
+        void add(const ArtifactSetRef &set)
+        {
+            any = true;
+            bytes += std::max<qint64>(0, set.bytes);
+            unknown = unknown || set.bytes <= 0;
+        }
+    };
+    Sets deleted, keptByOption, keptForResume;
+    QStringList facts, resumable;
+    for (qint64 id : ids) {
+        const QueueEntry *e = _queue->find(id);
+        if (!e)
+            continue;
+        if (e->lifecycle == Lifecycle::Posting)
+            facts << tr("Sending “%1” stops.").arg(e->name);
+        else if (e->lifecycle == Lifecycle::Preparing)
+            facts << tr("Preparing “%1” stops.").arg(e->name);
+        // Its manifest engaged: its sets stay for the resume, unless keepRar
+        // keeps them anyway; sets let go of earlier are kept by keepRar. The
+        // others go only once proven ngPost's (PreparationRecovery, 163.2).
+        const bool resumes = _model->resumable(*e);
+        if (resumes)
+            resumable << e->name;
+        for (const ArtifactSetRef &set : e->retainedSets)
+            keptByOption.add(set);
+        if (!e->artifacts.isNull())
+            (e->options.job.keepRar ? keptByOption
+                 : resumes          ? keptForResume
+                                    : deleted)
+                .add(e->artifacts);
+    }
+    // What is kept, never a promise: History › Resume leaves out a post
+    // whose files changed meanwhile (ResumePlanner, review 165.2).
+    if (resumable.size() == 1)
+        facts << tr("“%1” keeps its confirmed articles: resumed later, it does not send them "
+                    "again (History › Resume, while its files are unchanged).")
+                     .arg(resumable.first());
+    else if (!resumable.isEmpty())
+        facts << tr("Posts that keep their confirmed articles, never sent again on a resume "
+                    "(History › Resume, while their files are unchanged): %1")
+                     .arg(resumable.size());
+    const auto size = [](const Sets &sets) {
+        if (!sets.unknown)
+            return QueueTableModel::sizeText(sets.bytes);
+        return sets.bytes > 0 ? tr("at least %1").arg(QueueTableModel::sizeText(sets.bytes))
+                              : tr("size unknown");
+    };
+    if (deleted.any)
+        facts << tr("Archives to delete, if still recognized as ngPost's: %1").arg(size(deleted));
+    if (keptForResume.any)
+        facts << tr("Archives kept for the resume: %1").arg(size(keptForResume));
+    if (keptByOption.any)
+        facts << tr("Archives kept (Keep Archives): %1").arg(size(keptByOption));
+    return facts;
 }
 
 void QueuePanel::postNow(const Targets &on)
@@ -1662,6 +1907,14 @@ void QueuePanel::postNow(const Targets &on)
         return;
     const QueueEntry *target = _queue->find(ids.first());
     const QueueEntry *active = _queue->activeEntry();
+    const PostNowIntent &pending = _queue->intent();
+    if (!pending.isNull() && pending.targetPostId != ids.first()) {
+        // Never asked, then refused as PostQueue::postNow would (173.3, 174.2).
+        const bool switching = pending.state == PostNowIntent::State::Switching;
+        report(QueueCommandResult::rejected(switching ? QStringLiteral("intent_switching")
+                                                      : QStringLiteral("intent_exists")));
+        return;
+    }
     QSettings settings;
     if (target && active && active->lifecycle == Lifecycle::Posting
         && settings.value(QLatin1String(kConfirmPostNowKey), true).toBool()) {
@@ -1669,20 +1922,17 @@ void QueuePanel::postNow(const Targets &on)
         // here, and checked again once it is answered (review 66d.8).
         const qint64 announcedId = active->postId;
         const QString announcedRun = active->runId;
+        const qint64 announcedStop = preparationStoppedFor(*target); // 178.1
         const auto hold = holdShutdown();
-        QMessageBox box(
-            QMessageBox::Question,
-            tr("Post now?"),
-            tr("“%1” goes right after the post being sent%2. Then “%3” is set aside and comes back "
-               "in "
-               "2nd place: it resumes later without sending its confirmed articles again.")
-                .arg(target->name,
-                     target->isReady() ? QString()
-                                       : tr(", which keeps sending while it is prepared"),
-                     active->name),
-            QMessageBox::Yes | QMessageBox::Cancel,
-            this);
+        const PostNowQuestion question = postNowQuestion(*target, *active);
+        QMessageBox box(QMessageBox::Question,
+                        tr("Post now?"),
+                        question.text,
+                        QMessageBox::Yes | QMessageBox::Cancel,
+                        this);
         box.button(QMessageBox::Yes)->setText(tr("Post now"));
+        box.setInformativeText(question.facts.join(QLatin1Char('\n')));
+        showPlainText(box);
         auto *dontAsk = new QCheckBox(tr("Don't ask again"), &box);
         box.setCheckBox(dontAsk);
         if (box.exec() != QMessageBox::Yes)
@@ -1692,10 +1942,13 @@ void QueuePanel::postNow(const Targets &on)
         if (!stillAsShown(on))
             return;
         const QueueEntry *now = _queue->activeEntry();
-        if (now && now->lifecycle == Lifecycle::Posting
-            && (now->postId != announcedId || now->runId != announcedRun)) {
-            // Another post is being sent now: asked about that one, against
-            // the queue as it is shown when asked again.
+        const QueueEntry *still = _queue->find(ids.first());
+        if ((now && now->lifecycle == Lifecycle::Posting
+             && (now->postId != announcedId || now->runId != announcedRun))
+            || (still && preparationStoppedFor(*still) != announcedStop)) {
+            // Another post is being sent now, or another preparation would
+            // stop for it (review 178.1): asked about that, against the queue
+            // as it is shown when asked again.
             postNow(captured(ids));
             return;
         }
@@ -1703,6 +1956,110 @@ void QueuePanel::postNow(const Targets &on)
             settings.setValue(QLatin1String(kConfirmPostNowKey), false);
     }
     report(_queue->postNow(ids.first(), on.seen, false));
+}
+
+QueuePanel::PostNowQuestion QueuePanel::postNowQuestion(const QueueEntry &target,
+                                                        const QueueEntry &active) const
+{
+    PostNowQuestion question;
+    QString why;
+    const VpnEffect vpn = _postNowVpn ? _postNowVpn(&why) : VpnEffect::None;
+    // Its target moves up at once; the post being sent is set aside when the
+    // switch comes, which the facts below may hold back or call off: its
+    // target's preparation, the queue's pause, the scheduler's VPN check, a
+    // resumed post with nothing left to send (reviews 165.3, 166.3, 167.2,
+    // 167.3, 170.2).
+    question.text = tr("“%1” goes right after the post being sent. When the switch comes, “%2” "
+                       "is set aside and comes back in 2nd place: it resumes later without "
+                       "sending its confirmed articles again.")
+                        .arg(target.name, active.name);
+    // Measured for the attempt being sent: never a figure of an earlier one.
+    const int percent = _model->transferPercent(active);
+    if (percent >= 0)
+        question.facts << tr("Upload progress of “%1”: %2 %")
+                              .arg(active.name, QString::number(percent)); // one pass (169.3)
+    // Whether the post being sent goes on meanwhile is not said: a pause or
+    // the VPN may hold it (168.2, 170.2).
+    if (!target.isReady()) {
+        question.facts
+            << tr("“%1” is prepared first: the switch waits until it is ready.").arg(target.name);
+        // Its preparation takes the place of another's, which starts over:
+        // the scheduler does it before looking at the pause or the VPN
+        // (review 172.1).
+        const qint64 stopped = preparationStoppedFor(target);
+        if (const QueueEntry *preparing = stopped ? _queue->find(stopped) : nullptr)
+            question.facts << tr("If there is room for “%1”, the preparation of “%2” stops for it "
+                                 "and starts over later.")
+                                  .arg(target.name, preparing->name);
+    }
+    if (vpn != VpnEffect::None)
+        question.facts << vpnFact(vpn, why, target);
+    if (_queue->isPaused())
+        question.facts << tr("The queue is paused: the switch waits for it to resume.");
+    // Finalized beside the transfer, never by interrupting it (C6.5d), which
+    // may fail or wait (172.3, 173.2).
+    if (target.transferManifestEngaged)
+        question.facts << tr("“%1” resumes a post: if all its articles are already confirmed, no "
+                             "switch comes: ngPost tries to write its NZB from its history beside "
+                             "the post being sent, which is not set aside.")
+                              .arg(target.name);
+    return question;
+}
+
+//! The post whose preparation a "post now" towards @p target stops if there
+//! is room for it: the one being prepared while the target still has to be
+//! (QueueScheduler, review 172.1); 0 for none.
+qint64 QueuePanel::preparationStoppedFor(const QueueEntry &target) const
+{
+    if (target.isReady())
+        return 0;
+    const QueueEntry *preparing = _queue->entryInSlot(Slot::Preparation);
+    return preparing && preparing->postId != target.postId
+            && preparing->lifecycle == Lifecycle::Preparing
+        ? preparing->postId
+        : 0;
+}
+
+QString QueuePanel::vpnFact(VpnEffect vpn, const QString &why, const QueueEntry &target) const
+{
+    // What the VPN is now, then the one thing the switch's own check
+    // (VpnManager::preflightJob) settles for sure: a VPN required then and
+    // unusable keeps the post being sent. Whether one is required, and if it
+    // is started or waited for, may change meanwhile, so neither is promised
+    // (reviews 171.2 to 176.2). Said whenever one is or may be required: with
+    // none, only a setting the user changes can require one (177.1).
+    // Refused, the switch leaves the post being sent where it is (171.1).
+    QString now;
+    switch (vpn) {
+    case VpnEffect::None: return {};
+    case VpnEffect::StartsTunnel: now = tr("The VPN is off now."); break;
+    case VpnEffect::Ready: now = tr("The VPN is ready now."); break;
+    case VpnEffect::NotRequired: now = tr("No VPN is required now."); break;
+    case VpnEffect::Waits: now = tr("The VPN is not ready now."); break;
+    case VpnEffect::Blocked: now = tr("The VPN cannot be used now (%1).").arg(why); break;
+    }
+    return now + QLatin1Char(' ')
+        + tr("When the switch comes, ngPost checks the VPN again: if one is required then and "
+             "cannot be used, “%1” stays in 2nd place, where it may be prepared, and the post "
+             "being sent keeps its place; otherwise, the VPN may be waited for or started "
+             "before “%1” is sent.")
+              .arg(target.name);
+}
+
+bool QueuePanel::cancelPostNow(const Targets &on)
+{
+    // The one it was shown for, frozen with it: one replaced or gone is said,
+    // never another cancelled (review 158).
+    if (on.ids.size() != 1 || !stillInView(on.ids.first()))
+        return false;
+    const QueueCommandResult result = _queue->cancelPostNow(on.intentId);
+    if (result.ok())
+        _message->setText(tr("“Post now” cancelled: the post being sent keeps its place."));
+    else if (result.errorCode == QLatin1String("stale_view"))
+        _message->setText(tr("That “Post now” was over meanwhile: nothing was cancelled."));
+    else
+        report(result);
+    return result.ok();
 }
 
 void QueuePanel::showContextMenu(const QPoint &pos)

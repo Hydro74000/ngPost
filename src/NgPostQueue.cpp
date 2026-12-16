@@ -352,6 +352,29 @@ void NgPost::followQueuedPost(qint64 postId, PostingWidget *view)
 
 //! The VPN of the queue: the admission of a transfer, and the side-effect free
 //! check a "post now" switch makes before interrupting the post being sent.
+NgPost::PostNowVpn NgPost::postNowVpn() const
+{
+    PostNowVpn vpn;
+    if (!_vpnManager)
+        return vpn;
+    bool startsTunnel = false;
+    const bool needsVpn = _vpnManager->jobNeedsVpn(_nntpServers);
+    switch (_vpnManager->preflightJob(needsVpn, &startsTunnel, &vpn.why)) {
+    case VpnManager::Admission::Proceed:
+        // Ready is said too: it may be lost before the switch (review 175.1).
+        // Switched on for every post but unusable, it is not required now,
+        // yet may be again once usable (177.1).
+        vpn.effect = startsTunnel        ? PostNowVpn::Effect::StartsTunnel
+            : needsVpn                   ? PostNowVpn::Effect::Ready
+            : _vpnManager->autoConnect() ? PostNowVpn::Effect::NotRequired
+                                         : PostNowVpn::Effect::None;
+        break;
+    case VpnManager::Admission::Wait: vpn.effect = PostNowVpn::Effect::Waits; break;
+    case VpnManager::Admission::Blocked: vpn.effect = PostNowVpn::Effect::Blocked; break;
+    }
+    return vpn;
+}
+
 void NgPost::_connectQueueVpn()
 {
     // A tunnel healthy again, with no change of state: a "post now" that
@@ -371,23 +394,21 @@ void NgPost::_connectQueueVpn()
     // interrupted, with no effect on the tunnel (lot C6.10); the admission
     // after the switch stays the one that starts it.
     _queueScheduler->setSwitchPreflight([this](const QueueEntry &target, const QueueEntry &) {
-        if (!_vpnManager)
+        const PostNowVpn vpn = postNowVpn();
+        switch (vpn.effect) {
+        case PostNowVpn::Effect::None:
+        case PostNowVpn::Effect::NotRequired:
+        case PostNowVpn::Effect::Ready: return QueueScheduler::Admission::Proceed;
+        case PostNowVpn::Effect::StartsTunnel:
+            _log(tr("The post being sent is interrupted for %1, then the VPN it needs is "
+                    "started.")
+                     .arg(target.name));
             return QueueScheduler::Admission::Proceed;
-        bool startsTunnel = false;
-        QString why;
-        switch (_vpnManager->preflightJob(_vpnManager->jobNeedsVpn(_nntpServers),
-                                          &startsTunnel,
-                                          &why)) {
-        case VpnManager::Admission::Proceed:
-            if (startsTunnel)
-                _log(tr("The post being sent is interrupted for %1, then the VPN it needs is "
-                        "started.")
-                         .arg(target.name));
-            return QueueScheduler::Admission::Proceed;
-        case VpnManager::Admission::Wait: return QueueScheduler::Admission::Wait;
-        case VpnManager::Admission::Blocked: break;
+        case PostNowVpn::Effect::Waits: return QueueScheduler::Admission::Wait;
+        case PostNowVpn::Effect::Blocked: break;
         }
-        _error(tr("%1 is not posted now, the post being sent goes on: %2").arg(target.name, why));
+        _error(tr("%1 is not posted now, the post being sent keeps its place: %2")
+                   .arg(target.name, vpn.why));
         return QueueScheduler::Admission::Blocked;
     });
     _queueScheduler->setAdmission([this](const QueueEntry &) {
@@ -1158,8 +1179,8 @@ NgPost::QueueAdmission NgPost::admitFinalizationOnly(qint64 postId,
     // else's replaced, nor its own unless it is its own (lot C6.5).
     if (QFileInfo::exists(nzbPath) && !_publishedThere(postId, nzbPath)) {
         admission.outcome = QueueAdmission::Outcome::Refused;
-        admission.error =
-            tr("%1 is already there: post %2 is not finalized over it").arg(nzbPath).arg(postId);
+        admission.error = tr("%1 is already there: post %2 is not finalized over it")
+                              .arg(nzbPath, QString::number(postId)); // a "%2" in the path stays
         _error(tr("Post %1 cannot be resumed: %2").arg(postId).arg(admission.error),
                ERROR_CODE::ERR_HISTORY);
         return admission;

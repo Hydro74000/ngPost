@@ -5034,10 +5034,6 @@ One thing does change for such a script: the old configuration file has no POST_
         <translation>The post being sent is interrupted for %1, then the VPN it needs is started.</translation>
     </message>
     <message>
-        <source>%1 is not posted now, the post being sent goes on: %2</source>
-        <translation>%1 is not posted now, the post being sent goes on: %2</translation>
-    </message>
-    <message>
         <source>The %1 restored posts are set aside: kept, they run only once taken up again.</source>
         <translation>The %1 restored posts are set aside: kept, they run only once taken up again.</translation>
     </message>
@@ -5084,6 +5080,10 @@ One thing does change for such a script: the old configuration file has no POST_
     <message>
         <source>%1 is no longer there: the changes are not saved</source>
         <translation>%1 is no longer there: the changes are not saved</translation>
+    </message>
+    <message>
+        <source>%1 is not posted now, the post being sent keeps its place: %2</source>
+        <translation>%1 is not posted now, the post being sent keeps its place: %2</translation>
     </message>
 </context>
 <context>
@@ -9192,10 +9192,6 @@ Its config file under &lt;configDir&gt;/vpn/ and its credentials in the keychain
         <translation>Posts: %1 (%2 held, %3 blocked) · %4 left · temporary files: %5</translation>
     </message>
     <message>
-        <source>, which keeps sending while it is prepared</source>
-        <translation>, which keeps sending while it is prepared</translation>
-    </message>
-    <message>
         <source>Add files…</source>
         <translation>Add files…</translation>
     </message>
@@ -9280,10 +9276,6 @@ Its config file under &lt;configDir&gt;/vpn/ and its credentials in the keychain
         <translation>Release</translation>
     </message>
     <message>
-        <source>Remove the selected posts from the queue (%1)? Posts already started stay resumable from History › Resume; archives are kept or deleted according to Keep Archives.</source>
-        <translation>Remove the selected posts from the queue (%1)? Posts already started stay resumable from History › Resume; archives are kept or deleted according to Keep Archives.</translation>
-    </message>
-    <message>
         <source>Remove from queue</source>
         <translation>Remove from queue</translation>
     </message>
@@ -9310,14 +9302,6 @@ Its config file under &lt;configDir&gt;/vpn/ and its credentials in the keychain
     <message>
         <source>The queue changed meanwhile: check the new order and try again.</source>
         <translation>The queue changed meanwhile: check the new order and try again.</translation>
-    </message>
-    <message>
-        <source>The switch to that post is in progress.</source>
-        <translation>The switch to that post is in progress.</translation>
-    </message>
-    <message>
-        <source>“%1” goes right after the post being sent%2. Then “%3” is set aside and comes back in 2nd place: it resumes later without sending its confirmed articles again.</source>
-        <translation>“%1” goes right after the post being sent%2. Then “%3” is set aside and comes back in 2nd place: it resumes later without sending its confirmed articles again.</translation>
     </message>
     <message>
         <source>Refused (%1).</source>
@@ -9587,6 +9571,126 @@ Its config file under &lt;configDir&gt;/vpn/ and its credentials in the keychain
         <source>%1: nothing was opened.</source>
         <translation>%1: nothing was opened.</translation>
     </message>
+    <message>
+        <source>Cancel “Post now”</source>
+        <translation>Cancel “Post now”</translation>
+    </message>
+    <message>
+        <source>That “Post now” was over meanwhile: nothing was cancelled.</source>
+        <translation>That “Post now” was over meanwhile: nothing was cancelled.</translation>
+    </message>
+    <message>
+        <source>Remove “%1” from the queue?</source>
+        <translation>Remove “%1” from the queue?</translation>
+    </message>
+    <message>
+        <source>Remove %1 posts from the queue?</source>
+        <translation>Remove %1 posts from the queue?</translation>
+    </message>
+    <message>
+        <source>Remove</source>
+        <translation>Remove</translation>
+    </message>
+    <message>
+        <source>Sending “%1” stops.</source>
+        <translation>Sending “%1” stops.</translation>
+    </message>
+    <message>
+        <source>Preparing “%1” stops.</source>
+        <translation>Preparing “%1” stops.</translation>
+    </message>
+    <message>
+        <source>at least %1</source>
+        <translation>at least %1</translation>
+    </message>
+    <message>
+        <source>size unknown</source>
+        <translation>size unknown</translation>
+    </message>
+    <message>
+        <source>Archives kept for the resume: %1</source>
+        <translation>Archives kept for the resume: %1</translation>
+    </message>
+    <message>
+        <source>Archives kept (Keep Archives): %1</source>
+        <translation>Archives kept (Keep Archives): %1</translation>
+    </message>
+    <message>
+        <source>Upload progress of “%1”: %2 %</source>
+        <translation>Upload progress of “%1”: %2 %</translation>
+    </message>
+    <message>
+        <source>What removing them does changed meanwhile: nothing was done.</source>
+        <translation>What removing them does changed meanwhile: nothing was done.</translation>
+    </message>
+    <message>
+        <source>Archives to delete, if still recognized as ngPost&apos;s: %1</source>
+        <translation>Archives to delete, if still recognized as ngPost&apos;s: %1</translation>
+    </message>
+    <message>
+        <source>“%1” keeps its confirmed articles: resumed later, it does not send them again (History › Resume, while its files are unchanged).</source>
+        <translation>“%1” keeps its confirmed articles: resumed later, it does not send them again (History › Resume, while its files are unchanged).</translation>
+    </message>
+    <message>
+        <source>Posts that keep their confirmed articles, never sent again on a resume (History › Resume, while their files are unchanged): %1</source>
+        <translation>Posts that keep their confirmed articles, never sent again on a resume (History › Resume, while their files are unchanged): %1</translation>
+    </message>
+    <message>
+        <source>The queue is paused: the switch waits for it to resume.</source>
+        <translation>The queue is paused: the switch waits for it to resume.</translation>
+    </message>
+    <message>
+        <source>“Post now” cancelled: the post being sent keeps its place.</source>
+        <translation>“Post now” cancelled: the post being sent keeps its place.</translation>
+    </message>
+    <message>
+        <source>“%1” goes right after the post being sent. When the switch comes, “%2” is set aside and comes back in 2nd place: it resumes later without sending its confirmed articles again.</source>
+        <translation>“%1” goes right after the post being sent. When the switch comes, “%2” is set aside and comes back in 2nd place: it resumes later without sending its confirmed articles again.</translation>
+    </message>
+    <message>
+        <source>“%1” is prepared first: the switch waits until it is ready.</source>
+        <translation>“%1” is prepared first: the switch waits until it is ready.</translation>
+    </message>
+    <message>
+        <source>If there is room for “%1”, the preparation of “%2” stops for it and starts over later.</source>
+        <translation>If there is room for “%1”, the preparation of “%2” stops for it and starts over later.</translation>
+    </message>
+    <message>
+        <source>“%1” resumes a post: if all its articles are already confirmed, no switch comes: ngPost tries to write its NZB from its history beside the post being sent, which is not set aside.</source>
+        <translation>“%1” resumes a post: if all its articles are already confirmed, no switch comes: ngPost tries to write its NZB from its history beside the post being sent, which is not set aside.</translation>
+    </message>
+    <message>
+        <source>Another post waits to be posted now: cancel its “Post now” first</source>
+        <translation>Another post waits to be posted now: cancel its “Post now” first</translation>
+    </message>
+    <message>
+        <source>The switch to the post to post now is in progress.</source>
+        <translation>The switch to the post to post now is in progress.</translation>
+    </message>
+    <message>
+        <source>The VPN is off now.</source>
+        <translation>The VPN is off now.</translation>
+    </message>
+    <message>
+        <source>The VPN cannot be used now (%1).</source>
+        <translation>The VPN cannot be used now (%1).</translation>
+    </message>
+    <message>
+        <source>The VPN is ready now.</source>
+        <translation>The VPN is ready now.</translation>
+    </message>
+    <message>
+        <source>The VPN is not ready now.</source>
+        <translation>The VPN is not ready now.</translation>
+    </message>
+    <message>
+        <source>When the switch comes, ngPost checks the VPN again: if one is required then and cannot be used, “%1” stays in 2nd place, where it may be prepared, and the post being sent keeps its place; otherwise, the VPN may be waited for or started before “%1” is sent.</source>
+        <translation>When the switch comes, ngPost checks the VPN again: if one is required then and cannot be used, “%1” stays in 2nd place, where it may be prepared, and the post being sent keeps its place; otherwise, the VPN may be waited for or started before “%1” is sent.</translation>
+    </message>
+    <message>
+        <source>No VPN is required now.</source>
+        <translation>No VPN is required now.</translation>
+    </message>
 </context>
 <context>
     <name>QueueTableModel</name>
@@ -9597,10 +9701,6 @@ Its config file under &lt;configDir&gt;/vpn/ and its credentials in the keychain
     <message>
         <source>%1 %2 %</source>
         <translation>%1 %2 %</translation>
-    </message>
-    <message>
-        <source>%1 · posts as soon as ready</source>
-        <translation>%1 · posts as soon as ready</translation>
     </message>
     <message>
         <source>A source file is missing or changed</source>
@@ -9805,6 +9905,26 @@ Its config file under &lt;configDir&gt;/vpn/ and its credentials in the keychain
     <message>
         <source>Its archiver arguments are to be entered again</source>
         <translation>Its archiver arguments are to be entered again</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Cancel</translation>
+    </message>
+    <message>
+        <source>Post now: the post being sent is set aside…</source>
+        <translation>Post now: the post being sent is set aside…</translation>
+    </message>
+    <message>
+        <source>Post now: waits for the queue to resume</source>
+        <translation>Post now: waits for the queue to resume</translation>
+    </message>
+    <message>
+        <source>Post now: waiting to take over from the post being sent</source>
+        <translation>Post now: waiting to take over from the post being sent</translation>
+    </message>
+    <message>
+        <source>Cancel “Post now”: the post being sent keeps its place</source>
+        <translation>Cancel “Post now”: the post being sent keeps its place</translation>
     </message>
 </context>
 <context>

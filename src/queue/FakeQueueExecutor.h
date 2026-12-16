@@ -74,6 +74,19 @@ public:
             _unsettled.remove(postId);
     }
     bool holdsUnsettledWork(qint64 postId) const override { return _unsettled.contains(postId); }
+    //! Makes transferManifestEngaged() answer yes for @p runId, as a job does
+    //! before its transferStarted() is delivered.
+    void setManifestEngaged(const QString &runId, bool engaged = true)
+    {
+        if (engaged)
+            _engagedRuns.insert(runId);
+        else
+            _engagedRuns.remove(runId);
+    }
+    bool transferManifestEngaged(qint64, const QString &runId) const override
+    {
+        return _engagedRuns.contains(runId);
+    }
     //! Last command of @p kind for @p postId, or nullptr.
     const Command *last(Command::Kind kind, qint64 postId) const;
     int count(Command::Kind kind, qint64 postId = 0) const;
@@ -109,6 +122,7 @@ private:
 
     QList<Command> _commands;
     QSet<qint64> _unsettled;
+    QSet<QString> _engagedRuns;
     bool _simulate = false;
     int _stepMs = 1500;
     int _transferMs = 12000;

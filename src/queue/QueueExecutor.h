@@ -59,6 +59,14 @@ public:
         Q_UNUSED(postId)
         return false;
     }
+    //! The transfer of @p runId has engaged its manifest: stopped now, it
+    //! stays resumable. Read as it is, before transferStarted() is delivered.
+    virtual bool transferManifestEngaged(qint64 postId, const QString &runId) const
+    {
+        Q_UNUSED(postId)
+        Q_UNUSED(runId)
+        return false;
+    }
 
 signals:
     void stepFinished(qint64 postId,

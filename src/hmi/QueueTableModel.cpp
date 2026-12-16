@@ -32,12 +32,18 @@ QString stepName(PrepStep step)
 QueueTableModel::QueueTableModel(PostQueue *queue, QueueExecutor *executor, QObject *parent)
     : QAbstractTableModel(parent)
     , _queue(queue)
+    , _executor(executor)
 {
     connect(_queue, &PostQueue::changed, this, &QueueTableModel::scheduleRefresh);
     connect(_queue, &PostQueue::intentChanged, this, &QueueTableModel::scheduleRefresh);
     if (executor) {
         connect(executor, &QueueExecutor::progress, this, &QueueTableModel::onProgress);
         connect(executor, &QueueExecutor::stepProgress, this, &QueueTableModel::onStepProgress);
+        // Sent after its transfer manifest is engaged (PostingJob::postingStarted).
+        connect(executor,
+                &QueueExecutor::transferStarted,
+                this,
+                [this](qint64, const QString &runId) { _startedRuns.insert(runId); });
         // A step over: the next one starts from nothing, never from the last
         // step's 100 %.
         connect(executor, &QueueExecutor::stepFinished, this, [this](qint64 postId) {
@@ -49,6 +55,7 @@ QueueTableModel::QueueTableModel(PostQueue *queue, QueueExecutor *executor, QObj
     }
     _rows = _queue->snapshot(_domain);
     _view = _queue->view(_domain);
+    takeQueueState();
 }
 
 void QueueTableModel::setDomain(Domain domain)
@@ -60,6 +67,7 @@ void QueueTableModel::setDomain(Domain domain)
     _domain = domain;
     _rows = _queue->snapshot(_domain);
     _view = _queue->view(_domain);
+    takeQueueState();
     endResetModel();
 }
 
@@ -76,13 +84,24 @@ void QueueTableModel::refresh()
     _refreshScheduled = false;
     QList<QueueEntry> next = _queue->snapshot(_domain);
     QList<qint64> oldIds, newIds;
+    QHash<qint64, QString> runs;
     for (const QueueEntry &e : _rows)
         oldIds << e.postId;
-    for (const QueueEntry &e : next)
+    for (const QueueEntry &e : next) {
         newIds << e.postId;
+        runs.insert(e.postId, e.runId);
+    }
     _view = _queue->view(_domain);
-    for (auto it = _live.begin(); it != _live.end();)
-        it = newIds.contains(it.key()) ? std::next(it) : _live.erase(it);
+    takeQueueState();
+    // Gone, or on another attempt: its figures were the last one's (158).
+    for (auto it = _live.begin(); it != _live.end();) {
+        const auto run = runs.constFind(it.key());
+        it = run == runs.cend() || *run != it->runId ? _live.erase(it) : std::next(it);
+    }
+    if (_domain == Domain::Session) {
+        const QList<QString> current = runs.values();
+        _startedRuns.intersect(QSet<QString>(current.cbegin(), current.cend()));
+    }
 
     // Rows removed, moved and inserted as such, never a reset: the view keeps
     // its selection, current row and scroll by post id (lot C7b.1).
@@ -96,6 +115,12 @@ void QueueTableModel::refresh()
     _rows = next; // their states, fresh
     if (!_rows.isEmpty())
         emit dataChanged(index(0, 0), index(static_cast<int>(_rows.size()) - 1, ColumnCount - 1));
+}
+
+void QueueTableModel::takeQueueState()
+{
+    _intent = _domain == Domain::Session ? _queue->intent() : PostNowIntent{};
+    _paused = _queue->isPaused();
 }
 
 void QueueTableModel::removeRowsGone(const QSet<qint64> &kept)
@@ -172,6 +197,10 @@ void QueueTableModel::onProgress(qint64 postId, int percent, qint64 bytesPerSeco
     Live &l = _live[postId];
     l.percent = percent;
     l.bytesPerSecond = bytesPerSecond;
+    l.transfer = true;
+    // Said as it is measured: the attempt running now (review 158).
+    const QueueEntry *entry = _queue->find(postId);
+    l.runId = entry ? entry->runId : QString();
     updateRow(postId);
 }
 
@@ -180,7 +209,16 @@ void QueueTableModel::onStepProgress(qint64 postId, PrepStep step, int percent)
     Live &l = _live[postId];
     l.percent = percent;
     l.step = step;
+    l.transfer = false;
+    const QueueEntry *entry = _queue->find(postId);
+    l.runId = entry ? entry->runId : QString();
     updateRow(postId);
+}
+
+int QueueTableModel::transferPercent(const QueueEntry &entry) const
+{
+    const Live l = _live.value(entry.postId);
+    return l.transfer && !l.runId.isEmpty() && l.runId == entry.runId ? l.percent : -1;
 }
 
 void QueueTableModel::updateRow(qint64 postId)
@@ -306,7 +344,7 @@ QString QueueTableModel::blockDetail(const BlockReason &reason)
 QString QueueTableModel::detailText(const QueueEntry &entry) const
 {
     const Live l = _live.value(entry.postId);
-    const bool postNowFor = _queue->intent().targetPostId == entry.postId;
+    const bool postNowFor = !_intent.isNull() && _intent.targetPostId == entry.postId;
     if (entry.blocked.isBlocked())
         return blockText(entry.blocked);
     switch (entry.lifecycle) {
@@ -315,9 +353,13 @@ QString QueueTableModel::detailText(const QueueEntry &entry) const
                              : tr("%1 % · %2/s").arg(l.percent).arg(sizeText(l.bytesPerSecond));
     case Lifecycle::Preparing: {
         const QString step = tr("%1 %2 %").arg(stepName(l.step)).arg(std::max(0, l.percent));
-        return postNowFor ? tr("%1 · posts as soon as ready").arg(step) : step;
+        // What it waits for, never when it starts: steps may remain, and the
+        // VPN may delay or refuse the switch (review 164.3).
+        return postNowFor ? step + QStringLiteral(" · ") + postNowText(entry) : step;
     }
     case Lifecycle::Prepared:
+        if (postNowFor && !entry.held)
+            return postNowText(entry);
         return tr("Archives ready · %1 in temp").arg(sizeText(entry.artifacts.bytes));
     case Lifecycle::Quiescing: return tr("Stopping…");
     case Lifecycle::Finalizing: return tr("Writing the NZB…");
@@ -327,10 +369,30 @@ QString QueueTableModel::detailText(const QueueEntry &entry) const
     if (entry.held)
         return entry.transferManifestEngaged ? tr("Resume · held by you") : tr("Held by you");
     if (postNowFor)
-        return tr("Post now: waiting for its preparation");
+        return postNowText(entry);
     if (entry.transferManifestEngaged)
         return tr("Resume: confirmed articles are not posted again");
     return {};
+}
+
+QString QueueTableModel::cancelLinkTip()
+{
+    // Its place, not its sending: a paused queue holds it (review 167.4).
+    return tr("Cancel “Post now”: the post being sent keeps its place");
+}
+
+QString QueueTableModel::postNowText(const QueueEntry &entry) const
+{
+    // As far as the queue knows: what the VPN does is said by the question
+    // (review 158 Q5).
+    if (_intent.state == PostNowIntent::State::Switching)
+        return tr("Post now: the post being sent is set aside…");
+    if (_paused)
+        return tr("Post now: waits for the queue to resume");
+    if (!entry.isReady())
+        return tr("Post now: waiting for its preparation");
+    // The VPN may still have to come up: waiting, never a promise (163.6).
+    return tr("Post now: waiting to take over from the post being sent");
 }
 
 // --- QAbstractItemModel ---------------------------------------------------------------------
@@ -354,6 +416,9 @@ QVariant QueueTableModel::data(const QModelIndex &index, int role) const
         return detail.isEmpty() ? blockText(e->blocked)
                                 : blockText(e->blocked) + QLatin1Char('\n') + detail;
     }
+    // Whole, however narrow its column leaves it (review 171.3).
+    if (role == Qt::ToolTipRole && index.column() == ProgressColumn)
+        return data(index, Qt::DisplayRole);
     if (role == Qt::AccessibleTextRole)
         return tr("Position %1: %2, %3, %4, %5")
             .arg(index.row() + 1)

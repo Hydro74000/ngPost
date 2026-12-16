@@ -1208,6 +1208,22 @@ public:
     //! Internal switch of the queue engine (lot C3), read once per instance from
     //! NGPOST_QUEUE_ENGINE=1. Off, posts follow the historical job queue.
     bool queueEngineEnabled() const { return _queueEngine; }
+    //! What the VPN does to a "post now": read before its switch (lot C6.10)
+    //! and said by its question (review 158 Q3). Changes nothing.
+    struct PostNowVpn
+    {
+        enum class Effect {
+            None,         //!< no VPN needed, and none can be without a setting changed
+            StartsTunnel, //!< started once the post being sent is set aside
+            Waits,        //!< neither off nor ready: coming up, recovering or stopping
+            Blocked,      //!< unavailable: the switch is refused
+            Ready,        //!< needed, and the tunnel is up and healthy
+            NotRequired   //!< not needed now, but switched on for every post (177.1)
+        };
+        Effect effect = Effect::None;
+        QString why; //!< when Blocked
+    };
+    PostNowVpn postNowVpn() const;
 
     //! Answer of a queue admission: refused, or the post id it now has.
     struct QueueAdmission

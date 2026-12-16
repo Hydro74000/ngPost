@@ -6,8 +6,13 @@
 #include "QueueTableModel.h"
 
 #include <QAbstractItemView>
+#include <QHelpEvent>
+#include <QMouseEvent>
 #include <QPainter>
 #include <QPainterPath>
+#include <QToolTip>
+
+#include <utility>
 
 using namespace queue;
 using queueicons::Glyph;
@@ -130,7 +135,9 @@ void paintBar(QPainter *p,
               const QString &text,
               const QColor &fg)
 {
-    const QRect bar(cell.left() + 6, cell.center().y() - 3, 110, 7);
+    // Never past its cell, which a link may follow (review 170.4).
+    const int length = std::clamp(cell.width() - 12, 0, 110);
+    const QRect bar(cell.left() + 6, cell.center().y() - 3, length, 7);
     p->setPen(Qt::NoPen);
     p->setBrush(mix(fg, QColor(Qt::gray), 0.75));
     p->drawRoundedRect(bar, 3.5, 3.5);
@@ -142,7 +149,7 @@ void paintBar(QPainter *p,
     p->setPen(fg);
     const QRect textRect(bar.right() + 10,
                          cell.top(),
-                         cell.width() - bar.width() - 16,
+                         std::max(0, cell.width() - length - 16),
                          cell.height());
     p->drawText(textRect,
                 Qt::AlignVCenter,
@@ -203,14 +210,25 @@ void QueueItemDelegate::paint(QPainter *p,
     case QueueTableModel::ProgressColumn: {
         const int percent = index.data(QueueTableModel::PercentRole).toInt();
         const QString detail = index.data().toString();
+        // The link at the right end, the details before it (review 158 Q5).
+        const QRect link = cancelRect(opt, index);
+        const int room = link.isNull() ? 0 : link.width() + 8;
         if (percent >= 0
             && (e->lifecycle == Lifecycle::Posting || e->lifecycle == Lifecycle::Preparing))
-            paintBar(p, cell, percent, hueOf(*e), detail, fg);
+            paintBar(p, cell.adjusted(0, 0, -room, 0), percent, hueOf(*e), detail, fg);
         else {
+            const QRect left = text.adjusted(0, 0, -room, 0);
             p->setPen(e->blocked.isBlocked() && !selected ? toneOf(*e, pal).fg : fg);
-            p->drawText(text,
+            p->drawText(left,
                         Qt::AlignVCenter,
-                        QFontMetrics(opt.font).elidedText(detail, Qt::ElideRight, text.width()));
+                        QFontMetrics(opt.font).elidedText(detail, Qt::ElideRight, left.width()));
+        }
+        if (!link.isNull()) {
+            QFont font = opt.font;
+            font.setUnderline(true);
+            p->setFont(font);
+            p->setPen(selected ? fg : pal.color(QPalette::Link));
+            p->drawText(link, Qt::AlignVCenter | Qt::AlignRight, QueueTableModel::cancelLinkText());
         }
         break;
     }
@@ -230,6 +248,69 @@ void QueueItemDelegate::paint(QPainter *p,
     }
     }
     p->restore();
+}
+
+QRect QueueItemDelegate::cancelRect(const QStyleOptionViewItem &option,
+                                    const QModelIndex &index) const
+{
+    const QueueEntry *e = _model->entryAt(index.row());
+    const PostNowIntent &intent = _model->shownIntent();
+    if (!_cancelLinks || !e || index.column() != QueueTableModel::ProgressColumn || intent.isNull()
+        || intent.state != PostNowIntent::State::Pending || intent.targetPostId != e->postId
+        || _summaries.contains(e->postId))
+        return {};
+    QFont font = option.font;
+    font.setUnderline(true);
+    const QRect cell = option.rect.adjusted(8, 0, -6, 0);
+    const int width = std::min(
+        cell.width(),
+        QFontMetrics(font).horizontalAdvance(QueueTableModel::cancelLinkText()) + 2);
+    return { cell.right() - width + 1, cell.top(), width, cell.height() };
+}
+
+bool QueueItemDelegate::editorEvent(QEvent *event,
+                                    QAbstractItemModel *model,
+                                    const QStyleOptionViewItem &option,
+                                    const QModelIndex &index)
+{
+    // A left click on the link cancels. The view sends it the link's
+    // presses, double clicks and releases alone, never to Qt (166.2).
+    const auto type = event->type();
+    if (type == QEvent::MouseButtonPress || type == QEvent::MouseButtonRelease
+        || type == QEvent::MouseButtonDblClick) {
+        const auto *mouse = static_cast<QMouseEvent *>(event);
+        const QRect link = cancelRect(option, index);
+        if (mouse->button() == Qt::LeftButton && !link.isNull()
+            && link.contains(mouse->position().toPoint())) {
+            // Pressed then released on it: the one shown at the press, never
+            // one that came meanwhile (review 163.4). A double click's second
+            // press is a press too (166.1).
+            if (type != QEvent::MouseButtonRelease)
+                _pressedIntent = _model->shownIntent().intentId;
+            else if (!_pressedIntent.isEmpty())
+                emit cancelPostNowClicked(_model->postIdAt(index.row()),
+                                          std::exchange(_pressedIntent, QString()));
+            return true;
+        }
+    }
+    return QStyledItemDelegate::editorEvent(event, model, option, index);
+}
+
+bool QueueItemDelegate::helpEvent(QHelpEvent *event,
+                                  QAbstractItemView *view,
+                                  const QStyleOptionViewItem &option,
+                                  const QModelIndex &index)
+{
+    const QRect link = cancelRect(option, index);
+    if (event->type() == QEvent::ToolTip && !link.isNull() && link.contains(event->pos())) {
+        // Its rectangle is the viewport's, as the pointer's moves (170.3).
+        QToolTip::showText(event->globalPos(),
+                           QueueTableModel::cancelLinkTip(),
+                           view->viewport(),
+                           link);
+        return true;
+    }
+    return QStyledItemDelegate::helpEvent(event, view, option, index);
 }
 
 void QueueItemDelegate::paintSummary(QPainter *p,

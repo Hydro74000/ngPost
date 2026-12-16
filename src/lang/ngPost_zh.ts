@@ -5056,10 +5056,6 @@ Your active configuration file is:
         <translation>正在发送的帖子将为 %1 中断，然后启动它所需的 VPN。</translation>
     </message>
     <message>
-        <source>%1 is not posted now, the post being sent goes on: %2</source>
-        <translation>%1 现在不发送，正在发送的帖子继续：%2</translation>
-    </message>
-    <message>
         <source>The %1 restored posts are set aside: kept, they run only once taken up again.</source>
         <translation>%1 个已恢复的帖子已被搁置：它们会被保留，只有重新启用后才会运行。</translation>
     </message>
@@ -5106,6 +5102,10 @@ Your active configuration file is:
     <message>
         <source>%1 is no longer there: the changes are not saved</source>
         <translation>%1 已不存在：更改未保存</translation>
+    </message>
+    <message>
+        <source>%1 is not posted now, the post being sent keeps its place: %2</source>
+        <translation>%1 现在不发送，正在发送的帖子保留其位置：%2</translation>
     </message>
 </context>
 <context>
@@ -9226,10 +9226,6 @@ Its config file under &lt;configDir&gt;/vpn/ and its credentials in the keychain
         <translation>发布：%1（%2 个已暂停，%3 个已阻塞）· 剩余 %4 · 临时文件：%5</translation>
     </message>
     <message>
-        <source>, which keeps sending while it is prepared</source>
-        <translation>，其在准备期间仍继续发送</translation>
-    </message>
-    <message>
         <source>Add files…</source>
         <translation>添加文件…</translation>
     </message>
@@ -9314,10 +9310,6 @@ Its config file under &lt;configDir&gt;/vpn/ and its credentials in the keychain
         <translation>恢复</translation>
     </message>
     <message>
-        <source>Remove the selected posts from the queue (%1)? Posts already started stay resumable from History › Resume; archives are kept or deleted according to Keep Archives.</source>
-        <translation>从队列中移除所选发布（%1）？已开始的发布仍可在“历史记录 › 续传”中继续；压缩包将根据“保留压缩包”保留或删除。</translation>
-    </message>
-    <message>
         <source>Remove from queue</source>
         <translation>从队列中移除</translation>
     </message>
@@ -9344,14 +9336,6 @@ Its config file under &lt;configDir&gt;/vpn/ and its credentials in the keychain
     <message>
         <source>The queue changed meanwhile: check the new order and try again.</source>
         <translation>队列已在此期间发生变化：请检查新的顺序后重试。</translation>
-    </message>
-    <message>
-        <source>The switch to that post is in progress.</source>
-        <translation>正在切换到该发布。</translation>
-    </message>
-    <message>
-        <source>“%1” goes right after the post being sent%2. Then “%3” is set aside and comes back in 2nd place: it resumes later without sending its confirmed articles again.</source>
-        <translation>“%1”将排在正在发送的发布之后%2。随后“%3”会被暂时搁置并回到第 2 位：稍后继续，不会重新发送已确认的文章。</translation>
     </message>
     <message>
         <source>Refused (%1).</source>
@@ -9621,6 +9605,126 @@ Its config file under &lt;configDir&gt;/vpn/ and its credentials in the keychain
         <source>%1: nothing was opened.</source>
         <translation>%1：未打开任何内容。</translation>
     </message>
+    <message>
+        <source>Cancel “Post now”</source>
+        <translation>取消“立即发布”</translation>
+    </message>
+    <message>
+        <source>That “Post now” was over meanwhile: nothing was cancelled.</source>
+        <translation>该“立即发布”在此期间已结束：未取消任何内容。</translation>
+    </message>
+    <message>
+        <source>Remove “%1” from the queue?</source>
+        <translation>从队列中移除“%1”？</translation>
+    </message>
+    <message>
+        <source>Remove %1 posts from the queue?</source>
+        <translation>从队列中移除 %1 个发布？</translation>
+    </message>
+    <message>
+        <source>Remove</source>
+        <translation>移除</translation>
+    </message>
+    <message>
+        <source>Sending “%1” stops.</source>
+        <translation>“%1”的发送将停止。</translation>
+    </message>
+    <message>
+        <source>Preparing “%1” stops.</source>
+        <translation>“%1”的准备将停止。</translation>
+    </message>
+    <message>
+        <source>at least %1</source>
+        <translation>至少 %1</translation>
+    </message>
+    <message>
+        <source>size unknown</source>
+        <translation>大小未知</translation>
+    </message>
+    <message>
+        <source>Archives kept for the resume: %1</source>
+        <translation>为续传保留的压缩包：%1</translation>
+    </message>
+    <message>
+        <source>Archives kept (Keep Archives): %1</source>
+        <translation>保留的压缩包（“保留压缩包”）：%1</translation>
+    </message>
+    <message>
+        <source>Upload progress of “%1”: %2 %</source>
+        <translation>“%1”的发送进度：%2 %</translation>
+    </message>
+    <message>
+        <source>What removing them does changed meanwhile: nothing was done.</source>
+        <translation>移除它们的影响在此期间已改变：未执行任何操作。</translation>
+    </message>
+    <message>
+        <source>Archives to delete, if still recognized as ngPost&apos;s: %1</source>
+        <translation>待删除的压缩包（若 ngPost 仍能确认属于自己）：%1</translation>
+    </message>
+    <message>
+        <source>“%1” keeps its confirmed articles: resumed later, it does not send them again (History › Resume, while its files are unchanged).</source>
+        <translation>“%1”保留已确认的文章：稍后续传时不会重新发送（“历史记录 › 续传”，前提是其文件未更改）。</translation>
+    </message>
+    <message>
+        <source>Posts that keep their confirmed articles, never sent again on a resume (History › Resume, while their files are unchanged): %1</source>
+        <translation>保留已确认文章的发布，续传时不会重新发送（“历史记录 › 续传”，前提是其文件未更改）：%1</translation>
+    </message>
+    <message>
+        <source>The queue is paused: the switch waits for it to resume.</source>
+        <translation>队列已暂停：切换将等待队列恢复。</translation>
+    </message>
+    <message>
+        <source>“Post now” cancelled: the post being sent keeps its place.</source>
+        <translation>已取消“立即发布”：正在发送的发布保持其位置。</translation>
+    </message>
+    <message>
+        <source>“%1” goes right after the post being sent. When the switch comes, “%2” is set aside and comes back in 2nd place: it resumes later without sending its confirmed articles again.</source>
+        <translation>“%1”将排在正在发送的发布之后。切换时，“%2”会被暂时搁置并回到第 2 位：稍后继续，不会重新发送已确认的文章。</translation>
+    </message>
+    <message>
+        <source>“%1” is prepared first: the switch waits until it is ready.</source>
+        <translation>“%1”会先进行准备：切换会等到它准备就绪。</translation>
+    </message>
+    <message>
+        <source>If there is room for “%1”, the preparation of “%2” stops for it and starts over later.</source>
+        <translation>若有空间容纳“%1”，“%2”的准备将为其停止，稍后重新开始。</translation>
+    </message>
+    <message>
+        <source>“%1” resumes a post: if all its articles are already confirmed, no switch comes: ngPost tries to write its NZB from its history beside the post being sent, which is not set aside.</source>
+        <translation>“%1”是续传的发布：若其所有文章均已确认，则不会切换：ngPost 将尝试根据历史记录在正在发送的发布旁边写入其 NZB，后者不会被搁置。</translation>
+    </message>
+    <message>
+        <source>Another post waits to be posted now: cancel its “Post now” first</source>
+        <translation>另一个发布正等待立即发布：请先取消其“立即发布”</translation>
+    </message>
+    <message>
+        <source>The switch to the post to post now is in progress.</source>
+        <translation>正在切换到要立即发布的发布。</translation>
+    </message>
+    <message>
+        <source>The VPN is off now.</source>
+        <translation>VPN 当前已关闭。</translation>
+    </message>
+    <message>
+        <source>The VPN cannot be used now (%1).</source>
+        <translation>VPN 当前无法使用（%1）。</translation>
+    </message>
+    <message>
+        <source>The VPN is ready now.</source>
+        <translation>VPN 当前已就绪。</translation>
+    </message>
+    <message>
+        <source>The VPN is not ready now.</source>
+        <translation>VPN 当前尚未就绪。</translation>
+    </message>
+    <message>
+        <source>When the switch comes, ngPost checks the VPN again: if one is required then and cannot be used, “%1” stays in 2nd place, where it may be prepared, and the post being sent keeps its place; otherwise, the VPN may be waited for or started before “%1” is sent.</source>
+        <translation>切换时，ngPost 会再次检查 VPN：若届时需要 VPN 但无法使用，“%1”将留在第 2 位（可能在此进行准备），正在发送的发布保留其位置；否则，可能会先等待或启动 VPN，然后再发送“%1”。</translation>
+    </message>
+    <message>
+        <source>No VPN is required now.</source>
+        <translation>当前不需要 VPN。</translation>
+    </message>
 </context>
 <context>
     <name>QueueTableModel</name>
@@ -9631,10 +9735,6 @@ Its config file under &lt;configDir&gt;/vpn/ and its credentials in the keychain
     <message>
         <source>%1 %2 %</source>
         <translation>%1 %2 %</translation>
-    </message>
-    <message>
-        <source>%1 · posts as soon as ready</source>
-        <translation>%1 · 准备好后立即发布</translation>
     </message>
     <message>
         <source>A source file is missing or changed</source>
@@ -9839,6 +9939,26 @@ Its config file under &lt;configDir&gt;/vpn/ and its credentials in the keychain
     <message>
         <source>Its archiver arguments are to be entered again</source>
         <translation>需要重新输入其压缩工具参数</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>取消</translation>
+    </message>
+    <message>
+        <source>Post now: the post being sent is set aside…</source>
+        <translation>立即发布：正在发送的发布被暂放一旁…</translation>
+    </message>
+    <message>
+        <source>Post now: waits for the queue to resume</source>
+        <translation>立即发布：等待队列恢复</translation>
+    </message>
+    <message>
+        <source>Post now: waiting to take over from the post being sent</source>
+        <translation>立即发布：等待接替正在发送的发布</translation>
+    </message>
+    <message>
+        <source>Cancel “Post now”: the post being sent keeps its place</source>
+        <translation>取消“立即发布”：正在发送的发布保持其位置</translation>
     </message>
 </context>
 <context>

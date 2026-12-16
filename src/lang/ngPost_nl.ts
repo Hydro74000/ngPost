@@ -5060,10 +5060,6 @@ Eén ding verandert wel voor zo&apos;n script: het oude configuratiebestand heef
         <translation>De post die wordt verzonden, wordt onderbroken voor %1; daarna wordt de VPN gestart die hij nodig heeft.</translation>
     </message>
     <message>
-        <source>%1 is not posted now, the post being sent goes on: %2</source>
-        <translation>%1 wordt nu niet verzonden, de post die wordt verzonden gaat door: %2</translation>
-    </message>
-    <message>
         <source>The %1 restored posts are set aside: kept, they run only once taken up again.</source>
         <translation>De %1 herstelde posts zijn apart gezet: bewaard, ze lopen pas zodra ze weer worden opgepakt.</translation>
     </message>
@@ -5110,6 +5106,10 @@ Eén ding verandert wel voor zo&apos;n script: het oude configuratiebestand heef
     <message>
         <source>%1 is no longer there: the changes are not saved</source>
         <translation>%1 is er niet meer: de wijzigingen worden niet opgeslagen</translation>
+    </message>
+    <message>
+        <source>%1 is not posted now, the post being sent keeps its place: %2</source>
+        <translation>%1 wordt nu niet verzonden, de post die wordt verzonden behoudt zijn plaats: %2</translation>
     </message>
 </context>
 <context>
@@ -9230,10 +9230,6 @@ Zijn configuratiebestand onder &lt;configDir&gt;/vpn/ en zijn inloggegevens in d
         <translation>Posts: %1 (%2 gepauzeerd, %3 geblokkeerd) · %4 resterend · tijdelijke bestanden: %5</translation>
     </message>
     <message>
-        <source>, which keeps sending while it is prepared</source>
-        <translation>, die tijdens de voorbereiding blijft verzenden</translation>
-    </message>
-    <message>
         <source>Add files…</source>
         <translation>Bestanden toevoegen…</translation>
     </message>
@@ -9318,10 +9314,6 @@ Zijn configuratiebestand onder &lt;configDir&gt;/vpn/ en zijn inloggegevens in d
         <translation>Hervatten</translation>
     </message>
     <message>
-        <source>Remove the selected posts from the queue (%1)? Posts already started stay resumable from History › Resume; archives are kept or deleted according to Keep Archives.</source>
-        <translation>De geselecteerde posts uit de wachtrij verwijderen (%1)? Reeds begonnen posts blijven hervatbaar via Geschiedenis › Hervattingen; archieven worden bewaard of verwijderd volgens Behoud archieven.</translation>
-    </message>
-    <message>
         <source>Remove from queue</source>
         <translation>Uit de wachtrij verwijderen</translation>
     </message>
@@ -9348,14 +9340,6 @@ Zijn configuratiebestand onder &lt;configDir&gt;/vpn/ en zijn inloggegevens in d
     <message>
         <source>The queue changed meanwhile: check the new order and try again.</source>
         <translation>De wachtrij is intussen gewijzigd: controleer de nieuwe volgorde en probeer het opnieuw.</translation>
-    </message>
-    <message>
-        <source>The switch to that post is in progress.</source>
-        <translation>De overstap naar die post is bezig.</translation>
-    </message>
-    <message>
-        <source>“%1” goes right after the post being sent%2. Then “%3” is set aside and comes back in 2nd place: it resumes later without sending its confirmed articles again.</source>
-        <translation>‘%1’ komt direct na de post die wordt verzonden%2. Daarna wordt ‘%3’ opzijgezet en komt op de 2e plaats: hij wordt later hervat zonder zijn bevestigde artikelen opnieuw te verzenden.</translation>
     </message>
     <message>
         <source>Refused (%1).</source>
@@ -9625,6 +9609,126 @@ Zijn configuratiebestand onder &lt;configDir&gt;/vpn/ en zijn inloggegevens in d
         <source>%1: nothing was opened.</source>
         <translation>%1: er is niets geopend.</translation>
     </message>
+    <message>
+        <source>Cancel “Post now”</source>
+        <translation>‘Nu plaatsen’ annuleren</translation>
+    </message>
+    <message>
+        <source>That “Post now” was over meanwhile: nothing was cancelled.</source>
+        <translation>Die ‘Nu plaatsen’ was intussen voorbij: er is niets geannuleerd.</translation>
+    </message>
+    <message>
+        <source>Remove “%1” from the queue?</source>
+        <translation>‘%1’ uit de wachtrij verwijderen?</translation>
+    </message>
+    <message>
+        <source>Remove %1 posts from the queue?</source>
+        <translation>%1 posts uit de wachtrij verwijderen?</translation>
+    </message>
+    <message>
+        <source>Remove</source>
+        <translation>Verwijderen</translation>
+    </message>
+    <message>
+        <source>Sending “%1” stops.</source>
+        <translation>Het verzenden van ‘%1’ stopt.</translation>
+    </message>
+    <message>
+        <source>Preparing “%1” stops.</source>
+        <translation>De voorbereiding van ‘%1’ stopt.</translation>
+    </message>
+    <message>
+        <source>at least %1</source>
+        <translation>minstens %1</translation>
+    </message>
+    <message>
+        <source>size unknown</source>
+        <translation>grootte onbekend</translation>
+    </message>
+    <message>
+        <source>Archives kept for the resume: %1</source>
+        <translation>Voor de hervatting bewaarde archieven: %1</translation>
+    </message>
+    <message>
+        <source>Archives kept (Keep Archives): %1</source>
+        <translation>Bewaarde archieven (Behoud archieven): %1</translation>
+    </message>
+    <message>
+        <source>Upload progress of “%1”: %2 %</source>
+        <translation>Voortgang van het verzenden van ‘%1’: %2 %</translation>
+    </message>
+    <message>
+        <source>What removing them does changed meanwhile: nothing was done.</source>
+        <translation>Wat het verwijderen ervan doet, is intussen veranderd: er is niets gedaan.</translation>
+    </message>
+    <message>
+        <source>Archives to delete, if still recognized as ngPost&apos;s: %1</source>
+        <translation>Te verwijderen archieven, als ngPost ze nog als eigen herkent: %1</translation>
+    </message>
+    <message>
+        <source>“%1” keeps its confirmed articles: resumed later, it does not send them again (History › Resume, while its files are unchanged).</source>
+        <translation>‘%1’ behoudt zijn bevestigde artikelen: later hervat, verzendt hij ze niet opnieuw (Geschiedenis › Hervattingen, zolang zijn bestanden ongewijzigd zijn).</translation>
+    </message>
+    <message>
+        <source>Posts that keep their confirmed articles, never sent again on a resume (History › Resume, while their files are unchanged): %1</source>
+        <translation>Posts die hun bevestigde artikelen behouden, nooit opnieuw verzonden bij hervatten (Geschiedenis › Hervattingen, zolang hun bestanden ongewijzigd zijn): %1</translation>
+    </message>
+    <message>
+        <source>The queue is paused: the switch waits for it to resume.</source>
+        <translation>De wachtrij is gepauzeerd: de wissel wacht tot ze wordt hervat.</translation>
+    </message>
+    <message>
+        <source>“Post now” cancelled: the post being sent keeps its place.</source>
+        <translation>‘Nu plaatsen’ geannuleerd: de post die wordt verzonden behoudt zijn plaats.</translation>
+    </message>
+    <message>
+        <source>“%1” goes right after the post being sent. When the switch comes, “%2” is set aside and comes back in 2nd place: it resumes later without sending its confirmed articles again.</source>
+        <translation>‘%1’ komt direct na de post die wordt verzonden. Bij de wissel wordt ‘%2’ opzijgezet en komt op de 2e plaats: hij wordt later hervat zonder zijn bevestigde artikelen opnieuw te verzenden.</translation>
+    </message>
+    <message>
+        <source>“%1” is prepared first: the switch waits until it is ready.</source>
+        <translation>‘%1’ wordt eerst voorbereid: de wissel wacht tot hij klaar is.</translation>
+    </message>
+    <message>
+        <source>If there is room for “%1”, the preparation of “%2” stops for it and starts over later.</source>
+        <translation>Als er ruimte is voor ‘%1’, stopt de voorbereiding van ‘%2’ ervoor en begint later opnieuw.</translation>
+    </message>
+    <message>
+        <source>“%1” resumes a post: if all its articles are already confirmed, no switch comes: ngPost tries to write its NZB from its history beside the post being sent, which is not set aside.</source>
+        <translation>‘%1’ hervat een post: als al zijn artikelen al bevestigd zijn, komt er geen overstap: ngPost probeert zijn NZB vanuit zijn geschiedenis te schrijven naast de post die wordt verzonden, die niet opzij wordt gezet.</translation>
+    </message>
+    <message>
+        <source>Another post waits to be posted now: cancel its “Post now” first</source>
+        <translation>Een andere post wacht om nu geplaatst te worden: annuleer eerst zijn ‘Nu plaatsen’</translation>
+    </message>
+    <message>
+        <source>The switch to the post to post now is in progress.</source>
+        <translation>De overstap naar de post die nu geplaatst wordt is bezig.</translation>
+    </message>
+    <message>
+        <source>The VPN is off now.</source>
+        <translation>De VPN staat nu uit.</translation>
+    </message>
+    <message>
+        <source>The VPN cannot be used now (%1).</source>
+        <translation>De VPN kan nu niet worden gebruikt (%1).</translation>
+    </message>
+    <message>
+        <source>The VPN is ready now.</source>
+        <translation>De VPN is nu gereed.</translation>
+    </message>
+    <message>
+        <source>The VPN is not ready now.</source>
+        <translation>De VPN is nu niet gereed.</translation>
+    </message>
+    <message>
+        <source>When the switch comes, ngPost checks the VPN again: if one is required then and cannot be used, “%1” stays in 2nd place, where it may be prepared, and the post being sent keeps its place; otherwise, the VPN may be waited for or started before “%1” is sent.</source>
+        <translation>Bij de wissel controleert ngPost de VPN opnieuw: is hij dan vereist en niet bruikbaar, dan blijft ‘%1’ op de 2e plaats, waar hij kan worden voorbereid, en behoudt de post die wordt verzonden zijn plaats; anders kan op de VPN worden gewacht of kan hij worden gestart voordat ‘%1’ wordt verzonden.</translation>
+    </message>
+    <message>
+        <source>No VPN is required now.</source>
+        <translation>Er is nu geen VPN vereist.</translation>
+    </message>
 </context>
 <context>
     <name>QueueTableModel</name>
@@ -9635,10 +9739,6 @@ Zijn configuratiebestand onder &lt;configDir&gt;/vpn/ en zijn inloggegevens in d
     <message>
         <source>%1 %2 %</source>
         <translation>%1 %2 %</translation>
-    </message>
-    <message>
-        <source>%1 · posts as soon as ready</source>
-        <translation>%1 · start zodra klaar</translation>
     </message>
     <message>
         <source>A source file is missing or changed</source>
@@ -9843,6 +9943,26 @@ Zijn configuratiebestand onder &lt;configDir&gt;/vpn/ en zijn inloggegevens in d
     <message>
         <source>Its archiver arguments are to be entered again</source>
         <translation>Zijn archiveerderargumenten moeten opnieuw worden ingevoerd</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Annuleren</translation>
+    </message>
+    <message>
+        <source>Post now: the post being sent is set aside…</source>
+        <translation>Nu plaatsen: de post die wordt verzonden wordt opzijgezet…</translation>
+    </message>
+    <message>
+        <source>Post now: waits for the queue to resume</source>
+        <translation>Nu plaatsen: wacht tot de wachtrij wordt hervat</translation>
+    </message>
+    <message>
+        <source>Post now: waiting to take over from the post being sent</source>
+        <translation>Nu plaatsen: wacht om de post die wordt verzonden af te lossen</translation>
+    </message>
+    <message>
+        <source>Cancel “Post now”: the post being sent keeps its place</source>
+        <translation>‘Nu plaatsen’ annuleren: de post die wordt verzonden behoudt zijn plaats</translation>
     </message>
 </context>
 <context>

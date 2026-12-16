@@ -76,6 +76,21 @@ void MainWindow::_initEngineQueuePanel()
                 &StartupTabWidget::tabsChanged,
                 _queuePanel,
                 &QueuePanel::refreshActions);
+        // What the VPN does to a "post now", said by its question (158 Q3).
+        _queuePanel->setPostNowVpn([this](QString *why) {
+            using Effect = NgPost::PostNowVpn::Effect;
+            const NgPost::PostNowVpn vpn = _ngPost->postNowVpn();
+            *why = vpn.why;
+            switch (vpn.effect) {
+            case Effect::StartsTunnel: return QueuePanel::VpnEffect::StartsTunnel;
+            case Effect::Waits: return QueuePanel::VpnEffect::Waits;
+            case Effect::Blocked: return QueuePanel::VpnEffect::Blocked;
+            case Effect::Ready: return QueuePanel::VpnEffect::Ready;
+            case Effect::NotRequired: return QueuePanel::VpnEffect::NotRequired;
+            case Effect::None: break;
+            }
+            return QueuePanel::VpnEffect::None;
+        });
         // A post that leaves the queue: its tab out of the bar comes back as
         // a draft, or goes with it once sent.
         connect(_ngPost->postQueue(), &queue::PostQueue::entryRemoved, this, [this](qint64 postId) {

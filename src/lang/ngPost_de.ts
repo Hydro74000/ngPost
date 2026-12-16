@@ -5056,10 +5056,6 @@ Ihre aktive Konfigurationsdatei ist:
         <translation>Der gerade gesendete Post wird für %1 unterbrochen, dann wird das VPN gestartet, das er benötigt.</translation>
     </message>
     <message>
-        <source>%1 is not posted now, the post being sent goes on: %2</source>
-        <translation>%1 wird nicht jetzt gesendet, der gerade gesendete Post läuft weiter: %2</translation>
-    </message>
-    <message>
         <source>The %1 restored posts are set aside: kept, they run only once taken up again.</source>
         <translation>Die %1 wiederhergestellten Posts sind zurückgestellt: Sie bleiben erhalten und laufen erst, wenn sie wieder aufgenommen werden.</translation>
     </message>
@@ -5106,6 +5102,10 @@ Ihre aktive Konfigurationsdatei ist:
     <message>
         <source>%1 is no longer there: the changes are not saved</source>
         <translation>%1 ist nicht mehr vorhanden: die Änderungen werden nicht gespeichert</translation>
+    </message>
+    <message>
+        <source>%1 is not posted now, the post being sent keeps its place: %2</source>
+        <translation>%1 wird nicht jetzt gesendet, der gerade gesendete Post behält seinen Platz: %2</translation>
     </message>
 </context>
 <context>
@@ -9225,10 +9225,6 @@ Seine Konfigurationsdatei unter &lt;configDir&gt;/vpn/ und seine Zugangsdaten im
         <translation>Posts: %1 (%2 angehalten, %3 blockiert) · %4 verbleibend · temporäre Dateien: %5</translation>
     </message>
     <message>
-        <source>, which keeps sending while it is prepared</source>
-        <translation>, der während der Vorbereitung weiter sendet</translation>
-    </message>
-    <message>
         <source>Add files…</source>
         <translation>Dateien hinzufügen…</translation>
     </message>
@@ -9313,10 +9309,6 @@ Seine Konfigurationsdatei unter &lt;configDir&gt;/vpn/ und seine Zugangsdaten im
         <translation>Fortsetzen</translation>
     </message>
     <message>
-        <source>Remove the selected posts from the queue (%1)? Posts already started stay resumable from History › Resume; archives are kept or deleted according to Keep Archives.</source>
-        <translation>Die ausgewählten Posts aus der Warteschlange entfernen (%1)? Bereits begonnene Posts bleiben unter Verlauf › Fortsetzungen fortsetzbar; Archive werden gemäß „Archive behalten“ behalten oder gelöscht.</translation>
-    </message>
-    <message>
         <source>Remove from queue</source>
         <translation>Aus der Warteschlange entfernen</translation>
     </message>
@@ -9343,14 +9335,6 @@ Seine Konfigurationsdatei unter &lt;configDir&gt;/vpn/ und seine Zugangsdaten im
     <message>
         <source>The queue changed meanwhile: check the new order and try again.</source>
         <translation>Die Warteschlange hat sich inzwischen geändert: Prüfen Sie die neue Reihenfolge und versuchen Sie es erneut.</translation>
-    </message>
-    <message>
-        <source>The switch to that post is in progress.</source>
-        <translation>Der Wechsel zu diesem Post läuft.</translation>
-    </message>
-    <message>
-        <source>“%1” goes right after the post being sent%2. Then “%3” is set aside and comes back in 2nd place: it resumes later without sending its confirmed articles again.</source>
-        <translation>„%1“ kommt direkt nach dem gerade gesendeten Post%2. Danach wird „%3“ zurückgestellt und kommt auf Platz 2: Er wird später fortgesetzt, ohne seine bestätigten Artikel erneut zu senden.</translation>
     </message>
     <message>
         <source>Refused (%1).</source>
@@ -9620,6 +9604,126 @@ Seine Konfigurationsdatei unter &lt;configDir&gt;/vpn/ und seine Zugangsdaten im
         <source>%1: nothing was opened.</source>
         <translation>%1: Es wurde nichts geöffnet.</translation>
     </message>
+    <message>
+        <source>Cancel “Post now”</source>
+        <translation>„Jetzt posten“ abbrechen</translation>
+    </message>
+    <message>
+        <source>That “Post now” was over meanwhile: nothing was cancelled.</source>
+        <translation>Dieses „Jetzt posten“ war inzwischen beendet: Nichts wurde abgebrochen.</translation>
+    </message>
+    <message>
+        <source>Remove “%1” from the queue?</source>
+        <translation>„%1“ aus der Warteschlange entfernen?</translation>
+    </message>
+    <message>
+        <source>Remove %1 posts from the queue?</source>
+        <translation>%1 Posts aus der Warteschlange entfernen?</translation>
+    </message>
+    <message>
+        <source>Remove</source>
+        <translation>Entfernen</translation>
+    </message>
+    <message>
+        <source>Sending “%1” stops.</source>
+        <translation>Das Senden von „%1“ wird beendet.</translation>
+    </message>
+    <message>
+        <source>Preparing “%1” stops.</source>
+        <translation>Die Vorbereitung von „%1“ wird beendet.</translation>
+    </message>
+    <message>
+        <source>at least %1</source>
+        <translation>mindestens %1</translation>
+    </message>
+    <message>
+        <source>size unknown</source>
+        <translation>Größe unbekannt</translation>
+    </message>
+    <message>
+        <source>Archives kept for the resume: %1</source>
+        <translation>Für die Fortsetzung behaltene Archive: %1</translation>
+    </message>
+    <message>
+        <source>Archives kept (Keep Archives): %1</source>
+        <translation>Behaltene Archive („Archive behalten“): %1</translation>
+    </message>
+    <message>
+        <source>Upload progress of “%1”: %2 %</source>
+        <translation>Sendefortschritt von „%1“: %2 %</translation>
+    </message>
+    <message>
+        <source>What removing them does changed meanwhile: nothing was done.</source>
+        <translation>Was ihr Entfernen bewirkt, hat sich inzwischen geändert: Es wurde nichts getan.</translation>
+    </message>
+    <message>
+        <source>Archives to delete, if still recognized as ngPost&apos;s: %1</source>
+        <translation>Zu löschende Archive, sofern ngPost sie noch als eigene erkennt: %1</translation>
+    </message>
+    <message>
+        <source>“%1” keeps its confirmed articles: resumed later, it does not send them again (History › Resume, while its files are unchanged).</source>
+        <translation>„%1“ behält seine bestätigten Artikel: Später fortgesetzt, sendet er sie nicht erneut (Verlauf › Fortsetzungen, solange seine Dateien unverändert sind).</translation>
+    </message>
+    <message>
+        <source>Posts that keep their confirmed articles, never sent again on a resume (History › Resume, while their files are unchanged): %1</source>
+        <translation>Posts, die ihre bestätigten Artikel behalten, bei einer Fortsetzung nie erneut gesendet (Verlauf › Fortsetzungen, solange ihre Dateien unverändert sind): %1</translation>
+    </message>
+    <message>
+        <source>The queue is paused: the switch waits for it to resume.</source>
+        <translation>Die Warteschlange ist pausiert: Der Wechsel wartet auf ihre Fortsetzung.</translation>
+    </message>
+    <message>
+        <source>“Post now” cancelled: the post being sent keeps its place.</source>
+        <translation>„Jetzt posten“ abgebrochen: Der gerade gesendete Post behält seinen Platz.</translation>
+    </message>
+    <message>
+        <source>“%1” goes right after the post being sent. When the switch comes, “%2” is set aside and comes back in 2nd place: it resumes later without sending its confirmed articles again.</source>
+        <translation>„%1“ kommt direkt nach dem gerade gesendeten Post. Beim Wechsel wird „%2“ zurückgestellt und kommt auf Platz 2: Er wird später fortgesetzt, ohne seine bestätigten Artikel erneut zu senden.</translation>
+    </message>
+    <message>
+        <source>“%1” is prepared first: the switch waits until it is ready.</source>
+        <translation>„%1“ wird zuerst vorbereitet: Der Wechsel wartet, bis er bereit ist.</translation>
+    </message>
+    <message>
+        <source>If there is room for “%1”, the preparation of “%2” stops for it and starts over later.</source>
+        <translation>Ist Platz für „%1“, wird die Vorbereitung von „%2“ dafür abgebrochen und beginnt später von vorn.</translation>
+    </message>
+    <message>
+        <source>“%1” resumes a post: if all its articles are already confirmed, no switch comes: ngPost tries to write its NZB from its history beside the post being sent, which is not set aside.</source>
+        <translation>„%1“ setzt einen Post fort: Sind alle seine Artikel bereits bestätigt, findet kein Wechsel statt: ngPost versucht, seine NZB aus seinem Verlauf neben dem gerade gesendeten Post zu schreiben, der nicht zurückgestellt wird.</translation>
+    </message>
+    <message>
+        <source>Another post waits to be posted now: cancel its “Post now” first</source>
+        <translation>Ein anderer Post wartet darauf, jetzt gepostet zu werden: Brechen Sie zuerst sein „Jetzt posten“ ab</translation>
+    </message>
+    <message>
+        <source>The switch to the post to post now is in progress.</source>
+        <translation>Der Wechsel zum sofort zu postenden Post läuft.</translation>
+    </message>
+    <message>
+        <source>The VPN is off now.</source>
+        <translation>Das VPN ist derzeit aus.</translation>
+    </message>
+    <message>
+        <source>The VPN cannot be used now (%1).</source>
+        <translation>Das VPN ist derzeit nicht nutzbar (%1).</translation>
+    </message>
+    <message>
+        <source>The VPN is ready now.</source>
+        <translation>Das VPN ist derzeit bereit.</translation>
+    </message>
+    <message>
+        <source>The VPN is not ready now.</source>
+        <translation>Das VPN ist derzeit nicht bereit.</translation>
+    </message>
+    <message>
+        <source>When the switch comes, ngPost checks the VPN again: if one is required then and cannot be used, “%1” stays in 2nd place, where it may be prepared, and the post being sent keeps its place; otherwise, the VPN may be waited for or started before “%1” is sent.</source>
+        <translation>Beim Wechsel prüft ngPost das VPN erneut: Ist es dann erforderlich und nicht nutzbar, bleibt „%1“ auf Platz 2, wo es vorbereitet werden kann, und der gerade gesendete Post behält seinen Platz; andernfalls kann auf das VPN gewartet oder es gestartet werden, bevor „%1“ gesendet wird.</translation>
+    </message>
+    <message>
+        <source>No VPN is required now.</source>
+        <translation>Derzeit ist kein VPN erforderlich.</translation>
+    </message>
 </context>
 <context>
     <name>QueueTableModel</name>
@@ -9630,10 +9734,6 @@ Seine Konfigurationsdatei unter &lt;configDir&gt;/vpn/ und seine Zugangsdaten im
     <message>
         <source>%1 %2 %</source>
         <translation>%1 %2 %</translation>
-    </message>
-    <message>
-        <source>%1 · posts as soon as ready</source>
-        <translation>%1 · startet, sobald bereit</translation>
     </message>
     <message>
         <source>A source file is missing or changed</source>
@@ -9838,6 +9938,26 @@ Seine Konfigurationsdatei unter &lt;configDir&gt;/vpn/ und seine Zugangsdaten im
     <message>
         <source>Its archiver arguments are to be entered again</source>
         <translation>Seine Archivierer-Argumente müssen neu eingegeben werden</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Abbrechen</translation>
+    </message>
+    <message>
+        <source>Post now: the post being sent is set aside…</source>
+        <translation>Jetzt posten: Der gerade gesendete Post wird zurückgestellt…</translation>
+    </message>
+    <message>
+        <source>Post now: waits for the queue to resume</source>
+        <translation>Jetzt posten: wartet auf die Fortsetzung der Warteschlange</translation>
+    </message>
+    <message>
+        <source>Post now: waiting to take over from the post being sent</source>
+        <translation>Jetzt posten: wartet darauf, den gerade gesendeten Post abzulösen</translation>
+    </message>
+    <message>
+        <source>Cancel “Post now”: the post being sent keeps its place</source>
+        <translation>„Jetzt posten“ abbrechen: Der gerade gesendete Post behält seinen Platz</translation>
     </message>
 </context>
 <context>

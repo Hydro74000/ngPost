@@ -72,6 +72,20 @@ public:
     //! Whether a post's own tab is in the bar: "Open" is then "Go to tab"
     //! (sequence 100.6). Asked whenever the commands are updated.
     void setTabShown(std::function<bool(qint64)> shown);
+    //! What the VPN does to a "post now", said by its question (review 158 Q3).
+    enum class VpnEffect {
+        None, //!< no VPN needed
+        StartsTunnel,
+        Waits,
+        Blocked,
+        Ready,      //!< needed and ready now, checked again at the switch (175.1)
+        NotRequired //!< not needed now, but switched on for every post (177.1)
+    };
+    //! Asked when that question opens; @p why says what blocks it.
+    void setPostNowVpn(std::function<VpnEffect(QString *why)> probe)
+    {
+        _postNowVpn = std::move(probe);
+    }
     //! Selects the rows of these posts (tests, "show in queue").
     void selectPosts(const QList<qint64> &postIds);
     QList<qint64> selectedPostIds() const;
@@ -136,6 +150,8 @@ private:
     void buildFilters();
     void buildLotBar();
     void wireFolding();
+    //! The "Cancel" link on the row a "post now" waits for (review 158 Q5).
+    void wireCancelLinks();
     void showDomain(queue::Domain domain);
     void updateDomains();
     //! This session's posts in the table: no other list over it.
@@ -187,12 +203,38 @@ private:
         queue::QueueView seen;
         //! Each one's stage then: what a command does to it depends on it.
         QHash<qint64, QPair<queue::Lifecycle, QString>> stages;
+        //! The "post now" pending on its one post, as shown: Post now then
+        //! cancels that one, whatever comes meanwhile (review 158).
+        QString intentId;
     };
     Targets targets() const;
     Targets captured(const QList<qint64> &ids) const; //!< as shown now
     //! Still at the stage they were shown at; said and false otherwise (102.1).
     bool stillAsShown(const Targets &on);
+    //! Still shown: neither folded nor filtered out meanwhile; said and false
+    //! otherwise.
+    bool stillInView(qint64 postId);
     void postNow(const Targets &on);
+    //! What its question says: the switch, promised only as far as the VPN
+    //! lets it be, then the progress of the post set aside and what the VPN
+    //! does (reviews 158, 165.3).
+    struct PostNowQuestion
+    {
+        QString text;
+        QStringList facts;
+    };
+    PostNowQuestion postNowQuestion(const queue::QueueEntry &target,
+                                    const queue::QueueEntry &active) const;
+    //! What the VPN does to the switch to @p target, a fact of that question.
+    QString vpnFact(VpnEffect vpn, const QString &why, const queue::QueueEntry &target) const;
+    qint64 preparationStoppedFor(const queue::QueueEntry &target) const;
+    //! True once cancelled.
+    bool cancelPostNow(const Targets &on);
+    //! What removing them does, as the queue holds it now: what stops, what
+    //! stays resumable, what becomes of their archives (review 158).
+    QStringList removalFacts(const QList<qint64> &ids) const;
+    //! Asks, saying @p facts (removalFacts()).
+    bool confirmRemoval(const QList<qint64> &ids, QStringList facts);
     void openNzbFolder(const Targets &on);
     void moveBy(int delta);
     void moveTo(const QList<qint64> &ids, int targetRow, const queue::QueueView &seen);
@@ -215,6 +257,7 @@ private:
     QHash<Command, QKeySequence> _keys; //!< as their tooltips say them
     QAction *_activate = nullptr;       //!< Enter and the keypad's Enter
     std::function<bool(qint64)> _tabShown;
+    std::function<VpnEffect(QString *)> _postNowVpn;
     QSet<Command> _unavailable;
     std::function<std::shared_ptr<void>()> _guard;
     QHash<int, QToolButton *> _originButtons; //!< by origin, -1 for all of them
@@ -235,7 +278,10 @@ private:
     QHash<qint64, Fold> _folds;  //!< by the post whose row sums them up
     QSet<qint64> _folded;        //!< every post of a fold but its summary's
     QSet<qint64> _unfolded;      //!< posts of runs the user showed: they stay shown
-    QDeadlineTimer _unfoldClick; //!< a click just unfolded: its double click opens nothing
+    //! A click just unfolded a run or cancelled a "post now": its double
+    //! click opens nothing.
+    QDeadlineTimer _clickActed;
+    QString _linkCancelled; //!< the "post now" its row's link cancelled last
     //! Posts hidden while selected: never selected again, nor targets, before
     //! the user's next fresh gesture in the table (reviews 120.1, 121.1).
     QSet<qint64> _dropped;

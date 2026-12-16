@@ -17,7 +17,9 @@
 #include <QAbstractTableModel>
 #include <QHash>
 #include <QList>
+#include <QSet>
 #include <QMimeData>
+#include <QPointer>
 
 #include <utility>
 
@@ -59,6 +61,8 @@ public:
         int percent = -1;
         qint64 bytesPerSecond = 0;
         queue::PrepStep step = queue::PrepStep::Compress;
+        bool transfer = false; //!< the percentage is the upload's, not a step's
+        QString runId;         //!< the attempt measured
     };
 
     QueueTableModel(queue::PostQueue *queue,
@@ -92,6 +96,19 @@ public:
     qint64 postIdAt(int row) const;
     int rowOf(qint64 postId) const;
     Live live(qint64 postId) const { return _live.value(postId); }
+    //! The upload percentage measured for @p entry's attempt; -1 when none
+    //! was, or only for an earlier one (review 158).
+    int transferPercent(const queue::QueueEntry &entry) const;
+    //! Its transfer manifest is engaged: an earlier attempt engaged it, or
+    //! this one did, told or not yet. Stopped or removed, it stays resumable
+    //! from the history (reviews 158, 164.1).
+    bool resumable(const queue::QueueEntry &entry) const
+    {
+        return entry.transferManifestEngaged || _startedRuns.contains(entry.runId)
+            || (_executor && _executor->transferManifestEngaged(entry.postId, entry.runId));
+    }
+    //! The "post now" the rows show, null outside this session (review 158).
+    const queue::PostNowIntent &shownIntent() const { return _intent; }
     queue::PostQueue *queue() const { return _queue; }
     //! Drag and drop reorders only when nothing is filtered out.
     void setReorderEnabled(bool enabled) { _reorderEnabled = enabled; }
@@ -106,7 +123,12 @@ public:
     //! they tell nothing more (lot C7a.2).
     static QString blockDetail(const queue::BlockReason &reason);
     static QString sizeText(qint64 bytes);
+    //! The link that cancels a pending "post now", on its row, and its tooltip.
+    static QString cancelLinkText() { return tr("Cancel"); }
+    static QString cancelLinkTip();
     QString detailText(const queue::QueueEntry &entry) const;
+    //! What the target of a pending "post now" waits for (review 158 Q5).
+    QString postNowText(const queue::QueueEntry &entry) const;
 
 public slots:
     void refresh();
@@ -128,11 +150,17 @@ private:
     void removeRowsGone(const QSet<qint64> &kept);
     void reorderRowsKept(const QList<queue::QueueEntry> &next);
     void insertRowsNew(const QList<queue::QueueEntry> &next);
+    //! The intent and the pause, as the rows show them.
+    void takeQueueState();
 
     queue::PostQueue *_queue;
     QList<queue::QueueEntry> _rows;
     queue::QueueView _view;
     QHash<qint64, Live> _live;
+    QSet<QString> _startedRuns;               //!< attempts whose transfer really started
+    QPointer<queue::QueueExecutor> _executor; //!< asked what its transfers engaged
+    queue::PostNowIntent _intent;
+    bool _paused = false;
     queue::Domain _domain = queue::Domain::Session;
     bool _refreshScheduled = false;
     bool _reorderEnabled = true;

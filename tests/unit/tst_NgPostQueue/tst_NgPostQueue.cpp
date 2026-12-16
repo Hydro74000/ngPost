@@ -12,6 +12,7 @@
 #include "FakeTools.h"
 #include "MockNntpServer.h"
 #include "NgPost.h"
+#include "vpn/VpnManager.h"
 #include "PostingJob.h"
 #include "PostingJobOptionsCodec.h"
 #include "queue/QueueEntry.h"
@@ -2654,9 +2655,18 @@ private slots:
         QVERIFY(sending.accepted && target.accepted);
         queue::PostQueue *queue = env.ngPost->postQueue();
         QTRY_VERIFY_WITH_TIMEOUT(env.mock.receivedArticles().size() > 5, 20000);
+        // No VPN needed: nothing said of it (175.1).
+        QCOMPARE(env.ngPost->postNowVpn().effect, NgPost::PostNowVpn::Effect::None);
+        // Switched on for every post, but unusable here: not required now,
+        // and said as such (177.1).
+        env.ngPost->vpnManager()->setAutoConnect(true);
+        QCOMPARE(env.ngPost->postNowVpn().effect, NgPost::PostNowVpn::Effect::NotRequired);
+        env.ngPost->vpnManager()->setAutoConnect(false);
+        QCOMPARE(env.ngPost->postNowVpn().effect, NgPost::PostNowVpn::Effect::None);
         // Its server now asks for a VPN this machine cannot give.
         QVERIFY(!env.ngPost->nntpServersForTest().isEmpty());
         env.ngPost->nntpServersForTest().first()->useVpn = true;
+        QCOMPARE(env.ngPost->postNowVpn().effect, NgPost::PostNowVpn::Effect::Blocked);
         QSignalSpy dropped(queue, &PostQueue::intentDropped);
         QVERIFY(queue->postNow(target.postId, queue->view()).ok());
         QTRY_COMPARE_WITH_TIMEOUT(dropped.size(), 1, 10000);

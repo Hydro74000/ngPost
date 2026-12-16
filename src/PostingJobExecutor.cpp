@@ -84,6 +84,15 @@ PostingJob *PostingJobExecutor::runtime(qint64 postId) const
     return _runtimes.value(postId).job;
 }
 
+bool PostingJobExecutor::transferManifestEngaged(qint64 postId, const QString &runId) const
+{
+    // Engaged by the job itself, before its postingStarted() reaches anyone
+    // (review 164.1).
+    const auto it = _runtimes.constFind(postId);
+    return it != _runtimes.cend() && it->runId == runId && it->job
+        && it->job->transferManifestEngaged();
+}
+
 
 void PostingJobExecutor::later(std::function<void()> emitter)
 {

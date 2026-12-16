@@ -100,6 +100,12 @@ private slots:
         QCOMPARE(capability(Action::Edit, e).reason,
                  QStringLiteral("recipe_change_invalidates_artifacts"));
         QVERIFY(capability(Action::PostNow, e).allowed);
+        // A set of no size recorded is asked about too (review 158).
+        e.artifacts = { QStringLiteral("s"), 1, 0, 0, QString() };
+        QVERIFY(capability(Action::Remove, e).needsConfirmation);
+        e.artifacts = {};
+        e.retainedSets = { { QStringLiteral("k"), 1, 0, 0, QString() } };
+        QVERIFY(capability(Action::Remove, e).needsConfirmation);
     }
 
     void flagsOnlyRestrict()

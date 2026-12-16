@@ -46,7 +46,9 @@ Capability removeCapability(const QueueEntry &entry)
 {
     if (entry.transferManifestEngaged)
         return Capability::yes(true, QStringLiteral("partial_transfer_kept"));
-    if (entry.retainedBytes() > 0)
+    // Any set, its size unknown too: the question says what becomes of it
+    // (review 158).
+    if (!entry.artifacts.isNull() || !entry.retainedSets.isEmpty())
         return Capability::yes(true, QStringLiteral("archives_kept"));
     return Capability::yes();
 }

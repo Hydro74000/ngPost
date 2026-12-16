@@ -8,6 +8,7 @@
 //========================================================================
 
 #include "QueueTestHelpers.h"
+#include "hmi/QueueItemDelegate.h"
 #include "hmi/QueuePanel.h"
 #include "hmi/QueueTableModel.h"
 #include "queue/FakeQueueExecutor.h"
@@ -21,6 +22,7 @@
 #include <QDateTime>
 #include <QDesktopServices>
 #include <QDir>
+#include <QHelpEvent>
 #include <QLabel>
 #include <QLineEdit>
 #include <QLocale>
@@ -137,6 +139,22 @@ public slots:
     void open(const QUrl &url) { urls << url; }
 };
 
+//! Counts the objects given to what it watches: a drag of rows starts with
+//! the view's QDrag.
+class ChildrenCounter : public QObject
+{
+public:
+    int added = 0;
+
+protected:
+    bool eventFilter(QObject *, QEvent *event) override
+    {
+        if (event->type() == QEvent::ChildAdded)
+            ++added;
+        return false;
+    }
+};
+
 //! The queue's rows without their rank column, for QAbstractItemModelTester.
 class WithoutRank : public QSortFilterProxyModel
 {
@@ -196,6 +214,35 @@ private:
             panel->selectPosts(ids);
         }
         bool enabled(QueuePanel::Command c) const { return panel->action(c)->isEnabled(); }
+        //! The question @p command asks, its text then its facts, answered
+        //! with @p answer; empty when none is asked.
+        QString asked(QueuePanel::Command command,
+                      QMessageBox::StandardButton answer = QMessageBox::Cancel)
+        {
+            QString said;
+            QTimer pick;
+            QObject::connect(&pick, &QTimer::timeout, [this, &said, answer] {
+                auto *box = qobject_cast<QMessageBox *>(QApplication::activeModalWidget());
+                if (!box || !said.isEmpty())
+                    return;
+                said = box->text() + QLatin1Char('\n') + box->informativeText();
+                for (const QLabel *label : box->findChildren<QLabel *>())
+                    if (!label->text().isEmpty() && label->textFormat() != Qt::PlainText)
+                        richLabels << label->text();
+                box->button(answer)->click();
+            });
+            pick.start(5);
+            panel->trigger(command);
+            pick.stop();
+            settle();
+            return said;
+        }
+        QString detail(qint64 id) const
+        {
+            return cell(model()->rowOf(id), QueueTableModel::ProgressColumn);
+        }
+        //! Labels of the questions asked that Qt may read as rich text.
+        QStringList richLabels;
     };
 
 private slots:
@@ -3087,6 +3134,978 @@ private slots:
         QVERIFY(!f.enabled(C::Remove));
         f.panel->trigger(C::OpenNzbFolder);
         QCOMPARE(catcher.urls.size(), 2);
+    }
+
+    //! The removal question says what removing does, as the queue holds it:
+    //! what stops, what stays resumable, what becomes of each set of archives;
+    //! a set of no size recorded is asked about too (review 158).
+    void theRemovalQuestionSaysWhatItDoes()
+    {
+        using C = QueuePanel::Command;
+        Fixture f;
+        PersistedQueueOptions kept = makeOptions(QStringLiteral("kept"), true);
+        kept.job.keepRar = true;
+        const qint64 sent = f.add(QStringLiteral("sent"));
+        const qint64 ready = f.add(QStringLiteral("ready"), true);
+        const qint64 keep = f.queue.submit(kept, Origin::Auto).postIds.value(0);
+        const qint64 unknown = f.add(QStringLiteral("unknown"), true);
+        const qint64 resume = f.add(QStringLiteral("resume"), true);
+        const qint64 prep = f.add(QStringLiteral("prep"), true);
+        const qint64 plain = f.add(QStringLiteral("plain"));
+        const qint64 gib = qint64(1) << 30;
+        const auto set = [](const char *id, qint64 bytes) {
+            return ArtifactSetRef{ QLatin1String(id), 1, 0, bytes, QString() };
+        };
+        QVERIFY(f.queue.engineRecordPrepared(ready, set("s1", gib)));
+        QVERIFY(f.queue.engineRecordPrepared(keep, set("s2", 2 * gib)));
+        QVERIFY(f.queue.engineRecordPrepared(unknown, set("s3", 0)));
+        QVERIFY(f.queue.engineRecordPrepared(resume, set("s4", gib)));
+        QVERIFY(f.queue.engineInterrupt(resume, true, false, true)); // a resume, its set kept
+        QVERIFY(f.queue.engineBeginPreparation(prep, set("s5", 0)));
+        QVERIFY(f.queue.engineActivate(sent));
+        settle();
+        const QString gibText = QueueTableModel::sizeText(gib);
+
+        // Nothing kept, nothing running: removed without a question.
+        f.select({ plain });
+        QVERIFY(f.asked(C::Remove).isEmpty());
+        QVERIFY(!f.queue.find(plain));
+        // Its archives deleted, their size said.
+        f.select({ ready });
+        QString said = f.asked(C::Remove);
+        QVERIFY2(said.startsWith(QStringLiteral("Remove “ready” from the queue?")),
+                 qPrintable(said));
+        QVERIFY2(said.contains(
+                     QStringLiteral("Archives to delete, if still recognized as ngPost's: ")
+                     + gibText),
+                 qPrintable(said));
+        QVERIFY2(!said.contains(QStringLiteral("confirmed articles")), qPrintable(said));
+        // Kept by Keep Archives.
+        f.select({ keep });
+        said = f.asked(C::Remove);
+        QVERIFY2(said.contains(QStringLiteral("Archives kept (Keep Archives): ")
+                               + QueueTableModel::sizeText(2 * gib)),
+                 qPrintable(said));
+        QVERIFY2(!said.contains(QStringLiteral("deleted")), qPrintable(said));
+        // Let go of, kept by Keep Archives all the same.
+        QVERIFY(f.queue.engineInterrupt(keep, false, false, false));
+        settle();
+        QVERIFY(f.queue.find(keep)->artifacts.isNull());
+        said = f.asked(C::Remove);
+        QVERIFY2(said.contains(QStringLiteral("Archives kept (Keep Archives): ")
+                               + QueueTableModel::sizeText(2 * gib)),
+                 qPrintable(said));
+        // A set of no size recorded: asked about, and said so.
+        f.select({ unknown });
+        said = f.asked(C::Remove);
+        QVERIFY2(said.contains(QStringLiteral(
+                     "Archives to delete, if still recognized as ngPost's: size unknown")),
+                 qPrintable(said));
+        f.select({ ready, unknown });
+        said = f.asked(C::Remove);
+        QVERIFY2(said.startsWith(QStringLiteral("Remove 2 posts from the queue?")),
+                 qPrintable(said));
+        QVERIFY2(said.contains(QStringLiteral(
+                                   "Archives to delete, if still recognized as ngPost's: at least ")
+                               + gibText),
+                 qPrintable(said));
+        // A resume: still resumable, its set kept for it.
+        f.select({ resume });
+        said = f.asked(C::Remove);
+        QVERIFY2(said.contains(
+                     QStringLiteral("“resume” keeps its confirmed articles: resumed later, it "
+                                    "does not send them again (History › Resume, while its "
+                                    "files are unchanged).")),
+                 qPrintable(said));
+        QVERIFY2(said.contains(QStringLiteral("Archives kept for the resume: ") + gibText),
+                 qPrintable(said));
+        // A preparation stops.
+        f.select({ prep });
+        said = f.asked(C::Remove);
+        QVERIFY2(said.contains(QStringLiteral("Preparing “prep” stops.")), qPrintable(said));
+        // The post being sent: its sending stops; resumable only once its
+        // transfer started, its manifest engaged.
+        f.select({ sent });
+        said = f.asked(C::Remove);
+        QVERIFY2(said.contains(QStringLiteral("Sending “sent” stops.")), qPrintable(said));
+        QVERIFY2(!said.contains(QStringLiteral("confirmed articles")), qPrintable(said));
+        // Its transfer engages its manifest while asked, its transferStarted()
+        // not delivered yet: what the question said is no longer true,
+        // nothing is done (reviews 163.1, 164.1).
+        const QString sentRun = f.queue.find(sent)->runId;
+        QSignalSpy stops(&f.queue, &PostQueue::runtimeActionRequested);
+        bool shown = false;
+        QTimer starting;
+        connect(&starting, &QTimer::timeout, this, [&] {
+            auto *box = qobject_cast<QMessageBox *>(QApplication::activeModalWidget());
+            if (!box || shown)
+                return;
+            shown = true;
+            f.executor.setManifestEngaged(sentRun);
+            box->button(QMessageBox::Yes)->click();
+        });
+        starting.start(5);
+        f.panel->trigger(C::Remove);
+        starting.stop();
+        settle();
+        QVERIFY(shown);
+        QCOMPARE(stops.count(), 0);
+        QCOMPARE(f.queue.find(sent)->lifecycle, Lifecycle::Posting);
+        QCOMPARE(f.panel->lastMessage(),
+                 QStringLiteral("What removing them does changed meanwhile: nothing was done."));
+        said = f.asked(C::Remove);
+        QVERIFY2(said.contains(QStringLiteral("“sent” keeps its confirmed articles")),
+                 qPrintable(said));
+        // Told by transferStarted(), once its job no longer answers.
+        f.executor.setManifestEngaged(sentRun, false);
+        said = f.asked(C::Remove);
+        QVERIFY2(!said.contains(QStringLiteral("confirmed articles")), qPrintable(said));
+        emit f.executor.transferStarted(sent, sentRun);
+        said = f.asked(C::Remove);
+        QVERIFY2(said.contains(QStringLiteral("“sent” keeps its confirmed articles")),
+                 qPrintable(said));
+        f.select({ resume, sent });
+        said = f.asked(C::Remove);
+        QVERIFY2(said.contains(
+                     QStringLiteral("Posts that keep their confirmed articles, never sent "
+                                    "again on a resume (History › Resume, while their "
+                                    "files are unchanged): 2")),
+                 qPrintable(said));
+        // Answered: what it named is removed, nothing else.
+        f.select({ ready, keep });
+        QVERIFY(!f.asked(C::Remove, QMessageBox::Yes).isEmpty());
+        QVERIFY(!f.queue.find(ready) && !f.queue.find(keep));
+        QVERIFY2(f.richLabels.isEmpty(), qPrintable(f.richLabels.join(QLatin1Char('|'))));
+        QVERIFY(f.queue.find(unknown));
+    }
+
+    void thePostNowQuestionSaysProgressAndVpn_data()
+    {
+        using E = QueuePanel::VpnEffect;
+        QTest::addColumn<int>("effect");
+        QTest::addColumn<bool>("paused");
+        QTest::addColumn<bool>("resumed");
+        QTest::addColumn<bool>("packed"); // still to prepare
+        QTest::addColumn<QString>("said");
+        // What the VPN is now, then what the switch's own check settles for
+        // sure, whatever the VPN has become, ready included (172.2 to 176.2).
+        // Refused, the switch leaves the post being sent where it is, which
+        // its own VPN may hold (review 171.1).
+        const QString check = QStringLiteral(
+            " When the switch comes, ngPost checks the VPN again: if one is required then and "
+            "cannot be used, “b” stays in 2nd place, where it may be prepared, and the post "
+            "being sent keeps its place; otherwise, the VPN may be waited for or started before "
+            "“b” is sent.");
+        const QString starts = QStringLiteral("The VPN is off now.") + check;
+        const QString waits = QStringLiteral("The VPN is not ready now.") + check;
+        const QString ready = QStringLiteral("The VPN is ready now.") + check;
+        const QString notRequired = QStringLiteral("No VPN is required now.") + check;
+        const QString blocked = QStringLiteral("The VPN cannot be used now (no tunnel).") + check;
+        QTest::newRow("no VPN") << int(E::None) << false << false << false << QString();
+        QTest::newRow("starts") << int(E::StartsTunnel) << false << false << false << starts;
+        QTest::newRow("waits") << int(E::Waits) << false << false << false << waits;
+        QTest::newRow("blocked") << int(E::Blocked) << false << false << false << blocked;
+        QTest::newRow("ready") << int(E::Ready) << false << false << false << ready;
+        // Switched on for every post but unusable now: may be required again
+        // at the switch (177.1).
+        QTest::newRow("not required")
+            << int(E::NotRequired) << false << false << false << notRequired;
+        QTest::newRow("paused") << int(E::None) << true << false << false << QString();
+        QTest::newRow("paused, waits") << int(E::Waits) << true << false << false << waits;
+        QTest::newRow("paused, blocked") << int(E::Blocked) << true << false << false << blocked;
+        QTest::newRow("paused, ready") << int(E::Ready) << true << false << false << ready;
+        QTest::newRow("paused, not required")
+            << int(E::NotRequired) << true << false << false << notRequired;
+        // To be prepared first (reviews 168.2, 170.2).
+        QTest::newRow("to prepare") << int(E::None) << false << false << true << QString();
+        QTest::newRow("paused, to prepare") << int(E::None) << true << false << true << QString();
+        QTest::newRow("resumed") << int(E::None) << false << true << false << QString();
+        // Nothing left, no switch comes: the VPN fact holds for one, as said
+        // (171.2, 172.2).
+        QTest::newRow("resumed, starts")
+            << int(E::StartsTunnel) << false << true << false << starts;
+        QTest::newRow("resumed, waits") << int(E::Waits) << false << true << false << waits;
+        QTest::newRow("resumed, blocked") << int(E::Blocked) << false << true << false << blocked;
+    }
+
+    //! The "post now" question says how far the post set aside is, measured
+    //! for the attempt being sent, and what the VPN does (review 158).
+    void thePostNowQuestionSaysProgressAndVpn()
+    {
+        QFETCH(int, effect);
+        QFETCH(bool, paused);
+        QFETCH(bool, resumed);
+        QFETCH(bool, packed);
+        QFETCH(QString, said);
+        QSettings().setValue(QStringLiteral("Queue/confirmPostNow"), true); // the box is shown
+        Fixture f;
+        // A marker in a name is never filled in by a later value (169.3).
+        const qint64 a = f.add(QStringLiteral("a%1"));
+        const qint64 b = f.add(QStringLiteral("b"), packed);
+        if (resumed) { // its manifest engaged by an attempt set aside
+            QVERIFY(f.queue.engineActivate(b));
+            QVERIFY(f.queue.engineInterrupt(b, true, false, true));
+        }
+        QVERIFY(f.queue.engineActivate(a));
+        f.queue.setPaused(paused);
+        settle();
+        f.panel->setPostNowVpn([effect](QString *why) {
+            *why = QStringLiteral("no tunnel");
+            return QueuePanel::VpnEffect(effect);
+        });
+        f.select({ b });
+        // A step's percentage is no upload's.
+        emit f.executor.stepProgress(a, PrepStep::Compress, 48);
+        QString asked = f.asked(QueuePanel::Command::PostNow);
+        QVERIFY(!asked.isEmpty());
+        QVERIFY2(!asked.contains(QStringLiteral("Upload progress")), qPrintable(asked));
+        emit f.executor.progress(a, 64, 1000);
+        asked = f.asked(QueuePanel::Command::PostNow);
+        QVERIFY2(asked.contains(QStringLiteral("Upload progress of “a%1”: 64 %")),
+                 qPrintable(asked));
+        // Set aside when the switch comes; what holds it back or calls it
+        // off is said beside (reviews 165.3, 166.3, 167.2, 167.3).
+        QVERIFY2(asked.startsWith(QStringLiteral(
+                     "“b” goes right after the post being sent. When the switch comes, “a%1” is "
+                     "set aside and comes back in 2nd place")),
+                 qPrintable(asked));
+        // Its preparation is said, never that the post being sent goes on
+        // meanwhile: a pause or the VPN may hold it (168.2, 170.2).
+        QCOMPARE(asked.contains(
+                     QStringLiteral("“b” is prepared first: the switch waits until it is ready.")),
+                 packed);
+        QVERIFY2(!asked.contains(QStringLiteral("keeps sending")), qPrintable(asked));
+        QCOMPARE(asked.contains(
+                     QStringLiteral("The queue is paused: the switch waits for it to resume.")),
+                 paused);
+        // Its finalization may fail or wait (172.3, 173.2).
+        QCOMPARE(asked.contains(QStringLiteral(
+                     "“b” resumes a post: if all its articles are already confirmed, no switch "
+                     "comes: ngPost tries to write its NZB from its history beside the post being "
+                     "sent, which is not set aside.")),
+                 resumed);
+        // No other post is being prepared here (172.1).
+        QVERIFY2(!asked.contains(QStringLiteral("the preparation of")), qPrintable(asked));
+        QVERIFY2(f.richLabels.isEmpty(), qPrintable(f.richLabels.join(QLatin1Char('|'))));
+        if (said.isEmpty())
+            QVERIFY2(!asked.contains(QStringLiteral("VPN")), qPrintable(asked));
+        else
+            QVERIFY2(asked.contains(said), qPrintable(asked));
+        QVERIFY(f.queue.intent().isNull()); // cancelled: nothing asked for
+        // Another attempt of the same post, asked before the table caught up:
+        // the figure was the last one's.
+        QVERIFY(f.queue.engineInterrupt(a, true, false, true));
+        QVERIFY(f.queue.engineActivate(a));
+        asked = f.asked(QueuePanel::Command::PostNow);
+        QVERIFY(!asked.isEmpty());
+        QVERIFY2(!asked.contains(QStringLiteral("Upload progress")), qPrintable(asked));
+        QCOMPARE(f.detail(a), QStringLiteral("Starting…"));
+    }
+
+    //! A target still to prepare takes the place of another post being
+    //! prepared, which starts over: the question says so (review 172.1).
+    void thePostNowQuestionSaysWhosePreparationStops()
+    {
+        QSettings().setValue(QStringLiteral("Queue/confirmPostNow"), true); // the box is shown
+        Fixture f;
+        const qint64 a = f.add(QStringLiteral("a"));
+        const qint64 b = f.add(QStringLiteral("b"), true);
+        const qint64 c = f.add(QStringLiteral("c"), true);
+        QVERIFY(f.queue.engineActivate(a));
+        QVERIFY(f.queue.engineBeginPreparation(b, { QStringLiteral("s"), 1, 0, 0, QString() }));
+        settle();
+        const QString stops = QStringLiteral(
+            "If there is room for “c”, the preparation of “b” stops for it and starts over later.");
+        f.select({ c });
+        QString asked = f.asked(QueuePanel::Command::PostNow);
+        QVERIFY2(asked.contains(stops), qPrintable(asked));
+        // The post being prepared itself: nothing of its own stops.
+        f.select({ b });
+        asked = f.asked(QueuePanel::Command::PostNow);
+        QVERIFY(!asked.isEmpty());
+        QVERIFY2(!asked.contains(QStringLiteral("the preparation of")), qPrintable(asked));
+        QVERIFY(f.queue.intent().isNull()); // cancelled: nothing asked for
+    }
+
+    //! Another preparation that would stop for it, started while asked: the
+    //! question is asked again, naming it, never answered for the one gone
+    //! (review 178.1).
+    void postNowAsksAgainWhenAnotherPreparationWouldStop()
+    {
+        QSettings().setValue(QStringLiteral("Queue/confirmPostNow"), true); // the box is shown
+        Fixture f;
+        const qint64 a = f.add(QStringLiteral("a"));
+        const qint64 b = f.add(QStringLiteral("b"), true);
+        const qint64 c = f.add(QStringLiteral("c"), true);
+        const qint64 d = f.add(QStringLiteral("d"), true);
+        QVERIFY(f.queue.engineActivate(a));
+        QVERIFY(f.queue.engineBeginPreparation(b, { QStringLiteral("s"), 1, 0, 0, QString() }));
+        settle();
+        f.select({ c });
+        QStringList facts;
+        QTimer answer;
+        connect(&answer, &QTimer::timeout, this, [&] {
+            auto *box = qobject_cast<QMessageBox *>(QApplication::activeModalWidget());
+            if (!box)
+                return;
+            facts << box->informativeText();
+            if (facts.size() == 1) {
+                // b is ready, d is prepared now: d's would stop, not b's.
+                QVERIFY(
+                    f.queue.engineRecordPrepared(b,
+                                                 { QStringLiteral("s"), 1, 0, 1000, QString() }));
+                QVERIFY(
+                    f.queue.engineBeginPreparation(d, { QStringLiteral("s"), 1, 0, 0, QString() }));
+                settle();
+                box->button(QMessageBox::Yes)->click();
+            } else {
+                box->button(QMessageBox::Cancel)->click();
+            }
+        });
+        answer.start(5);
+        f.panel->trigger(QueuePanel::Command::PostNow);
+        answer.stop();
+        QCOMPARE(facts.size(), 2);
+        QVERIFY2(facts.first().contains(QStringLiteral("the preparation of “b” stops")),
+                 qPrintable(facts.first()));
+        QVERIFY2(facts.last().contains(QStringLiteral("the preparation of “d” stops")),
+                 qPrintable(facts.last()));
+        QVERIFY(f.queue.intent().isNull()); // the second was cancelled: nothing asked for
+        QCOMPARE(f.queue.find(d)->lifecycle, Lifecycle::Preparing);
+    }
+
+    //! On the post a "post now" waits for, Post now cancels it: the one shown
+    //! when its menu opened, even prepared meanwhile; one replaced meanwhile
+    //! is said, never cancelled; a switch under way cannot be (review 158).
+    void postNowCancelsTheOneItWaitsFor()
+    {
+        using C = QueuePanel::Command;
+        QSettings().setValue(QStringLiteral("Queue/confirmPostNow"), false);
+        const auto asking = qScopeGuard(
+            [] { QSettings().setValue(QStringLiteral("Queue/confirmPostNow"), true); });
+        Fixture f;
+        const qint64 a = f.add(QStringLiteral("a"));
+        const qint64 b = f.add(QStringLiteral("b"), true);
+        const qint64 c = f.add(QStringLiteral("c"));
+        QVERIFY(f.queue.engineActivate(a));
+        settle();
+        f.select({ b });
+        QCOMPARE(f.panel->action(C::PostNow)->text(), QStringLiteral("Post now"));
+        f.panel->trigger(C::PostNow);
+        settle();
+        QCOMPARE(f.queue.intent().targetPostId, b);
+        QCOMPARE(f.panel->action(C::PostNow)->text(), QStringLiteral("Cancel “Post now”"));
+        QVERIFY(f.enabled(C::PostNow));
+        f.select({ c }); // not the post it waits for
+        QCOMPARE(f.panel->action(C::PostNow)->text(), QStringLiteral("Post now"));
+        // One at a time: greyed, said why, and never asked about then
+        // refused, the question shown or not (review 173.3).
+        QVERIFY(!f.enabled(C::PostNow));
+        QVERIFY2(f.panel->action(C::PostNow)
+                     ->toolTip()
+                     .contains(QStringLiteral(
+                         "Another post waits to be posted now: cancel its “Post now” first")),
+                 qPrintable(f.panel->action(C::PostNow)->toolTip()));
+        f.panel->trigger(C::PostNow);
+        settle();
+        QCOMPARE(f.queue.intent().targetPostId, b);
+        QCOMPARE(f.panel->lastMessage(),
+                 QStringLiteral("Another post is already waiting to be posted now."));
+        QSettings().setValue(QStringLiteral("Queue/confirmPostNow"), true);
+        QVERIFY(f.asked(C::PostNow).isEmpty());
+        QSettings().setValue(QStringLiteral("Queue/confirmPostNow"), false);
+        QCOMPARE(f.queue.intent().targetPostId, b);
+        f.select({ b, c });
+        QCOMPARE(f.panel->action(C::PostNow)->text(), QStringLiteral("Post now"));
+
+        // Prepared while its menu is open: the same one, cancelled.
+        f.select({ b });
+        QTableView *table = f.panel->table();
+        const QPoint at = table->visualRect(f.model()->index(f.model()->rowOf(b), 1)).center();
+        QContextMenuEvent onB = menuAt(QContextMenuEvent::Mouse, table->viewport(), at);
+        QVERIFY(withMenu(table->viewport(), onB, [&](QMenu *menu) {
+            QVERIFY(textsOf(menu).contains(QStringLiteral("Cancel “Post now”")));
+            QVERIFY(f.queue.engineBeginPreparation(b, { QStringLiteral("s"), 1, 0, 0, QString() }));
+            QVERIFY(
+                f.queue.engineRecordPrepared(b, { QStringLiteral("s"), 1, 0, 1000, QString() }));
+            settle();
+            f.panel->action(C::PostNow)->trigger();
+        }));
+        QVERIFY(f.queue.intent().isNull());
+        QCOMPARE(f.panel->lastMessage(),
+                 QStringLiteral("“Post now” cancelled: the post being sent keeps its place."));
+        QCOMPARE(f.queue.order().indexOf(b), 1); // still next
+
+        // Replaced while its menu is open: the new one stays.
+        settle(); // the table shows it cancelled
+        QCOMPARE(f.panel->action(C::PostNow)->text(), QStringLiteral("Post now"));
+        f.panel->trigger(C::PostNow);
+        settle();
+        const QString first = f.queue.intent().intentId;
+        QVERIFY(!first.isEmpty());
+        QContextMenuEvent onBAgain = menuAt(QContextMenuEvent::Mouse, table->viewport(), at);
+        QVERIFY(withMenu(table->viewport(), onBAgain, [&](QMenu *) {
+            QVERIFY(f.queue.cancelPostNow(first).ok());
+            QVERIFY(f.queue.postNow(b, f.queue.view()).ok());
+            settle();
+            f.panel->action(C::PostNow)->trigger();
+        }));
+        QVERIFY(!f.queue.intent().isNull());
+        QVERIFY(f.queue.intent().intentId != first);
+        QCOMPARE(f.panel->lastMessage(),
+                 QStringLiteral("That “Post now” was over meanwhile: nothing was cancelled."));
+
+        // Hidden by the filter while its menu is open: nothing is cancelled.
+        auto *search = f.panel->findChild<QLineEdit *>(QStringLiteral("queueSearch"));
+        QContextMenuEvent onBHidden = menuAt(QContextMenuEvent::Mouse, table->viewport(), at);
+        QVERIFY(withMenu(table->viewport(), onBHidden, [&](QMenu *) {
+            search->setText(QStringLiteral("nothing like it"));
+            settle();
+            f.panel->action(C::PostNow)->trigger();
+        }));
+        QVERIFY(!f.queue.intent().isNull());
+        QCOMPARE(f.panel->lastMessage(),
+                 QStringLiteral("One of these posts is hidden by the filter: nothing was done."));
+        search->clear();
+        f.select({ b });
+        QCOMPARE(f.panel->selectedPostIds(), QList<qint64>{ b });
+
+        // A switch under way: greyed, said why.
+        QVERIFY(f.queue.engineSetIntentSwitching());
+        settle();
+        QVERIFY(!f.enabled(C::PostNow));
+        QVERIFY2(f.panel->action(C::PostNow)
+                     ->toolTip()
+                     .contains(QStringLiteral("The switch to the post to post now is in progress")),
+                 qPrintable(f.panel->action(C::PostNow)->toolTip()));
+        f.panel->trigger(C::PostNow);
+        QVERIFY(!f.queue.intent().isNull());
+        QCOMPARE(f.panel->lastMessage(),
+                 QStringLiteral("The switch to the post to post now is in progress."));
+        // On another post too: nothing can be cancelled any more (174.2).
+        f.select({ c });
+        QVERIFY(!f.enabled(C::PostNow));
+        QVERIFY2(f.panel->action(C::PostNow)
+                     ->toolTip()
+                     .contains(QStringLiteral("The switch to the post to post now is in progress")),
+                 qPrintable(f.panel->action(C::PostNow)->toolTip()));
+        QVERIFY2(!f.panel->action(C::PostNow)->toolTip().contains(QStringLiteral("cancel")),
+                 qPrintable(f.panel->action(C::PostNow)->toolTip()));
+        f.panel->trigger(C::PostNow);
+        QCOMPARE(f.queue.intent().targetPostId, b);
+        QCOMPARE(f.panel->lastMessage(),
+                 QStringLiteral("The switch to the post to post now is in progress."));
+    }
+
+    //! The row a "post now" waits for says what for, and its "Cancel" link
+    //! cancels it, the selection untouched; its double click opens nothing
+    //! (review 158 Q5).
+    void theRowOfAPostNowSaysWhatForAndCancels()
+    {
+        Fixture f;
+        const qint64 a = f.add(QStringLiteral("a"));
+        const qint64 b = f.add(QStringLiteral("b"), true);
+        const qint64 c = f.add(QStringLiteral("c"));
+        QVERIFY(f.queue.engineActivate(a));
+        QVERIFY(f.queue.postNow(b, f.queue.view()).ok());
+        settle();
+        QCOMPARE(f.detail(b), QStringLiteral("Post now: waiting for its preparation"));
+        QVERIFY(f.queue.engineBeginPreparation(b, { QStringLiteral("s"), 1, 0, 0, QString() }));
+        settle();
+        // What it waits for, never a start: steps may remain (review 164.3).
+        QVERIFY2(f.detail(b).endsWith(QStringLiteral(" · Post now: waiting for its preparation")),
+                 qPrintable(f.detail(b)));
+        f.queue.setPaused(true); // its next step waits too (163.6)
+        settle();
+        QVERIFY2(f.detail(b).endsWith(QStringLiteral(" · Post now: waits for the queue to resume")),
+                 qPrintable(f.detail(b)));
+        f.queue.setPaused(false);
+        QVERIFY(f.queue.engineRecordPrepared(b, { QStringLiteral("s"), 1, 0, 1000, QString() }));
+        settle();
+        QCOMPARE(f.detail(b),
+                 QStringLiteral("Post now: waiting to take over from the post being sent"));
+        f.queue.setPaused(true);
+        settle();
+        QCOMPARE(f.detail(b), QStringLiteral("Post now: waits for the queue to resume"));
+        f.queue.setPaused(false);
+        settle();
+
+        f.panel->resize(1200, 400);
+        f.panel->show();
+        QVERIFY(QTest::qWaitForWindowExposed(f.panel.get()));
+        f.select({ c });
+        QTableView *table = f.panel->table();
+        auto *delegate = qobject_cast<QueueItemDelegate *>(table->itemDelegate());
+        QVERIFY(delegate);
+        const auto linkOf = [&](qint64 id) {
+            const QModelIndex cell = f.model()->index(f.model()->rowOf(id),
+                                                      QueueTableModel::ProgressColumn);
+            QStyleOptionViewItem option;
+            option.rect = table->visualRect(cell);
+            option.font = table->font();
+            return delegate->cancelRect(option, cell);
+        };
+        QVERIFY(!linkOf(b).isNull());
+        QVERIFY(linkOf(c).isNull());
+        QVERIFY(linkOf(a).isNull());
+        QHelpEvent hover(QEvent::ToolTip,
+                         linkOf(b).center(),
+                         table->viewport()->mapToGlobal(linkOf(b).center()));
+        QApplication::sendEvent(table->viewport(), &hover);
+        QCOMPARE(QToolTip::text(),
+                 QStringLiteral("Cancel “Post now”: the post being sent keeps its place"));
+        // The link's alone: gone once the pointer leaves it (review 170.3).
+        QVERIFY(QToolTip::isVisible());
+        const QPoint left(linkOf(b).left() - 30, linkOf(b).center().y());
+        QMouseEvent leaving(QEvent::MouseMove,
+                            left,
+                            table->viewport()->mapToGlobal(left),
+                            Qt::NoButton,
+                            Qt::NoButton,
+                            Qt::NoModifier);
+        QApplication::sendEvent(table->viewport(), &leaving);
+        QTRY_VERIFY(!QToolTip::isVisible());
+        QToolTip::hideText();
+        // A Shift click ranges from where Qt anchors it, the same after a
+        // click on the link: that press is never Qt's (review 166.2).
+        QTest::mouseClick(table->viewport(), Qt::LeftButton, Qt::ShiftModifier, centreOf(f, c));
+        f.select({ c }); // anchored by that first Shift click, then kept
+        QTest::mouseClick(table->viewport(), Qt::LeftButton, Qt::ShiftModifier, centreOf(f, c));
+        const QList<qint64> ranged = f.panel->selectedPostIds();
+        f.select({ c });
+        QTest::mouseClick(table->viewport(), Qt::LeftButton, {}, linkOf(b).center());
+        QCOMPARE(f.panel->selectedPostIds(), QList<qint64>{ c }); // the click selects nothing
+        QTest::mouseClick(table->viewport(), Qt::LeftButton, Qt::ShiftModifier, centreOf(f, c));
+        QCOMPARE(f.panel->selectedPostIds(), ranged);
+        f.select({ c });
+        settle();
+        QVERIFY(f.queue.intent().isNull());
+        QCOMPARE(f.panel->lastMessage(),
+                 QStringLiteral("“Post now” cancelled: the post being sent keeps its place."));
+        QCOMPARE(f.panel->selectedPostIds(), QList<qint64>{ c });
+        QVERIFY(linkOf(b).isNull());
+
+        // Two clicks before its row is repainted: cancelled once, the second
+        // one never said to come too late.
+        QVERIFY(f.queue.postNow(b, f.queue.view()).ok());
+        settle();
+        QWidget *viewport = table->viewport();
+        QPoint on = linkOf(b).center();
+        QTest::mouseClick(viewport, Qt::LeftButton, {}, on);
+        QTest::mouseClick(viewport, Qt::LeftButton, {}, on);
+        settle();
+        QVERIFY(f.queue.intent().isNull());
+        QCOMPARE(f.panel->lastMessage(),
+                 QStringLiteral("“Post now” cancelled: the post being sent keeps its place."));
+
+        // Held on the link past the double click interval, then pressed again
+        // at once: no double click, Qt measuring from the press, and the row
+        // is clicked as any other (review 169.2).
+        QTest::qWait(QApplication::doubleClickInterval() + 50);
+        QVERIFY(f.queue.postNow(b, f.queue.view()).ok());
+        settle();
+        on = linkOf(b).center();
+        QTest::mousePress(viewport, Qt::LeftButton, {}, on);
+        QTest::qWait(QApplication::doubleClickInterval() + 50);
+        QTest::mouseRelease(viewport, Qt::LeftButton, {}, on);
+        settle();
+        QVERIFY(f.queue.intent().isNull());
+        QVERIFY(linkOf(b).isNull());
+        QTest::mouseClick(viewport, Qt::LeftButton, {}, on);
+        QCOMPARE(f.panel->selectedPostIds(), QList<qint64>{ b });
+        f.select({ c });
+        // Then a double click on another post: it opens, the click on the
+        // link holding back no double click elsewhere (review 168.4).
+        QTest::qWait(QApplication::doubleClickInterval() + 50);
+        QVERIFY(f.queue.postNow(b, f.queue.view()).ok());
+        settle();
+        on = linkOf(b).center();
+        QSignalSpy opened(f.panel.get(), &QueuePanel::editRequested);
+        QTest::mouseClick(viewport, Qt::LeftButton, {}, on);
+        settle();
+        QVERIFY(f.queue.intent().isNull());
+        const QPoint onC = centreOf(f, c);
+        QTest::mousePress(viewport, Qt::LeftButton, {}, onC);
+        QTest::mouseRelease(viewport, Qt::LeftButton, {}, onC);
+        QTest::mouseDClick(viewport, Qt::LeftButton, {}, onC);
+        QTest::mouseRelease(viewport, Qt::LeftButton, {}, onC);
+        QCOMPARE(opened.count(), 1);
+        f.select({ c });
+
+        // A double click on it, as the system sends it: cancelled, nothing
+        // opened.
+        QVERIFY(f.queue.postNow(b, f.queue.view()).ok());
+        settle();
+        QTest::qWait(QApplication::doubleClickInterval() + 50); // the clicks above are over
+        QSignalSpy editing(f.panel.get(), &QueuePanel::editRequested);
+        on = linkOf(b).center();
+        QTest::mousePress(viewport, Qt::LeftButton, {}, on);
+        QTest::mouseRelease(viewport, Qt::LeftButton, {}, on);
+        QTest::mouseDClick(viewport, Qt::LeftButton, {}, on);
+        QTest::mouseRelease(viewport, Qt::LeftButton, {}, on);
+        settle();
+        QVERIFY(f.queue.intent().isNull());
+        QCOMPARE(f.panel->lastMessage(),
+                 QStringLiteral("“Post now” cancelled: the post being sent keeps its place."));
+        QCOMPARE(editing.count(), 0);
+        QCOMPARE(f.panel->selectedPostIds(), QList<qint64>{ c });
+
+        // Its row repainted between the two presses, the link gone with what
+        // it cancelled: the rest of that double click, held and moved, is
+        // still the link's (review 167.1).
+        QVERIFY(f.queue.postNow(b, f.queue.view()).ok());
+        settle();
+        QTest::qWait(QApplication::doubleClickInterval() + 50);
+        // Qt's last press on that very cell: its double click would be one.
+        QTest::mouseClick(viewport, Qt::LeftButton, {}, QPoint(linkOf(b).left() - 30, on.y()));
+        f.select({ c });
+        QTest::qWait(QApplication::doubleClickInterval() + 50);
+        QSignalSpy doubled(table, &QAbstractItemView::doubleClicked);
+        ChildrenCounter dragged;
+        QTest::mouseClick(viewport, Qt::LeftButton, {}, on);
+        settle();
+        QVERIFY(f.queue.intent().isNull());
+        QVERIFY(linkOf(b).isNull());
+        table->installEventFilter(&dragged);
+        // Its second press, as Qt Widgets delivers it: a double click alone.
+        QTest::mouseDClick(viewport, Qt::LeftButton, {}, on);
+        for (QPoint at = on; at.y() < on.y() + 72;) {
+            at += QPoint(-8, 12);
+            QMouseEvent move(QEvent::MouseMove,
+                             at,
+                             viewport->mapToGlobal(at),
+                             Qt::NoButton,
+                             Qt::LeftButton,
+                             Qt::NoModifier);
+            QApplication::sendEvent(viewport, &move);
+        }
+        QTest::mouseRelease(viewport, Qt::LeftButton, {}, on + QPoint(-48, 72));
+        table->removeEventFilter(&dragged);
+        settle();
+        QCOMPARE(dragged.added, 0);
+        QCOMPARE(doubled.count(), 0);
+        QCOMPARE(editing.count(), 0);
+        QCOMPARE(f.panel->selectedPostIds(), QList<qint64>{ c });
+        // A new "post now" drawn there before the rest of that double click:
+        // never cancelled by it (review 168.1).
+        QTest::qWait(QApplication::doubleClickInterval() + 50);
+        QVERIFY(f.queue.postNow(b, f.queue.view()).ok());
+        settle();
+        QTest::mouseClick(viewport, Qt::LeftButton, {}, on);
+        QVERIFY(f.queue.intent().isNull());
+        QVERIFY(f.queue.postNow(b, f.queue.view()).ok());
+        settle();
+        QVERIFY(!linkOf(b).isNull());
+        const QString renewed = f.queue.intent().intentId;
+        QTest::mouseDClick(viewport, Qt::LeftButton, {}, on);
+        QTest::mouseRelease(viewport, Qt::LeftButton, {}, on);
+        settle();
+        QCOMPARE(f.queue.intent().intentId, renewed);
+        QCOMPARE(f.panel->selectedPostIds(), QList<qint64>{ c });
+        QVERIFY(f.queue.cancelPostNow(renewed).ok());
+        settle();
+        // A third press at once, which Qt delivers as a press of its own:
+        // the row is clicked as any other (review 169.1).
+        QTest::mouseClick(viewport, Qt::LeftButton, {}, on);
+        QCOMPARE(f.panel->selectedPostIds(), QList<qint64>{ b });
+        f.select({ c });
+        // A press elsewhere since the one on the link, on a label taking no
+        // focus: a double click the table is given then began there, and is
+        // Qt's (review 170.1).
+        QVERIFY(f.queue.postNow(b, f.queue.view()).ok());
+        settle();
+        QTest::qWait(QApplication::doubleClickInterval() + 50);
+        QTest::mouseClick(viewport, Qt::LeftButton, {}, on);
+        settle();
+        QVERIFY(f.queue.intent().isNull());
+        QLabel *label = nullptr;
+        for (QLabel *each : f.panel->findChildren<QLabel *>())
+            if (each->isVisible() && each->focusPolicy() == Qt::NoFocus)
+                label = each;
+        QVERIFY(label);
+        QTest::mouseClick(label, Qt::LeftButton);
+        QVERIFY(table->hasFocus());
+        const QPoint onA = centreOf(f, a);
+        QTest::mouseDClick(viewport, Qt::LeftButton, {}, onA);
+        QTest::mouseRelease(viewport, Qt::LeftButton, {}, onA);
+        QCOMPARE(f.panel->selectedPostIds(), QList<qint64>{ a });
+        f.select({ c });
+        // The focus moved by the keyboard in between, Ctrl+F: no press, and
+        // the double click is still the link's, never Qt's "Open" (170.1).
+        QVERIFY(f.queue.postNow(b, f.queue.view()).ok());
+        settle();
+        QTest::qWait(QApplication::doubleClickInterval() + 50);
+        // Qt's last press on that very cell: its double click would be one.
+        QTest::mouseClick(viewport, Qt::LeftButton, {}, QPoint(linkOf(b).left() - 30, on.y()));
+        f.select({ c });
+        QTest::qWait(QApplication::doubleClickInterval() + 50);
+        QTest::mouseClick(viewport, Qt::LeftButton, {}, on);
+        settle();
+        QVERIFY(f.queue.intent().isNull());
+        QTest::keyClick(table, Qt::Key_F, Qt::ControlModifier);
+        auto *search = f.panel->findChild<QLineEdit *>(QStringLiteral("queueSearch"));
+        QVERIFY(search && search->hasFocus());
+        QSignalSpy doubledThen(table, &QAbstractItemView::doubleClicked);
+        QSignalSpy openedThen(f.panel.get(), &QueuePanel::editRequested);
+        QTest::mouseDClick(viewport, Qt::LeftButton, {}, on);
+        QTest::mouseRelease(viewport, Qt::LeftButton, {}, on);
+        QCOMPARE(doubledThen.count(), 0);
+        QCOMPARE(openedThen.count(), 0);
+        QCOMPARE(f.panel->selectedPostIds(), QList<qint64>{ c });
+        f.select({ c });
+
+        // Not saved: still pending, and the link cancels it when clicked
+        // again (review 163.3).
+        QVERIFY(f.queue.postNow(b, f.queue.view()).ok());
+        settle();
+        f.store.failNextCommits(1);
+        on = linkOf(b).center();
+        QTest::mouseClick(viewport, Qt::LeftButton, {}, on);
+        settle();
+        QVERIFY(!f.queue.intent().isNull());
+        QCOMPARE(f.panel->lastMessage(),
+                 QStringLiteral("The change could not be saved; nothing was changed."));
+        QTest::qWait(QApplication::doubleClickInterval() + 50); // a click of its own
+        QTest::mouseClick(viewport, Qt::LeftButton, {}, on);
+        settle();
+        QVERIFY(f.queue.intent().isNull());
+
+        // Replaced between the press and the release: the new one stays
+        // (review 163.4).
+        QVERIFY(f.queue.postNow(b, f.queue.view()).ok());
+        settle();
+        const QString pressed = f.queue.intent().intentId;
+        QTest::qWait(QApplication::doubleClickInterval() + 50);
+        QTest::mousePress(viewport, Qt::LeftButton, {}, on);
+        QVERIFY(f.queue.cancelPostNow(pressed).ok());
+        QVERIFY(f.queue.postNow(b, f.queue.view()).ok());
+        settle();
+        QTest::mouseRelease(viewport, Qt::LeftButton, {}, on);
+        settle();
+        QVERIFY(!f.queue.intent().isNull());
+        QVERIFY(f.queue.intent().intentId != pressed);
+        QCOMPARE(f.panel->lastMessage(),
+                 QStringLiteral("That “Post now” was over meanwhile: nothing was cancelled."));
+
+        // A press on the link released beside it, in its cell or off the
+        // rows, then a gesture from there released on it: none cancels
+        // (review 164.2).
+        const QString kept = f.queue.intent().intentId;
+        const QPoint beside(linkOf(b).left() - 30, on.y());
+        const QPoint below(
+            on.x(),
+            table->visualRect(f.model()->index(f.model()->rowCount() - 1, 0)).bottom() + 20);
+        QVERIFY(table->indexAt(beside) == table->indexAt(on));
+        QVERIFY(!table->indexAt(below).isValid());
+        for (const QPoint &off : { beside, below }) {
+            QTest::mousePress(viewport, Qt::LeftButton, {}, on);
+            QTest::mouseRelease(viewport, Qt::LeftButton, {}, off);
+            QTest::qWait(QApplication::doubleClickInterval() + 50); // two gestures, no double click
+            QTest::mousePress(viewport, Qt::LeftButton, {}, beside);
+            QTest::mouseRelease(viewport, Qt::LeftButton, {}, on);
+            QTest::qWait(QApplication::doubleClickInterval() + 50);
+            settle();
+            QCOMPARE(f.queue.intent().intentId, kept);
+        }
+        // Pressed on the link, then moved with the button down: the link's
+        // gesture, never a drag of the selected rows (review 165.1).
+        f.select({ c });
+        settle();
+        const QList<qint64> order = f.queue.order(Domain::Session);
+        ChildrenCounter drags;
+        table->installEventFilter(&drags);
+        QTest::mousePress(viewport, Qt::LeftButton, {}, on);
+        QPoint to = on;
+        for (int step = 0; step < 6; ++step) {
+            to += QPoint(-8, 12);
+            QMouseEvent move(QEvent::MouseMove,
+                             to,
+                             viewport->mapToGlobal(to),
+                             Qt::NoButton,
+                             Qt::LeftButton,
+                             Qt::NoModifier);
+            QApplication::sendEvent(viewport, &move);
+        }
+        QTest::mouseRelease(viewport, Qt::LeftButton, {}, to);
+        table->removeEventFilter(&drags);
+        settle();
+        QCOMPARE(drags.added, 0);
+        QCOMPARE(f.panel->selectedPostIds(), QList<qint64>{ c });
+        QCOMPARE(f.queue.order(Domain::Session), order);
+        QCOMPARE(f.queue.intent().intentId, kept);
+
+        // Clicked within a selection that holds its row: Qt, which puts off
+        // such a press's selection to the release, never applies it (166.2).
+        f.select({ b, c });
+        settle();
+        QTest::mouseClick(viewport, Qt::LeftButton, {}, on);
+        settle();
+        QVERIFY(f.queue.intent().isNull());
+        QCOMPARE(f.panel->selectedPostIds(), (QList<qint64>{ b, c }));
+
+        // Its write refused, then the second press of a double click, held
+        // and moved: still the link's gesture, never a drag (166.1).
+        QVERIFY(f.queue.postNow(b, f.queue.view()).ok());
+        settle();
+        f.select({ c });
+        settle();
+        QTest::qWait(QApplication::doubleClickInterval() + 50);
+        f.store.failNextCommits(1);
+        QTest::mouseClick(viewport, Qt::LeftButton, {}, on);
+        QVERIFY(!f.queue.intent().isNull());
+        const QList<qint64> before = f.queue.order(Domain::Session);
+        QSignalSpy doubles(table, &QAbstractItemView::doubleClicked); // Qt's: it opens a post
+        table->installEventFilter(&drags);
+        QTest::mouseDClick(viewport, Qt::LeftButton, {}, on);
+        to = on;
+        for (int step = 0; step < 6; ++step) {
+            to += QPoint(-8, 12);
+            QMouseEvent move(QEvent::MouseMove,
+                             to,
+                             viewport->mapToGlobal(to),
+                             Qt::NoButton,
+                             Qt::LeftButton,
+                             Qt::NoModifier);
+            QApplication::sendEvent(viewport, &move);
+        }
+        QTest::mouseRelease(viewport, Qt::LeftButton, {}, to);
+        table->removeEventFilter(&drags);
+        settle();
+        QCOMPARE(drags.added, 0);
+        QCOMPARE(f.panel->selectedPostIds(), QList<qint64>{ c });
+        QCOMPARE(f.queue.order(Domain::Session), before);
+        QCOMPARE(doubles.count(), 0);
+        QVERIFY(!f.queue.intent().isNull()); // released off the link: kept
+
+        // Being switched to: said, and no link any more.
+        QVERIFY(f.queue.postNow(b, f.queue.view()).ok());
+        QVERIFY(f.queue.engineSetIntentSwitching());
+        settle();
+        QCOMPARE(f.detail(b), QStringLiteral("Post now: the post being sent is set aside…"));
+        QVERIFY(linkOf(b).isNull());
+    }
+
+    //! However narrow its column, the bar of a post being prepared never runs
+    //! under the "Cancel" link of the "post now" waiting for it, and what the
+    //! column has no room for is in its tip (reviews 170.4, 171.3).
+    void theProgressBarNeverRunsUnderTheLink()
+    {
+        Fixture f;
+        const qint64 a = f.add(QStringLiteral("a"));
+        const qint64 b = f.add(QStringLiteral("b"), true);
+        QVERIFY(f.queue.engineActivate(a));
+        settle();
+        QVERIFY(f.queue.postNow(b, f.queue.view()).ok());
+        QVERIFY(f.queue.engineBeginPreparation(b, { QStringLiteral("s"), 1, 0, 0, QString() }));
+        settle();
+        f.panel->resize(1200, 400);
+        f.panel->show();
+        QVERIFY(QTest::qWaitForWindowExposed(f.panel.get()));
+        QTableView *table = f.panel->table();
+        auto *delegate = qobject_cast<QueueItemDelegate *>(table->itemDelegate());
+        QVERIFY(delegate);
+        const QModelIndex cell = f.model()->index(f.model()->rowOf(b),
+                                                  QueueTableModel::ProgressColumn);
+        const auto linkIn = [&] {
+            QStyleOptionViewItem option;
+            option.rect = table->visualRect(cell);
+            option.font = table->font();
+            return delegate->cancelRect(option, cell);
+        };
+        QVERIFY(!linkIn().isNull());
+        // Room for the link and a little: far less than the bar's own length.
+        table->setColumnWidth(QueueTableModel::ProgressColumn, linkIn().width() + 60);
+        settle();
+        const QRect link = linkIn();
+        QVERIFY(!link.isNull());
+        const auto drawn = [&](int percent) {
+            emit f.executor.stepProgress(b, PrepStep::Compress, percent);
+            settle();
+            return table->viewport()->grab(link).toImage();
+        };
+        const QImage empty = drawn(0);
+        QCOMPARE(cell.data(QueueTableModel::PercentRole).toInt(), 0);
+        QVERIFY(!empty.isNull());
+        const QImage full = drawn(100);
+        QCOMPARE(cell.data(QueueTableModel::PercentRole).toInt(), 100);
+        QCOMPARE(full, empty); // the filled bar never reaches it
+        // What the column has no room for is in its tip, whole (171.3).
+        const QPoint bar(table->visualRect(cell).left() + 10, link.center().y());
+        QHelpEvent hover(QEvent::ToolTip, bar, table->viewport()->mapToGlobal(bar));
+        QApplication::sendEvent(table->viewport(), &hover);
+        QCOMPARE(QToolTip::text(), cell.data().toString());
+        QVERIFY2(QToolTip::text().contains(QStringLiteral("Post now: waiting for its preparation")),
+                 qPrintable(QToolTip::text()));
+        QToolTip::hideText();
+    }
+
+    //! The removal question, the "post now" question and the row a "post now"
+    //! waits for, for the maintainer (NGPOST_QUEUE_SHOT_DIR=<dir>).
+    void renderConfirmationsForReview()
+    {
+        const QString shots = qEnvironmentVariable("NGPOST_QUEUE_SHOT_DIR");
+        if (shots.isEmpty())
+            QSKIP("set NGPOST_QUEUE_SHOT_DIR=<dir> to render the questions");
+        QSettings().setValue(QStringLiteral("Queue/confirmPostNow"), true); // the box is shown
+        Fixture f;
+        const qint64 a = f.add(QStringLiteral("Linux_Mint_22_Cinnamon_x64"));
+        const qint64 b = f.add(QStringLiteral("Debian_13_Netinst"), true);
+        const qint64 c = f.add(QStringLiteral("Archlinux-2026.11.01-x86_64"), true);
+        f.add(QStringLiteral("Fedora-Workstation-Live-43"));
+        QVERIFY(f.queue.engineActivate(a));
+        QVERIFY(
+            f.queue.engineRecordPrepared(c, { QStringLiteral("s2"), 1, 0, 1288490189, QString() }));
+        settle();
+        emit f.executor.progress(a, 64, 71700000);
+        emit f.executor.transferStarted(a, f.queue.find(a)->runId);
+        f.panel->setPostNowVpn([](QString *) { return QueuePanel::VpnEffect::StartsTunnel; });
+        f.panel->resize(1300, 420);
+        f.panel->show();
+        QVERIFY(QTest::qWaitForWindowExposed(f.panel.get()));
+        // The removal of the post being sent and of a prepared one.
+        f.select({ a, c });
+        QPixmap removal;
+        {
+            QTimer pick;
+            connect(&pick, &QTimer::timeout, this, [&] {
+                auto *box = qobject_cast<QMessageBox *>(QApplication::activeModalWidget());
+                if (!box || !removal.isNull())
+                    return;
+                removal = f.panel->grab();
+                QPainter painter(&removal);
+                const QPixmap dialog = box->grab();
+                painter.drawPixmap((removal.width() - dialog.width()) / 2, 20, dialog);
+                box->button(QMessageBox::Cancel)->click();
+            });
+            pick.start(5);
+            f.panel->trigger(QueuePanel::Command::Remove);
+        }
+        QVERIFY(removal.save(shots + QStringLiteral("/c7b6b-remove.png")));
+        // The "post now" question on b.
+        f.select({ b });
+        QPixmap postNow;
+        {
+            QTimer pick;
+            connect(&pick, &QTimer::timeout, this, [&] {
+                auto *box = qobject_cast<QMessageBox *>(QApplication::activeModalWidget());
+                if (!box || !postNow.isNull())
+                    return;
+                postNow = f.panel->grab();
+                QPainter painter(&postNow);
+                const QPixmap dialog = box->grab();
+                painter.drawPixmap((postNow.width() - dialog.width()) / 2, 20, dialog);
+                box->button(QMessageBox::Yes)->click();
+            });
+            pick.start(5);
+            f.panel->trigger(QueuePanel::Command::PostNow);
+        }
+        QVERIFY(postNow.save(shots + QStringLiteral("/c7b6b-postnow.png")));
+        // Its row then: what it waits for, and its link.
+        settle();
+        QCOMPARE(f.queue.intent().targetPostId, b);
+        f.select({ c });
+        settle(); // its toolbar laid out again
+        QVERIFY(f.panel->grab().save(shots + QStringLiteral("/c7b6b-row.png")));
     }
 
     //! The menu on a held post, Post now greyed with its reason, for the

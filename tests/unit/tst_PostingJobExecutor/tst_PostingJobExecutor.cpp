@@ -882,9 +882,35 @@ private slots:
         QSignalSpy started(env.executor.get(), &QueueExecutor::transferStarted);
         QSignalSpy finished(env.executor.get(), &QueueExecutor::transferFinished);
         QSignalSpy finalized(env.executor.get(), &QueueExecutor::finalized);
+        // Its manifest engaged is read from the job itself, before its
+        // transferStarted() is delivered, for that run only (review 164.1).
+        QVERIFY(!env.executor->transferManifestEngaged(id, run));
+        bool engagedWhenBound = true;
+        bool engagedWhenStarting = false;
+        bool engagedWhenTold = false;
+        bool otherRunEngaged = true;
+        PostingJobExecutor *executor = env.executor.get();
+        connect(executor,
+                &PostingJobExecutor::runtimeActivated,
+                executor,
+                [&, executor](qint64, PostingJob *job) {
+            // Bound, not started yet: nothing engaged.
+            engagedWhenBound = executor->transferManifestEngaged(id, run);
+            connect(job, &PostingJob::postingStarted, executor, [&, executor] {
+                engagedWhenStarting = executor->transferManifestEngaged(id, run);
+            });
+        });
+        connect(executor, &QueueExecutor::transferStarted, executor, [&, executor] {
+            engagedWhenTold = executor->transferManifestEngaged(id, run);
+            otherRunEngaged = executor->transferManifestEngaged(id, QStringLiteral("other"));
+        });
         env.executor->activate(id, run, set);
         QTRY_COMPARE_WITH_TIMEOUT(finished.size(), 1, 20000);
         QCOMPARE(started.size(), 1);
+        QVERIFY(!engagedWhenBound);
+        QVERIFY(engagedWhenStarting);
+        QVERIFY(engagedWhenTold);
+        QVERIFY(!otherRunEngaged);
         QCOMPARE(finished.first().at(2).value<AttemptResult>().result, QStringLiteral("success"));
         QCOMPARE(finished.first().at(1).toString(), run);
         QVERIFY(!QFileInfo::exists(env.root + QStringLiteral("/activated.nzb"))); // not before F2
