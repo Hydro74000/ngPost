@@ -757,7 +757,7 @@
 10	src/PostingJob.h	PostingJob::articleFailed( quint64 size)
 9	src/PostingJob.h	PostingJob::articlePosted( quint64 size)
 1	src/PostingJob.h	PostingJob::articleSizeBytes() const
-24	src/PostingJob.h	PostingJob::avgSpeed() const
+8	src/PostingJob.h	PostingJob::avgSpeed() const
 7	src/PostingJob.h	PostingJob::bytesPerSecond() const
 4	src/PostingJob.h	PostingJob::cancelRequested() const
 4	src/PostingJob.h	PostingJob::describedPar2Pct() const
@@ -816,6 +816,7 @@
 1	src/PostingJob.h	PostingJob::setStepDriven( bool driven)
 5	src/PostingJob.h	PostingJob::sourceName() const
 4	src/PostingJob.h	PostingJob::sourcePath() const
+14	src/PostingJob.h	PostingJob::speedText( double bytes , qint64 ms)
 4	src/PostingJob.h	PostingJob::startedAtWall() const
 4	src/PostingJob.h	PostingJob::timestamp() const
 1	src/PostingJob.h	PostingJob::toolPercent() const

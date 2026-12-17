@@ -341,6 +341,9 @@ public:
 #endif
 
     inline QString avgSpeed() const;
+    //! "<n> <unit>B/s" for @p bytes sent in @p ms; none within the first ms,
+    //! never inf or nan (a post stopped as it started).
+    inline static QString speedText(double bytes, qint64 ms);
     //! Bytes sent per second over its transfer so far, 0 before it starts.
     inline qint64 bytesPerSecond() const;
 
@@ -819,26 +822,25 @@ private:
 
 QString PostingJob::avgSpeed() const
 {
+    if (!_timeStart.isValid())
+        return speedText(0., 0);
+    // Over its transfer, the time it lasted then: never what came after (C6.5).
+    return speedText(static_cast<double>(_uploadedSize),
+                     _activeMsAtEnd >= 0 ? _activeMsAtEnd : _timeStart.elapsed() - _pauseDuration);
+}
+
+QString PostingJob::speedText(double bytes, qint64 ms)
+{
     QString power = " ";
-    double bandwidth = 0.;
-
-    if (_timeStart.isValid()) {
-        // Over its transfer, the time it lasted then: never what came after (C6.5).
-        const qint64 ms = _activeMsAtEnd >= 0 ? _activeMsAtEnd
-                                              : _timeStart.elapsed() - _pauseDuration;
-        double sec = ms / 1000.;
-        bandwidth = _uploadedSize / sec;
-
-        if (bandwidth > 1024) {
-            bandwidth /= 1024;
-            power = "k";
-        }
-        if (bandwidth > 1024) {
-            bandwidth /= 1024;
-            power = "M";
-        }
+    double bandwidth = ms > 0 ? bytes / (static_cast<double>(ms) / 1000.) : 0.;
+    if (bandwidth > 1024) {
+        bandwidth /= 1024;
+        power = "k";
     }
-
+    if (bandwidth > 1024) {
+        bandwidth /= 1024;
+        power = "M";
+    }
     return QString("%1 %2B/s").arg(bandwidth, 6, 'f', 2).arg(power);
 }
 

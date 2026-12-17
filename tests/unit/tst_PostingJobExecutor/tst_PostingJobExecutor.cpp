@@ -841,6 +841,16 @@ private:
 
 
 private slots:
+    //! A post stopped as it started has no speed, never inf or nan (UBSan,
+    //! 2026-12-17: a cancel within its first millisecond).
+    void aPostStoppedAsItStartedHasNoSpeed()
+    {
+        QCOMPARE(PostingJob::speedText(4096., 0), QStringLiteral("  0.00  B/s"));
+        QCOMPARE(PostingJob::speedText(0., 0), QStringLiteral("  0.00  B/s"));
+        QCOMPARE(PostingJob::speedText(2048., 1000), QStringLiteral("  2.00 kB/s"));
+        QCOMPARE(PostingJob::speedText(3. * 1024 * 1024, 2000), QStringLiteral("  1.50 MB/s"));
+    }
+
     void preparationEndsWithoutAnyTransfer()
     {
         Env env;
