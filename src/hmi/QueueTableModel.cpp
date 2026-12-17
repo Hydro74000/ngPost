@@ -105,6 +105,7 @@ void QueueTableModel::setDomain(Domain domain)
     beginResetModel();
     _domain = domain;
     _rows = _queue->snapshot(_domain);
+    rowsReshaped();
     _view = _queue->view(_domain);
     takeQueueState();
     endResetModel();
@@ -185,6 +186,7 @@ void QueueTableModel::removeRowsGone(const QSet<qint64> &kept)
             --first;
         beginRemoveRows({}, first, last);
         _rows.remove(first, last - first + 1);
+        rowsReshaped();
         endRemoveRows();
         last = first - 1;
     }
@@ -214,6 +216,7 @@ void QueueTableModel::reorderRowsKept(const QList<QueueEntry> &next)
     for (const QModelIndex &idx : from)
         to << index(rowOfId.value(_rows.at(idx.row()).postId), idx.column());
     _rows = ordered;
+    rowsReshaped();
     changePersistentIndexList(from, to);
     emit layoutChanged();
 }
@@ -236,6 +239,7 @@ void QueueTableModel::insertRowsNew(const QList<QueueEntry> &next)
         beginInsertRows({}, first, last);
         for (int i = first; i <= last; ++i)
             _rows.insert(i, next.at(i));
+        rowsReshaped();
         endInsertRows();
         first = last + 1;
     }
@@ -293,7 +297,7 @@ void QueueTableModel::updateRow(qint64 postId)
 {
     const int row = rowOf(postId);
     if (row >= 0)
-        emit dataChanged(index(row, StateColumn), index(row, ProgressColumn));
+        emit dataChanged(index(row, StateColumn), index(row, ProgressColumn), liveRoles());
 }
 
 // --- access --------------------------------------------------------------------------
@@ -311,10 +315,15 @@ qint64 QueueTableModel::postIdAt(int row) const
 
 int QueueTableModel::rowOf(qint64 postId) const
 {
-    for (int i = 0; i < _rows.size(); ++i)
-        if (_rows.at(i).postId == postId)
-            return i;
-    return -1;
+    // Each tick asks it: read once per change of the rows (lot C7b.7c).
+    if (!_rowIndexValid) {
+        _rowIndex.clear();
+        _rowIndex.reserve(_rows.size());
+        for (int i = 0; i < _rows.size(); ++i)
+            _rowIndex.insert(_rows.at(i).postId, i);
+        _rowIndexValid = true;
+    }
+    return _rowIndex.value(postId, -1);
 }
 
 int QueueTableModel::rowCount(const QModelIndex &parent) const

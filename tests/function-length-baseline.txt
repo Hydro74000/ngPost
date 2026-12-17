@@ -1843,7 +1843,7 @@
 1	src/hmi/QueueItemDelegate.h	QueueItemDelegate::setSummaries( const QHash<qint64,QString> & summaries)
 4	src/hmi/QueuePanel.cpp	PressWatcher::PressWatcher( std :: function<void(QObject*)> pressed)
 8	src/hmi/QueuePanel.cpp	PressWatcher::eventFilter( QObject * watched , QEvent * event)
-71	src/hmi/QueuePanel.cpp	QueuePanel::QueuePanel( PostQueue * queue , QueueExecutor * executor , QWidget * parent)
+80	src/hmi/QueuePanel.cpp	QueuePanel::QueuePanel( PostQueue * queue , QueueExecutor * executor , QWidget * parent)
 20	src/hmi/QueuePanel.cpp	QueuePanel::abandonLot()
 4	src/hmi/QueuePanel.cpp	QueuePanel::activate()
 38	src/hmi/QueuePanel.cpp	QueuePanel::applyFilter()
@@ -1914,7 +1914,7 @@
 20	src/hmi/QueuePanel.cpp	QueuePanel::updateFooter()
 25	src/hmi/QueuePanel.cpp	QueuePanel::vpnFact( VpnEffect vpn , const QString & why , const QueueEntry & target) const
 22	src/hmi/QueuePanel.cpp	QueuePanel::wireCancelLinks()
-35	src/hmi/QueuePanel.cpp	QueuePanel::wireDragHints()
+43	src/hmi/QueuePanel.cpp	QueuePanel::wireDragHints()
 30	src/hmi/QueuePanel.cpp	QueuePanel::wireFolding()
 1	src/hmi/QueuePanel.cpp	QueueTableView::anchorInQueue() const
 8	src/hmi/QueuePanel.cpp	QueueTableView::clearHint()
@@ -1989,7 +1989,7 @@
 12	src/hmi/QueueTableModel.cpp	QueueTableModel::flags( const QModelIndex & index) const
 13	src/hmi/QueueTableModel.cpp	QueueTableModel::forgetEndedRuns()
 15	src/hmi/QueueTableModel.cpp	QueueTableModel::headerData( int section , Qt :: Orientation orientation , int role) const
-22	src/hmi/QueueTableModel.cpp	QueueTableModel::insertRowsNew( const QList<QueueEntry> & next)
+23	src/hmi/QueueTableModel.cpp	QueueTableModel::insertRowsNew( const QList<QueueEntry> & next)
 16	src/hmi/QueueTableModel.cpp	QueueTableModel::mimeData( const QModelIndexList & indexes) const
 4	src/hmi/QueueTableModel.cpp	QueueTableModel::mimeTypes() const
 21	src/hmi/QueueTableModel.cpp	QueueTableModel::onProgress( qint64 postId , int percent , qint64 bytesPerSecond , qint64 remainingBytes)
@@ -1999,12 +1999,12 @@
 5	src/hmi/QueueTableModel.cpp	QueueTableModel::postIdAt( int row) const
 13	src/hmi/QueueTableModel.cpp	QueueTableModel::postNowText( const QueueEntry & entry) const
 33	src/hmi/QueueTableModel.cpp	QueueTableModel::refresh()
-17	src/hmi/QueueTableModel.cpp	QueueTableModel::removeRowsGone( const QSet<qint64> & kept)
-27	src/hmi/QueueTableModel.cpp	QueueTableModel::reorderRowsKept( const QList<QueueEntry> & next)
+18	src/hmi/QueueTableModel.cpp	QueueTableModel::removeRowsGone( const QSet<qint64> & kept)
+28	src/hmi/QueueTableModel.cpp	QueueTableModel::reorderRowsKept( const QList<QueueEntry> & next)
 4	src/hmi/QueueTableModel.cpp	QueueTableModel::rowCount( const QModelIndex & parent) const
-7	src/hmi/QueueTableModel.cpp	QueueTableModel::rowOf( qint64 postId) const
+12	src/hmi/QueueTableModel.cpp	QueueTableModel::rowOf( qint64 postId) const
 7	src/hmi/QueueTableModel.cpp	QueueTableModel::scheduleRefresh()
-12	src/hmi/QueueTableModel.cpp	QueueTableModel::setDomain( Domain domain)
+13	src/hmi/QueueTableModel.cpp	QueueTableModel::setDomain( Domain domain)
 4	src/hmi/QueueTableModel.cpp	QueueTableModel::sizeText( qint64 bytes)
 15	src/hmi/QueueTableModel.cpp	QueueTableModel::stateText( const QueueEntry & entry)
 4	src/hmi/QueueTableModel.cpp	QueueTableModel::supportedDropActions() const
@@ -2015,11 +2015,14 @@
 1	src/hmi/QueueTableModel.h	QueueTableModel::cancelLinkText()
 1	src/hmi/QueueTableModel.h	QueueTableModel::domain() const
 4	src/hmi/QueueTableModel.h	QueueTableModel::entryLeft( const queue :: QueueEntry & entry) const
+1	src/hmi/QueueTableModel.h	QueueTableModel::isLiveOnly( const QList<int> & roles)
 1	src/hmi/QueueTableModel.h	QueueTableModel::leftText( const QString & duration)
 1	src/hmi/QueueTableModel.h	QueueTableModel::live( qint64 postId) const
+1	src/hmi/QueueTableModel.h	QueueTableModel::liveRoles()
 1	src/hmi/QueueTableModel.h	QueueTableModel::queue() const
 4	src/hmi/QueueTableModel.h	QueueTableModel::queueLeft( const QList<queue::QueueEntry> & session) const
 5	src/hmi/QueueTableModel.h	QueueTableModel::resumable( const queue :: QueueEntry & entry) const
+1	src/hmi/QueueTableModel.h	QueueTableModel::rowsReshaped()
 1	src/hmi/QueueTableModel.h	QueueTableModel::sendingStopped( const queue :: QueueEntry & entry) const
 1	src/hmi/QueueTableModel.h	QueueTableModel::setDropCheck( DropCheck check)
 1	src/hmi/QueueTableModel.h	QueueTableModel::setFileDropsEnabled( bool enabled)

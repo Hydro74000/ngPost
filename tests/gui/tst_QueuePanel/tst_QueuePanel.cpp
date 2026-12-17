@@ -22,6 +22,7 @@
 #include <QDateTime>
 #include <QDesktopServices>
 #include <QDir>
+#include <QElapsedTimer>
 #include <QHelpEvent>
 #include <QLabel>
 #include <QLayout>
@@ -38,6 +39,7 @@
 #include <QTreeWidget>
 #include <QMimeData>
 #include <QMouseEvent>
+#include <QPaintEvent>
 #include <QPushButton>
 #include <QScopeGuard>
 #include <QScrollBar>
@@ -48,6 +50,7 @@
 #include <QTemporaryDir>
 #include <QtTest>
 
+#include <functional>
 #include <memory>
 
 using namespace queue;
@@ -165,6 +168,22 @@ protected:
     bool filterAcceptsColumn(int column, const QModelIndex &) const override
     {
         return column != QueueTableModel::RankColumn;
+    }
+};
+
+//! The region a widget was painted in: a row drawn again (lot C7b.7c).
+class PaintWatcher : public QObject
+{
+public:
+    explicit PaintWatcher(QWidget *widget) { widget->installEventFilter(this); }
+    QRegion painted;
+
+protected:
+    bool eventFilter(QObject *, QEvent *event) override
+    {
+        if (event->type() == QEvent::Paint)
+            painted += static_cast<QPaintEvent *>(event)->region();
+        return false;
     }
 };
 
@@ -1732,6 +1751,178 @@ private slots:
         if (!shots.isEmpty())
             QVERIFY(f.panel->grab().save(shots + "/c7b5-shown.png"));
     }
+    // --- 200+ posts (lot C7b.7c) -------------------------------------------------------
+
+    //! 250 posts, one sent and one prepared: ticks, a search, a filter, a run
+    //! shown and ten changes of the queue stay far under a loose bound; 200 ms
+    //! for ten refreshes is a mark in the log, not a check (review 198.4).
+    void twoHundredFiftyPostsStayResponsive()
+    {
+        Fixture f;
+        QList<qint64> ids;
+        for (int i = 0; i < 250; ++i) // Auto runs, a tab's post every fifty
+            ids << f.queue
+                       .submit(makeOptions(QStringLiteral("p%1").arg(i, 3, 10, QLatin1Char('0')),
+                                           i == 1),
+                               i % 50 == 49 ? Origin::Quick : Origin::Auto)
+                       .postIds.value(0);
+        settle();
+        QVERIFY(f.queue.engineActivate(ids[0]));
+        QVERIFY(
+            f.queue.engineBeginPreparation(ids[1], { QStringLiteral("s"), 1, 0, 0, QString() }));
+        settle();
+        f.panel->resize(1200, 800); // drawn, as a user sees it
+        f.panel->show();
+        QVERIFY(QTest::qWaitForWindowExposed(f.panel.get()));
+        const QString folded = f.panel->foldSummaryAt(4);
+        QVERIFY2(folded.startsWith(QStringLiteral("Auto Posting: 45 posts")), qPrintable(folded));
+        const int shownFolded = static_cast<int>(f.shown().size());
+        QElapsedTimer clock;
+        qint64 total = 0;
+        const auto lap = [&clock, &total](const char *what) {
+            const qint64 ms = clock.restart();
+            total += ms;
+            qInfo("%s: %lld ms", what, ms);
+        };
+        clock.start();
+        for (int i = 1; i <= 10; ++i) {
+            emit f.executor.progress(ids[0], i * 5, 1000000, (100 - i * 5) * 100000LL);
+            emit f.executor.stepProgress(ids[1], PrepStep::Compress, i * 5);
+            QCoreApplication::processEvents();
+        }
+        lap("20 progress ticks");
+        QVERIFY2(f.detail(ids[0]).startsWith(QStringLiteral("50 %")), qPrintable(f.detail(ids[0])));
+        QVERIFY2(f.detail(ids[1]).startsWith(QStringLiteral("RAR 50 %")),
+                 qPrintable(f.detail(ids[1])));
+        auto *search = f.panel->findChild<QLineEdit *>(QStringLiteral("queueSearch"));
+        search->setText(QStringLiteral("p123"));
+        QCOMPARE(f.shown(), (QList<qint64>{ ids[123] }));
+        search->clear();
+        QCOMPARE(f.panel->foldSummaryAt(4), folded); // folded again
+        lap("search, cleared");
+        f.button(QStringLiteral("queueOrigin_%1").arg(int(Origin::Quick)))->click();
+        QCOMPARE(f.shown(), (QList<qint64>{ ids[49], ids[99], ids[149], ids[199], ids[249] }));
+        f.button(QStringLiteral("queueOrigin_all"))->click();
+        QCOMPARE(f.panel->foldSummaryAt(4), folded);
+        lap("filter, all again");
+        f.panel->table()->selectionModel()->setCurrentIndex(f.model()->index(4, 1),
+                                                            QItemSelectionModel::NoUpdate);
+        QTest::keyClick(f.panel->table(), Qt::Key_Right);
+        settle();
+        QCOMPARE(f.shown().size(), shownFolded + 44); // its 45 posts, no summary
+        lap("a run shown");
+        for (int i = 0; i < 10; ++i) { // each one taken in on its own (review 198.4)
+            QVERIFY(f.queue.setHeld({ ids[220] }, i % 2 == 0, f.queue.view()).ok());
+            settle();
+        }
+        lap("10 queue changes");
+        QVERIFY2(total < 5000, qPrintable(QStringLiteral("%1 ms").arg(total)));
+
+        // Rows found by post id once moved, removed or added (review 198.3).
+        QCOMPARE(f.model()->rowOf(ids[5]), 5);
+        QVERIFY(f.queue.moveToEdge({ ids[5] }, Edge::Bottom, f.queue.view()).ok());
+        settle();
+        QCOMPARE(f.model()->rowOf(ids[5]), 249);
+        QCOMPARE(f.model()->rowOf(ids[6]), 5);
+        QVERIFY(f.queue.engineRetire(ids[6]));
+        settle();
+        QCOMPARE(f.model()->rowOf(ids[6]), -1);
+        QCOMPARE(f.model()->rowOf(ids[7]), 5);
+        const qint64 added = f.add(QStringLiteral("added"));
+        QCOMPARE(f.model()->rowOf(added), 249);
+        QCOMPARE(f.model()->postIdAt(f.model()->rowOf(ids[5])), ids[5]);
+        // Another list shown: its own rows (review 198.3).
+        QVERIFY(f.queue.deferEntries({ ids[100], ids[200] }).ok());
+        settle();
+        QCOMPARE(f.model()->rowOf(ids[100]), -1);
+        f.model()->setDomain(Domain::Deferred);
+        QCOMPARE(f.model()->rowOf(ids[7]), -1);
+        QCOMPARE(f.model()->postIdAt(f.model()->rowOf(ids[100])), ids[100]);
+        QCOMPARE(f.model()->postIdAt(f.model()->rowOf(ids[200])), ids[200]);
+    }
+
+    //! A progress tick draws its row again and nothing else: no filter, fold
+    //! or command is worked out again; a change of the queue does it all, the
+    //! filter before the commands (reviews 189.4, 198.5).
+    void aProgressTickRecomputesNothingElse()
+    {
+        Fixture f;
+        const qint64 a = f.add(QStringLiteral("a"));
+        const qint64 b = f.add(QStringLiteral("b"), true);
+        const qint64 c = f.add(QStringLiteral("c"));
+        const qint64 d = f.add(QStringLiteral("d"));
+        const qint64 e = f.add(QStringLiteral("e"));
+        QVERIFY(f.queue.engineActivate(a));
+        QVERIFY(f.queue.engineBeginPreparation(b, { QStringLiteral("s"), 1, 0, 0, QString() }));
+        settle();
+        f.panel->resize(1200, 400);
+        f.panel->show();
+        QVERIFY(QTest::qWaitForWindowExposed(f.panel.get()));
+        f.select({ c });
+        QVERIFY(f.enabled(QueuePanel::Command::Edit));
+        // What only a filter, a fold or a command update would set right.
+        QTableView *table = f.panel->table();
+        const int hidden = f.model()->rowOf(c);
+        const int spanned = f.model()->rowOf(d);
+        PaintWatcher watcher(table->viewport());
+        table->setRowHidden(hidden, true);
+        table->setSpan(spanned, 0, 1, 2);
+        f.panel->action(QueuePanel::Command::Edit)->setEnabled(false);
+        // Their own repaint done before any tick: never taken for a tick's
+        // (review 199.1).
+        settle();
+        QVERIFY(watcher.painted.intersects(table->visualRect(f.model()->index(spanned, 0))));
+        QSignalSpy changed(f.model(), &QAbstractItemModel::dataChanged);
+        const QList<std::function<void()>> ticks{
+            [&] { emit f.executor.progress(a, 40, 1000, 60000); },
+            [&] { emit f.executor.stepProgress(b, PrepStep::Compress, 30); },
+        };
+        for (int i = 0; i < ticks.size(); ++i) {
+            const qint64 id = i == 0 ? a : b;
+            const int row = f.model()->rowOf(id);
+            changed.clear();
+            watcher.painted = QRegion();
+            ticks.at(i)();
+            settle();
+            QCOMPARE(changed.size(), 1);
+            const auto first = changed.at(0).at(0).value<QModelIndex>();
+            const auto last = changed.at(0).at(1).value<QModelIndex>();
+            QCOMPARE(first, f.model()->index(row, QueueTableModel::StateColumn));
+            QCOMPARE(last, f.model()->index(row, QueueTableModel::ProgressColumn));
+            QCOMPARE(changed.at(0).at(2).value<QList<int>>(), QueueTableModel::liveRoles());
+            // Drawn as the events are taken in, before the time left's
+            // timer could move anything (review 199.1).
+            const QRect cell = table->visualRect(last);
+            QVERIFY(watcher.painted.intersects(cell));
+            QVERIFY(table->isRowHidden(hidden));
+            QCOMPARE(table->columnSpan(spanned, 0), 2);
+            QVERIFY(!f.enabled(QueuePanel::Command::Edit));
+        }
+        QVERIFY2(f.detail(a).startsWith(QStringLiteral("40 %")), qPrintable(f.detail(a)));
+        QVERIFY2(f.detail(b).startsWith(QStringLiteral("RAR 30 %")), qPrintable(f.detail(b)));
+        // Nor is a drag held still weighed again: its place stays drawn, only
+        // the row ticking is (review 198.2).
+        const Dragging drag{ f };
+        const std::unique_ptr<QMimeData> dragged = drag.rows({ e });
+        drag.hover(dragged.get(), drag.at(d, true));
+        settle();
+        watcher.painted = QRegion();
+        emit f.executor.progress(a, 45, 1000, 55000);
+        settle();
+        const QRect cell = table->visualRect(
+            f.model()->index(f.model()->rowOf(a), QueueTableModel::ProgressColumn));
+        QVERIFY(watcher.painted.intersects(cell));
+        QVERIFY(!watcher.painted.contains(table->visualRect(f.model()->index(spanned, 1))));
+        drag.leave();
+        settle();
+        // Another post held, the order kept: all is set right again.
+        QVERIFY(f.queue.setHeld({ e }, true, f.queue.view()).ok());
+        settle();
+        QVERIFY(!table->isRowHidden(hidden));
+        QCOMPARE(table->columnSpan(spanned, 0), 1);
+        QVERIFY(f.enabled(QueuePanel::Command::Edit));
+    }
+
     // --- filters and search (lot C7b.2) ------------------------------------------------
 
     //! One origin at a time, counted over the whole session; the attention

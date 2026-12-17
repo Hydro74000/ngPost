@@ -58,6 +58,12 @@ public:
         PostIdRole = Qt::UserRole + 1,
         PercentRole
     };
+    //! What a progress tick changes in a row: its text, its tooltip and its
+    //! bar, never its state (lot C7b.7c).
+    static QList<int> liveRoles() { return { Qt::DisplayRole, Qt::ToolTipRole, PercentRole }; }
+    //! A dataChanged told for a progress tick only: no filter, fold or command
+    //! depends on it. Empty roles say everything changed.
+    static bool isLiveOnly(const QList<int> &roles) { return roles == liveRoles(); }
 
     //! Live figures of an entry, for display only.
     struct Live
@@ -177,7 +183,10 @@ private:
     void onTransferStopped(qint64 postId, const QString &runId);
     void onProgress(qint64 postId, int percent, qint64 bytesPerSecond, qint64 remainingBytes);
     void onStepProgress(qint64 postId, queue::PrepStep step, int percent);
+    //! A tick: its row's live roles, said as such (lot C7b.7c).
     void updateRow(qint64 postId);
+    //! The rows' ids or order changed: rowOf() reads them again, once.
+    void rowsReshaped() { _rowIndexValid = false; }
     void removeRowsGone(const QSet<qint64> &kept);
     void reorderRowsKept(const QList<queue::QueueEntry> &next);
     void insertRowsNew(const QList<queue::QueueEntry> &next);
@@ -186,6 +195,8 @@ private:
 
     queue::PostQueue *_queue;
     QList<queue::QueueEntry> _rows;
+    mutable QHash<qint64, int> _rowIndex; //!< row of each post id, while valid
+    mutable bool _rowIndexValid = false;
     queue::QueueView _view;
     QHash<qint64, Live> _live;
     queue::QueueEta _eta;                     //!< fed with the same figures, forgotten with them

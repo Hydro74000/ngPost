@@ -773,8 +773,17 @@ QueuePanel::QueuePanel(PostQueue *queue, QueueExecutor *executor, QWidget *paren
     for (auto signal : { &QAbstractItemModel::rowsInserted, &QAbstractItemModel::rowsRemoved })
         connect(_model, signal, this, &QueuePanel::applyFilter);
     connect(_model, &QAbstractItemModel::layoutChanged, this, &QueuePanel::applyFilter);
-    connect(_model, &QAbstractItemModel::dataChanged, this, &QueuePanel::applyFilter);
-    connect(_model, &QAbstractItemModel::dataChanged, this, &QueuePanel::updateActions);
+    // A progress tick changes no filter, fold or command: only its row is
+    // drawn again (lot C7b.7c). Any other change: filter, then commands.
+    connect(_model,
+            &QAbstractItemModel::dataChanged,
+            this,
+            [this](const QModelIndex &, const QModelIndex &, const QList<int> &roles) {
+        if (QueueTableModel::isLiveOnly(roles))
+            return;
+        applyFilter();
+        updateActions();
+    });
     connect(_model, &QAbstractItemModel::layoutChanged, this, &QueuePanel::updateActions);
     connect(_model, &QAbstractItemModel::modelReset, this, &QueuePanel::updateActions);
     connect(_model, &QAbstractItemModel::rowsInserted, this, &QueuePanel::updateActions);
@@ -1299,7 +1308,7 @@ void QueuePanel::applyFilter()
     updateFilterCounts();
     // The commands follow: a user's filter deselects what it hides (a
     // selection change), and a post hidden as it changes comes with a
-    // dataChanged whose updateActions is connected after this (109.2).
+    // dataChanged that runs updateActions after this (109.2).
 }
 
 QList<QueuePanel::Fold> QueuePanel::computeFolds() const
@@ -2076,7 +2085,15 @@ void QueuePanel::wireDragHints()
     // The queue refreshed under a still pointer: the drag is weighed again
     // there, once the panel took the change in (review 180.2).
     const auto reweigh = [view] { view->reweighDrag(); };
-    connect(_model, &QAbstractItemModel::dataChanged, view, reweigh, Qt::QueuedConnection);
+    // Not for a tick: a percentage moves no place (lot C7b.7c).
+    connect(_model,
+            &QAbstractItemModel::dataChanged,
+            view,
+            [view](const QModelIndex &, const QModelIndex &, const QList<int> &roles) {
+        if (!QueueTableModel::isLiveOnly(roles))
+            view->reweighDrag();
+    },
+            Qt::QueuedConnection);
     connect(_model, &QAbstractItemModel::modelReset, view, reweigh, Qt::QueuedConnection);
     connect(_model, &QueueTableModel::rowsShifted, view, reweigh, Qt::QueuedConnection);
 }
