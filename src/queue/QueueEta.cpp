@@ -28,7 +28,7 @@ QString QueueEta::text(Seconds seconds)
     if (!seconds)
         return QStringLiteral("--:--:--");
     const qint64 s = std::max<qint64>(0, *seconds);
-    if (s >= 100 * 3600)
+    if (s >= qint64{ 100 } * 3600)
         return QStringLiteral("100:00:00");
     return QStringLiteral("%1:%2:%3")
         .arg(s / 3600, 2, 10, QLatin1Char('0'))

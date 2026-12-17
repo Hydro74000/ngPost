@@ -435,7 +435,7 @@ public:
             || (replace == PostHistoryService::NzbReplace::Own && recorded
                 && isOwnNzb(*recorded, outPath))
             || (replace == PostHistoryService::NzbReplace::OwnWhereRecorded
-                && (!attests(recorded) || isOwnNzb(*recorded, outPath)));
+                && (!recorded || !attests(recorded) || isOwnNzb(*recorded, outPath)));
         const QString staged = atomicpublish::stagingPath(outPath);
         // Known again by what it is, whatever happens once it takes its name:
         // the identity of the very file written (lot C6.5).
@@ -1157,8 +1157,8 @@ void PostHistoryService::_invokeQueued(Func func)
     }, Qt::QueuedConnection);
 }
 
-template<typename Func>
-bool PostHistoryService::_invokeBlocking(Func func)
+template <typename Func>
+bool PostHistoryService::_invokeBlocking(const Func &func)
 {
     if (!_worker)
         return false;

@@ -913,7 +913,7 @@
 24	src/history/OrphanClaims.cpp	orphanclaims::probeOwners( const QStringList & owners , const QString & self , const QString & lockSpace , Result & result , std :: vector<std::unique_ptr<QLockFile>> & guards , QStringList & gone)
 13	src/history/PostHistoryService.cpp	PostHistoryService::PostHistoryService( const QString & dbPath , bool storePasswords , QObject * parent)
 20	src/history/PostHistoryService.cpp	PostHistoryService::_enqueueArticleEvent( ArticleKind kind , qint64 fileId , int part , const QString & msgId , const QString & reason , qint64 pos , qint64 bytes , qint64 bodyBytes)
-12	src/history/PostHistoryService.cpp	PostHistoryService::_invokeBlocking( Func func)
+12	src/history/PostHistoryService.cpp	PostHistoryService::_invokeBlocking( const Func & func)
 8	src/history/PostHistoryService.cpp	PostHistoryService::_invokeQueued( Func func)
 10	src/history/PostHistoryService.cpp	PostHistoryService::addActiveSeconds( qint64 postId , qint64 seconds , QString * error)
 12	src/history/PostHistoryService.cpp	PostHistoryService::artifactSet( const QString & setId , QString * error)

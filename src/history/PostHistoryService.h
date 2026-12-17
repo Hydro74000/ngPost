@@ -351,8 +351,8 @@ private:
                               qint64 bytes,
                               qint64 bodyBytes);
 
-    template<typename Func>
-    bool _invokeBlocking(Func func);
+    template <typename Func>
+    bool _invokeBlocking(const Func &func);
 
     PostHistoryWorker *_worker;
     QThread _thread;
