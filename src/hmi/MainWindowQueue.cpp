@@ -314,6 +314,7 @@ void MainWindow::_attachQueuePanel(queue::PostQueue *queue, queue::QueueExecutor
 {
     _queuePanel = new QueuePanel(queue, executor, _queueTab);
     _queuePanel->setTabbed();
+    _queuePanel->setSettingsFile(_guiSettingsFile());
     _queuePanel->setDialogGuard([this]() -> std::shared_ptr<void> {
         if (!_ngPost)
             return nullptr;

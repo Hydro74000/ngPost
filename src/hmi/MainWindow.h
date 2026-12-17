@@ -581,6 +581,8 @@ private:
     void _initQueuePanel();
     void _initEngineQueuePanel();
     void _attachQueuePanel(queue::PostQueue *queue, queue::QueueExecutor *executor);
+    //! ngPost_gui.ini: the GUI-only preferences, the queue panel's too.
+    static QString _guiSettingsFile();
     //! "Resolve…": why the post is blocked, and its retry (lot C7a.2).
     void _resolveQueuePost(qint64 postId, const queue::QueueView &seen);
     //! The restoration banner of the drawer and its answers (lot C7a.3).

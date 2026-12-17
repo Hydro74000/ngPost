@@ -2275,9 +2275,7 @@ void QueuePanel::postNow(const Targets &on)
                                                       : QStringLiteral("intent_exists")));
         return;
     }
-    QSettings settings;
-    if (target && active && active->lifecycle == Lifecycle::Posting
-        && settings.value(QLatin1String(kConfirmPostNowKey), true).toBool()) {
+    if (target && active && active->lifecycle == Lifecycle::Posting && asksPostNow()) {
         // The box runs an event loop: the post it says is set aside is named
         // here, and checked again once it is answered (review 66d.8).
         const qint64 announcedId = active->postId;
@@ -2313,9 +2311,30 @@ void QueuePanel::postNow(const Targets &on)
             return;
         }
         if (dontAsk->isChecked())
-            settings.setValue(QLatin1String(kConfirmPostNowKey), false);
+            stopAskingPostNow();
     }
     report(_queue->postNow(ids.first(), on.seen, false));
+}
+
+bool QueuePanel::asksPostNow() const
+{
+    // Never QSettings(): ngPost names no organization, and Windows then
+    // keeps nothing (the question came back every time).
+    if (_settingsFile.isEmpty())
+        return _asksPostNow;
+    return QSettings(_settingsFile, QSettings::IniFormat)
+        .value(QLatin1String(kConfirmPostNowKey), true)
+        .toBool();
+}
+
+void QueuePanel::stopAskingPostNow()
+{
+    _asksPostNow = false;
+    if (_settingsFile.isEmpty())
+        return;
+    QSettings settings(_settingsFile, QSettings::IniFormat);
+    settings.setValue(QLatin1String(kConfirmPostNowKey), false);
+    settings.sync(); // kept now, not when ngPost is closed
 }
 
 QueuePanel::PostNowQuestion QueuePanel::postNowQuestion(const QueueEntry &target,

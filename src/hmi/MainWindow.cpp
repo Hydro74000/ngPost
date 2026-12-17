@@ -244,6 +244,11 @@ int readStartupTab()
 }
 
 
+QString MainWindow::_guiSettingsFile()
+{
+    return guiSettingsFilePath();
+}
+
 const QColor  MainWindow::sPostingColor = QColor(255,162, 0); // gold (#FFA200)
 const QString MainWindow::sPostingIcon  = ":/icons/uploading.png";
 const QColor  MainWindow::sPendingColor = Qt::darkBlue;

@@ -27,6 +27,7 @@
 #include <QLabel>
 #include <QLayout>
 #include <QLineEdit>
+#include <QCheckBox>
 #include <QLocale>
 #include <QToolButton>
 #include <QUrl>
@@ -131,6 +132,28 @@ QStringList textsOf(const QMenu *menu)
     return texts;
 }
 
+//! The GUI settings file of the panels under test: never the user's, and one
+//! Windows keeps too (a QSettings() of no organization keeps nothing there).
+QString guiIni()
+{
+    static const QTemporaryDir dir;
+    return dir.path() + QStringLiteral("/ngPost_gui.ini");
+}
+
+//! Whether "post now" asks first, as its "Don't ask again" leaves it.
+void askPostNow(bool asks)
+{
+    QSettings(guiIni(), QSettings::IniFormat)
+        .setValue(QStringLiteral("Queue/confirmPostNow"), asks);
+}
+
+bool asksPostNow()
+{
+    return QSettings(guiIni(), QSettings::IniFormat)
+        .value(QStringLiteral("Queue/confirmPostNow"), true)
+        .toBool();
+}
+
 } // namespace
 
 //! The URLs ngPost asks the desktop to open, caught instead.
@@ -199,7 +222,11 @@ private:
         FakeQueueExecutor executor;
         std::unique_ptr<QueuePanel> panel;
 
-        Fixture() { panel = std::make_unique<QueuePanel>(&queue, &executor); }
+        Fixture()
+        {
+            panel = std::make_unique<QueuePanel>(&queue, &executor);
+            panel->setSettingsFile(guiIni());
+        }
         qint64 add(const QString &name, bool compress = false)
         {
             const qint64 id = queue.submit(makeOptions(name, compress), Origin::Auto)
@@ -605,11 +632,60 @@ private slots:
         QCOMPARE(adding.count(), 1);
     }
 
+    //! "Don't ask again" is kept in the GUI settings file, for every panel
+    //! that reads it; a panel without one keeps it for its session only.
+    void dontAskAgainIsKeptInTheGuiSettings()
+    {
+        askPostNow(true);
+        const auto asking = qScopeGuard([] { askPostNow(true); });
+        Fixture f;
+        const qint64 a = f.add(QStringLiteral("a"));
+        const qint64 b = f.add(QStringLiteral("b"));
+        const qint64 c = f.add(QStringLiteral("c"));
+        QVERIFY(f.queue.engineActivate(a));
+        settle();
+        int asked = 0;
+        QTimer answer;
+        connect(&answer, &QTimer::timeout, this, [&asked] {
+            auto *box = qobject_cast<QMessageBox *>(QApplication::activeModalWidget());
+            if (!box || !box->isVisible() || !box->checkBox())
+                return;
+            ++asked;
+            box->checkBox()->setChecked(true);
+            box->button(QMessageBox::Yes)->click();
+        });
+        answer.start(5);
+        const auto postNow = [&f](QueuePanel &panel, qint64 id) {
+            if (!f.queue.intent().isNull())
+                QVERIFY(f.queue.cancelPostNow(f.queue.intent().intentId).ok());
+            panel.selectPosts({ id });
+            panel.trigger(QueuePanel::Command::PostNow);
+            settle();
+            QCOMPARE(f.queue.intent().targetPostId, id);
+        };
+        postNow(*f.panel, b);
+        QCOMPARE(asked, 1);
+        QVERIFY(!asksPostNow());
+        QueuePanel next(&f.queue, &f.executor); // ngPost started again
+        next.setSettingsFile(guiIni());
+        postNow(next, c);
+        QCOMPARE(asked, 1);
+
+        askPostNow(true);
+        QueuePanel bare(&f.queue, &f.executor);
+        postNow(bare, b);
+        QCOMPARE(asked, 2);
+        QVERIFY(asksPostNow()); // nothing written
+        postNow(bare, c);
+        QCOMPARE(asked, 2);
+        answer.stop();
+    }
+
     //! "Post now" whose target itself started while it was asked is refused,
     //! never asked about again against itself (review 103.2).
     void postNowRefusesATargetThatStartedWhileAsked()
     {
-        QSettings().setValue(QStringLiteral("Queue/confirmPostNow"), true); // the box is shown
+        askPostNow(true); // the box is shown
         Fixture f;
         const qint64 a = f.add(QStringLiteral("a"));
         const qint64 b = f.add(QStringLiteral("b"));
@@ -645,7 +721,7 @@ private slots:
     //! (review 104.1).
     void postNowRefusesATargetBlockedWhileAsked()
     {
-        QSettings().setValue(QStringLiteral("Queue/confirmPostNow"), true); // the box is shown
+        askPostNow(true); // the box is shown
         Fixture f;
         const qint64 a = f.add(QStringLiteral("a"));
         const qint64 b = f.add(QStringLiteral("b"));
@@ -3710,7 +3786,7 @@ private slots:
         QFETCH(bool, resumed);
         QFETCH(bool, packed);
         QFETCH(QString, said);
-        QSettings().setValue(QStringLiteral("Queue/confirmPostNow"), true); // the box is shown
+        askPostNow(true); // the box is shown
         Fixture f;
         // A marker in a name is never filled in by a later value (169.3).
         const qint64 a = f.add(QStringLiteral("a%1"));
@@ -3779,7 +3855,7 @@ private slots:
     //! prepared, which starts over: the question says so (review 172.1).
     void thePostNowQuestionSaysWhosePreparationStops()
     {
-        QSettings().setValue(QStringLiteral("Queue/confirmPostNow"), true); // the box is shown
+        askPostNow(true); // the box is shown
         Fixture f;
         const qint64 a = f.add(QStringLiteral("a"));
         const qint64 b = f.add(QStringLiteral("b"), true);
@@ -3805,7 +3881,7 @@ private slots:
     //! (review 178.1).
     void postNowAsksAgainWhenAnotherPreparationWouldStop()
     {
-        QSettings().setValue(QStringLiteral("Queue/confirmPostNow"), true); // the box is shown
+        askPostNow(true); // the box is shown
         Fixture f;
         const qint64 a = f.add(QStringLiteral("a"));
         const qint64 b = f.add(QStringLiteral("b"), true);
@@ -4292,9 +4368,8 @@ private slots:
     void postNowCancelsTheOneItWaitsFor()
     {
         using C = QueuePanel::Command;
-        QSettings().setValue(QStringLiteral("Queue/confirmPostNow"), false);
-        const auto asking = qScopeGuard(
-            [] { QSettings().setValue(QStringLiteral("Queue/confirmPostNow"), true); });
+        askPostNow(false);
+        const auto asking = qScopeGuard([] { askPostNow(true); });
         Fixture f;
         const qint64 a = f.add(QStringLiteral("a"));
         const qint64 b = f.add(QStringLiteral("b"), true);
@@ -4323,9 +4398,9 @@ private slots:
         QCOMPARE(f.queue.intent().targetPostId, b);
         QCOMPARE(f.panel->lastMessage(),
                  QStringLiteral("Another post is already waiting to be posted now."));
-        QSettings().setValue(QStringLiteral("Queue/confirmPostNow"), true);
+        askPostNow(true);
         QVERIFY(f.asked(C::PostNow).isEmpty());
-        QSettings().setValue(QStringLiteral("Queue/confirmPostNow"), false);
+        askPostNow(false);
         QCOMPARE(f.queue.intent().targetPostId, b);
         f.select({ b, c });
         QCOMPARE(f.panel->action(C::PostNow)->text(), QStringLiteral("Post now"));
@@ -4858,7 +4933,7 @@ private slots:
         const QString shots = qEnvironmentVariable("NGPOST_QUEUE_SHOT_DIR");
         if (shots.isEmpty())
             QSKIP("set NGPOST_QUEUE_SHOT_DIR=<dir> to render the questions");
-        QSettings().setValue(QStringLiteral("Queue/confirmPostNow"), true); // the box is shown
+        askPostNow(true); // the box is shown
         Fixture f;
         const qint64 a = f.add(QStringLiteral("Linux_Mint_22_Cinnamon_x64"));
         const qint64 b = f.add(QStringLiteral("Debian_13_Netinst"), true);

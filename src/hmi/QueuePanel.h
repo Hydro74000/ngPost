@@ -88,6 +88,9 @@ public:
     {
         _postNowVpn = std::move(probe);
     }
+    //! The INI file that keeps the "Don't ask again" of that question
+    //! (ngPost_gui.ini); none, it holds for this session only.
+    void setSettingsFile(const QString &path) { _settingsFile = path; }
     //! Selects the rows of these posts (tests, "show in queue").
     void selectPosts(const QList<qint64> &postIds);
     QList<qint64> selectedPostIds() const;
@@ -232,6 +235,8 @@ private:
     //! otherwise.
     bool stillInView(qint64 postId);
     void postNow(const Targets &on);
+    bool asksPostNow() const;
+    void stopAskingPostNow();
     //! What its question says: the switch, promised only as far as the VPN
     //! lets it be, then the progress of the post set aside and what the VPN
     //! does (reviews 158, 165.3).
@@ -286,6 +291,8 @@ private:
     QAction *_activate = nullptr;       //!< Enter and the keypad's Enter
     std::function<bool(qint64)> _tabShown;
     std::function<VpnEffect(QString *)> _postNowVpn;
+    QString _settingsFile;
+    bool _asksPostNow = true; //!< without a settings file
     QSet<Command> _unavailable;
     std::function<std::shared_ptr<void>()> _guard;
     QHash<int, QToolButton *> _originButtons; //!< by origin, -1 for all of them
