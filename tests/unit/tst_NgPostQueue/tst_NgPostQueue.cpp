@@ -774,13 +774,17 @@ private slots:
         const QString archive = QFileInfo(env.root + QStringLiteral("/tmp")).canonicalFilePath()
             + QStringLiteral("/ngpost-%1-g1/archives/rechecked-arch.rar").arg(id);
         const QDateTime mtime = QFileInfo(archive).lastModified();
-        QVERIFY(QFile::remove(archive));
+        // Written before the old one goes, or ext4 can hand it the inode just
+        // freed, and it would be the same file again.
+        const QString replacement = archive + QStringLiteral(".new");
         {
-            QFile again(archive);
+            QFile again(replacement);
             QVERIFY(again.open(QIODevice::WriteOnly));
             again.write(QByteArray(2000000, '\0'));
             QVERIFY(again.setFileTime(mtime, QFileDevice::FileModificationTime));
         }
+        QVERIFY(QFile::remove(archive));
+        QVERIFY(QFile::rename(replacement, archive));
         const int before = env.settledArticles(); // what was on its way has landed
         QVERIFY(before >= 0);
         // First the history cannot be read at its activation: a technical

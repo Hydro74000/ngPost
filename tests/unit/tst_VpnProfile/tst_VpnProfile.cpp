@@ -44,7 +44,12 @@ struct TestVpnHelperFile
 
         QFile f(path);
         if (f.open(QIODevice::WriteOnly | QIODevice::Text)) {
-            f.write("#!/bin/sh\nexit 0\n");
+            // Declares what start() asks of a helper: without the system one
+            // (CI runners), this is the helper the tests find.
+            f.write("#!/bin/sh\n"
+                    "readonly NGPOST_VPN_HELPER_PROTOCOL=2\n"
+                    "readonly NGPOST_VPN_HELPER_SECURITY_REVISION=4\n"
+                    "exit 0\n");
             f.close();
             QFile::setPermissions(path,
                 QFileDevice::ReadOwner | QFileDevice::WriteOwner | QFileDevice::ExeOwner |

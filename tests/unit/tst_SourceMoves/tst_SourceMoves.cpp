@@ -330,9 +330,10 @@ private slots:
         QVERIFY(writeFile(source, "ours"));
         QCOMPARE(sourcemoves::moveOut(*f.store, f.current(), 0, source, staged).outcome,
                  Outcome::Moved);
-        // Replaced: same name, another file.
-        QVERIFY(QFile::remove(staged));
+        // Replaced: same name, another file. Written before ours goes, or ext4
+        // can hand it the inode just freed, and it would be ours again.
         QVERIFY(writeFile(f.path(QStringLiteral("other")), "foreign"));
+        QVERIFY(QFile::remove(staged));
         QVERIFY(QFile::rename(f.path(QStringLiteral("other")), staged));
         QCOMPARE(sourcemoves::settle(*f.store, f.post).blocked, 1);
         QVERIFY(!QFileInfo::exists(source));

@@ -4084,6 +4084,9 @@ private slots:
         QVERIFY(QTest::qWaitForWindowExposed(f.panel.get()));
         const Dragging drag{ f };
         QTableView *table = f.panel->table();
+        // Qt's auto scroll kept away from the point, whatever the height of the
+        // rows (lower on Windows): only the scroll bar moves them here.
+        table->setAutoScrollMargin(table->rowHeight(0) / 4);
         QScrollBar *bar = table->verticalScrollBar();
         QCOMPARE(bar->value(), 0);
         QVERIFY(bar->maximum() >= 10);

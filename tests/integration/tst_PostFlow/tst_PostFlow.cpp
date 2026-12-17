@@ -1565,9 +1565,14 @@ bool writeSignalConfig(const QString &root, quint16 port, const QString &extra)
 
 #ifdef Q_OS_WIN
 //! Ctrl+Break reaches a process group attached to the console of the sender.
+//! A console without a window (CI runners) is one too: GetConsoleWindow() alone
+//! would take it for none, and AllocConsole() refuses a second one.
 bool ensureConsole()
 {
-    return ::GetConsoleWindow() != nullptr || ::AllocConsole() != 0;
+    if (::GetConsoleCP() != 0 || ::AllocConsole() != 0)
+        return true;
+    qWarning("No console for the stop signal (error %lu)", ::GetLastError());
+    return false;
 }
 #endif
 
@@ -1605,7 +1610,10 @@ bool startForSignal(QProcess &p,
     p.setChildProcessModifier([] { ::setpgid(0, 0); });
 #endif
     p.start(program, args);
-    return p.waitForStarted(5000);
+    if (p.waitForStarted(5000))
+        return true;
+    qWarning("%s did not start: %s", qPrintable(program), qPrintable(p.errorString()));
+    return false;
 }
 
 //! SIGTERM, or Ctrl+Break to its process group on Windows.

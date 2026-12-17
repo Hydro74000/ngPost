@@ -1351,7 +1351,7 @@ private slots:
         if (par2)
             return;
         QFile args(arguments);
-        QVERIFY(args.open(QIODevice::ReadOnly));
+        QVERIFY(args.open(QIODevice::ReadOnly | QIODevice::Text)); // \r\n on Windows
         const QList<QByteArray> passed = args.readAll().split('\n');
         // what makes the real tools print it: 7-Zip told -bsp1 unless it chose
         // its own stream, rar never told -idp
@@ -2438,10 +2438,15 @@ private slots:
         const QString archive = env.archiveDir(QStringLiteral("changed"))
             + QStringLiteral("/changed-arch.rar");
         if (change == QLatin1String("replaced")) {
-            QVERIFY(QFile::remove(archive));
-            QFile again(archive);
+            // Same size, another file: written before the old one goes, or
+            // ext4 can hand it the inode just freed.
+            const QString replacement = archive + QStringLiteral(".new");
+            QFile again(replacement);
             QVERIFY(again.open(QIODevice::WriteOnly));
-            again.write(QByteArray(40000, '\0')); // same size, another file
+            again.write(QByteArray(40000, '\0'));
+            again.close();
+            QVERIFY(QFile::remove(archive));
+            QVERIFY(QFile::rename(replacement, archive));
         } else if (change == QLatin1String("grown")) {
             QFile grown(archive);
             QVERIFY(grown.open(QIODevice::Append));
