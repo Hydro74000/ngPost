@@ -15,6 +15,7 @@
 #include "ui_MainWindow.h"
 
 #include "NgPost.h"
+#include "PostingJob.h"
 #include "PostingWidget.h"
 #include "QueueIcons.h"
 #include "QueuePanel.h"
@@ -151,9 +152,10 @@ void MainWindow::_retranslateQueueTab()
         _queueToggle->setToolTip(tr("Show the queue (Ctrl+Shift+Q)"));
     if (_queueBlockedBadge)
         _queueBlockedBadge->setToolTip(tr("Blocked posts: show the queue"));
-    if (_queuePanel)
+    if (_queuePanel) {
         _queuePanel->announceCounts(); // "Queue (N)" in the tab and the bar
-    else
+        _queuePanel->announceEta();
+    } else
         _ui->postTabWidget->setTabText(index, tr("Queue (%1)").arg(0));
 }
 
@@ -368,6 +370,7 @@ void MainWindow::_attachQueuePanel(queue::PostQueue *queue, queue::QueueExecutor
         bar->insertWidget(0, _queueToggle);
     }
     _queueToggle->show(); // the window may be shown already (a queue started later)
+    _buildQueueEtaLabels();
 
     connect(_queuePanel, &QueuePanel::countsChanged, this, &MainWindow::_onQueueCounts);
     connect(_queuePanel, &QueuePanel::resolveRequested, this, &MainWindow::_resolveQueuePost);
@@ -604,6 +607,72 @@ void MainWindow::_onQueueCounts(int total, int blocked)
                                        tr("Queue (%1)").arg(total));
     _queueBlockedBadge->setText(QString::number(blocked));
     _queueBlockedBadge->setVisible(blocked > 0);
+}
+
+void MainWindow::_buildQueueEtaLabels()
+{
+    // Time left (lot C7b.7): the queue's by its button, the transfer's after
+    // its counters, each hidden when there is none.
+    _queueEtaLabel = new QLabel(this);
+    _queueEtaLabel->setObjectName(QStringLiteral("queueEtaLabel"));
+    _queueEtaLabel->hide();
+    _queueActiveEtaLabel = new QLabel(this);
+    _queueActiveEtaLabel->setObjectName(QStringLiteral("queueActiveEtaLabel"));
+    _queueActiveEtaLabel->hide();
+    if (auto *bar = qobject_cast<QHBoxLayout *>(_ui->uploadFrame->layout())) {
+        bar->insertWidget(bar->indexOf(_queueBlockedBadge) + 1, _queueEtaLabel);
+        bar->insertWidget(bar->indexOf(_ui->uploadLbl) + 1, _queueActiveEtaLabel);
+    }
+    connect(_queuePanel, &QueuePanel::etaChanged, this, &MainWindow::_onQueueEta);
+    _queuePanel->announceEta(); // worked out as the panel was built (review 192)
+    // Gone as soon as its transfer is no longer the one shown or sends no
+    // more, never shown again but with its counters (reviews 193, 194.1).
+    const auto check = [this] { _showActiveEta(false); };
+    connect(_queuePanel->model(), &QueueTableModel::measured, this, check);
+    if (_ngPost)
+        connect(_ngPost, &NgPost::postingStateChanged, this, check);
+}
+
+void MainWindow::_onQueueEta(const QString &queueLeft)
+{
+    if (!_queueEtaLabel)
+        return;
+    _queueEtaLabel->setText(QueueTableModel::leftText(queueLeft));
+    _queueEtaLabel->setVisible(!queueLeft.isEmpty());
+}
+
+void MainWindow::showQueueTransfer(qint64 postId, PostingJob *job)
+{
+    const queue::PostQueue *queue = _ngPost ? _ngPost->postQueue() : nullptr;
+    const queue::QueueEntry *entry = queue ? queue->find(postId) : nullptr;
+    _etaJob = job;
+    _etaPostId = entry ? postId : 0;
+    _etaRunId = entry ? entry->runId : QString();
+    if (_queueActiveEtaLabel)
+        _queueActiveEtaLabel->hide(); // until its own counters are shown
+}
+
+void MainWindow::_showActiveEta(bool withCounters)
+{
+    if (!_queueActiveEtaLabel)
+        return;
+    // Only the transfer the counters show, that attempt, until it ends, even
+    // if its post stays "posting" (its result not written yet, review 193).
+    const queue::PostQueue *queue = _ngPost ? _ngPost->postQueue() : nullptr;
+    const queue::QueueEntry *entry = queue && _etaJob && _ngPost->_activeJob == _etaJob
+        ? queue->find(_etaPostId)
+        : nullptr;
+    if (!entry || entry->runId != _etaRunId || !_queuePanel
+        || _queuePanel->model()->sendingStopped(*entry)) {
+        _queueActiveEtaLabel->hide();
+        return;
+    }
+    if (!withCounters)
+        return; // never ahead of them
+    _queueActiveEtaLabel->setText(QStringLiteral("· ")
+                                  + QueueTableModel::leftText(queue::QueueEta::text(
+                                      _queuePanel->model()->entryLeft(*entry))));
+    _queueActiveEtaLabel->show();
 }
 
 void MainWindow::_setQueuePanelShown(bool shown)

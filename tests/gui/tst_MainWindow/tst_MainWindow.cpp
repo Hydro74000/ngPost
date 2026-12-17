@@ -101,6 +101,8 @@
 #include "queue/OwnerLock.h"
 #include "queue/PostQueue.h"
 #include "PostingJob.h"
+#include "PostingJobExecution.h"
+#include "PostingJobExecutor.h"
 #include "PostingJobOptions.h"
 #include "history/HistoryQueueStore.h"
 #include "history/PostHistoryService.h"
@@ -288,6 +290,7 @@ private slots:
     void post_now_asks_again_when_the_post_sent_changed();
     void closing_follows_queue_keep_on_close();
     void the_queue_drawer_shows_the_queue_that_posts();
+    void the_time_left_goes_with_the_transfer_it_is_about();
     void a_queued_post_leaves_its_tab_and_opens_again();
     void a_waiting_queued_post_is_edited_from_its_tab();
     void a_queued_post_edit_keeps_to_what_it_holds();
@@ -5827,6 +5830,134 @@ void TestMainWindow::the_queue_drawer_shows_the_queue_that_posts()
     panel->trigger(QueuePanel::Command::Hold);
     QTRY_VERIFY_WITH_TIMEOUT(ngPost.postQueue()->find(second)->held, 5000);
     ngPost.postQueue()->setPaused(true); // nothing more is sent before the end
+}
+
+// The time left (lot C7b.7): the queue's by its button, the same as in its
+// footer, and the transfer's after its counters, about that transfer only:
+// gone as soon as it sends no more, its post still "posting" while the history
+// refuses its confirmations; the next one's waits for its own counters
+// (reviews 193, 194).
+void TestMainWindow::the_time_left_goes_with_the_transfer_it_is_about()
+{
+    if (qEnvironmentVariable("NGPOST_QUEUE_ENGINE") != QLatin1String("1"))
+        QSKIP("the time left is the queue engine's");
+    qputenv("NGPOST_TEST_FLUSH_WAIT_MS", "300");
+    const auto unset = qScopeGuard([] { qunsetenv("NGPOST_TEST_FLUSH_WAIT_MS"); });
+    HomeSandbox sandbox;
+    ngpost::tests::MockNntpServer mock;
+    QVERIFY(mock.start({ "--slow-mode-ms", "150" }));
+    int argc = 1;
+    QByteArray arg0("tst_MainWindow");
+    char *argv[] = { arg0.data(), nullptr };
+    NgPost ngPost(argc, argv);
+    const auto root = sandbox.rootPath();
+    QString error;
+    auto *window = bootWindow(ngPost,
+                              QString("GROUPS = alt.binaries.test\nthread = 1\nnzbPath = %1\n"
+                                      "POST_DB = %1/history.sqlite\n"
+                                      "[server]\nhost = 127.0.0.1\nport = %2\nssl = false\n"
+                                      "connection = 1\n")
+                                  .arg(root)
+                                  .arg(mock.port()),
+                              &error);
+    QVERIFY2(window, qPrintable(error));
+    QVERIFY(ngPost.ensureHistoryStoreForTest()); // on POST_DB
+    window->show();
+    auto sql = [&root](const QString &statement) {
+        const QString name = QUuid::createUuid().toString();
+        bool ok = false;
+        {
+            QSqlDatabase db = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), name);
+            db.setDatabaseName(root + "/history.sqlite");
+            ok = db.open() && QSqlQuery(db).exec(statement);
+        }
+        QSqlDatabase::removeDatabase(name);
+        return ok;
+    };
+    auto *tabs = window->findChild<QTabWidget *>("postTabWidget");
+    const QList<QPointer<PostingWidget>> posts{ qobject_cast<PostingWidget *>(
+                                                    tabs->widget(quickAt())),
+                                                window->addNewQuickTab() };
+    for (int i = 0; i < posts.size(); ++i) {
+        QFile file(root + QString("/timed-%1.bin").arg(i));
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        file.write(QByteArray(i == 0 ? 32 * 1024 * 1024 : 2 * 1024 * 1024, char('t' + i)));
+        file.close();
+        posts[i]->addPath(file.fileName(), 0);
+        posts[i]->postFiles(true);
+    }
+    QTRY_VERIFY_WITH_TIMEOUT(window->queuePanel() != nullptr, 10000);
+    QueuePanel *panel = window->queuePanel();
+    auto *executor = qobject_cast<PostingJobExecutor *>(ngPost.queueExecutor());
+    auto *total = window->findChild<QLabel *>("queueEtaLabel");
+    auto *active = window->findChild<QLabel *>("queueActiveEtaLabel");
+    QVERIFY(executor && total && active);
+    QTRY_COMPARE_WITH_TIMEOUT(ngPost.postQueue()->order().size(), 2, 10000);
+    const qint64 first = ngPost.postQueue()->order().value(0);
+    const QString time = QStringLiteral("(\\d\\d+:\\d\\d:\\d\\d|--:--:--)");
+    QTRY_VERIFY_WITH_TIMEOUT(active->isVisible(), 20000);
+    QVERIFY2(QRegularExpression("^· " + time + " left$").match(active->text()).hasMatch(),
+             qPrintable(active->text()));
+    QVERIFY(total->isVisible());
+    const QRegularExpressionMatch queueLeft = QRegularExpression("^" + time + " left$")
+                                                  .match(total->text());
+    QVERIFY2(queueLeft.hasMatch(), qPrintable(total->text()));
+    const QString footer = panel->findChild<QLabel *>("queueFooter")->text();
+    QVERIFY2(footer.endsWith(" · time left: " + queueLeft.captured(1)), qPrintable(footer));
+
+    // Told of a job other than the one the counters show, the bar says no time
+    // left at their next refresh, then follows the job sending again.
+    QPointer<PostingJob> sending = executor->runtime(first);
+    QVERIFY(sending);
+    // A runtime's: it writes nothing to the history (review 196.1).
+    QPointer<PostingJob> stranger = new PostingJob(&ngPost,
+                                                   PostingJobOptions(),
+                                                   JobExecutionContext());
+    const auto dropStranger = qScopeGuard([&stranger] { delete stranger; });
+    auto *counters = window->findChild<QLabel *>("uploadLbl");
+    QVERIFY(counters);
+    window->showQueueTransfer(first, stranger);
+    const QString counted = counters->text();
+    QTRY_VERIFY_WITH_TIMEOUT(counters->text() != counted, 5000);
+    QVERIFY(!active->isVisible());
+    window->showQueueTransfer(first, sending);
+    QTRY_VERIFY_WITH_TIMEOUT(active->isVisible(), 5000);
+
+    // From now on the history refuses what is confirmed: the transfer ends
+    // holding its confirmations, its post still "posting".
+    QSignalSpy refused(executor, &queue::QueueExecutor::historyRefused);
+    for (const char *when : { "INSERT", "UPDATE" })
+        QVERIFY(sql(QStringLiteral("CREATE TRIGGER refuse_posted_%1 BEFORE %1 ON post_articles "
+                                   "WHEN NEW.status='posted' BEGIN SELECT RAISE(ABORT, "
+                                   "'injected'); END")
+                        .arg(QLatin1String(when))));
+    QTRY_VERIFY_WITH_TIMEOUT(!refused.isEmpty(), 60000);
+    QCOMPARE(ngPost.postQueue()->find(first)->lifecycle, queue::Lifecycle::Posting);
+    QVERIFY(!active->isVisible());
+    const QString row = panel->model()
+                            ->index(panel->model()->rowOf(first), QueueTableModel::ProgressColumn)
+                            .data()
+                            .toString();
+    QVERIFY2(!row.contains(" left"), qPrintable(row));
+
+    // The history takes them again: the next post's time left waits for its
+    // own counters.
+    int activated = 0;
+    bool shownAhead = false;
+    connect(executor, &PostingJobExecutor::runtimeActivated, window, [&](qint64 postId) {
+        if (postId == first)
+            return;
+        ++activated;
+        shownAhead = active->isVisible();
+    });
+    for (const char *when : { "INSERT", "UPDATE" })
+        QVERIFY(sql(QStringLiteral("DROP TRIGGER refuse_posted_%1").arg(QLatin1String(when))));
+    QTRY_COMPARE_WITH_TIMEOUT(activated, 1, 60000);
+    QVERIFY(!shownAhead);
+    // All sent: neither is said any more.
+    QTRY_VERIFY_WITH_TIMEOUT(!ngPost.hasPostingJobs(), 60000);
+    QTRY_VERIFY_WITH_TIMEOUT(!active->isVisible(), 5000);
+    QTRY_VERIFY_WITH_TIMEOUT(!total->isVisible(), 5000);
 }
 
 // A blocked post says why in the drawer, the bottom bar counts it, and

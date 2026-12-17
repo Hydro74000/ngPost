@@ -39,6 +39,7 @@ class UpdateChecker;
 struct NntpServerParams;
 class NntpFile;
 class PostingWidget;
+class PostingJob;
 class AutoPostWidget;
 class QAction;
 class QCheckBox;
@@ -309,6 +310,9 @@ public:
                            , const QString &immediateSpeed = "0 B/s"
                        #endif
                            );
+    //! The queue post whose transfer @p job is, as it becomes the one the
+    //! counters show (lot C7b.7): their time left follows that attempt only.
+    void showQueueTransfer(qint64 postId, PostingJob *job);
 
     void updateServers();
     void updateParams();
@@ -619,11 +623,21 @@ private:
     void _settleTabOutOfBar(qint64 postId);
     void _keepTabOutOfBar(qint64 postId, PostingWidget *post);
     void _onQueueCounts(int total, int blocked);
+    void _buildQueueEtaLabels();
+    void _onQueueEta(const QString &queueLeft);
+    //! The time left of the transfer the counters show, beside them: written
+    //! with them (@p withCounters), hidden as soon as it is no longer theirs.
+    void _showActiveEta(bool withCounters);
 
     QueuePanel *_queuePanel = nullptr;
     queue::QueuePreview *_queuePreview = nullptr;
     QToolButton *_queueToggle = nullptr;
     QToolButton *_queueBlockedBadge = nullptr;
+    QLabel *_queueEtaLabel = nullptr;       //!< the queue's time left, by its button
+    QLabel *_queueActiveEtaLabel = nullptr; //!< the transfer's, after its counters
+    QPointer<PostingJob> _etaJob;           //!< the transfer they are about
+    qint64 _etaPostId = 0;
+    QString _etaRunId;
 
     QToolButton *_zoomBtn = nullptr;
     QFrame *_zoomPopup = nullptr;

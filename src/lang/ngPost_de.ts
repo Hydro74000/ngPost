@@ -9225,6 +9225,10 @@ Seine Konfigurationsdatei unter &lt;configDir&gt;/vpn/ und seine Zugangsdaten im
         <translation>Posts: %1 (%2 angehalten, %3 blockiert) · %4 verbleibend · temporäre Dateien: %5</translation>
     </message>
     <message>
+        <source>time left: %1</source>
+        <translation>Restzeit: %1</translation>
+    </message>
+    <message>
         <source>Add files…</source>
         <translation>Dateien hinzufügen…</translation>
     </message>
@@ -9874,6 +9878,10 @@ Seine Konfigurationsdatei unter &lt;configDir&gt;/vpn/ und seine Zugangsdaten im
     <message>
         <source>Starting…</source>
         <translation>Startet…</translation>
+    </message>
+    <message>
+        <source>%1 left</source>
+        <translation>noch %1</translation>
     </message>
     <message>
         <source>State</source>

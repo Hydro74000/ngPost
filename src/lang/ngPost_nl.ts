@@ -9230,6 +9230,10 @@ Zijn configuratiebestand onder &lt;configDir&gt;/vpn/ en zijn inloggegevens in d
         <translation>Posts: %1 (%2 gepauzeerd, %3 geblokkeerd) · %4 resterend · tijdelijke bestanden: %5</translation>
     </message>
     <message>
+        <source>time left: %1</source>
+        <translation>resterende tijd: %1</translation>
+    </message>
+    <message>
         <source>Add files…</source>
         <translation>Bestanden toevoegen…</translation>
     </message>
@@ -9879,6 +9883,10 @@ Zijn configuratiebestand onder &lt;configDir&gt;/vpn/ en zijn inloggegevens in d
     <message>
         <source>Starting…</source>
         <translation>Starten…</translation>
+    </message>
+    <message>
+        <source>%1 left</source>
+        <translation>nog %1</translation>
     </message>
     <message>
         <source>State</source>

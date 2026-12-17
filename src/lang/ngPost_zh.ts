@@ -9226,6 +9226,10 @@ Its config file under &lt;configDir&gt;/vpn/ and its credentials in the keychain
         <translation>发布：%1（%2 个已暂停，%3 个已阻塞）· 剩余 %4 · 临时文件：%5</translation>
     </message>
     <message>
+        <source>time left: %1</source>
+        <translation>剩余时间：%1</translation>
+    </message>
+    <message>
         <source>Add files…</source>
         <translation>添加文件…</translation>
     </message>
@@ -9875,6 +9879,10 @@ Its config file under &lt;configDir&gt;/vpn/ and its credentials in the keychain
     <message>
         <source>Starting…</source>
         <translation>正在启动…</translation>
+    </message>
+    <message>
+        <source>%1 left</source>
+        <translation>剩余 %1</translation>
     </message>
     <message>
         <source>State</source>

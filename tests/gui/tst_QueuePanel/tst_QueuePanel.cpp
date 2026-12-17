@@ -42,6 +42,7 @@
 #include <QScopeGuard>
 #include <QScrollBar>
 #include <QSettings>
+#include <QRegularExpression>
 #include <QSignalSpy>
 #include <QTableView>
 #include <QTemporaryDir>
@@ -2843,14 +2844,152 @@ private slots:
         QVERIFY(f.queue.engineBeginPreparation(a, { QStringLiteral("s"), 1, 0, 0, QString() }));
         emit f.executor.stepProgress(a, PrepStep::Par2, 42);
         settle();
-        QCOMPARE(f.cell(0, QueueTableModel::ProgressColumn), QStringLiteral("PAR2 42 %"));
+        // Its time left unknown: no time spent since its step began (lot C7b.7).
+        QCOMPARE(f.cell(0, QueueTableModel::ProgressColumn),
+                 QStringLiteral("PAR2 42 % · --:--:-- left"));
         QCOMPARE(f.model()->index(0, 0).data(QueueTableModel::PercentRole).toInt(), 42);
         // Its step over, the next starts from nothing, never from its 100 %.
         emit f.executor
             .stepFinished(a, QString(), QStringLiteral("s"), PrepStep::Par2, true, {}, 0);
         settle();
         QCOMPARE(f.model()->index(0, 0).data(QueueTableModel::PercentRole).toInt(), -1);
-        QCOMPARE(f.cell(0, QueueTableModel::ProgressColumn), QStringLiteral("PAR2 0 %"));
+        QCOMPARE(f.cell(0, QueueTableModel::ProgressColumn),
+                 QStringLiteral("PAR2 0 % · --:--:-- left"));
+    }
+
+    //! A post being sent says its time left, "--:--:--" until measured; the
+    //! queue's goes in the footer and is told the bottom bar, the same, held
+    //! posts left out, nothing said once nothing is left to run (lot C7b.7).
+    void aRunningPostAndTheQueueSayTheirTimeLeft()
+    {
+        Fixture f;
+        QSignalSpy eta(f.panel.get(), &QueuePanel::etaChanged);
+        const auto footer = [&f] {
+            return f.panel->findChild<QLabel *>(QStringLiteral("queueFooter"))->text();
+        };
+        auto *timer = f.panel->findChild<QTimer *>(QStringLiteral("queueEtaTimer"));
+        QVERIFY(timer);
+        QVERIFY2(!footer().contains(QStringLiteral("time left")), qPrintable(footer()));
+        const qint64 a = f.add(QStringLiteral("a"));
+        const qint64 b = f.add(QStringLiteral("b"));
+        QVERIFY(!eta.isEmpty());
+        QCOMPARE(eta.last().at(0).toString(), QStringLiteral("--:--:--")); // no rate yet
+        QVERIFY2(footer().endsWith(QStringLiteral(" · time left: --:--:--")), qPrintable(footer()));
+        QVERIFY(f.queue.engineActivate(a));
+        settle();
+        QCOMPARE(f.detail(a), QStringLiteral("Starting… · --:--:-- left"));
+        emit f.executor.progress(a, 64, 1000, 36000);
+        QVERIFY2(f.detail(a).startsWith(QStringLiteral("64 % · ")), qPrintable(f.detail(a)));
+        QVERIFY2(f.detail(a).endsWith(QStringLiteral(" · 00:00:36 left")), qPrintable(f.detail(a)));
+        // What it has left, then b's 1000 bytes at its rate: told within the
+        // second of the measure, with nothing else changing.
+        QTRY_COMPARE_WITH_TIMEOUT(eta.last().at(0).toString(), QStringLiteral("00:00:37"), 3000);
+        QVERIFY2(footer().endsWith(QStringLiteral(" · time left: 00:00:37")), qPrintable(footer()));
+        QVERIFY(f.queue.setHeld({ b }, true, f.queue.view(Domain::Session)).ok());
+        settle();
+        QCOMPARE(eta.last().at(0).toString(), QStringLiteral("00:00:36"));
+        // It sends no more, its confirmations waiting for the history, still
+        // "posting": no time left for it, nothing held up (review 194.1).
+        emit f.executor.historyRefused(a,
+                                       f.queue.find(a)->runId,
+                                       QStringLiteral("history_flush_failed"));
+        QVERIFY2(!f.detail(a).contains(QStringLiteral("left")), qPrintable(f.detail(a)));
+        QTRY_COMPARE_WITH_TIMEOUT(eta.last().at(0).toString(), QStringLiteral("00:00:00"), 3000);
+        // Nothing measured any more: nothing worked out any more, the history
+        // refusing it again every second included (review 195.2).
+        QTRY_VERIFY_WITH_TIMEOUT(!timer->isActive(), 3000);
+        emit f.executor.historyRefused(a,
+                                       f.queue.find(a)->runId,
+                                       QStringLiteral("history_flush_failed"));
+        QVERIFY(!timer->isActive());
+        // Set aside and held too: nothing left to run, nothing said.
+        QVERIFY(f.queue.engineInterrupt(a, true, true, false));
+        settle();
+        QCOMPARE(eta.last().at(0).toString(), QString());
+        QVERIFY2(!footer().contains(QStringLiteral("time left")), qPrintable(footer()));
+    }
+
+    //! A transfer set aside whose confirmations the history refuses sends no
+    //! more either: its time left goes, the bar's too (review 195.1).
+    void aTransferSetAsideStopsSendingToo()
+    {
+        Fixture f;
+        const qint64 a = f.add(QStringLiteral("a"));
+        QVERIFY(f.queue.engineActivate(a));
+        settle();
+        emit f.executor.progress(a, 64, 1000, 36000);
+        QVERIFY(f.queue.engineSetLifecycle(a, Lifecycle::Quiescing, Slot::Transfer));
+        settle();
+        QVERIFY(!f.model()->sendingStopped(*f.queue.find(a)));
+        emit f.executor.historyRefused(a,
+                                       f.queue.find(a)->runId,
+                                       QStringLiteral("history_flush_failed"));
+        QVERIFY(f.model()->sendingStopped(*f.queue.find(a)));
+    }
+
+    //! A transfer that stopped before its first measure is forgotten once
+    //! its post is gone, never kept for the panel's life (review 196.2).
+    void aStopBeforeAnyMeasureGoesWithItsPost()
+    {
+        Fixture f;
+        const qint64 a = f.add(QStringLiteral("a"));
+        QVERIFY(f.queue.engineActivate(a));
+        settle();
+        const QueueEntry sent = *f.queue.find(a);
+        emit f.executor.historyRefused(a, sent.runId, QStringLiteral("history_flush_failed"));
+        QVERIFY(f.model()->sendingStopped(sent));
+        QVERIFY(f.queue.engineRetire(a));
+        settle();
+        QVERIFY(!f.queue.find(a));
+        QVERIFY(!f.model()->sendingStopped(sent));
+    }
+
+    //! A preparation's time left stays while another list is shown and
+    //! refreshed: what runs in the session is never forgotten (review 192).
+    void aPreparationKeepsItsTimeLeftWhileAnotherListIsShown()
+    {
+        Fixture f;
+        const qint64 a = f.add(QStringLiteral("a"), true);
+        QVERIFY(f.queue.engineBeginPreparation(a, { QStringLiteral("s"), 1, 0, 0, QString() }));
+        emit f.executor.stepProgress(a, PrepStep::Compress, 0);
+        QTest::qWait(20); // some time spent: its end can be guessed
+        emit f.executor.stepProgress(a, PrepStep::Compress, 48);
+        settle();
+        const QRegularExpression said(QStringLiteral("^RAR 48 % · \\d\\d:\\d\\d:\\d\\d left$"));
+        QVERIFY2(said.match(f.detail(a)).hasMatch(), qPrintable(f.detail(a)));
+        f.model()->setDomain(Domain::Deferred);
+        f.model()->refresh();
+        f.model()->setDomain(Domain::Session);
+        QVERIFY2(said.match(f.detail(a)).hasMatch(), qPrintable(f.detail(a)));
+    }
+
+    //! A step that went well is not counted again while the next one waits
+    //! (review 190.3), as the model tells the estimate its end.
+    void aStepThatWentWellIsNotCountedAgain()
+    {
+        Fixture f;
+        QSignalSpy eta(f.panel.get(), &QueuePanel::etaChanged);
+        // 400 MB to compress (10 s at the rough rate) and protect (2 s), then
+        // 440 MB sent at the 10 MB/s measured on b, which has nothing left.
+        const qint64 a = f.queue
+                             .submit(makeOptions(QStringLiteral("a"), true, true, 400'000'000),
+                                     Origin::Auto)
+                             .postIds.value(0);
+        const qint64 b = f.add(QStringLiteral("b"));
+        QVERIFY(f.queue.engineActivate(b));
+        QVERIFY(f.queue.engineBeginPreparation(a, { QStringLiteral("s"), 1, 0, 0, QString() }));
+        settle();
+        emit f.executor.progress(b, 99, 10'000'000, 0);
+        emit f.executor.stepProgress(a, PrepStep::Compress, 0);
+        QTRY_COMPARE_WITH_TIMEOUT(eta.last().at(0).toString(), QStringLiteral("00:00:56"), 3000);
+        emit f.executor.stepFinished(a,
+                                     f.queue.find(a)->runId,
+                                     QStringLiteral("s"),
+                                     PrepStep::Compress,
+                                     true,
+                                     {},
+                                     0);
+        QTRY_COMPARE_WITH_TIMEOUT(eta.last().at(0).toString(), QStringLiteral("00:00:46"), 3000);
     }
 
     //! A blocked entry says why in its tooltip, with what its reason holds
@@ -3442,7 +3581,7 @@ private slots:
         asked = f.asked(QueuePanel::Command::PostNow);
         QVERIFY(!asked.isEmpty());
         QVERIFY2(!asked.contains(QStringLiteral("Upload progress")), qPrintable(asked));
-        QCOMPARE(f.detail(a), QStringLiteral("Starting…"));
+        QCOMPARE(f.detail(a), QStringLiteral("Starting… · --:--:-- left"));
     }
 
     //! A target still to prepare takes the place of another post being

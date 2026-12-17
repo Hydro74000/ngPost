@@ -12,9 +12,11 @@
 #define HMI_QUEUETABLEMODEL_H
 
 #include "queue/PostQueue.h"
+#include "queue/QueueEta.h"
 #include "queue/QueueExecutor.h"
 
 #include <QAbstractTableModel>
+#include <QElapsedTimer>
 #include <QHash>
 #include <QList>
 #include <QSet>
@@ -109,6 +111,20 @@ public:
         return entry.transferManifestEngaged || _startedRuns.contains(entry.runId)
             || (_executor && _executor->transferManifestEngaged(entry.postId, entry.runId));
     }
+    //! Time left of an entry running, by what was measured of it (lot C7b.7).
+    queue::QueueEta::Seconds entryLeft(const queue::QueueEntry &entry) const
+    {
+        return _eta.entryLeft(entry, _clock.elapsed());
+    }
+    //! Time left of the session queue in @p session, held and blocked left out.
+    queue::QueueEta::Total queueLeft(const QList<queue::QueueEntry> &session) const
+    {
+        return _eta.queueLeft(session, _clock.elapsed());
+    }
+    //! Its attempt sends no more: its time left is said no more (review 194.1).
+    bool sendingStopped(const queue::QueueEntry &entry) const { return _eta.sendingStopped(entry); }
+    //! "%1 left" of a duration as QueueEta::text() writes it: rows, bottom bar.
+    static QString leftText(const QString &duration) { return tr("%1 left").arg(duration); }
     //! The "post now" the rows show, null outside this session (review 158).
     const queue::PostNowIntent &shownIntent() const { return _intent; }
     queue::PostQueue *queue() const { return _queue; }
@@ -150,10 +166,16 @@ signals:
     //! the post at the top of its view there (lot C7b.1).
     void rowsAboutToShift();
     void rowsShifted();
+    //! The executor measured something running: the times left may change.
+    void measured();
 
 private:
     void scheduleRefresh();
-    void onProgress(qint64 postId, int percent, qint64 bytesPerSecond);
+    void connectExecutor(queue::QueueExecutor *executor);
+    //! Live figures of posts gone or on another attempt, forgotten.
+    void forgetEndedRuns();
+    void onTransferStopped(qint64 postId, const QString &runId);
+    void onProgress(qint64 postId, int percent, qint64 bytesPerSecond, qint64 remainingBytes);
     void onStepProgress(qint64 postId, queue::PrepStep step, int percent);
     void updateRow(qint64 postId);
     void removeRowsGone(const QSet<qint64> &kept);
@@ -166,6 +188,8 @@ private:
     QList<queue::QueueEntry> _rows;
     queue::QueueView _view;
     QHash<qint64, Live> _live;
+    queue::QueueEta _eta;                     //!< fed with the same figures, forgotten with them
+    QElapsedTimer _clock;                     //!< the time the estimates go by
     QSet<QString> _startedRuns;               //!< attempts whose transfer really started
     QPointer<queue::QueueExecutor> _executor; //!< asked what its transfers engaged
     queue::PostNowIntent _intent;

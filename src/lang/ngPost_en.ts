@@ -9192,6 +9192,10 @@ Its config file under &lt;configDir&gt;/vpn/ and its credentials in the keychain
         <translation>Posts: %1 (%2 held, %3 blocked) · %4 left · temporary files: %5</translation>
     </message>
     <message>
+        <source>time left: %1</source>
+        <translation>time left: %1</translation>
+    </message>
+    <message>
         <source>Add files…</source>
         <translation>Add files…</translation>
     </message>
@@ -9841,6 +9845,10 @@ Its config file under &lt;configDir&gt;/vpn/ and its credentials in the keychain
     <message>
         <source>Starting…</source>
         <translation>Starting…</translation>
+    </message>
+    <message>
+        <source>%1 left</source>
+        <translation>%1 left</translation>
     </message>
     <message>
         <source>State</source>

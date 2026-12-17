@@ -54,6 +54,23 @@ void QueueEta::transferProgress(qint64 postId,
         _sessionRate = bytesPerSecond; // the next transfers' too
 }
 
+void QueueEta::transferStopped(qint64 postId, const QString &runId)
+{
+    Live &l = _live[postId];
+    if (!l.transfer || l.runId != runId) {
+        l = Live{};
+        l.runId = runId;
+        l.transfer = true;
+    }
+    l.stopped = true;
+}
+
+bool QueueEta::sendingStopped(const QueueEntry &entry) const
+{
+    const auto it = _live.constFind(entry.postId);
+    return it != _live.constEnd() && it->transfer && it->stopped && it->runId == entry.runId;
+}
+
 void QueueEta::stepProgress(qint64 postId,
                             const QString &runId,
                             const QString &setId,
@@ -158,8 +175,8 @@ QueueEta::Seconds QueueEta::entryLeft(const QueueEntry &entry, qint64 nowMs) con
     if (it == _live.constEnd() || it->runId != entry.runId)
         return {};
     if (entry.lifecycle == Lifecycle::Posting) {
-        if (!it->transfer || it->bytesPerSecond <= 0 || it->remainingBytes < 0)
-            return {}; // starting: nothing measured yet
+        if (!it->transfer || it->stopped || it->bytesPerSecond <= 0 || it->remainingBytes < 0)
+            return {}; // starting, nothing measured yet; or sending no more
         return secondsOf(it->remainingBytes * 1000 / it->bytesPerSecond);
     }
     if (entry.lifecycle != Lifecycle::Preparing || it->transfer || it->setId != entry.artifacts.id
@@ -208,6 +225,8 @@ QueueEta::Total QueueEta::queueLeft(const QList<QueueEntry> &session, qint64 now
             continue;
         if (e.lifecycle == Lifecycle::Posting) {
             total.work = true;
+            if (sendingStopped(e))
+                continue; // nothing left to send: its result is written next
             const Seconds left = entryLeft(e, nowMs);
             if (!left)
                 return total; // its transfer not measured yet: unknown

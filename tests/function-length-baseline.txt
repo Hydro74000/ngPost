@@ -357,7 +357,7 @@
 19	src/NgPostQueue.cpp	NgPost::_measureSources( const QueueEntry & entry)
 13	src/NgPostQueue.cpp	NgPost::_normalizeLegacyPosts()
 17	src/NgPostQueue.cpp	NgPost::_onQueueLocalWorkQueued( qint64 postId , bool postActionsQueued)
-33	src/NgPostQueue.cpp	NgPost::_onQueueRuntimeActivated( qint64 postId , PostingJob * job)
+36	src/NgPostQueue.cpp	NgPost::_onQueueRuntimeActivated( qint64 postId , PostingJob * job)
 19	src/NgPostQueue.cpp	NgPost::_onQueueRuntimeEnded( qint64 postId , PostingJob * job)
 13	src/NgPostQueue.cpp	NgPost::_onQueueRuntimeKept( qint64 postId , PostingJob * job)
 10	src/NgPostQueue.cpp	NgPost::_onQueueTransferEnded( qint64 postId , PostingJob * job)
@@ -1557,7 +1557,7 @@
 18	src/hmi/MainWindow.cpp	MainWindow::updateJobTab( QWidget * postWidget , const QColor & color , const QIcon & icon , const QString & tooltip)
 41	src/hmi/MainWindow.cpp	MainWindow::updateParams()
 14	src/hmi/MainWindow.cpp	MainWindow::updatePostAllButton()
-27	src/hmi/MainWindow.cpp	MainWindow::updateProgressBar( uint nbArticlesTotal , uint nbArticlesUploaded , const QString & avgSpeed , const QString & immediateSpeed)
+28	src/hmi/MainWindow.cpp	MainWindow::updateProgressBar( uint nbArticlesTotal , uint nbArticlesUploaded , const QString & avgSpeed , const QString & immediateSpeed)
 40	src/hmi/MainWindow.cpp	MainWindow::updateServers()
 8	src/hmi/MainWindow.cpp	MainWindow::useFixedPassword() const
 7	src/hmi/MainWindow.cpp	MainWindow::~MainWindow()
@@ -1600,7 +1600,8 @@
 1	src/hmi/MainWindow.h	MainWindow::zoomSlider() const
 51	src/hmi/MainWindowQueue.cpp	MainWindow::_addFilesToQueue( QStringList paths)
 27	src/hmi/MainWindowQueue.cpp	MainWindow::_admitDroppedPost( const QStringList & paths , const QHash<QString,PathIdentity> & arrived , QString * why)
-74	src/hmi/MainWindowQueue.cpp	MainWindow::_attachQueuePanel( queue :: PostQueue * queue , queue :: QueueExecutor * executor)
+75	src/hmi/MainWindowQueue.cpp	MainWindow::_attachQueuePanel( queue :: PostQueue * queue , queue :: QueueExecutor * executor)
+23	src/hmi/MainWindowQueue.cpp	MainWindow::_buildQueueEtaLabels()
 25	src/hmi/MainWindowQueue.cpp	MainWindow::_clearRestoredLot()
 31	src/hmi/MainWindowQueue.cpp	MainWindow::_connectRestoreBanner()
 25	src/hmi/MainWindowQueue.cpp	MainWindow::_ensureQueueTab()
@@ -1609,16 +1610,19 @@
 13	src/hmi/MainWindowQueue.cpp	MainWindow::_insertQuickTab( PostingWidget * post)
 13	src/hmi/MainWindowQueue.cpp	MainWindow::_keepTabOutOfBar( qint64 postId , PostingWidget * post)
 11	src/hmi/MainWindowQueue.cpp	MainWindow::_onQueueCounts( int total , int blocked)
+7	src/hmi/MainWindowQueue.cpp	MainWindow::_onQueueEta( const QString & queueLeft)
 40	src/hmi/MainWindowQueue.cpp	MainWindow::_openQueuedPost( qint64 postId)
 19	src/hmi/MainWindowQueue.cpp	MainWindow::_replaceDefaultQuickTab()
 49	src/hmi/MainWindowQueue.cpp	MainWindow::_resolveQueuePost( qint64 postId , const queue :: QueueView & seen)
-18	src/hmi/MainWindowQueue.cpp	MainWindow::_retranslateQueueTab()
+19	src/hmi/MainWindowQueue.cpp	MainWindow::_retranslateQueueTab()
 6	src/hmi/MainWindowQueue.cpp	MainWindow::_setQueuePanelShown( bool shown)
 25	src/hmi/MainWindowQueue.cpp	MainWindow::_settleQueueEdits( PostingWidget * post)
 17	src/hmi/MainWindowQueue.cpp	MainWindow::_settleTabOutOfBar( qint64 postId)
+22	src/hmi/MainWindowQueue.cpp	MainWindow::_showActiveEta( bool withCounters)
 5	src/hmi/MainWindowQueue.cpp	MainWindow::_showQueueTab()
 22	src/hmi/MainWindowQueue.cpp	MainWindow::_updateRestoreBanner()
 11	src/hmi/MainWindowQueue.cpp	MainWindow::detachQueuedTab( PostingWidget * post , qint64 postId)
+10	src/hmi/MainWindowQueue.cpp	MainWindow::showQueueTransfer( qint64 postId , PostingJob * job)
 77	src/hmi/Par2SettingsDialog.cpp	Par2SettingsDialog::Par2SettingsDialog( NgPost * ngPost , const QFileInfoList & files , bool beforeCompression , bool percentageOverride , QWidget * parent)
 9	src/hmi/Par2SettingsDialog.cpp	Par2SettingsDialog::_allowToolChoices( par2 :: Tool tool , par2 :: Volumes volumes)
 46	src/hmi/Par2SettingsDialog.cpp	Par2SettingsDialog::_buildAdvancedControls( QFormLayout * details)
@@ -1839,11 +1843,12 @@
 1	src/hmi/QueueItemDelegate.h	QueueItemDelegate::setSummaries( const QHash<qint64,QString> & summaries)
 4	src/hmi/QueuePanel.cpp	PressWatcher::PressWatcher( std :: function<void(QObject*)> pressed)
 8	src/hmi/QueuePanel.cpp	PressWatcher::eventFilter( QObject * watched , QEvent * event)
-72	src/hmi/QueuePanel.cpp	QueuePanel::QueuePanel( PostQueue * queue , QueueExecutor * executor , QWidget * parent)
+71	src/hmi/QueuePanel.cpp	QueuePanel::QueuePanel( PostQueue * queue , QueueExecutor * executor , QWidget * parent)
 20	src/hmi/QueuePanel.cpp	QueuePanel::abandonLot()
 4	src/hmi/QueuePanel.cpp	QueuePanel::activate()
 38	src/hmi/QueuePanel.cpp	QueuePanel::applyFilter()
 69	src/hmi/QueuePanel.cpp	QueuePanel::buildFilters()
+17	src/hmi/QueuePanel.cpp	QueuePanel::buildFooter( QBoxLayout * box)
 33	src/hmi/QueuePanel.cpp	QueuePanel::buildHeader()
 22	src/hmi/QueuePanel.cpp	QueuePanel::buildLotBar()
 41	src/hmi/QueuePanel.cpp	QueuePanel::buildRestoreBanner()
@@ -1903,6 +1908,7 @@
 18	src/hmi/QueuePanel.cpp	QueuePanel::unfold( const QList<qint64> & ids , bool select)
 62	src/hmi/QueuePanel.cpp	QueuePanel::updateActions()
 38	src/hmi/QueuePanel.cpp	QueuePanel::updateDomains()
+13	src/hmi/QueuePanel.cpp	QueuePanel::updateEta( const QList<QueueEntry> & session)
 30	src/hmi/QueuePanel.cpp	QueuePanel::updateFilterCounts()
 22	src/hmi/QueuePanel.cpp	QueuePanel::updateFolds()
 20	src/hmi/QueuePanel.cpp	QueuePanel::updateFooter()
@@ -1958,6 +1964,7 @@
 8	src/hmi/QueuePanel.cpp	toolButton( QAction * action , bool withText)
 1	src/hmi/QueuePanel.h	QueuePanel::action( Command command) const
 1	src/hmi/QueuePanel.h	QueuePanel::announceCounts()
+1	src/hmi/QueuePanel.h	QueuePanel::announceEta()
 1	src/hmi/QueuePanel.h	QueuePanel::model() const
 1	src/hmi/QueuePanel.h	QueuePanel::queue() const
 1	src/hmi/QueuePanel.h	QueuePanel::refreshActions()
@@ -1966,29 +1973,32 @@
 4	src/hmi/QueuePanel.h	QueuePanel::setPostNowVpn( std :: function<VpnEffect(QString*why)> probe)
 1	src/hmi/QueuePanel.h	QueuePanel::table() const
 4	src/hmi/QueuePanel.h	qHash( QueuePanel :: Command command , size_t seed = 0)
-28	src/hmi/QueueTableModel.cpp	QueueTableModel::QueueTableModel( PostQueue * queue , QueueExecutor * executor , QObject * parent)
+14	src/hmi/QueueTableModel.cpp	QueueTableModel::QueueTableModel( PostQueue * queue , QueueExecutor * executor , QObject * parent)
 15	src/hmi/QueueTableModel.cpp	QueueTableModel::blockDetail( const BlockReason & reason)
 29	src/hmi/QueueTableModel.cpp	QueueTableModel::blockText( const BlockReason & reason)
 20	src/hmi/QueueTableModel.cpp	QueueTableModel::canDropMimeData( const QMimeData * data , Qt :: DropAction action , int row , int column , const QModelIndex & parent) const
 5	src/hmi/QueueTableModel.cpp	QueueTableModel::cancelLinkTip()
 4	src/hmi/QueueTableModel.cpp	QueueTableModel::columnCount( const QModelIndex & parent) const
+33	src/hmi/QueueTableModel.cpp	QueueTableModel::connectExecutor( QueueExecutor * executor)
 44	src/hmi/QueueTableModel.cpp	QueueTableModel::data( const QModelIndex & index , int role) const
-33	src/hmi/QueueTableModel.cpp	QueueTableModel::detailText( const QueueEntry & entry) const
+40	src/hmi/QueueTableModel.cpp	QueueTableModel::detailText( const QueueEntry & entry) const
 9	src/hmi/QueueTableModel.cpp	QueueTableModel::draggedIds( const QMimeData * data)
 24	src/hmi/QueueTableModel.cpp	QueueTableModel::dropMimeData( const QMimeData * data , Qt :: DropAction action , int row , int column , const QModelIndex & parent)
 4	src/hmi/QueueTableModel.cpp	QueueTableModel::dropRow( int row , const QModelIndex & parent) const
 4	src/hmi/QueueTableModel.cpp	QueueTableModel::entryAt( int row) const
 12	src/hmi/QueueTableModel.cpp	QueueTableModel::flags( const QModelIndex & index) const
+13	src/hmi/QueueTableModel.cpp	QueueTableModel::forgetEndedRuns()
 15	src/hmi/QueueTableModel.cpp	QueueTableModel::headerData( int section , Qt :: Orientation orientation , int role) const
 22	src/hmi/QueueTableModel.cpp	QueueTableModel::insertRowsNew( const QList<QueueEntry> & next)
 16	src/hmi/QueueTableModel.cpp	QueueTableModel::mimeData( const QModelIndexList & indexes) const
 4	src/hmi/QueueTableModel.cpp	QueueTableModel::mimeTypes() const
-11	src/hmi/QueueTableModel.cpp	QueueTableModel::onProgress( qint64 postId , int percent , qint64 bytesPerSecond)
-10	src/hmi/QueueTableModel.cpp	QueueTableModel::onStepProgress( qint64 postId , PrepStep step , int percent)
+21	src/hmi/QueueTableModel.cpp	QueueTableModel::onProgress( qint64 postId , int percent , qint64 bytesPerSecond , qint64 remainingBytes)
+19	src/hmi/QueueTableModel.cpp	QueueTableModel::onStepProgress( qint64 postId , PrepStep step , int percent)
+16	src/hmi/QueueTableModel.cpp	QueueTableModel::onTransferStopped( qint64 postId , const QString & runId)
 12	src/hmi/QueueTableModel.cpp	QueueTableModel::originText( const QueueEntry & entry)
 5	src/hmi/QueueTableModel.cpp	QueueTableModel::postIdAt( int row) const
 13	src/hmi/QueueTableModel.cpp	QueueTableModel::postNowText( const QueueEntry & entry) const
-37	src/hmi/QueueTableModel.cpp	QueueTableModel::refresh()
+33	src/hmi/QueueTableModel.cpp	QueueTableModel::refresh()
 17	src/hmi/QueueTableModel.cpp	QueueTableModel::removeRowsGone( const QSet<qint64> & kept)
 27	src/hmi/QueueTableModel.cpp	QueueTableModel::reorderRowsKept( const QList<QueueEntry> & next)
 4	src/hmi/QueueTableModel.cpp	QueueTableModel::rowCount( const QModelIndex & parent) const
@@ -2004,9 +2014,13 @@
 9	src/hmi/QueueTableModel.cpp	stepName( PrepStep step)
 1	src/hmi/QueueTableModel.h	QueueTableModel::cancelLinkText()
 1	src/hmi/QueueTableModel.h	QueueTableModel::domain() const
+4	src/hmi/QueueTableModel.h	QueueTableModel::entryLeft( const queue :: QueueEntry & entry) const
+1	src/hmi/QueueTableModel.h	QueueTableModel::leftText( const QString & duration)
 1	src/hmi/QueueTableModel.h	QueueTableModel::live( qint64 postId) const
 1	src/hmi/QueueTableModel.h	QueueTableModel::queue() const
+4	src/hmi/QueueTableModel.h	QueueTableModel::queueLeft( const QList<queue::QueueEntry> & session) const
 5	src/hmi/QueueTableModel.h	QueueTableModel::resumable( const queue :: QueueEntry & entry) const
+1	src/hmi/QueueTableModel.h	QueueTableModel::sendingStopped( const queue :: QueueEntry & entry) const
 1	src/hmi/QueueTableModel.h	QueueTableModel::setDropCheck( DropCheck check)
 1	src/hmi/QueueTableModel.h	QueueTableModel::setFileDropsEnabled( bool enabled)
 1	src/hmi/QueueTableModel.h	QueueTableModel::setReorderEnabled( bool enabled)
@@ -2410,16 +2424,18 @@
 4	src/queue/QueueEta.cpp	queue::QueueEta::par2Percent( const QueueEntry & entry)
 10	src/queue/QueueEta.cpp	queue::QueueEta::preparationMs( const QueueEntry & entry , PrepStep from) const
 9	src/queue/QueueEta.cpp	queue::QueueEta::preparingLeftMs( const QueueEntry & entry , qint64 nowMs) const
-47	src/queue/QueueEta.cpp	queue::QueueEta::queueLeft( const QList<QueueEntry> & session , qint64 nowMs) const
+49	src/queue/QueueEta.cpp	queue::QueueEta::queueLeft( const QList<QueueEntry> & session , qint64 nowMs) const
 5	src/queue/QueueEta.cpp	queue::QueueEta::rate( const QString & key , double guess) const
+5	src/queue/QueueEta.cpp	queue::QueueEta::sendingStopped( const QueueEntry & entry) const
 39	src/queue/QueueEta.cpp	queue::QueueEta::stepFinished( const QueueEntry & entry , const QString & runId , const QString & setId , PrepStep step , bool ok , qint64 nowMs)
 23	src/queue/QueueEta.cpp	queue::QueueEta::stepProgress( qint64 postId , const QString & runId , const QString & setId , PrepStep step , int percent , qint64 nowMs)
 12	src/queue/QueueEta.cpp	queue::QueueEta::text( Seconds seconds)
 16	src/queue/QueueEta.cpp	queue::QueueEta::transferMs( const QueueEntry & entry) const
 17	src/queue/QueueEta.cpp	queue::QueueEta::transferProgress( qint64 postId , const QString & runId , qint64 bytesPerSecond , qint64 remainingBytes , qint64 nowMs)
+10	src/queue/QueueEta.cpp	queue::QueueEta::transferStopped( qint64 postId , const QString & runId)
 4	src/queue/QueueEta.cpp	queue::counted( const QueueEntry & entry)
 4	src/queue/QueueEta.cpp	queue::secondsOf( qint64 ms)
-1	src/queue/QueueEta.h	queue::QueueEta::forget( qint64 postId)
+5	src/queue/QueueEta.h	queue::QueueEta::forgetEndedRuns( IsCurrent isCurrent)
 5	src/queue/QueueExecutor.h	queue::QueueExecutor::holdsUnsettledWork( qint64 postId) const
 6	src/queue/QueueExecutor.h	queue::QueueExecutor::transferManifestEngaged( qint64 postId , const QString & runId) const
 8	src/queue/QueuePreview.cpp	queue::QueuePreview::QueuePreview( QObject * parent)

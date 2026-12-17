@@ -9226,6 +9226,10 @@ Se eliminarán su archivo de configuración bajo &lt;configDir&gt;/vpn/ y sus cr
         <translation>Posts: %1 (%2 en espera, %3 bloqueados) · %4 restantes · ficheros temporales: %5</translation>
     </message>
     <message>
+        <source>time left: %1</source>
+        <translation>tiempo restante: %1</translation>
+    </message>
+    <message>
         <source>Add files…</source>
         <translation>Añadir ficheros…</translation>
     </message>
@@ -9875,6 +9879,10 @@ Se eliminarán su archivo de configuración bajo &lt;configDir&gt;/vpn/ y sus cr
     <message>
         <source>Starting…</source>
         <translation>Iniciando…</translation>
+    </message>
+    <message>
+        <source>%1 left</source>
+        <translation>quedan %1</translation>
     </message>
     <message>
         <source>State</source>

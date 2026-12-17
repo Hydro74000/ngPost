@@ -9225,6 +9225,10 @@ O seu ficheiro de configuração em &lt;configDir&gt;/vpn/ e as suas credenciais
         <translation>Posts: %1 (%2 suspensos, %3 bloqueados) · %4 restantes · arquivos temporários: %5</translation>
     </message>
     <message>
+        <source>time left: %1</source>
+        <translation>tempo restante: %1</translation>
+    </message>
+    <message>
         <source>Add files…</source>
         <translation>Adicionar arquivos…</translation>
     </message>
@@ -9874,6 +9878,10 @@ O seu ficheiro de configuração em &lt;configDir&gt;/vpn/ e as suas credenciais
     <message>
         <source>Starting…</source>
         <translation>Iniciando…</translation>
+    </message>
+    <message>
+        <source>%1 left</source>
+        <translation>faltam %1</translation>
     </message>
     <message>
         <source>State</source>

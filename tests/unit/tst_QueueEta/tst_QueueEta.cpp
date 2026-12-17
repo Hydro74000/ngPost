@@ -231,6 +231,44 @@ private slots:
         QCOMPARE(left(eta.queueLeft({ ending }, 0).seconds), 0);
     }
 
+    //! A transfer that stopped sending, its result not written yet, has no
+    //! time left and holds nothing up; another attempt starts afresh
+    //! (review 194.1).
+    void aTransferThatStoppedSendingHoldsNothingUp()
+    {
+        QueueEta eta;
+        QueueEntry a = entry(70, Lifecycle::Posting, 1000 * MB);
+        const QueueEntry next = entry(71, Lifecycle::Queued, 100 * MB);
+        eta.transferProgress(70, a.runId, 10 * MB, 360 * MB, 0);
+        QCOMPARE(left(eta.queueLeft({ a, next }, 0).seconds), 36 + 10);
+        eta.transferStopped(70, a.runId);
+        QVERIFY(eta.sendingStopped(a));
+        QCOMPARE(left(eta.entryLeft(a, 0)), -1);
+        QVERIFY(eta.queueLeft({ a }, 0).work);
+        QCOMPARE(left(eta.queueLeft({ a, next }, 0).seconds), 10);
+        eta.transferProgress(70, a.runId, 10 * MB, 100 * MB, 0); // late: still stopped
+        QVERIFY(eta.sendingStopped(a));
+        a.runId = QStringLiteral("run-70-again");
+        QVERIFY(!eta.sendingStopped(a));
+    }
+
+    //! A stop told before any measure goes with its attempt, like the rest
+    //! of what was measured (review 196.2).
+    void aStopWithNoMeasureIsForgottenWithItsAttempt()
+    {
+        QueueEta eta;
+        const QueueEntry a = entry(80, Lifecycle::Posting, 10 * MB);
+        const QueueEntry b = entry(81, Lifecycle::Posting, 10 * MB);
+        eta.transferStopped(80, a.runId);
+        eta.transferStopped(81, b.runId);
+        QVERIFY(eta.sendingStopped(a));
+        // Only b's attempt is current: a's post is gone.
+        eta.forgetEndedRuns(
+            [&b](qint64 postId, const QString &runId) { return postId == 81 && runId == b.runId; });
+        QVERIFY(!eta.sendingStopped(a));
+        QVERIFY(eta.sendingStopped(b));
+    }
+
     //! A preparation runs alongside the transfer under way: the longer of
     //! both paths, then its own transfer (review 189).
     void aPreparationRunsAlongsideTheTransfer()

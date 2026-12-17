@@ -10,6 +10,8 @@
 #include <QTimer>
 #include <QUrl>
 
+#include <iterator>
+
 using namespace queue;
 
 namespace
@@ -36,26 +38,63 @@ QueueTableModel::QueueTableModel(PostQueue *queue, QueueExecutor *executor, QObj
 {
     connect(_queue, &PostQueue::changed, this, &QueueTableModel::scheduleRefresh);
     connect(_queue, &PostQueue::intentChanged, this, &QueueTableModel::scheduleRefresh);
-    if (executor) {
-        connect(executor, &QueueExecutor::progress, this, &QueueTableModel::onProgress);
-        connect(executor, &QueueExecutor::stepProgress, this, &QueueTableModel::onStepProgress);
-        // Sent after its transfer manifest is engaged (PostingJob::postingStarted).
-        connect(executor,
-                &QueueExecutor::transferStarted,
-                this,
-                [this](qint64, const QString &runId) { _startedRuns.insert(runId); });
-        // A step over: the next one starts from nothing, never from the last
-        // step's 100 %.
-        connect(executor, &QueueExecutor::stepFinished, this, [this](qint64 postId) {
-            if (const auto live = _live.find(postId); live != _live.end()) {
-                live->percent = -1;
-                updateRow(postId);
-            }
-        });
-    }
+    if (executor)
+        connectExecutor(executor);
     _rows = _queue->snapshot(_domain);
     _view = _queue->view(_domain);
     takeQueueState();
+    _clock.start();
+}
+
+void QueueTableModel::connectExecutor(QueueExecutor *executor)
+{
+    connect(executor, &QueueExecutor::progress, this, &QueueTableModel::onProgress);
+    connect(executor, &QueueExecutor::stepProgress, this, &QueueTableModel::onStepProgress);
+    // Sent after its transfer manifest is engaged (PostingJob::postingStarted).
+    connect(executor, &QueueExecutor::transferStarted, this, [this](qint64, const QString &runId) {
+        _startedRuns.insert(runId);
+    });
+    // A step over: the next one starts from nothing, never from the last
+    // step's 100 %. The scheduler starts it later (reevaluate, queued): its
+    // end is told to the estimate before its next step's 0 %.
+    connect(
+        executor,
+        &QueueExecutor::stepFinished,
+        this,
+        [this](qint64 postId, const QString &runId, const QString &setId, PrepStep step, bool ok) {
+        if (const QueueEntry *entry = _queue->find(postId))
+            _eta.stepFinished(*entry, runId, setId, step, ok, _clock.elapsed());
+        if (const auto live = _live.find(postId); live != _live.end()) {
+            live->percent = -1;
+            updateRow(postId);
+        }
+        emit measured();
+    });
+    // Sending no more: ended, set aside, or holding what it confirmed until
+    // the history takes it, its post still "posting" (review 194.1).
+    const auto stopped = [this](qint64 postId, const QString &runId) {
+        onTransferStopped(postId, runId);
+    };
+    connect(executor, &QueueExecutor::transferFinished, this, stopped);
+    connect(executor, &QueueExecutor::historyRefused, this, stopped);
+    connect(executor, &QueueExecutor::quiesced, this, stopped);
+}
+
+void QueueTableModel::onTransferStopped(qint64 postId, const QString &runId)
+{
+    // A transfer's only, being sent or set aside: a preparation's measure
+    // stays its own (review 195.1).
+    const QueueEntry *entry = _queue->find(postId);
+    if (!entry || entry->runId != runId
+        || (entry->lifecycle != Lifecycle::Posting && entry->lifecycle != Lifecycle::Quiescing))
+        return;
+    // Told once: a history refusing it again every second changes nothing
+    // and works nothing out again (review 195.2).
+    if (_eta.sendingStopped(*entry))
+        return;
+    _eta.transferStopped(postId, runId);
+    updateRow(postId);
+    emit measured();
 }
 
 void QueueTableModel::setDomain(Domain domain)
@@ -93,11 +132,7 @@ void QueueTableModel::refresh()
     }
     _view = _queue->view(_domain);
     takeQueueState();
-    // Gone, or on another attempt: its figures were the last one's (158).
-    for (auto it = _live.begin(); it != _live.end();) {
-        const auto run = runs.constFind(it.key());
-        it = run == runs.cend() || *run != it->runId ? _live.erase(it) : std::next(it);
-    }
+    forgetEndedRuns();
     if (_domain == Domain::Session) {
         const QList<QString> current = runs.values();
         _startedRuns.intersect(QSet<QString>(current.cbegin(), current.cend()));
@@ -115,6 +150,20 @@ void QueueTableModel::refresh()
     _rows = next; // their states, fresh
     if (!_rows.isEmpty())
         emit dataChanged(index(0, 0), index(static_cast<int>(_rows.size()) - 1, ColumnCount - 1));
+}
+
+void QueueTableModel::forgetEndedRuns()
+{
+    // Gone, or on another attempt: its figures were the last one's (158).
+    // Asked of the whole queue, whichever list is shown: another list's
+    // refresh never loses what runs in the session (review 192).
+    const auto current = [this](qint64 postId, const QString &runId) {
+        const QueueEntry *entry = _queue->find(postId);
+        return entry && entry->runId == runId;
+    };
+    for (auto it = _live.begin(); it != _live.end();)
+        it = current(it.key(), it->runId) ? std::next(it) : _live.erase(it);
+    _eta.forgetEndedRuns(current); // its own list: a stop with no measure too (196.2)
 }
 
 void QueueTableModel::takeQueueState()
@@ -192,7 +241,10 @@ void QueueTableModel::insertRowsNew(const QList<QueueEntry> &next)
     }
 }
 
-void QueueTableModel::onProgress(qint64 postId, int percent, qint64 bytesPerSecond)
+void QueueTableModel::onProgress(qint64 postId,
+                                 int percent,
+                                 qint64 bytesPerSecond,
+                                 qint64 remainingBytes)
 {
     Live &l = _live[postId];
     l.percent = percent;
@@ -201,7 +253,14 @@ void QueueTableModel::onProgress(qint64 postId, int percent, qint64 bytesPerSeco
     // Said as it is measured: the attempt running now (review 158).
     const QueueEntry *entry = _queue->find(postId);
     l.runId = entry ? entry->runId : QString();
+    if (entry)
+        _eta.transferProgress(postId,
+                              entry->runId,
+                              bytesPerSecond,
+                              remainingBytes,
+                              _clock.elapsed());
     updateRow(postId);
+    emit measured();
 }
 
 void QueueTableModel::onStepProgress(qint64 postId, PrepStep step, int percent)
@@ -212,7 +271,16 @@ void QueueTableModel::onStepProgress(qint64 postId, PrepStep step, int percent)
     l.transfer = false;
     const QueueEntry *entry = _queue->find(postId);
     l.runId = entry ? entry->runId : QString();
+    // Its 0 % too: the time the step started (review 192).
+    if (entry)
+        _eta.stepProgress(postId,
+                          entry->runId,
+                          entry->artifacts.id,
+                          step,
+                          percent,
+                          _clock.elapsed());
     updateRow(postId);
+    emit measured();
 }
 
 int QueueTableModel::transferPercent(const QueueEntry &entry) const
@@ -347,12 +415,19 @@ QString QueueTableModel::detailText(const QueueEntry &entry) const
     const bool postNowFor = !_intent.isNull() && _intent.targetPostId == entry.postId;
     if (entry.blocked.isBlocked())
         return blockText(entry.blocked);
+    const QString sep = QStringLiteral(" · ");
+    // What it has left, "--:--:--" until measured, nothing once it sends no
+    // more (lot C7b.7, review 194.1).
+    const QString left = _eta.sendingStopped(entry)
+        ? QString()
+        : sep + leftText(QueueEta::text(entryLeft(entry)));
     switch (entry.lifecycle) {
     case Lifecycle::Posting:
-        return l.percent < 0 ? tr("Starting…")
-                             : tr("%1 % · %2/s").arg(l.percent).arg(sizeText(l.bytesPerSecond));
+        return (l.percent < 0 ? tr("Starting…")
+                              : tr("%1 % · %2/s").arg(l.percent).arg(sizeText(l.bytesPerSecond)))
+            + left;
     case Lifecycle::Preparing: {
-        const QString step = tr("%1 %2 %").arg(stepName(l.step)).arg(std::max(0, l.percent));
+        const QString step = tr("%1 %2 %").arg(stepName(l.step)).arg(std::max(0, l.percent)) + left;
         // What it waits for, never when it starts: steps may remain, and the
         // VPN may delay or refuse the switch (review 164.3).
         return postNowFor ? step + QStringLiteral(" · ") + postNowText(entry) : step;

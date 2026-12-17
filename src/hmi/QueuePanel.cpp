@@ -743,8 +743,7 @@ QueuePanel::QueuePanel(PostQueue *queue, QueueExecutor *executor, QWidget *paren
     buildFilters();
     buildLotBar();
     buildTable();
-    _footer = new QLabel(this);
-    box->addWidget(_footer);
+    buildFooter(box);
     connect(_model,
             &QueueTableModel::moveRequested,
             this,
@@ -1780,6 +1779,24 @@ void QueuePanel::setUnavailable(const QList<Command> &commands)
     updateActions();
 }
 
+void QueuePanel::buildFooter(QBoxLayout *box)
+{
+    _footer = new QLabel(this);
+    _footer->setObjectName(QStringLiteral("queueFooter"));
+    box->addWidget(_footer);
+    // The time left follows what the executor measures, at most once a
+    // second; nothing measured, nothing to work out (reviews 192, 194.1).
+    _etaTimer = new QTimer(this);
+    _etaTimer->setObjectName(QStringLiteral("queueEtaTimer"));
+    _etaTimer->setSingleShot(true);
+    _etaTimer->setInterval(1000);
+    connect(_etaTimer, &QTimer::timeout, this, [this] { updateEta(_queue->snapshot()); });
+    connect(_model, &QueueTableModel::measured, this, [this] {
+        if (!_etaTimer->isActive())
+            _etaTimer->start();
+    });
+}
+
 void QueuePanel::updateFooter()
 {
     int held = 0, blocked = 0;
@@ -1792,13 +1809,27 @@ void QueuePanel::updateFooter()
         temp += e.retainedBytes();
     }
     _title->setText(tr("Queue (%1)").arg(entries.size()));
-    _footer->setText(
-        tr("Posts: %1 (%2 held, %3 blocked) · %4 left · temporary files: %5")
-            .arg(entries.size())
-            .arg(held)
-            .arg(blocked)
-            .arg(QueueTableModel::sizeText(remaining), QueueTableModel::sizeText(temp)));
+    _footerCounts = tr("Posts: %1 (%2 held, %3 blocked) · %4 left · temporary files: %5")
+                        .arg(entries.size())
+                        .arg(held)
+                        .arg(blocked)
+                        .arg(QueueTableModel::sizeText(remaining), QueueTableModel::sizeText(temp));
+    updateEta(entries);
     emit countsChanged(static_cast<int>(entries.size()), blocked);
+}
+
+void QueuePanel::updateEta(const QList<QueueEntry> &session)
+{
+    const QueueEta::Total total = _model->queueLeft(session);
+    // Worked out once, read by the footer and the bottom bar alike.
+    const QString eta = total.work ? QueueEta::text(total.seconds) : QString();
+    _footer->setText(eta.isEmpty()
+                         ? _footerCounts
+                         : _footerCounts + QStringLiteral(" · ") + tr("time left: %1").arg(eta));
+    if (eta == _etaText)
+        return;
+    _etaText = eta;
+    emit etaChanged(_etaText);
 }
 
 void QueuePanel::report(const QueueCommandResult &result)

@@ -9215,6 +9215,10 @@ Son fichier de configuration sous &lt;configDir&gt;/vpn/ et ses identifiants dan
         <translation>Posts : %1 (%2 suspendus, %3 bloqués) · %4 restants · fichiers temporaires : %5</translation>
     </message>
     <message>
+        <source>time left: %1</source>
+        <translation>temps restant : %1</translation>
+    </message>
+    <message>
         <source>Add files…</source>
         <translation>Ajouter des fichiers…</translation>
     </message>
@@ -9864,6 +9868,10 @@ Son fichier de configuration sous &lt;configDir&gt;/vpn/ et ses identifiants dan
     <message>
         <source>Starting…</source>
         <translation>Démarrage…</translation>
+    </message>
+    <message>
+        <source>%1 left</source>
+        <translation>reste %1</translation>
     </message>
     <message>
         <source>State</source>

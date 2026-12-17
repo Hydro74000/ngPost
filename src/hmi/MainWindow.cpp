@@ -464,6 +464,7 @@ void MainWindow::updateProgressBar(uint nbArticlesTotal,
                                 tr("avg speed")).arg(
                                 avgSpeed));
 #endif
+    _showActiveEta(true); // the queue's transfer, with its counters (lot C7b.7)
 }
 
 

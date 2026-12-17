@@ -26,11 +26,13 @@
 #include <optional>
 
 class QAction;
+class QBoxLayout;
 class QHBoxLayout;
 class QLabel;
 class QPushButton;
 class QLineEdit;
 class QTableView;
+class QTimer;
 class QToolButton;
 class QueueTableModel;
 class ForeignQueuesView;
@@ -98,6 +100,9 @@ public:
     void setRestoreBanner(int restored, int blocked, bool intentDropped = false);
     //! Emits countsChanged() now, for whoever connected after its construction.
     void announceCounts() { updateFooter(); }
+    //! Emits etaChanged() now, the same again too: for whoever connected after
+    //! its construction, or speaks another language (review 192).
+    void announceEta() { emit etaChanged(_etaText); }
     QFrame *restoreBanner() const { return _restoreBanner; }
     //! Every origin, the blocked posts only, no search: the badge's and
     //! "Check"'s view (lot C7b.2).
@@ -131,6 +136,9 @@ signals:
     void detachRequested();
     void collapseRequested();
     void countsChanged(int total, int blocked);
+    //! The session queue's time left as QueueEta::text() writes it, its
+    //! footer's; empty when nothing is left to run (lot C7b.7).
+    void etaChanged(const QString &queueLeft);
     //! The restoration banner's answers.
     void restoreResumeRequested();
     void restoreCheckRequested();
@@ -191,7 +199,13 @@ private:
     QString nzbFolderOf(qint64 postId, QString *why = nullptr) const;
     //! Enter, as a double click: Resolve a blocked post, Open any other.
     void activate();
+    //! The footer, and the timer that works out its time left.
+    void buildFooter(QBoxLayout *box);
     void updateFooter();
+    //! The time left of @p session, the queue's snapshot: in the footer, and
+    //! said by etaChanged() when it changed; at each change of the queue, and
+    //! within a second of what the executor measures.
+    void updateEta(const QList<queue::QueueEntry> &session);
     void showContextMenu(const QPoint &pos);
     //! A folded run's menu: show its posts, or show and select them.
     void showFoldMenu(const QList<qint64> &run, const QPoint &global);
@@ -253,6 +267,9 @@ private:
     QTableView *_table = nullptr;
     QLabel *_title = nullptr;
     QLabel *_footer = nullptr;
+    QString _footerCounts; //!< the footer's counts, its time left after them
+    QString _etaText;      //!< the time left said last, empty for none
+    QTimer *_etaTimer = nullptr;
     QLabel *_message = nullptr;
     QString _dropHint;          //!< where the drag under way drops, by its last check
     QString _dropRefusal;       //!< or why it may not

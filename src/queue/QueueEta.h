@@ -15,6 +15,7 @@
 #include <QList>
 #include <QString>
 
+#include <iterator>
 #include <optional>
 
 namespace queue
@@ -66,7 +67,21 @@ public:
                       PrepStep step,
                       bool ok,
                       qint64 nowMs);
-    void forget(qint64 postId) { _live.remove(postId); }
+    //! The transfer of @p runId stopped sending: ended, set aside, or holding
+    //! what it confirmed until the history takes it. Nothing is left to send
+    //! (review 194.1).
+    void transferStopped(qint64 postId, const QString &runId);
+    //! Whether @p entry's attempt stopped sending; its time left is no more.
+    bool sendingStopped(const QueueEntry &entry) const;
+    //! Forgets what was measured or told of the attempts @p isCurrent no
+    //! longer names (post gone, or on another attempt), seen by a view or
+    //! not: a stop told before any measure too (review 196.2).
+    template <typename IsCurrent>
+    void forgetEndedRuns(IsCurrent isCurrent)
+    {
+        for (auto it = _live.begin(); it != _live.end();)
+            it = isCurrent(it.key(), it->runId) ? std::next(it) : _live.erase(it);
+    }
 
     //! What an entry running has left: its transfer, or its preparation.
     Seconds entryLeft(const QueueEntry &entry, qint64 nowMs) const;
@@ -79,6 +94,7 @@ private:
         QString runId;
         QString setId; //!< a preparation's
         bool transfer = false;
+        bool stopped = false; //!< a transfer's: it sends no more
         qint64 bytesPerSecond = 0;
         qint64 remainingBytes = -1;
         PrepStep step = PrepStep::Compress;
