@@ -12,6 +12,7 @@ SOURCES += \
     $$PWD/OwnerLock.cpp \
     $$PWD/PostQueue.cpp \
     $$PWD/QueueCapabilities.cpp \
+    $$PWD/QueueEta.cpp \
     $$PWD/QueuePreview.cpp \
     $$PWD/QueueResourceGuard.cpp \
     $$PWD/QueueRestore.cpp \
@@ -27,6 +28,7 @@ HEADERS += \
     $$PWD/PostQueue.h \
     $$PWD/QueueCapabilities.h \
     $$PWD/QueueEntry.h \
+    $$PWD/QueueEta.h \
     $$PWD/QueueExecutor.h \
     $$PWD/QueuePreview.h \
     $$PWD/QueueResourceGuard.h \

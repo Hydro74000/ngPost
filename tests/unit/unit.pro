@@ -25,6 +25,7 @@ SUBDIRS = \
     tst_WindowsSecurity \
     tst_PostingJobOptionsCodec \
     tst_PostQueue \
+    tst_QueueEta \
     tst_QueueScheduler \
     tst_QueueStoreSqlite \
     tst_PostingJobExecutor \

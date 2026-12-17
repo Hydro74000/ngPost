@@ -55,7 +55,10 @@ void PostingJobExecutor::reportProgress()
         const int percent = total == 0
             ? 0
             : static_cast<int>(qMin<quint64>(100, quint64(job->nbArticlesDone()) * 100 / total));
-        emit progress(it.key(), percent, job->bytesPerSecond());
+        // Left: the articles not done, whole; the same bytes as its rate.
+        const qint64 left = static_cast<qint64>(total - qMin(total, job->nbArticlesDone()))
+            * job->articleSizeBytes();
+        emit progress(it.key(), percent, job->bytesPerSecond(), left);
     }
     if (!active)
         _progressTimer->stop();

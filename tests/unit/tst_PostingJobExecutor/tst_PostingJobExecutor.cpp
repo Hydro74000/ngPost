@@ -4434,6 +4434,13 @@ private slots:
                                 .arg(progress.first().at(1).toInt())
                                 .arg(confirmed)
                                 .arg(articles)));
+        // What is left is told from what was not confirmed (lot C7b.7).
+        const qint64 left = progress.first().at(3).toLongLong();
+        QVERIFY2(left > 0 && left <= qint64(articles - confirmed) * 16384,
+                 qPrintable(QStringLiteral("%1 bytes left, %2 of %3 articles confirmed")
+                                .arg(left)
+                                .arg(confirmed)
+                                .arg(articles)));
         // Only what was not confirmed is sent again, never one of those twice.
         QCOMPARE(env.mock.receivedArticles().size() - atHold,
                  static_cast<qsizetype>(articles - confirmed));

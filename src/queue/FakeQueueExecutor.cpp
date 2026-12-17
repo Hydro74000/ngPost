@@ -166,6 +166,8 @@ void FakeQueueExecutor::simulateStep(const Command &command)
                           {},
                           50'000'000);
     });
+    // As the real one: its view, and its time left, start from nothing (review 190.5).
+    emit stepProgress(command.postId, command.step, 0);
     timer->start();
 }
 
@@ -183,7 +185,10 @@ void FakeQueueExecutor::simulateTransfer(qint64 postId)
         if (s.paused)
             return;
         s.percent = std::min(100, s.percent + increment);
-        emit progress(postId, s.percent, kSimulatedRate);
+        emit progress(postId,
+                      s.percent,
+                      kSimulatedRate,
+                      kSimulatedRate * _transferMs / 1000 * (100 - s.percent) / 100);
         if (s.percent < 100)
             return;
         stopSimulation(postId);

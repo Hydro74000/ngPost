@@ -3402,7 +3402,7 @@ private slots:
         QString asked = f.asked(QueuePanel::Command::PostNow);
         QVERIFY(!asked.isEmpty());
         QVERIFY2(!asked.contains(QStringLiteral("Upload progress")), qPrintable(asked));
-        emit f.executor.progress(a, 64, 1000);
+        emit f.executor.progress(a, 64, 1000, 36000);
         asked = f.asked(QueuePanel::Command::PostNow);
         QVERIFY2(asked.contains(QStringLiteral("Upload progress of “a%1”: 64 %")),
                  qPrintable(asked));
@@ -4538,7 +4538,7 @@ private slots:
         QVERIFY(
             f.queue.engineRecordPrepared(c, { QStringLiteral("s2"), 1, 0, 1288490189, QString() }));
         settle();
-        emit f.executor.progress(a, 64, 71700000);
+        emit f.executor.progress(a, 64, 71700000, 71700000);
         emit f.executor.transferStarted(a, f.queue.find(a)->runId);
         f.panel->setPostNowVpn([](QString *) { return QueuePanel::VpnEffect::StartsTunnel; });
         f.panel->resize(1300, 420);
@@ -4649,7 +4649,7 @@ private slots:
         QVERIFY(
             f.queue.engineBlock(e, { QStringLiteral("password_required"), {} }, Lifecycle::Queued));
         QVERIFY(f.queue.engineInterrupt(g, true, true, true));
-        emit f.executor.progress(a, 64, 71700000);
+        emit f.executor.progress(a, 64, 71700000, 71700000);
         emit f.executor.stepProgress(b, PrepStep::Compress, 48);
         settle();
         f.select({ f.model()->postIdAt(3) });

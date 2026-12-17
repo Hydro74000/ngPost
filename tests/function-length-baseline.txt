@@ -843,7 +843,7 @@
 24	src/PostingJobExecutor.cpp	PostingJobExecutor::quiescePreparation( qint64 postId , const QString & runId)
 11	src/PostingJobExecutor.cpp	PostingJobExecutor::releaseRuntime( qint64 postId)
 37	src/PostingJobExecutor.cpp	PostingJobExecutor::repairFinalization( qint64 postId , const QString & runId)
-30	src/PostingJobExecutor.cpp	PostingJobExecutor::reportProgress()
+33	src/PostingJobExecutor.cpp	PostingJobExecutor::reportProgress()
 6	src/PostingJobExecutor.cpp	PostingJobExecutor::resumeTransfer( qint64 postId)
 4	src/PostingJobExecutor.cpp	PostingJobExecutor::retryFinalization( qint64 postId , const QString & runId)
 26	src/PostingJobExecutor.cpp	PostingJobExecutor::retryFlush( qint64 postId , const QString & runId)
@@ -2265,8 +2265,8 @@
 13	src/queue/FakeQueueExecutor.cpp	queue::FakeQueueExecutor::retryFinalization( qint64 postId , const QString & runId)
 6	src/queue/FakeQueueExecutor.cpp	queue::FakeQueueExecutor::setSimulation( bool enabled , int stepMs , int transferMs)
 18	src/queue/FakeQueueExecutor.cpp	queue::FakeQueueExecutor::simulateInterrupt( const Command & command)
-23	src/queue/FakeQueueExecutor.cpp	queue::FakeQueueExecutor::simulateStep( const Command & command)
-23	src/queue/FakeQueueExecutor.cpp	queue::FakeQueueExecutor::simulateTransfer( qint64 postId)
+25	src/queue/FakeQueueExecutor.cpp	queue::FakeQueueExecutor::simulateStep( const Command & command)
+26	src/queue/FakeQueueExecutor.cpp	queue::FakeQueueExecutor::simulateTransfer( qint64 postId)
 11	src/queue/FakeQueueExecutor.cpp	queue::FakeQueueExecutor::stopSimulation( qint64 postId)
 10	src/queue/FakeQueueExecutor.cpp	queue::FakeQueueExecutor::ticker( qint64 postId)
 10	src/queue/FakeQueueExecutor.cpp	queue::resultOf( qint64 postId , const QString & runId , const QString & result)
@@ -2404,6 +2404,22 @@
 5	src/queue/QueueEntry.h	queue::QueueEntry::isReady() const
 4	src/queue/QueueEntry.h	queue::QueueEntry::needsPreparation() const
 7	src/queue/QueueEntry.h	queue::QueueEntry::retainedBytes() const
+5	src/queue/QueueEta.cpp	queue::QueueEta::compressKey( const QueueEntry & entry)
+17	src/queue/QueueEta.cpp	queue::QueueEta::entryLeft( const QueueEntry & entry , qint64 nowMs) const
+5	src/queue/QueueEta.cpp	queue::QueueEta::par2Key( const QueueEntry & entry)
+4	src/queue/QueueEta.cpp	queue::QueueEta::par2Percent( const QueueEntry & entry)
+10	src/queue/QueueEta.cpp	queue::QueueEta::preparationMs( const QueueEntry & entry , PrepStep from) const
+9	src/queue/QueueEta.cpp	queue::QueueEta::preparingLeftMs( const QueueEntry & entry , qint64 nowMs) const
+47	src/queue/QueueEta.cpp	queue::QueueEta::queueLeft( const QList<QueueEntry> & session , qint64 nowMs) const
+5	src/queue/QueueEta.cpp	queue::QueueEta::rate( const QString & key , double guess) const
+39	src/queue/QueueEta.cpp	queue::QueueEta::stepFinished( const QueueEntry & entry , const QString & runId , const QString & setId , PrepStep step , bool ok , qint64 nowMs)
+23	src/queue/QueueEta.cpp	queue::QueueEta::stepProgress( qint64 postId , const QString & runId , const QString & setId , PrepStep step , int percent , qint64 nowMs)
+12	src/queue/QueueEta.cpp	queue::QueueEta::text( Seconds seconds)
+16	src/queue/QueueEta.cpp	queue::QueueEta::transferMs( const QueueEntry & entry) const
+17	src/queue/QueueEta.cpp	queue::QueueEta::transferProgress( qint64 postId , const QString & runId , qint64 bytesPerSecond , qint64 remainingBytes , qint64 nowMs)
+4	src/queue/QueueEta.cpp	queue::counted( const QueueEntry & entry)
+4	src/queue/QueueEta.cpp	queue::secondsOf( qint64 ms)
+1	src/queue/QueueEta.h	queue::QueueEta::forget( qint64 postId)
 5	src/queue/QueueExecutor.h	queue::QueueExecutor::holdsUnsettledWork( qint64 postId) const
 6	src/queue/QueueExecutor.h	queue::QueueExecutor::transferManifestEngaged( qint64 postId , const QString & runId) const
 8	src/queue/QueuePreview.cpp	queue::QueuePreview::QueuePreview( QObject * parent)

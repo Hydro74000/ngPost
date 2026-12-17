@@ -95,7 +95,8 @@ signals:
                   bool manifestEngaged,
                   qint64 activeMs = 0);
     //! Live progress, for views only; never used for a decision.
-    void progress(qint64 postId, int percent, qint64 bytesPerSecond);
+    //! @p remainingBytes: what is left to send, about (lot C7b.7).
+    void progress(qint64 postId, int percent, qint64 bytesPerSecond, qint64 remainingBytes);
     void stepProgress(qint64 postId, queue::PrepStep step, int percent);
 };
 
