@@ -36,6 +36,10 @@ private slots:
     void command_line_never_contains_the_password_data();
 
     void empty_command_line_is_empty();
+
+    //! What a tool prints may repeat its arguments (7z does, on a duplicate
+    //! -p): every secret they carry is masked there, the longest first.
+    void tool_output_never_contains_a_password_of_its_arguments();
 };
 
 void TestSecretMasker::mask_is_fixed_width()
@@ -63,6 +67,10 @@ void TestSecretMasker::glued_secret_is_masked_data()
     // Over-masking an unrelated "-p..." switch costs a less precise log line;
     // under-masking a password costs the password.
     QTest::newRow("any -p prefix") << "-password" << "-p********";
+    // rar and 7z read their switches in any case: so does the mask, which
+    // keeps the switch as written (review 151.1).
+    QTest::newRow("7z -P") << "-PS3cret" << "-P********";
+    QTest::newRow("rar -HP") << "-HpS3cret" << "-Hp********";
 }
 
 void TestSecretMasker::glued_secret_is_masked()
@@ -124,6 +132,25 @@ void TestSecretMasker::command_line_never_contains_the_password()
 void TestSecretMasker::empty_command_line_is_empty()
 {
     QCOMPARE(SecretMasker::maskedArgs({}), QString());
+}
+
+void TestSecretMasker::tool_output_never_contains_a_password_of_its_arguments()
+{
+    const QStringList args{ "a", "-mx0", "-pUserS3cret", "-mhe=on", "-pPostS3cret", "out.7z" };
+    QCOMPARE(SecretMasker::maskedText("ERROR: Multiple instances for switch: -pPostS3cret", args),
+             QStringLiteral("ERROR: Multiple instances for switch: -p********"));
+    QCOMPARE(SecretMasker::maskedText("-pUserS3cret -pPostS3cret out.7z", args),
+             QStringLiteral("-p******** -p******** out.7z"));
+    // a secret inside another never leaves a piece of the longer one
+    QCOMPARE(SecretMasker::maskedText("abcdef / abc", { "-hpabc", "-pabcdef" }),
+             QStringLiteral("******** / ********"));
+    QCOMPARE(SecretMasker::maskedText("nothing to hide: -p", { "a", "-p", "-mx0" }),
+             QStringLiteral("nothing to hide: -p"));
+    // -P as -p; a line break in a secret: masked whole, and line by line
+    QCOMPARE(SecretMasker::maskedText("-PUserS3cret", { "-PUserS3cret" }),
+             QStringLiteral("-P********"));
+    QCOMPARE(SecretMasker::maskedText("-pPost\nS3cret / Post\r\nS3cret", { "-pPost\nS3cret" }),
+             QStringLiteral("-p******** / ********\r\n********"));
 }
 
 QTEST_APPLESS_MAIN(TestSecretMasker)

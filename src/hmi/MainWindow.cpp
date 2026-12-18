@@ -1,5 +1,7 @@
 #include "Par2SettingsDialog.h"
 #include <QPointer>
+#include <utility>
+#include <memory>
 #include <QScopedValueRollback>
 //========================================================================
 //
@@ -33,6 +35,7 @@
 #include "VpnSettingsDialog.h"
 #include "history/PostHistoryService.h"
 #include "history/PostHistoryStore.h"
+#include "queue/PostQueue.h"
 #include "nntp/NntpServerParams.h"
 #include "nntp/NntpArticle.h"
 #include "vpn/VpnManager.h"
@@ -178,17 +181,29 @@ constexpr int kLogBudgetBytes[] = {
 };
 constexpr int kLogMaxDebugLevel = int(sizeof kLogBudgetBytes / sizeof *kLogBudgetBytes) - 1;
 
-//! Stable preference IDs retain the original order: quick=0, auto=1, history=2.
-//! The visual order is reversed; no key means Quick Post.
+//! Stable preference IDs: quick=0, auto=1, history=2, queue=3, whatever their
+//! place in the bar; no key means Quick Post.
 const QString kStartupTabKey = QStringLiteral("MainWindow/startupTab");
-constexpr int kHistoryTab = 0;
-constexpr int kAutoPostTab = 1;
-constexpr int kQuickPostTab = 2;
-constexpr int kNbFixedTabs = 3;
+constexpr int kQuickStartupId = 0;
+constexpr int kAutoStartupId = 1;
+constexpr int kHistoryStartupId = 2;
+constexpr int kQueueStartupId = 3;
 
 //! What sTabWidgetStyle puts around the contents of an unselected tab, the
 //! tallest: a 2px border above and below, and a 2px top margin.
 constexpr int kTabFrameHeight = 2 + 2 + 2;
+
+//! The posts of the rows selected in \a table, read before any question: a
+//! history read arriving meanwhile rebuilds the table, and other posts may then
+//! be on those rows (review 130.1).
+QList<qint64> selectedPostIds(const QTableWidget *table)
+{
+    QList<qint64> ids;
+    for (const QModelIndex &idx : table->selectionModel()->selectedRows())
+        if (const QTableWidgetItem *item = table->item(idx.row(), 0))
+            ids << item->data(Qt::UserRole).toLongLong();
+    return ids;
+}
 
 //! How much taller than a corner widget of \a height the tab bar of \a tabs must
 //! be for the style to give that widget its whole height. Most styles stand it on
@@ -218,16 +233,21 @@ const QString kHistoryColumnsKey = QStringLiteral("MainWindow/historyColumns");
 //! others leave (see MainWindow::_fitHistoryColumns).
 constexpr int kHistoryNameColumn = 1;
 
-//! The pinned tab, or -1 when nothing valid is pinned.
+//! The stable id of the pinned tab, or -1 when nothing valid is pinned.
 int readStartupTab()
 {
     QSettings guiSettings(guiSettingsFilePath(), QSettings::IniFormat);
-    bool      ok    = false;
-    int const index = guiSettings.value(kStartupTabKey, -1).toInt(&ok);
-    return (ok && index >= 0 && index < kNbFixedTabs) ? kNbFixedTabs - 1 - index : -1;
+    bool ok = false;
+    int const id = guiSettings.value(kStartupTabKey, -1).toInt(&ok);
+    return (ok && id >= kQuickStartupId && id <= kQueueStartupId) ? id : -1;
 }
 }
 
+
+QString MainWindow::_guiSettingsFile()
+{
+    return guiSettingsFilePath();
+}
 
 const QColor  MainWindow::sPostingColor = QColor(255,162, 0); // gold (#FFA200)
 const QString MainWindow::sPostingIcon  = ":/icons/uploading.png";
@@ -255,16 +275,16 @@ const QList<const char *> MainWindow::sServerListHeaders = {
 const QVector<int> MainWindow::sServerListSizes   = {30, 200, 50, 30, 60, 100, 150, 150, sDeleteColumnWidth};
 
 
-MainWindow::MainWindow(QWidget *parent) :
-    QMainWindow(parent),
-    _ui(new Ui::MainWindow),
-    _ngPost(nullptr),
-    _state(STATE::IDLE),
-    _quickJobTab(nullptr),
-    _autoPostTab(nullptr),
-    _startupTab(-1),
-    _logBlockCap(0),
-    _logCharacterCap(0)
+MainWindow::MainWindow(QWidget *parent)
+    : QMainWindow(parent)
+    , _ui(new Ui::MainWindow)
+    , _ngPost(nullptr)
+    , _state(STATE::IDLE)
+    , _quickJobTab(nullptr)
+    , _autoPostTab(nullptr)
+    , _startupTabId(-1)
+    , _logBlockCap(0)
+    , _logCharacterCap(0)
 {
     setAcceptDrops(true);
 
@@ -293,6 +313,7 @@ MainWindow::MainWindow(QWidget *parent) :
     _ui->postSplitter->setCollapsible(0, false);
     _initLogBoxToggle();
     _initZoomControl();
+    _initQueuePanel();
     _ui->progressBar->setRange(0, 100);
     updateProgressBar(0, 0, "");
 
@@ -359,16 +380,19 @@ void MainWindow::init(NgPost *ngPost)
     _ui->postTabWidget->clear();
     _ui->postTabWidget->setUsesScrollButtons(true);
     _ui->postTabWidget->setStyleSheet(sTabWidgetStyle);
+    // The queue tab, when it exists, goes before them (_initEngineQueuePanel).
     _ui->postTabWidget->addTab(_buildHistoryTab(), QIcon(":/icons/monitor.png"), tr("History"));
-    tabBar->setTabToolTip(kHistoryTab, tr("Post history, statistics and resume center"));
+    tabBar->setTabToolTip(_fixedTab(FixedTab::History),
+                          tr("Post history, statistics and resume center"));
     _ui->postTabWidget->addTab(_autoPostTab,
                                QIcon(":/icons/auto.png"),
                                _ngPost->folderMonitoringName());
-    tabBar->setTabToolTip(kAutoPostTab, _ngPost->folderMonitoringName());
+    tabBar->setTabToolTip(_fixedTab(FixedTab::Auto), _ngPost->folderMonitoringName());
     _ui->postTabWidget->addTab(_quickJobTab,
                                QIcon(":/icons/quick.svg"),
                                QString("%1 #1").arg(_ngPost->quickJobName()));
-    tabBar->setTabToolTip(kQuickPostTab, tr("Default %1").arg(_ngPost->quickJobName()));
+    tabBar->setTabToolTip(_fixedTab(FixedTab::Quick),
+                          tr("Default %1").arg(_ngPost->quickJobName()));
 
     connect(tabBar, &QWidget::customContextMenuRequested, this, &MainWindow::onTabContextMenu);
     connect(tabBar, &QTabBar::tabCloseRequested,          this, &MainWindow::onCloseJob);
@@ -379,6 +403,8 @@ void MainWindow::init(NgPost *ngPost)
     _ui->postTabWidget->setTabsClosable(true);
     _buildPostingControls();
     _ui->postTabWidget->installEventFilter(this);
+    // The queue tab, first in the bar (lot C7a.6, design 154).
+    _initEngineQueuePanel();
 
     refreshJobLabel();
 
@@ -396,8 +422,12 @@ void MainWindow::init(NgPost *ngPost)
     // Every tab is built: open on the one the user pinned from the tab context
     // menu. Nothing pinned is the quick post tab, where ngPost has always
     // started.
-    _startupTab = readStartupTab();
+    _startupTabId = readStartupTab();
     _applyStartupTab();
+    // Posts restored from an earlier session wait for a decision: the queue
+    // tab comes first (lot C7a.6).
+    if (_restoreBannerOpened)
+        _showQueueTab();
     if (_ngPost->uiZoom() != 100)
         applyUiZoom(_ngPost->uiZoom(), false);
 
@@ -439,6 +469,7 @@ void MainWindow::updateProgressBar(uint nbArticlesTotal,
                                 tr("avg speed")).arg(
                                 avgSpeed));
 #endif
+    _showActiveEta(true); // the queue's transfer, with its counters (lot C7b.7)
 }
 
 
@@ -744,8 +775,8 @@ bool MainWindow::eventFilter(QObject *obj, QEvent *event)
         QKeyEvent *keyEvent = static_cast<QKeyEvent *>(event);
         qDebug() << "[MainWindow] getting key event: " << keyEvent->key();
         int currentTabIdx = _ui->postTabWidget->currentIndex();
-        if (currentTabIdx == kAutoPostTab)
-            static_cast<AutoPostWidget*>(_ui->postTabWidget->currentWidget())->handleKeyEvent(keyEvent);
+        if (_ui->postTabWidget->currentWidget() == _autoPostTab)
+            _autoPostTab->handleKeyEvent(keyEvent);
         else if (PostingWidget *postWidget = _getPostWidget(currentTabIdx))
             postWidget->handleKeyEvent(keyEvent);
     }
@@ -763,15 +794,32 @@ void MainWindow::resizeEvent(QResizeEvent *event)
 void MainWindow::dragEnterEvent(QDragEnterEvent *e)
 {
     // Refused up front, so the cursor says what the drop would not do.
+    if (e->mimeData()->hasUrls() && _currentTabTakesDrops()
+        && e->possibleActions().testFlag(Qt::CopyAction)) {
+        // Read, never taken: a move would let the source delete them (90.1).
+        e->setDropAction(Qt::CopyAction);
+        e->accept();
+    }
+}
+
+bool MainWindow::_currentTabTakesDrops() const
+{
+    // The Auto Posting tab, or a Quick Post tab taking files: nothing else
+    // here does anything with them (91.2).
+    if (_ui->postTabWidget->currentWidget() == _autoPostTab)
+        return _autoPostTab->takesDrops(); // not while it monitors (92.2)
     auto *post = qobject_cast<PostingWidget *>(_ui->postTabWidget->currentWidget());
-    if (e->mimeData()->hasUrls() && (!post || post->acceptsFiles()))
-        e->acceptProposedAction();
+    return post && post->takesFiles();
 }
 
 void MainWindow::dropEvent(QDropEvent *e)
 {
-    int currentTabIdx = _ui->postTabWidget->currentIndex();
-    if (currentTabIdx == kAutoPostTab)
+    // A move only, or a tab that does nothing with them: never confirmed (90.1).
+    if (!e->possibleActions().testFlag(Qt::CopyAction) || !_currentTabTakesDrops())
+        return e->ignore();
+    e->setDropAction(Qt::CopyAction);
+    e->accept();
+    if (_ui->postTabWidget->currentWidget() == _autoPostTab)
         _autoPostTab->handleDropEvent(e);
     else if (PostingWidget *postWidget = qobject_cast<PostingWidget*>(_ui->postTabWidget->currentWidget()))
         postWidget->handleDropEvent(e);
@@ -794,13 +842,48 @@ void MainWindow::closeEvent(QCloseEvent *event)
         _saveHistoryColumns();
     }
 
-    if (_ngPost->hasPostingJobs())
-    {
+    if (_keepingQueueForClose) {
+        event->ignore(); // the queue is being saved: the window closes after
+        return;
+    }
+    // Changes to queued posts first, before how the queue itself is closed.
+    if (!_closeApproved && !_ngPost->isExiting()) {
+        QList<QPointer<PostingWidget>> posts; // a tab may go while one is asked about
+        for (PostingWidget *post : _postingWidgets())
+            posts << post;
+        for (const QPointer<PostingWidget> &post : std::as_const(posts))
+            if (post && !_settleQueueEdits(post)) {
+                event->ignore();
+                return;
+            }
+    }
+    // Already leaving (a stop signal, the end of the session): no question.
+    const bool exiting = _ngPost->isExiting();
+    if (exiting && !_ngPost->queueHasEntries())
+        _ngPost->closeAllPostingJobs(); // what answering Yes did; a queue is kept
+    // The queue engine's posts: kept for the next start, or cleared, as
+    // QUEUE_KEEP_ON_CLOSE says or as asked (lot C7a.4).
+    if (!_closeApproved && !exiting && _ngPost->queueHasEntries()) {
+        event->ignore();
+        const QString choice = _askHowToCloseWithQueue();
+        if (choice == QLatin1String("keep"))
+            _keepQueueThenClose();
+        else if (choice == QLatin1String("clear"))
+            _clearQueueThenClose();
+        return;
+    }
+    if (!_closeApproved && !exiting && _ngPost->hasPostingJobs()) {
         int res = QMessageBox::question(this,
                                         tr("close while still posting?"),
                                         tr("ngPost is currently posting.\nAre you sure you want to quit?"),
                                         QMessageBox::Yes,
                                         QMessageBox::No);
+        if (res == QMessageBox::Yes && _ngPost->queueHasEntries()) {
+            // Nothing is lost: the window waits until the queue is kept.
+            event->ignore();
+            _keepQueueThenClose();
+            return;
+        }
         if (res == QMessageBox::Yes)
         {
             _ngPost->closeAllPostingJobs();
@@ -811,8 +894,7 @@ void MainWindow::closeEvent(QCloseEvent *event)
             event->ignore();
             return;
         }
-    }
-    else
+    } else
         event->accept();
 
     // Flush any server field still mid-edit (focus still in a QLineEdit
@@ -840,6 +922,210 @@ void MainWindow::closeEvent(QCloseEvent *event)
             }
         }
     }
+}
+
+void MainWindow::_onStopAll()
+{
+    queue::PostQueue *queue = _ngPost->postQueue();
+    if (!queue || !_ngPost->queueHasEntries()) {
+        _ngPost->cancelAllPostingJobs(); // as it always did
+        return;
+    }
+    // The queue engine's: what to stop is said, pausing first (D11, lot C7a.5).
+    const auto hold = std::make_optional(_ngPost->holdShutdown());
+    // Named, not pointed to: the box runs an event loop, where the post being
+    // sent may end and leave the queue.
+    const queue::QueueEntry *active = queue->activeEntry();
+    const qint64 activeId = active ? active->postId : 0;
+    const QString activeRun = active ? active->runId : QString();
+    const QString activeName = active ? active->name : QString();
+    QMessageBox box(QMessageBox::Question,
+                    tr("Stop"),
+                    tr("What should stop?"),
+                    QMessageBox::Cancel,
+                    this);
+    box.setObjectName(QStringLiteral("queueStopBox"));
+    box.setInformativeText(tr("Pausing keeps every post where it is; the queue goes on when "
+                              "resumed."));
+    QPushButton *pause = box.addButton(tr("Pause the queue"), QMessageBox::AcceptRole);
+    pause->setObjectName(QStringLiteral("pause"));
+    QPushButton *stopActive = nullptr;
+    if (activeId) {
+        stopActive = box.addButton(tr("Stop the post being sent"), QMessageBox::ActionRole);
+        stopActive->setObjectName(QStringLiteral("stopActive"));
+        stopActive->setToolTip(
+            tr("%1 stops; it stays resumable from the history.").arg(activeName));
+    }
+    QPushButton *clear = box.addButton(tr("Clear the queue…"), QMessageBox::DestructiveRole);
+    clear->setObjectName(QStringLiteral("clear"));
+    box.setDefaultButton(pause);
+    box.exec();
+    if (box.clickedButton() == pause)
+        _ngPost->pause();
+    else if (stopActive && box.clickedButton() == stopActive) {
+        // Only the post the box named, and only while it is still the one sent.
+        const queue::QueueEntry *now = queue->activeEntry();
+        if (!now || now->postId != activeId || now->runId != activeRun) {
+            QMessageBox::information(
+                this,
+                tr("Stop"),
+                tr("%1 is no longer the post being sent: nothing was stopped.").arg(activeName));
+            return;
+        }
+        const queue::QueueCommandResult result = queue->remove({ activeId },
+                                                               queue::RemovePolicy::Default,
+                                                               queue->view());
+        if (!result.ok())
+            QMessageBox::warning(
+                this,
+                tr("Stop"),
+                tr("The post being sent could not be stopped (%1).").arg(result.errorCode));
+    } else if (box.clickedButton() == clear)
+        _confirmClearQueue();
+}
+
+QSet<qint64> MainWindow::_queuedPostIds() const
+{
+    QSet<qint64> ids;
+    if (const queue::PostQueue *queue = _ngPost->postQueue())
+        for (const queue::QueueEntry &entry : queue->snapshot())
+            ids.insert(entry.postId);
+    return ids;
+}
+
+bool MainWindow::_queueGrewSince(const QSet<qint64> &shown) const
+{
+    QSet<qint64> now = _queuedPostIds();
+    return !now.subtract(shown).isEmpty();
+}
+
+void MainWindow::_confirmClearQueue()
+{
+    const auto hold = std::make_optional(_ngPost->holdShutdown());
+    // What is cleared is what was shown: posts queued while the box was open
+    // are asked about again (review 66d.2).
+    QSet<qint64> shown = _queuedPostIds();
+    for (;;) {
+        QMessageBox box(QMessageBox::Warning,
+                        tr("Clear the queue"),
+                        tr("Take the %1 posts out of the queue?").arg(shown.size()),
+                        QMessageBox::Cancel,
+                        this);
+        box.setObjectName(QStringLiteral("queueStopClearBox"));
+        box.setInformativeText(tr("The post being sent stops; whatever was already sent stays "
+                                  "resumable from the history. Prepared archives go as each "
+                                  "post's \"Keep Archives\" says."));
+        QPushButton *clear = box.addButton(tr("Clear"), QMessageBox::DestructiveRole);
+        clear->setObjectName(QStringLiteral("clear"));
+        box.exec();
+        if (box.clickedButton() != clear)
+            return;
+        if (!_queueGrewSince(shown))
+            break;
+        shown = _queuedPostIds();
+    }
+    _ngPost->cancelAllPostingJobs();
+}
+
+QString MainWindow::_askHowToCloseWithQueue()
+{
+    QString policy = _ngPost->queueKeepOnClose();
+    if (policy != QLatin1String("ask"))
+        return policy;
+    // Cleared is what was shown: posts queued while the box was open are
+    // asked about again (review 66d.2).
+    QSet<qint64> shown;
+    QString choice;
+    do {
+        shown = _queuedPostIds();
+        choice = _askHowToCloseWith(static_cast<int>(shown.size()));
+    } while (choice == QLatin1String("clear") && _queueGrewSince(shown));
+    return choice;
+}
+
+QString MainWindow::_askHowToCloseWith(int total)
+{
+    const queue::PostQueue *queue = _ngPost->postQueue();
+    const bool sending = queue->activeEntry() != nullptr;
+    QMessageBox box(QMessageBox::Question,
+                    tr("Quit ngPost?"),
+                    tr("Quit ngPost?"),
+                    QMessageBox::NoButton,
+                    this);
+    box.setObjectName(QStringLiteral("queueCloseBox"));
+    box.setInformativeText(sending
+                               ? tr("1 post is being sent and %1 others are queued.").arg(total - 1)
+                               : tr("%1 posts are queued.").arg(total));
+    QPushButton *keep = box.addButton(tr("Keep the queue and quit"), QMessageBox::AcceptRole);
+    QPushButton *clear = box.addButton(tr("Clear the queue and quit"),
+                                       QMessageBox::DestructiveRole);
+    box.addButton(QMessageBox::Cancel);
+    box.setDefaultButton(keep);
+    box.exec();
+    if (box.clickedButton() == keep)
+        return QStringLiteral("keep");
+    if (box.clickedButton() == clear)
+        return QStringLiteral("clear");
+    return {};
+}
+
+void MainWindow::_clearQueueThenClose()
+{
+    // Every post stopped or taken out (those that sent something stay
+    // resumable from the history), then the window goes.
+    _keepingQueueForClose = true;
+    centralWidget()->setEnabled(false);
+    statusBar()->showMessage(tr("Clearing the queue before closing..."));
+    auto hold = std::make_shared<decltype(_ngPost->holdShutdown())>(_ngPost->holdShutdown());
+    auto watch = std::make_shared<QMetaObject::Connection>();
+    auto settled = std::make_shared<bool>(false);
+    const auto check = [this, hold, watch, settled] {
+        // Clearing until the cancel says it is over, done or refused: a post
+        // it could not take out never keeps the window waiting (review 66d.3).
+        if (*settled || (_ngPost->isCancelingAll() && !_ngPost->queueTechnicallyPaused()))
+            return; // still clearing, or already settled
+        *settled = true;
+        disconnect(*watch);
+        _keepingQueueForClose = false;
+        centralWidget()->setEnabled(true);
+        statusBar()->clearMessage();
+        if (!_ngPost->queueHasEntries()) {
+            _closeApproved = true;
+            // Once the close event that asked is over (review 66d.4).
+            QTimer::singleShot(0, this, &MainWindow::close);
+            return;
+        }
+        QMessageBox::warning(this,
+                             tr("Queue not cleared"),
+                             tr("The queue could not be cleared, so ngPost stays open.\n"
+                                "The log tells why; resuming the posts tries again."));
+    };
+    *watch = connect(_ngPost, &NgPost::postingStateChanged, this, check);
+    _ngPost->cancelAllPostingJobs();
+    check();
+}
+
+void MainWindow::_keepQueueThenClose()
+{
+    _keepingQueueForClose = true;
+    centralWidget()->setEnabled(false);
+    statusBar()->showMessage(tr("Saving the queue before closing..."));
+    auto hold = std::make_shared<decltype(_ngPost->holdShutdown())>(_ngPost->holdShutdown());
+    connect(_ngPost, &NgPost::queueClosed, this, [this, hold](bool ok) {
+        _keepingQueueForClose = false;
+        centralWidget()->setEnabled(true);
+        statusBar()->clearMessage();
+        if (ok) {
+            _closeApproved = true;
+            QTimer::singleShot(0, this, &MainWindow::close); // after the close event that asked
+            return;
+        }
+        QMessageBox::warning(this,
+                             tr("Queue not saved"),
+                             tr("The queue could not be saved, so ngPost stays open.\n"
+                                "The log tells why; resuming the posts tries again."));
+    }, Qt::SingleShotConnection);
+    _ngPost->closeQueueKeeping();
 }
 
 void MainWindow::changeEvent(QEvent *event)
@@ -883,13 +1169,17 @@ void MainWindow::_retranslate()
     if (_zoomBtn)
         _zoomBtn->setToolTip(tr("UI Zoom: %1% (Click to adjust)").arg(_ngPost->uiZoom()));
 
-    tabBar->setTabText(kQuickPostTab, QString("%1 #1").arg(_ngPost->quickJobName()));
-    tabBar->setTabToolTip(kQuickPostTab, tr("Default %1").arg(_ngPost->quickJobName()));
-    tabBar->setTabText(kAutoPostTab, _ngPost->folderMonitoringName());
-    tabBar->setTabToolTip(kAutoPostTab, _ngPost->folderMonitoringName());
-    tabBar->setTabText(kHistoryTab, tr("History"));
-    tabBar->setTabToolTip(kHistoryTab, tr("Post history, statistics and resume center"));
-    for (int i = kNbFixedTabs; i < tabBar->count(); ++i)
+    const int quick = _fixedTab(FixedTab::Quick);
+    tabBar->setTabText(
+        quick,
+        QString("%1 #%2").arg(_ngPost->quickJobName()).arg(_quickJobTab->displayNumber()));
+    tabBar->setTabToolTip(quick, tr("Default %1").arg(_ngPost->quickJobName()));
+    tabBar->setTabText(_fixedTab(FixedTab::Auto), _ngPost->folderMonitoringName());
+    tabBar->setTabToolTip(_fixedTab(FixedTab::Auto), _ngPost->folderMonitoringName());
+    tabBar->setTabText(_fixedTab(FixedTab::History), tr("History"));
+    tabBar->setTabToolTip(_fixedTab(FixedTab::History),
+                          tr("Post history, statistics and resume center"));
+    for (int i = _fixedTab(FixedTab::FirstPost); i < tabBar->count(); ++i)
         if (auto *post = _getPostWidget(i))
             tabBar->setTabText(
                 i,
@@ -905,9 +1195,14 @@ void MainWindow::_retranslate()
 
     _quickJobTab->retranslate();
     _autoPostTab->retranslate();
-    for (int i = kNbFixedTabs; i < _ui->postTabWidget->count(); ++i)
+    for (int i = _fixedTab(FixedTab::FirstPost); i < _ui->postTabWidget->count(); ++i)
         if (PostingWidget *postWidget = _getPostWidget(i))
             postWidget->retranslate();
+    // Out of the bar, a queued post's tab comes back in today's language.
+    for (const QPointer<PostingWidget> &post : std::as_const(_tabsOutOfBar))
+        if (post)
+            post->retranslate();
+    _retranslateQueueTab();
     _retranslateHistoryTab();
 }
 
@@ -924,13 +1219,10 @@ void MainWindow::onDelServer()
     int row = _serverRow(delButton);
     if (row < _ui->serversTable->rowCount())
         _ui->serversTable->removeRow(row);
-
-    NntpServerParams *serverParam = static_cast<NntpServerParams*>(delButton->property("server").value<void*>());
-    if (serverParam)
-    {
-        _ngPost->removeNntpServer(serverParam);
-        delete serverParam;
-    }
+    // The list again from the table, never through the server the button was
+    // made with: a rebuild since may have replaced it (review 86.1). A post
+    // under way keeps reading its own.
+    updateServers();
     // Persist the deletion immediately, same as any other server edit
     // (see _onServerFieldEdited): don't require an explicit "Save Config".
     _ngPost->saveConfig();
@@ -958,13 +1250,13 @@ void MainWindow::onTabContextMenu(const QPoint &point)
 
 void MainWindow::_fillTabContextMenu(QMenu &menu, int tabIndex)
 {
-    // Only the three fixed tabs can be the startup one: the quick post tabs
-    // after them are created on the fly and gone by the next launch.
-    if (tabIndex >= 0 && tabIndex < kNbFixedTabs)
-    {
+    // Only the queue and the three fixed tabs can be the startup one: the
+    // quick post tabs after them are created on the fly and gone by the next
+    // launch. Ticked by identity: the same tab whatever its place.
+    if (const int id = _startupIdOf(tabIndex); id >= 0) {
         QAction *startupAction = menu.addAction(tr("Open this tab on startup"));
         startupAction->setCheckable(true);
-        startupAction->setChecked(_startupTab == tabIndex);
+        startupAction->setChecked(_startupTabId == id);
         connect(startupAction, &QAction::triggered,
                 this, [this, tabIndex]() { onToggleStartupTab(tabIndex); });
         menu.addSeparator();
@@ -983,31 +1275,71 @@ StartupTabBar *MainWindow::_startupTabBar() const
     return _ui->postTabWidget->startupTabBar();
 }
 
+int MainWindow::_fixedTab(FixedTab tab) const
+{
+    // Contiguous, after the queue tab: a new default Quick Post tab takes the
+    // place of the one it replaces (_replaceDefaultQuickTab).
+    return static_cast<int>(tab) + (_queueTab ? 1 : 0);
+}
+
+int MainWindow::_startupIdOf(int tabIndex) const
+{
+    if (tabIndex < 0)
+        return -1;
+    if (tabIndex == _ui->postTabWidget->indexOf(_startupQueueTab())) // -1 for none
+        return kQueueStartupId;
+    if (tabIndex == _fixedTab(FixedTab::Quick))
+        return kQuickStartupId;
+    if (tabIndex == _fixedTab(FixedTab::Auto))
+        return kAutoStartupId;
+    return tabIndex == _fixedTab(FixedTab::History) ? kHistoryStartupId : -1;
+}
+
+int MainWindow::_startupTabIndex() const
+{
+    switch (_startupTabId) {
+    case kQuickStartupId: return _fixedTab(FixedTab::Quick);
+    case kAutoStartupId: return _fixedTab(FixedTab::Auto);
+    case kHistoryStartupId: return _fixedTab(FixedTab::History);
+    case kQueueStartupId: return _ui->postTabWidget->indexOf(_startupQueueTab());
+    default: return -1;
+    }
+}
+
+QWidget *MainWindow::_startupQueueTab() const
+{
+    return (_ngPost && _ngPost->queueEngineEnabled()) ? _queueTab : nullptr;
+}
+
 void MainWindow::_applyStartupTab()
 {
-    _startupTabBar()->setStartupTab(_startupTab);
-    _ui->postTabWidget->setCurrentIndex(_startupTab < 0 ? kQuickPostTab : _startupTab);
+    // The queue tab picked, without the queue engine: the quick post tab,
+    // unbolded; the setting stays for when the engine is back (design 154).
+    const int index = _startupTabIndex();
+    _startupTabBar()->setStartupTab(index);
+    _ui->postTabWidget->setCurrentIndex(index < 0 ? _fixedTab(FixedTab::Quick) : index);
 }
 
 void MainWindow::onToggleStartupTab(int tabIndex)
 {
-    if (tabIndex < 0 || tabIndex >= kNbFixedTabs)
+    const int id = _startupIdOf(tabIndex);
+    if (id < 0)
         return;
 
     // Picking the tab that already opens at startup takes the setting away:
     // back to nothing chosen, which is the quick post tab again.
-    _startupTab = (_startupTab == tabIndex) ? -1 : tabIndex;
+    _startupTabId = (_startupTabId == id) ? -1 : id;
 
     QSettings guiSettings(guiSettingsFilePath(), QSettings::IniFormat);
-    if (_startupTab < 0)
+    if (_startupTabId < 0)
         guiSettings.remove(kStartupTabKey);
     else
-        guiSettings.setValue(kStartupTabKey, kNbFixedTabs - 1 - _startupTab);
+        guiSettings.setValue(kStartupTabKey, _startupTabId);
     guiSettings.sync(); // saved now, not when ngPost is closed
 
-    // The bold moves at once; the tick is read from _startupTab the next time
-    // the menu is opened, so it follows on its own.
-    _startupTabBar()->setStartupTab(_startupTab);
+    // The bold moves at once; the tick is read from _startupTabId the next
+    // time the menu is opened, so it follows on its own.
+    _startupTabBar()->setStartupTab(_startupTabIndex());
 }
 
 bool MainWindow::hasUnsubmittedPosts() const
@@ -1031,6 +1363,7 @@ QList<PostingWidget *> MainWindow::_postingWidgets() const
 
 void MainWindow::_connectPostingWidget(PostingWidget *post)
 {
+    connect(post, &PostingWidget::dialogsEnded, this, [this, post] { closeTab(post); });
     // Re-evaluate after the tab or list change has settled, including the
     // default tab being emptied and tabs removed by either close path.
     // ~MainWindow() disconnects every PostingWidget from this first.
@@ -1045,7 +1378,7 @@ void MainWindow::_connectPostingWidget(PostingWidget *post)
 bool MainWindow::hasFinishedPosts() const
 {
     // Closable post tabs are the ones after the fixed tabs.
-    for (int idx = kNbFixedTabs; idx < _ui->postTabWidget->count(); ++idx) {
+    for (int idx = _fixedTab(FixedTab::FirstPost); idx < _ui->postTabWidget->count(); ++idx) {
         PostingWidget *postWidget = _getPostWidget(idx);
         if (postWidget && postWidget->isPostingFinished())
             return true;
@@ -1056,7 +1389,7 @@ bool MainWindow::hasFinishedPosts() const
 void MainWindow::onCloseAllFinishedQuickTabs()
 {
     // go backwards as we may delete the current tab ;)
-    for (int idx = _ui->postTabWidget->count() - 1; idx >= kNbFixedTabs; --idx) {
+    for (int idx = _ui->postTabWidget->count() - 1; idx >= _fixedTab(FixedTab::FirstPost); --idx) {
         PostingWidget *postWidget = _getPostWidget(idx);
         if (postWidget && postWidget->isPostingFinished())
             onCloseJob(idx);
@@ -1398,8 +1731,8 @@ void MainWindow::_initPostingBox()
 
 void MainWindow::updateServers()
 {
-    qDeleteAll(_ngPost->_nntpServers);
-    _ngPost->_nntpServers.clear();
+    // A post under way keeps reading the ones it connected with.
+    _ngPost->retireNntpServers(std::exchange(_ngPost->_nntpServers, {}));
 
     int nbRows = _ui->serversTable->rowCount();
     for (int row = 0 ; row < nbRows; ++row)
@@ -1423,6 +1756,8 @@ void MainWindow::updateServers()
         srvParams->useVpn = vpnCb->isChecked();
         srvParams->nbCons = nbConsEdit->text().toInt();
         srvParams->enabled = isEnabled;
+        // Not shown in the table, kept with its row through rebuilds (87.1).
+        srvParams->nzbCheck = hostEdit->property("nzbCheck").toBool();
         QString user = userEdit->text();
         if (!user.isEmpty())
         {
@@ -1498,8 +1833,9 @@ void MainWindow::updateConfigFromUi()
     // settings, so a save no longer depends on where the user stands.
     _autoPostTab->udatePostingParams();
     int const currentTabIdx = _ui->postTabWidget->currentIndex();
-    PostingWidget *postWidget = currentTabIdx == kQuickPostTab ? _quickJobTab
-                                                               : _getPostWidget(currentTabIdx);
+    PostingWidget *postWidget = currentTabIdx == _fixedTab(FixedTab::Quick)
+        ? _quickJobTab
+        : _getPostWidget(currentTabIdx);
     if (postWidget)
         postWidget->udatePostingParams();
 }
@@ -2048,6 +2384,9 @@ void MainWindow::_connectHistoryControls()
     };
     connect(_histRefreshBtn,      &QPushButton::clicked,  this, &MainWindow::_onHistoryRefresh);
     connect(_resumeRefreshBtn,    &QPushButton::clicked,  this, &MainWindow::_onHistoryRefresh);
+    connect(_innerHistoryTabs, &QTabWidget::currentChanged, this, [this] {
+        _refreshHistoryIfStale();
+    });
     connect(_histExportCsvBtn,    &QPushButton::clicked,  this, &MainWindow::_onHistoryExportCsv);
     connect(_historySearchEdit,   &QLineEdit::returnPressed, this, refreshFirstHistoryPage);
     connect(_historyStatusFilter, qOverload<int>(&QComboBox::currentIndexChanged),
@@ -2111,6 +2450,7 @@ void MainWindow::_refreshHistoryViews(bool rewindEmptyPage)
     PostHistoryService *history = _ngPost ? _ngPost->historyService() : nullptr;
     if (!history)
         return;
+    _historyStale = false; // what leaves the queue from now on marks it again
 
     PostHistoryStore::ListFilter filter;
     if (_historyStatusFilter && _historyStatusFilter->currentIndex() > 0)
@@ -2136,6 +2476,7 @@ void MainWindow::_refreshHistoryViews(bool rewindEmptyPage)
             return;
         if (!snapshot.error.isEmpty()) {
             statusBar()->showMessage(tr("History refresh failed: %1").arg(snapshot.error), 6000);
+            _historyStale = true; // still to read: tried again when shown (review 130.3)
             return;
         }
 
@@ -2190,7 +2531,12 @@ void MainWindow::_refreshHistoryViews(bool rewindEmptyPage)
                                             .arg(snapshot.pageOffset + posts.size()));
         }
 
-        const int resumableCount = snapshot.resumeRows.size();
+        // Nothing left to send but its NZB: the queue engine's alone (C6.5d).
+        QList<PostHistoryService::ResumeRow> resumeRows;
+        for (const PostHistoryService::ResumeRow &resume : snapshot.resumeRows)
+            if (_ngPost->queueEngineEnabled() || resume.state != QLatin1String("finalization_only"))
+                resumeRows << resume;
+        const int resumableCount = static_cast<int>(resumeRows.size());
         if (_bannerLabel) {
             _bannerLabel->setText(tr("%1 post(s) can be resumed.").arg(resumableCount));
             _bannerLabel->setVisible(resumableCount > 0);
@@ -2199,7 +2545,7 @@ void MainWindow::_refreshHistoryViews(bool rewindEmptyPage)
             _bannerResumeBtn->setVisible(resumableCount > 0);
 
         _resumeTable->setRowCount(0);
-        for (const PostHistoryService::ResumeRow &resume : snapshot.resumeRows) {
+        for (const PostHistoryService::ResumeRow &resume : std::as_const(resumeRows)) {
             const int row = _resumeTable->rowCount();
             _resumeTable->setRowCount(row + 1);
             const QStringList values = {
@@ -2317,8 +2663,9 @@ void MainWindow::_resetHistoryColumns()
 
 void MainWindow::_onHistoryHeaderContextMenu(const QPoint &pos)
 {
-    if (!_historyTable)
+    if (!_historyTable || !_ngPost)
         return;
+    const auto shutdownHold = _ngPost->holdShutdown(); // through the menu (review 132.1)
 
     QMenu    menu(this);
     QAction *reset = menu.addAction(tr("Reset column widths"));
@@ -2340,13 +2687,20 @@ bool MainWindow::_isPostingQueueRunning() const
 
 uint MainWindow::_nextQuickJobNumber()
 {
+    // Never a number in use: the tabs in the bar or out of it, and the queue's
+    // posts that show theirs, restored ones included (lot C7a.6). The default
+    // tab a queued post left may already be past 1.
+    uint inUse = 1;
+    for (const auto *post : _postingWidgets())
+        inUse = qMax(inUse, post->jobNumber());
+    for (const PostingWidget *post : std::as_const(_tabsOutOfBar))
+        if (post)
+            inUse = qMax(inUse, post->jobNumber());
+    if (_ngPost && _ngPost->postQueue())
+        for (const queue::QueueEntry &entry : _ngPost->postQueue()->snapshot())
+            inUse = qMax(inUse, static_cast<uint>(qMax(0, entry.tabNumber)));
     const bool canReset = !_isPostingQueueRunning() && _postingWidgets().size() <= 1;
-    if (canReset) {
-        _highestQuickJobNumber = 1;
-    } else {
-        for (const auto *post : _postingWidgets())
-            _highestQuickJobNumber = qMax(_highestQuickJobNumber, post->jobNumber());
-    }
+    _highestQuickJobNumber = canReset ? inUse : qMax(_highestQuickJobNumber, inUse);
     return ++_highestQuickJobNumber;
 }
 
@@ -2357,12 +2711,7 @@ PostingWidget *MainWindow::addNewQuickTab(const QFileInfoList &files)
     if (_ngPost->uiZoom() != 100)
         _scaleWidgetChildren(newPostingWidget, _ngPost->uiZoom() / 100.0);
     _connectPostingWidget(newPostingWidget);
-    QString tabName =
-        QString("%1 #%2").arg(_ngPost->quickJobName()).arg(newPostingWidget->displayNumber());
-    const int index = _ui->postTabWidget->addTab(newPostingWidget,
-                                                 QIcon(":/icons/quick.svg"),
-                                                 tabName);
-    _ui->postTabWidget->setTabToolTip(index, tabName);
+    _insertQuickTab(newPostingWidget);
 
     for (const QFileInfo &file : files)
         newPostingWidget->addPath(file.absoluteFilePath(), 0, file.isDir());
@@ -2402,6 +2751,9 @@ bool MainWindow::_startResumePost(qint64 postId, bool askConfirmation)
         return false;
     }
 
+    // The queue runs it: its tab leaves the bar (D12, lot C7a.6).
+    if (widget->queuedPostId())
+        detachQueuedTab(widget, widget->queuedPostId());
     _refreshHistoryViews();
     return true;
 }
@@ -2421,6 +2773,10 @@ void MainWindow::setTab(QWidget *postWidget)
 
 void MainWindow::clearJobTab(QWidget *postWidget)
 {
+    if (postWidget) {
+        postWidget->setProperty(kTabIconProperty, QVariant());
+        postWidget->setProperty(kTabToolTipProperty, QVariant());
+    }
     const int index = _ui->postTabWidget->indexOf(postWidget);
     if (index < 0)
         return;
@@ -2435,6 +2791,11 @@ void MainWindow::clearJobTab(QWidget *postWidget)
 
 void MainWindow::updateJobTab(QWidget *postWidget, const QColor &color, const QIcon &icon, const QString &tooltip)
 {
+    // Kept on the tab's widget: out of the bar, it comes back as it was (C7a.6).
+    if (postWidget && !icon.isNull())
+        postWidget->setProperty(kTabIconProperty, QVariant::fromValue(icon));
+    if (postWidget && !tooltip.isEmpty())
+        postWidget->setProperty(kTabToolTipProperty, tooltip);
     const int index = _ui->postTabWidget->indexOf(postWidget);
     if (index < 0)
         return;
@@ -2513,6 +2874,7 @@ void MainWindow::_addServer(NntpServerParams *serverParam)
     hostEdit->setObjectName(QStringLiteral("serverHostEdit") + suffix);
     if (serverParam)
         hostEdit->setText(serverParam->host);
+    hostEdit->setProperty("nzbCheck", serverParam && serverParam->nzbCheck);
     hostEdit->setFrame(false);
     _ui->serversTable->setCellWidget(nbRows, col++, hostEdit);
     connect(hostEdit, &QLineEdit::editingFinished,
@@ -2604,7 +2966,7 @@ int MainWindow::_serverRow(QObject *delButton)
 
 PostingWidget *MainWindow::_getPostWidget(int tabIndex) const
 {
-    if (tabIndex >= kNbFixedTabs && tabIndex < _ui->postTabWidget->count())
+    if (tabIndex >= _fixedTab(FixedTab::FirstPost) && tabIndex < _ui->postTabWidget->count())
         return qobject_cast<PostingWidget*>(_ui->postTabWidget->widget(tabIndex));
     else
         return nullptr;
@@ -2613,7 +2975,7 @@ PostingWidget *MainWindow::_getPostWidget(int tabIndex) const
 int MainWindow::_getPostWidgetIndex(PostingWidget *postWidget) const
 {
     int nbJob = _ui->postTabWidget->count();
-    for (int i = kNbFixedTabs; i < nbJob; ++i) {
+    for (int i = _fixedTab(FixedTab::FirstPost); i < nbJob; ++i) {
         if (_ui->postTabWidget->widget(i) == postWidget)
             return i;
     }
@@ -2754,7 +3116,7 @@ void MainWindow::_buildPostingControls()
                                          QIcon(QStringLiteral(":/icons/closeAll.png")));
 
     _ui->postTabWidget->setCornerWidget(controls, Qt::TopRightCorner);
-    connect(_stopAllButton, &QPushButton::clicked, _ngPost, &NgPost::cancelAllPostingJobs);
+    connect(_stopAllButton, &QPushButton::clicked, this, &MainWindow::_onStopAll);
     connect(_closeAllButton, &QPushButton::clicked, this, &MainWindow::onCloseAllTabs);
     connect(_ngPost, &NgPost::postingStateChanged, this, &MainWindow::updatePostAllButton);
     connect(_ngPost, &NgPost::postingStateChanged, this, &MainWindow::refreshJobLabel);
@@ -2763,6 +3125,9 @@ void MainWindow::_buildPostingControls()
             &QTabWidget::currentChanged,
             this,
             &MainWindow::updatePostAllButton);
+    connect(_ui->postTabWidget, &QTabWidget::currentChanged, this, [this] {
+        _refreshHistoryIfStale();
+    });
     updatePostAllButton();
 }
 
@@ -2813,30 +3178,103 @@ void MainWindow::onPostAllTabs()
     {
         QScopedValueRollback<bool> guard(_submittingAll, true);
         updatePostAllButton();
-        _submitPreparedTabs();
+        // Taken before the question: a stop while it is open counts (94.1),
+        // and only the tabs ready at the click are Post All's (95.1).
+        const quint64 generation = _ngPost->_postingCancelGeneration;
+        const PreparedTabs posts = _preparedTabs();
+        const PostAllRestore restore = _askRestoredQueueForPostAll();
+        if (restore != PostAllRestore::Cancel) // Cancel: nothing posted, nothing resumed
+            _submitPreparedTabs(posts, restore, generation);
     }
     updatePostAllButton();
 }
 
-void MainWindow::_submitPreparedTabs()
+MainWindow::PostAllRestore MainWindow::_askRestoredQueueForPostAll()
 {
-    const quint64 generation = _ngPost->_postingCancelGeneration;
-    QList<QPointer<PostingWidget>> posts;
+    // Asked once for all the tabs; a single Post is queued and says so (79.6).
+    if (!_ngPost->queuePausedByRestoration())
+        return PostAllRestore::NotAsked;
+    const auto hold = _ngPost->holdShutdown();
+    QMessageBox box(QMessageBox::Question,
+                    tr("The restored queue is paused"),
+                    tr("Posts left by an earlier session wait in the queue, which is paused.\n"
+                       "Resume it and post all the tabs, or add them to the queue while it "
+                       "stays paused?"),
+                    QMessageBox::NoButton,
+                    this);
+    box.setObjectName(QStringLiteral("postAllRestoredBox"));
+    QPushButton *resume = box.addButton(tr("Resume and post all"), QMessageBox::AcceptRole);
+    QPushButton *keep = box.addButton(tr("Queue them, keeping the pause"), QMessageBox::ActionRole);
+    box.addButton(QMessageBox::Cancel);
+    box.setDefaultButton(keep); // nothing starts that was not asked for
+    box.exec();
+    if (box.clickedButton() == resume)
+        return PostAllRestore::Resume;
+    return box.clickedButton() == keep ? PostAllRestore::KeepPaused : PostAllRestore::Cancel;
+}
+
+MainWindow::PreparedTabs MainWindow::_preparedTabs()
+{
+    PreparedTabs posts; // each with its name, kept for the summary
     for (auto *post : _postingWidgets())
         if (post->canSubmit())
-            posts << post;
+            posts.append(
+                { post, QString("%1 #%2").arg(NgPost::quickJobName()).arg(post->displayNumber()) });
+    return posts;
+}
+
+void MainWindow::_submitPreparedTabs(const PreparedTabs &posts,
+                                     PostAllRestore restore,
+                                     quint64 generation)
+{
     // Show the first post at once: the queue only switches tabs when it moves
     // on to the next job, so the first one would stay out of view until then.
     if (!posts.isEmpty())
-        _ui->postTabWidget->setCurrentWidget(posts.first());
+        _ui->postTabWidget->setCurrentWidget(posts.first().first);
     updateServers();
     updateParams();
-    for (const auto &post : posts) {
-        if (generation != _ngPost->_postingCancelGeneration)
-            break;
-        if (post && post->canSubmit())
-            post->postFiles(false);
+    // In tab order, each on its own: one refused never undoes another (79.7).
+    PostAllSummary summary;
+    for (const auto &[post, name] : std::as_const(posts)) {
+        // Stopped before its turn, or during one of its questions: not handled.
+        const bool stopped = generation != _ngPost->_postingCancelGeneration;
+        if (!stopped && (!post || !post->canSubmit())) {
+            summary.untouched.append({ name, tr("its tab changed meanwhile") });
+            continue;
+        }
+        const PostingWidget::Submission submitted = stopped
+            ? PostingWidget::Submission{ false, {}, true }
+            : post->postFiles(false);
+        if (submitted.admitted)
+            ++summary.admitted;
+        else if (submitted.stopped)
+            summary.untouched.append({ name, tr("every post was stopped") });
+        else
+            summary.refused.append({ name, submitted.why });
     }
+    if (_ngPost->queueEngineEnabled())
+        _logPostAllSummary(summary, restore);
+    // Resumed once all are in, unless a stop came meanwhile: one that could
+    // not be written leaves the queue paused with its posts, and resuming
+    // would send them against it (review 96.1). A resume that fails says why
+    // and leaves them queued.
+    if (restore == PostAllRestore::Resume && generation == _ngPost->_postingCancelGeneration)
+        _ngPost->resume();
+}
+
+void MainWindow::_logPostAllSummary(const PostAllSummary &summary, PostAllRestore restore) const
+{
+    log(tr("Post all tabs: %1 added to the queue, %2 refused, %3 not handled")
+            .arg(summary.admitted)
+            .arg(summary.refused.size())
+            .arg(summary.untouched.size()));
+    for (const auto &[name, why] : summary.refused)
+        logError(tr("Not added to the queue (%1): %2")
+                     .arg(name, why.isEmpty() ? tr("see the messages above") : why));
+    for (const auto &[name, why] : summary.untouched)
+        logError(tr("Not handled (%1): %2").arg(name, why));
+    if (restore == PostAllRestore::KeepPaused && summary.admitted > 0)
+        log(tr("The queue stays paused: resume it to send them."));
 }
 
 void MainWindow::onSaveConfig()
@@ -2890,10 +3328,20 @@ void MainWindow::onNewQuickTab()
 void MainWindow::onCloseJob(int index)
 {
     qDebug() << "onCloseJob on tab: " << index << ", count: " << _ui->postTabWidget->count();
-    if (index >= kNbFixedTabs) {
+    if (index >= _fixedTab(FixedTab::FirstPost)) {
         PostingWidget *postWidget = _getPostWidget(index);
         if (!postWidget)
             return;
+        // A queued post's tab: it leaves the bar, the post goes on (D12).
+        const qint64 queued = postWidget->queuedPostId();
+        if (_queueTab && queued && _ngPost->postQueue() && _ngPost->postQueue()->find(queued)) {
+            const QPointer<PostingWidget> guarded(postWidget);
+            if (!_settleQueueEdits(postWidget) || !guarded || !_ngPost->postQueue()->find(queued))
+                return; // canceled, refused, or its post ended meanwhile
+            _ui->postTabWidget->removeTab(_ui->postTabWidget->indexOf(postWidget));
+            _keepTabOutOfBar(queued, postWidget);
+            return;
+        }
         if (postWidget->isPosting())
         {
             QMessageBox::warning(this,
@@ -2912,13 +3360,18 @@ void MainWindow::closeTab(PostingWidget *postWidget)
 {
     if (!postWidget)
         return;
+    // A dialog of its own still open: closed once it is (reviews 81, 82).
+    if (postWidget->hasOpenDialog()) {
+        postWidget->closeWhenDialogsEnd();
+        return;
+    }
     // The default Quick Post tab is a fixed one: it has no close button and
     // _getPostWidgetIndex never finds it. Auto close still has to leave it
     // ready for the next post, so it is emptied instead, back to how it opens.
     if (postWidget == _quickJobTab)
     {
         postWidget->resetForNextPost();
-        _ui->postTabWidget->tabBar()->setTabToolTip(kQuickPostTab,
+        _ui->postTabWidget->tabBar()->setTabToolTip(_fixedTab(FixedTab::Quick),
                                                     tr("Default %1").arg(_ngPost->quickJobName()));
         return;
     }
@@ -3002,8 +3455,10 @@ void MainWindow::_fitPostingControls()
 void MainWindow::_refreshPostingControls()
 {
     _fitPostingControls();
-    const bool enabled = _ngPost->hasPostingJobs() && !_ngPost->_cancelingAll;
-    const bool paused = _ngPost->isPaused();
+    // A restoration to finish is taken up from here, even with nothing queued.
+    const bool retry = _ngPost->restorationIncomplete();
+    const bool enabled = (_ngPost->hasPostingJobs() || retry) && !_ngPost->_cancelingAll;
+    const bool paused = _ngPost->isPaused() || retry;
     _ui->pauseButton->setEnabled(enabled);
     _ui->pauseButton->setIcon(PostingControlIcon::icon(paused ? PostingControlIcon::Glyph::Resume
                                                               : PostingControlIcon::Glyph::Pause,
@@ -3013,6 +3468,9 @@ void MainWindow::_refreshPostingControls()
     _refreshStopOrCloseAll();
     for (auto *post : _postingWidgets())
         post->refreshPostingState();
+    for (const QPointer<PostingWidget> &post : std::as_const(_tabsOutOfBar))
+        if (post)
+            post->refreshPostingState();
 }
 
 void MainWindow::_refreshStopOrCloseAll()
@@ -3059,7 +3517,9 @@ void MainWindow::onCloseAllTabs()
 
 void MainWindow::onPauseClicked()
 {
-    if (_ngPost->hasPostingJobs()) {
+    if (_ngPost->restorationIncomplete())
+        _ngPost->resume(); // tries the restoration again (review 66a.4)
+    else if (_ngPost->hasPostingJobs()) {
         if (_ngPost->isPaused())
             _ngPost->resume();
         else
@@ -3073,6 +3533,15 @@ void MainWindow::onPauseClicked()
 
 void MainWindow::_onHistoryRefresh()
 {
+    _refreshHistoryViews();
+}
+
+void MainWindow::_refreshHistoryIfStale()
+{
+    // Read again only once shown: a selection being made there is never reset
+    // under the user's eyes (review 129.2).
+    if (!_historyStale || _ui->postTabWidget->currentIndex() != _fixedTab(FixedTab::History))
+        return;
     _refreshHistoryViews();
 }
 
@@ -3192,13 +3661,17 @@ void MainWindow::_showHistoryDetails(const PostHistoryStore::PostDetails &detail
 void MainWindow::_onHistoryRegenNzb()
 {
     if (!_selectedHistoryId || !_ngPost) return;
+    const auto shutdownHold = _ngPost->holdShutdown();
+    // Read once: a history read during its dialogs may select another row (review 131.1).
+    const qint64 postId = _selectedHistoryId;
 
     PostHistoryService *history = _ngPost->historyService();
     if (!history) return;
 
     PostHistoryStore::PostDetails details;
     QString err;
-    if (!history->loadPostDetails(_selectedHistoryId, &details, &err)) return;
+    if (!history->loadPostDetails(postId, &details, &err))
+        return;
 
     bool includePassword = false;
     if (details.post.hasPassword && details.post.passwordStored) {
@@ -3217,7 +3690,7 @@ void MainWindow::_onHistoryRegenNzb()
         tr("NZB files (*.nzb)"));
     if (outPath.isEmpty()) return;
 
-    if (_ngPost->regenerateNzbGui(_selectedHistoryId, outPath, includePassword))
+    if (_ngPost->regenerateNzbGui(postId, outPath, includePassword))
         QMessageBox::information(this, tr("NZB regenerated"),
                                  tr("NZB written to:\n%1").arg(outPath));
     else
@@ -3228,7 +3701,15 @@ void MainWindow::_onHistoryRegenNzb()
 
 void MainWindow::_onHistoryExportInfo()
 {
-    if (!_selectedHistoryId || !_ngPost) return;
+    if (_selectedHistoryId && _ngPost)
+        _exportPostInfo(_selectedHistoryId);
+}
+
+void MainWindow::_exportPostInfo(qint64 postId)
+{
+    // The post read before its dialogs: a history read meanwhile may select
+    // another row (review 131.1).
+    const auto shutdownHold = _ngPost->holdShutdown();
 
     // The model can be the configured one, or any file the user picks: it is
     // the index that decides the format, not ngPost.
@@ -3268,8 +3749,13 @@ void MainWindow::_onHistoryExportInfo()
     QString error;
     bool incomplete = false;
     QStringList warnings;
-    if (_ngPost->exportPostInfoGui(_selectedHistoryId, templatePath, outPath, includePassword,
-                                   &error, &incomplete, &warnings)) {
+    if (_ngPost->exportPostInfoGui(postId,
+                                   templatePath,
+                                   outPath,
+                                   includePassword,
+                                   &error,
+                                   &incomplete,
+                                   &warnings)) {
         QString msg = tr("Post info file written to:\n%1").arg(outPath);
         if (!warnings.isEmpty())
             msg += QStringLiteral("\n\n") + warnings.join(QStringLiteral("\n"));
@@ -3289,6 +3775,7 @@ void MainWindow::_onHistoryExportCsv()
 {
     PostHistoryService *history = _ngPost ? _ngPost->historyService() : nullptr;
     if (!history) return;
+    const auto shutdownHold = _ngPost->holdShutdown();
 
     const QString path = QFileDialog::getSaveFileName(
         this, tr("Export history as CSV"), QString(), tr("CSV files (*.csv)"));
@@ -3327,6 +3814,9 @@ void MainWindow::_onHistoryCopyPassword()
 void MainWindow::_onHistoryPurgePassword()
 {
     if (!_selectedHistoryId || !_ngPost) return;
+    const auto shutdownHold = _ngPost->holdShutdown();
+    // Read before the question: a history read may select another row meanwhile.
+    const qint64 postId = _selectedHistoryId;
     const int res = QMessageBox::question(
         this, tr("Purge password"),
         tr("Remove the stored password for this post?\n"
@@ -3336,7 +3826,7 @@ void MainWindow::_onHistoryPurgePassword()
 
     PostHistoryService *history = _ngPost->historyService();
     QString err;
-    if (!history || !history->purgePassword(_selectedHistoryId, &err))
+    if (!history || !history->purgePassword(postId, &err))
         QMessageBox::warning(this, tr("Error"), err.isEmpty()
                              ? tr("Could not purge password.") : err);
     else
@@ -3357,6 +3847,7 @@ void MainWindow::_onHistoryDeleteEntry()
     if (postIds.isEmpty() && _selectedHistoryId)
         postIds << _selectedHistoryId;
     if (postIds.isEmpty()) return;
+    const auto shutdownHold = _ngPost->holdShutdown(); // review 131.2
 
     const int res = QMessageBox::question(
         this, tr("Delete history entries"),
@@ -3391,6 +3882,7 @@ void MainWindow::_onHistoryDeleteEntry()
 void MainWindow::_onHistoryOpenNzb()
 {
     if (!_selectedHistoryId || !_ngPost) return;
+    const auto shutdownHold = _ngPost->holdShutdown();
     PostHistoryService *history = _ngPost->historyService();
     if (!history) return;
     PostHistoryStore::PostDetails details;
@@ -3569,12 +4061,15 @@ void MainWindow::_onResumeSelectionChanged()
     PostHistoryService::ResumeRow dec;
     QString err;
     history->checkResume(postId, &dec, &err);
-    const QString stateStr =
-        dec.state == QStringLiteral("resumable")
-            ? tr("<span style='color:darkgreen'>Resumable</span>")
-            : dec.state == QStringLiteral("partial_resumable")
-                ? tr("<span style='color:#FFA200'>Partially resumable</span>")
-                : tr("<span style='color:darkred'>Not resumable</span>");
+    // Only its NZB left to publish: the queue engine's alone (lot C6.5).
+    const bool finalizationOnly = dec.state == QStringLiteral("finalization_only")
+        && _ngPost->queueEngineEnabled();
+    const QString stateStr = dec.state == QStringLiteral("resumable")
+        ? tr("<span style='color:darkgreen'>Resumable</span>")
+        : dec.state == QStringLiteral("partial_resumable")
+        ? tr("<span style='color:#FFA200'>Partially resumable</span>")
+        : finalizationOnly ? tr("<span style='color:darkblue'>Finalization only</span>")
+                           : tr("<span style='color:darkred'>Not resumable</span>");
     _resumeDetailInfo->setText(
         QStringLiteral("<b>%1</b> ") + QChar(0x2014) + QStringLiteral(" %2 | "
                        "Posted: %3 | Pending: %4 | Failed: %5 | Unknown: %6%7")
@@ -3590,20 +4085,21 @@ void MainWindow::_onResumePost()
 {
     if (!_resumeTable || !_ngPost) return;
     const auto shutdownHold = _ngPost->holdShutdown();
-    const QModelIndexList selected = _resumeTable->selectionModel()->selectedRows();
-    if (selected.isEmpty()) return;
-    const int res = QMessageBox::question(
-        this, tr("Resume post(s)"),
-        tr("Resume posting for %1 selected post(s)?\n"
-           "Only missing or failed articles will be re-sent.").arg(selected.size()),
-        QMessageBox::Yes, QMessageBox::No);
+    const QList<qint64> postIds = selectedPostIds(_resumeTable);
+    if (postIds.isEmpty())
+        return;
+    const int res = QMessageBox::question(this,
+                                          tr("Resume post(s)"),
+                                          tr("Resume posting for %1 selected post(s)?\n"
+                                             "Only missing or failed articles will be re-sent.")
+                                              .arg(postIds.size()),
+                                          QMessageBox::Yes,
+                                          QMessageBox::No);
     if (res != QMessageBox::Yes) return;
     int failed = 0;
-    for (const QModelIndex &idx : selected) {
-        QTableWidgetItem *item = _resumeTable->item(idx.row(), 0);
-        if (item && !_startResumePost(item->data(Qt::UserRole).toLongLong(), false))
+    for (const qint64 postId : postIds)
+        if (!_startResumePost(postId, false))
             ++failed;
-    }
     if (failed)
         QMessageBox::warning(this, tr("Resume failed"),
                              tr("%1 post(s) could not be resumed.\n"
@@ -3614,23 +4110,24 @@ void MainWindow::_onResumePost()
 void MainWindow::_onResumeAbandon()
 {
     if (!_resumeTable || !_ngPost) return;
-    const QModelIndexList selected = _resumeTable->selectionModel()->selectedRows();
-    if (selected.isEmpty()) return;
+    const auto shutdownHold = _ngPost->holdShutdown();
+    const QList<qint64> postIds = selectedPostIds(_resumeTable);
+    if (postIds.isEmpty())
+        return;
     const int res = QMessageBox::question(
-        this, tr("Abandon post(s)"),
+        this,
+        tr("Abandon post(s)"),
         tr("Mark %1 selected post(s) as abandoned?\n"
            "The history entries are kept but the posts will no longer be offered for resume.")
-            .arg(selected.size()),
-        QMessageBox::Yes, QMessageBox::No);
+            .arg(postIds.size()),
+        QMessageBox::Yes,
+        QMessageBox::No);
     if (res != QMessageBox::Yes) return;
     PostHistoryService *history = _ngPost->historyService();
     if (!history) return;
-    for (const QModelIndex &idx : selected) {
-        QTableWidgetItem *item = _resumeTable->item(idx.row(), 0);
-        if (item) {
-            QString err;
-            history->setPostAbandoned(item->data(Qt::UserRole).toLongLong(), &err);
-        }
+    for (const qint64 postId : postIds) {
+        QString err;
+        history->setPostAbandoned(postId, &err);
     }
     _refreshHistoryViews();
 }
@@ -3638,23 +4135,24 @@ void MainWindow::_onResumeAbandon()
 void MainWindow::_onResumePurge()
 {
     if (!_resumeTable || !_ngPost) return;
-    const QModelIndexList selected = _resumeTable->selectionModel()->selectedRows();
-    if (selected.isEmpty()) return;
+    const auto shutdownHold = _ngPost->holdShutdown();
+    const QList<qint64> postIds = selectedPostIds(_resumeTable);
+    if (postIds.isEmpty())
+        return;
     const int res = QMessageBox::question(
-        this, tr("Purge resume data"),
+        this,
+        tr("Purge resume data"),
         tr("Delete the technical resume data for %1 selected post(s)?\n"
            "The posts will no longer be resumable but the history entries are kept.")
-            .arg(selected.size()),
-        QMessageBox::Yes, QMessageBox::No);
+            .arg(postIds.size()),
+        QMessageBox::Yes,
+        QMessageBox::No);
     if (res != QMessageBox::Yes) return;
     PostHistoryService *history = _ngPost->historyService();
     if (!history) return;
-    for (const QModelIndex &idx : selected) {
-        QTableWidgetItem *item = _resumeTable->item(idx.row(), 0);
-        if (item) {
-            QString err;
-            history->purgeResumeData(item->data(Qt::UserRole).toLongLong(), &err);
-        }
+    for (const qint64 postId : postIds) {
+        QString err;
+        history->purgeResumeData(postId, &err);
     }
     _refreshHistoryViews();
 }
@@ -3662,34 +4160,32 @@ void MainWindow::_onResumePurge()
 void MainWindow::_onResumeIgnore()
 {
     if (!_resumeTable) return;
-    for (const QModelIndex &idx : _resumeTable->selectionModel()->selectedRows()) {
-        QTableWidgetItem *item = _resumeTable->item(idx.row(), 0);
-        if (item)
-            _ignoredResumeIds.insert(item->data(Qt::UserRole).toLongLong());
-    }
+    for (const qint64 postId : selectedPostIds(_resumeTable))
+        _ignoredResumeIds.insert(postId);
     _refreshHistoryViews();
 }
 
 void MainWindow::_onResumeDeleteEntries()
 {
     if (!_resumeTable || !_ngPost) return;
-    const QModelIndexList selected = _resumeTable->selectionModel()->selectedRows();
-    if (selected.isEmpty()) return;
+    const auto shutdownHold = _ngPost->holdShutdown();
+    const QList<qint64> postIds = selectedPostIds(_resumeTable);
+    if (postIds.isEmpty())
+        return;
     const int res = QMessageBox::question(
-        this, tr("Delete history entries"),
+        this,
+        tr("Delete history entries"),
         tr("Permanently delete %1 selected post(s) from the history database?\n"
            "This also removes all associated file and article records.")
-            .arg(selected.size()),
-        QMessageBox::Yes, QMessageBox::No);
+            .arg(postIds.size()),
+        QMessageBox::Yes,
+        QMessageBox::No);
     if (res != QMessageBox::Yes) return;
     PostHistoryService *history = _ngPost->historyService();
     if (!history) return;
-    for (const QModelIndex &idx : selected) {
-        QTableWidgetItem *item = _resumeTable->item(idx.row(), 0);
-        if (item) {
-            QString err;
-            history->deletePost(item->data(Qt::UserRole).toLongLong(), &err);
-        }
+    for (const qint64 postId : postIds) {
+        QString err;
+        history->deletePost(postId, &err);
     }
     _refreshHistoryViews();
 }
@@ -3714,6 +4210,7 @@ void MainWindow::_onHistoryContextMenu(const QPoint &pos)
 
     PostHistoryService *history = _ngPost->historyService();
     if (!history) return;
+    const auto shutdownHold = _ngPost->holdShutdown();
 
     PostHistoryStore::PostDetails details;
     QString err;
@@ -3747,7 +4244,7 @@ void MainWindow::_onHistoryContextMenu(const QPoint &pos)
     if (chosen == resumeAct) {
         _startResumePost(postId, true);
     } else if (chosen == exportInfoAct) {
-        _onHistoryExportInfo();
+        _exportPostInfo(postId); // the row clicked, whatever is selected since
     } else if (chosen == revealAct) {
         QMessageBox box(this);
         box.setWindowTitle(tr("Archive password"));

@@ -28,14 +28,18 @@ class MainWindow;
 class PostingJob;
 struct PostingJobOptions;
 #include "postinfo/PostInfoData.h"
+#include "queue/QueueEntry.h"
 
 #include <QFileInfoList>
 #include <QMap>
+
+#include <memory>
 
 class QAction;
 class QCheckBox;
 class QGroupBox;
 class QLineEdit;
+class QListWidgetItem;
 class QPushButton;
 class QSpinBox;
 class QTableWidget;
@@ -58,11 +62,61 @@ private:
     NgPost            *_ngPost;
     const uint         _jobNumber;
     PostingJob        *_postingJob;
+    //! Queue engine: the post this tab submitted, before and while it has a
+    //! runtime; its sources, to give them back if it leaves the queue unsent.
+    qint64 _queuedPostId = 0;
+    QStringList _queuedInputPaths;
+    //! Queue engine (lot C7a.7a): its post waits and its fields may be edited,
+    //! changed since loaded or saved, the version the changes apply to.
+    bool _queueEditable = false;
+    bool _queueEdited = false;
+    bool _loadingRecipe = false;
+    //! Part of it sent (its manifest engaged): only keepRar may change (79.2).
+    bool _keepRarOnly = false;
+    quint64 _editSession = 0; //!< each load or leave: a question's answer is for one only
+    //! Its NFO box shows a queued post's frozen choice, not the configuration's
+    //! (reviews 84.3, 85.4): until the user ticks it as a draft.
+    bool _nfoFromRecipe = false;
+    //! What its recipe controls allow now: a draft's, a queued post's.
+    enum class RecipeLock {
+        Draft,       //!< not queued: everything as a draft has it
+        Editable,    //!< waiting: its recipe, its frozen NFO copy aside
+        KeepRarOnly, //!< part of it sent
+        Locked       //!< preparing, sending, finalizing
+    };
+    RecipeLock _recipeLock = RecipeLock::Draft;
+    //! Dialogs open that it opened, or that are about it (reviews 81, 82).
+    int _openDialogs = 0;
+    bool _closeAfterDialogs = false;
+    //! Its recipe controls follow the queue's rights (review 80.6).
+    void _applyRecipeLock();
+    //! What a switch just enabled again stays as the queue's rights say (81.6).
+    void _enforceRecipeLock();
+    queue::QueueView _editView;
+    QPushButton *_saveButton = nullptr;
+    void _initQueueEdit();
+    void _noteQueueEdit();
+    //! Its post's recipe in the fields, as the queue holds it now.
+    void _loadQueuedRecipe(const queue::QueueEntry &entry);
+    //! Still editable now: waiting, not engaged, not followed by a runtime.
+    bool _editableNow(const queue::QueueEntry &entry) const;
+    //! Its options as @p job holds them: packing, PAR2, kept archives, NFO
+    //! copy, post information (not its files nor its NZB).
+    void _showRecipeOptions(const PostingJobOptions &job);
+    //! No longer editable: unsaved changes are dropped, and said to be.
+    void _leaveQueueEdit();
+    void _refreshQueueEdit();
+    void _refreshQueueEditControls();
+    //! What the tab says of its queued post, checked; false: refused, said why.
+    bool _queueEditFromTab(const queue::QueueEntry &entry, PostingJobOptions *fromTab);
+    void onQueueEntryChanged(qint64 postId);
     STATE              _state;
     bool               _postingFinished;
     //! A finished post this tab may submit again from scratch: its preparation
     //! failed before any transfer, or the user stopped it.
     bool _resubmittable = false;
+    bool _postSent = false; //!< its last post went through, every article posted
+    QString _blockedWhy;    //!< why the queue keeps its post blocked, if it does
     //! What a stopped post leaves behind until this tab posts again: the NZB
     //! it may have written, its history row and its temporary archives.
     struct StoppedAttempt
@@ -109,6 +163,47 @@ public:
     void setIDLE();
     void setPosting();
     void attachResumeJob(PostingJob *job, const QFileInfoList &files, bool hasStarted);
+    //! Queue engine: a resume of the History tab, queued for this tab.
+    void attachQueuedResume(qint64 postId, const QString &nzbPath, const QFileInfoList &files);
+    //! A queued post shown in a tab opened from the queue (lot C7a.6): its
+    //! files and its NZB, nothing started again.
+    void showQueuedPost(qint64 postId, const QString &nzbPath, const QFileInfoList &files);
+    //! Queue engine: the runtime of this tab's post is about to transfer.
+    void bindQueueRuntime(PostingJob *job);
+    //! Queue engine: this tab's post left the queue without transferring.
+    void onQueuedPostRemoved();
+    //! Queue engine: the transfer was kept for later; the post waits again.
+    void onQueueRuntimeKept();
+    //! Queue engine: its post is kept blocked for @p why; empty: no longer.
+    void showQueuedBlock(const QString &why);
+    qint64 queuedPostId() const { return _queuedPostId; }
+    //! Queue engine (lot C7a.7a): opened from the queue while its post waits,
+    //! its recipe is loaded to be edited and saved; changes not saved yet are
+    //! kept as typed.
+    void openForEdit();
+    bool isEditingQueuedPost() const { return _queueEditable; }
+    //! A queued post's options shown as they are, editable or not (83.3).
+    void showQueuedOptions(const PostingJobOptions &job);
+    //! What posting this draft would submit, checked as a post is, without
+    //! asking anything nor submitting (files dropped on the queue, C7a.7b).
+    bool draftOptions(PostingJobOptions *options, QString *error);
+    bool hasUnsavedQueueEdits() const { return _queueEditable && _queueEdited; }
+    //! Saves the changes to its queued post: true when nothing is left unsaved,
+    //! false when refused (the log says why) or not confirmed.
+    bool saveQueueEdits();
+    //! Drops them: the fields show its post's recipe again.
+    void discardQueueEdits();
+    //! While a dialog it opened, or one about it, is open: its tab is never
+    //! deleted then, and ngPost does not shut down (reviews 81, 82).
+    std::shared_ptr<void> dialogScope();
+    bool hasOpenDialog() const { return _openDialogs > 0; }
+    //! Its tab closes once its last dialog is closed (dialogsEnded()).
+    void closeWhenDialogsEnd() { _closeAfterDialogs = true; }
+    //! Files may be added or removed: a draft, or a queued post being edited.
+    bool takesFiles() const { return acceptsFiles() || (_queueEditable && !_keepRarOnly); }
+    //! Its last post went through (lot C7a.6): out of the queue, its tab goes.
+    bool postSent() const { return _postSent; }
+    bool followsRuntime(const PostingJob *job) const { return job && _postingJob == job; }
 
     void init();
     //! Takes the packing of the Auto Posting tab (its AUTO_* settings) in place
@@ -152,7 +247,14 @@ public:
     void setNzbPassword(const QString &pass);
     void setPackingAuto(bool enabled, const QStringList &keys);
 
-    void postFiles(bool updateMainParams);
+    //! What a click on Post came to, for Post All's summary (lot C7a.7c).
+    struct Submission
+    {
+        bool admitted = false;
+        QString why;          //!< why not, when it was not
+        bool stopped = false; //!< not, because every post was stopped meanwhile
+    };
+    Submission postFiles(bool updateMainParams);
     bool canSubmit() const;
     //! Folder of this post's nzb file, empty while it has none.
     QString nzbFolder() const;
@@ -183,6 +285,8 @@ public:
 
 signals:
     void submissionEligibilityChanged();
+    //! Its last dialog closed while a close of its tab waited for it.
+    void dialogsEnded();
 
 public slots: // for PostingJob
     void onFilePosted(const QString &filePath, uint nbArticles, uint nbFailed);
@@ -218,10 +322,19 @@ private:
     void _setupCopyActions();
     void _copyToClipboard(QAction *action, QLineEdit *edit);
     void _handleFilePosted(const QString &filePath, uint nbArticles, uint nbFailed);
+    void _showFilePosted(QListWidgetItem *item,
+                         const QString &filePath,
+                         uint nbArticles,
+                         uint nbFailed);
+    void _showFilesPostedBefore(const PostingJob *job);
     void _setArchiveFilesAndHighlight(const QStringList &paths);
     void _activatePosting();
     void _handlePostingJobDone();
     void _attachResumeJob(PostingJob *job, const QFileInfoList &files, bool hasStarted);
+    Submission _submitFiles(bool updateMainParams);
+    Submission _submitToQueue(const PostingJobOptions &options,
+                              const QString &nzbPath,
+                              const QFileInfoList &files);
     bool _highlightFirstPendingFile();
     void _clearActivePostingHighlights();
     //! The configured password when there is one, else a draw if \a genPass.
@@ -234,7 +347,10 @@ private:
 };
 
 uint PostingWidget::jobNumber() const { return _jobNumber; }
-bool PostingWidget::isPosting() const { return _postingJob != nullptr; }
+bool PostingWidget::isPosting() const
+{
+    return _postingJob != nullptr || _queuedPostId != 0;
+}
 bool PostingWidget::isPostingFinished() const { return _postingFinished; }
 
 MainWindow *PostingWidget::hmi() const { return _hmi; }

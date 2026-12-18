@@ -27,7 +27,13 @@
 #include "nntp/NntpFile.h"
 #include "nntp/NntpServerParams.h"
 #include "postinfo/PostInfoTemplate.h"
+#include "tools/ExternalToolProcess.h"
 #include "tools/ExternalToolResolver.h"
+#include "tools/PreparedSet.h"
+#include "utils/AtomicPublish.h"
+#include "utils/NativeFileIdentity.h"
+#include "utils/NoReplaceRename.h"
+#include "utils/PathHelper.h"
 #include "utils/SecretMasker.h"
 #ifdef __USE_HMI__
 #include "hmi/PostingWidget.h"
@@ -37,15 +43,206 @@
 #include <QDebug>
 #include <QDir>
 #include <QMetaObject>
+#include <QStorageInfo>
 #include <QMutex>
 #include <QProcess>
 #include <QRegularExpression>
 #include <QTemporaryFile>
+#include <QUuid>
 #include <QThread>
 #include <algorithm>
 #include <cmath>
 #include <filesystem>
 #include <system_error>
+#include <tuple>
+#include <utility>
+
+namespace
+{
+using ToolState = ExternalToolProcess::State;
+
+bool toolOver(ToolState state)
+{
+    return state == ToolState::Idle || state == ToolState::StoppedVerified
+        || state == ToolState::Exited || state == ToolState::Unproven;
+}
+
+//! The progress formats of the tools, each in its own words. rar and 7-Zip
+//! redraw it after their backspaces, three characters wide ("  6%", " 57%",
+//! "100%"), par2cmdline as "Processing: 57.0%", ParPar as
+//! "Calculating :  57.00%". A file name is never one: none follows a
+//! backspace, nor starts a line with those words. 7-Zip starts a line with a
+//! missing "100% off.txt", and with the first measure of a line: that one is
+//! not read, the next redraw is (rar 7.23, 7-Zip 26.02, reviews 152-153).
+//! MultiPar has none here.
+using ProgressFormat = PostingJob::ProgressFormat;
+
+const QRegularExpression *progressPattern(ProgressFormat format)
+{
+    static const QRegularExpression archiver(QStringLiteral("\\x08(  \\d| \\d\\d|100)%"));
+    static const QRegularExpression par2cmdline(
+        QStringLiteral("[\\r\\n](?:Processing|Constructing): {0,8}(\\d{1,3})(?:\\.\\d{1,3})?%"));
+    static const QRegularExpression parpar(QStringLiteral(
+        "[\\r\\n](?:Calculating|Finished) {0,24}: {0,8}(\\d{1,3})(?:\\.\\d{1,3})?%"));
+    switch (format) {
+    case ProgressFormat::Archiver: return &archiver;
+    case ProgressFormat::Par2cmdline: return &par2cmdline;
+    case ProgressFormat::ParPar: return &parpar;
+    case ProgressFormat::None: break;
+    }
+    return nullptr;
+}
+
+//! The end of a read kept with the next one: longer than any progress, so a
+//! percentage cut by a read is read whole, and what two reads bring tells
+//! what one read of the same bytes tells.
+constexpr qsizetype kProgressCarry = 96;
+//! What is kept of what a tool wrote, its end, in whole lines.
+constexpr qsizetype kToolKept = qsizetype(16) * 1024;
+
+//! The last percentage @p output tells in @p format, -1 if none; @p carry
+//! holds the end of the reads before, a line start before the first.
+int readProgress(ProgressFormat format, QByteArray &carry, const QByteArray &output)
+{
+    const QRegularExpression *pattern = progressPattern(format);
+    if (!pattern)
+        return -1;
+    const QByteArray window = (carry.isEmpty() ? QByteArray("\n") : carry) + output;
+    carry = window.right(kProgressCarry);
+    int percent = -1;
+    for (auto it = pattern->globalMatch(QString::fromLatin1(window)); it.hasNext();)
+        if (const int value = it.next().captured(1).trimmed().toInt(); value <= 100)
+            percent = value;
+    return percent;
+}
+
+//! @p output added to @p kept, of which only its end stays, in whole lines: a
+//! line cut short, with a piece of a secret maybe, never stays. @p cut tells
+//! the line a cut left goes on: what follows is skipped up to its end, in the
+//! reads after too (review 152.1).
+void keepEnd(QByteArray &kept, bool &cut, const QByteArray &output)
+{
+    const auto isLineEnd = [](char c) { return c == '\n' || c == '\r'; };
+    QByteArrayView rest(output);
+    if (cut) {
+        const auto lineEnd = std::find_if(rest.cbegin(), rest.cend(), isLineEnd);
+        if (lineEnd == rest.cend())
+            return;
+        rest = rest.sliced(lineEnd - rest.cbegin() + 1);
+        cut = false;
+    }
+    kept += rest;
+    if (kept.size() <= kToolKept)
+        return;
+    kept = kept.right(kToolKept);
+    const auto lineEnd = std::find_if(kept.cbegin(), kept.cend(), isLineEnd);
+    cut = lineEnd == kept.cend();
+    kept = cut ? QByteArray() : kept.mid(lineEnd - kept.cbegin() + 1);
+}
+
+//! What a tool printed, as a terminal shows it, line by line, without
+//! ParPar's progress if it is @p parpar (another tool's line in those words
+//! is one of its words, review 152.3): every secret of @p args masked first,
+//! before a backspace could leave a piece of one.
+QStringList shownLines(const QByteArray &printed, const QStringList &args, bool parpar)
+{
+    QString shown;
+    for (const QChar c : SecretMasker::maskedText(QString::fromLocal8Bit(printed), args)) {
+        if (c != QLatin1Char('\b'))
+            shown += c;
+        else if (!shown.isEmpty() && shown.back() != QLatin1Char('\n')
+                 && shown.back() != QLatin1Char('\r'))
+            shown.chop(1);
+    }
+    static const QRegularExpression lineEnd(QStringLiteral("[\\r\\n]"));
+    static const QRegularExpression parparProgress(
+        QStringLiteral("^(?:Calculating|Finished) *: *\\d{1,3}(?:\\.\\d+)?%$"));
+    QStringList lines;
+    for (const QString &raw : shown.split(lineEnd, Qt::SkipEmptyParts)) {
+        const QString line = raw.simplified();
+        if (!line.isEmpty() && !(parpar && parparProgress.match(line).hasMatch()))
+            lines << line;
+    }
+    return lines;
+}
+
+//! The last words of @p lines: the last one, and the one before when both
+//! fit. The last goes first: the cause is there, after a long path maybe.
+QString lastWords(const QStringList &lines)
+{
+    if (lines.isEmpty())
+        return {};
+    constexpr qsizetype kMax = 300;
+    const QString &last = lines.last();
+    if (last.size() > kMax)
+        return QStringLiteral("...") + last.right(kMax - 3);
+    const QString both = lines.size() > 1
+        ? lines.at(lines.size() - 2) + QStringLiteral(" / ") + last
+        : last;
+    return both.size() > kMax ? last : both;
+}
+
+//! How and where @p tool ("rar", "7zip", "par2cmdline", "parpar") prints its
+//! progress, as @p args chose: rar on its output, on its error output if told
+//! -ierr; 7-Zip as its last -bsp switch says; par2cmdline on its output;
+//! ParPar on its error output unless told --progress stdout or none. Only
+//! that stream is read: 7-Zip names a missing "50% off.txt" on both (152.2).
+std::pair<ProgressFormat, bool> progressSource(const QString &tool, const QStringList &args)
+{
+    const auto is = [](const QString &arg, const char *word) {
+        return arg.compare(QLatin1String(word), Qt::CaseInsensitive) == 0; // as they read it
+    };
+    if (tool == QLatin1String("rar"))
+        return { ProgressFormat::Archiver,
+                 std::any_of(args.cbegin(), args.cend(), [&](const QString &arg) {
+            return is(arg, "-ierr");
+        }) };
+    if (tool == QLatin1String("7zip")) {
+        std::pair<ProgressFormat, bool> source{ ProgressFormat::Archiver, false };
+        for (const QString &arg : args) {
+            if (is(arg, "-bsp0"))
+                source = { ProgressFormat::None, false };
+            else if (is(arg, "-bsp1") || is(arg, "-bsp2"))
+                source = { ProgressFormat::Archiver, is(arg, "-bsp2") };
+        }
+        return source;
+    }
+    if (tool == QLatin1String("par2cmdline"))
+        return { ProgressFormat::Par2cmdline, false };
+    if (tool != QLatin1String("parpar"))
+        return { ProgressFormat::None, false };
+    QString stream = QStringLiteral("stderr");
+    for (qsizetype i = 0; i < args.size(); ++i) {
+        if (args.at(i) == QLatin1String("--progress") && i + 1 < args.size())
+            stream = args.at(i + 1);
+        else if (args.at(i).startsWith(QLatin1String("--progress=")))
+            stream = args.at(i).mid(11);
+    }
+    if (stream == QLatin1String("none"))
+        return { ProgressFormat::None, false };
+    return { ProgressFormat::ParPar, stream != QLatin1String("stdout") };
+}
+
+//! The name progressSource() knows @p tool by, "" for one without progress.
+QString par2ToolName(par2::Tool tool)
+{
+    if (tool == par2::Tool::ParPar)
+        return QStringLiteral("parpar");
+    return tool == par2::Tool::Par2cmdline ? QStringLiteral("par2cmdline") : QString();
+}
+
+//! 7-Zip prints its progress, read for the queue, only on a terminal unless
+//! told: -bsp1, when its arguments choose no stream for it.
+void askProgress(QStringList &args)
+{
+    const auto chosen = [](const QString &arg) {
+        return arg.startsWith(QLatin1String("-bsp"), Qt::CaseInsensitive); // as 7-Zip reads it
+    };
+    if (std::none_of(args.cbegin(), args.cend(), chosen))
+        args << QStringLiteral("-bsp1");
+}
+
+} // namespace
 
 namespace
 {
@@ -60,28 +257,18 @@ int decimalPadding(uint count)
     return padding;
 }
 
-std::filesystem::path toStdPath(QString const &path)
-{
-#if defined(Q_OS_WIN)
-    return std::filesystem::path(reinterpret_cast<wchar_t const *>(path.utf16()));
-#else
-    return std::filesystem::path(QFile::encodeName(path).toStdString());
-#endif
-}
-
-//! Move a path, or fail -- never copy.
+//! Move a path, or fail -- never copy, never replace (lot C5.7).
 //!
 //! QFile::rename() silently falls back to copying the whole file when the
-//! kernel answers EXDEV, which on a 50 GB post is not a rename at all. No
-//! pre-check predicts EXDEV reliably either: two btrfs subvolumes report the
-//! same QStorageInfo::device() and still refuse rename(2). So ask the kernel
-//! and let it answer. std::filesystem::rename maps to rename(2) on POSIX and
-//! to MoveFileExW without MOVEFILE_COPY_ALLOWED on Windows, so neither copies.
-bool moveWithoutCopying(QString const &from, QString const &to)
+//! kernel answers EXDEV, which on a 50 GB post is not a rename at all, and
+//! rename(2) replaces whatever sits at the target. No pre-check predicts EXDEV
+//! reliably either: two btrfs subvolumes report the same QStorageInfo::device()
+//! and still refuse rename(2). So ask the kernel, atomically: see
+//! utils/NoReplaceRename. Where it has no such call (NFS, some FUSE mounts),
+//! nothing moves.
+bool renameNoReplace(QString const &from, QString const &to)
 {
-    std::error_code ec;
-    std::filesystem::rename(toStdPath(from), toStdPath(to), ec);
-    return !ec;
+    return noreplace::rename(from, to) == noreplace::Result::Renamed;
 }
 
 //! Restore obfuscated inputs without throwing away failed mappings. The
@@ -101,7 +288,7 @@ bool restoreObfuscatedPaths(QMap<QString, QString> &paths,
         if (ngPost)
             ngPost->ignoreMonitorPath(originalPath);
 
-        if (QFile::rename(stagedPath, originalPath)) {
+        if (renameNoReplace(stagedPath, originalPath)) {
             if (ngPost)
                 ngPost->stopIgnoringMonitorPath(stagedPath);
             it = paths.erase(it);
@@ -248,6 +435,39 @@ QStringList buildPar2Args(const QString &configuredArgs,
 } // namespace
 
 #ifdef NGPOST_TESTING
+int PostingJob::progressForTest(const QString &tool, const QList<QByteArray> &reads)
+{
+    const ProgressFormat format = progressSource(tool, {}).first;
+    QByteArray carry;
+    int percent = -1;
+    for (const QByteArray &read : reads)
+        if (const int value = readProgress(format, carry, read); value >= 0)
+            percent = value;
+    return percent;
+}
+
+QString PostingJob::progressStreamForTest(const QString &tool, const QStringList &args)
+{
+    const auto [format, onErrors] = progressSource(tool, args);
+    if (format == ProgressFormat::None)
+        return QStringLiteral("none");
+    return onErrors ? QStringLiteral("err") : QStringLiteral("out");
+}
+
+QString PostingJob::toolSaidForTest(const QByteArray &errors, const QStringList &args, bool parpar)
+{
+    return lastWords(shownLines(errors, args, parpar));
+}
+
+QByteArray PostingJob::keptForTest(const QList<QByteArray> &reads)
+{
+    QByteArray kept;
+    bool cut = false;
+    for (const QByteArray &read : reads)
+        keepEnd(kept, cut, read);
+    return kept;
+}
+
 QStringList PostingJob::buildPar2ArgsForTest(const QString &configuredArgs,
                                              bool useParPar,
                                              bool useMultiPar,
@@ -261,6 +481,24 @@ PostingJob::PostingJob(NgPost *ngPost,
                        const PostingJobOptions &options,
                        PostingWidget *postWidget,
                        QObject *parent)
+    : PostingJob(ngPost, options, postWidget, parent, nullptr)
+{
+}
+
+PostingJob::PostingJob(NgPost *ngPost,
+                       const PostingJobOptions &options,
+                       const JobExecutionContext &context,
+                       PostingWidget *postWidget,
+                       QObject *parent)
+    : PostingJob(ngPost, options, postWidget, parent, &context)
+{
+}
+
+PostingJob::PostingJob(NgPost *ngPost,
+                       const PostingJobOptions &options,
+                       PostingWidget *postWidget,
+                       QObject *parent,
+                       const JobExecutionContext *context)
     : QObject(parent)
     , _ngPost(ngPost)
     , _options(options)
@@ -269,6 +507,7 @@ PostingJob::PostingJob(NgPost *ngPost,
                             : (options.resumeHistoryPostId == 0 ? ngPost->articleSize() : 0))
     , _files(options.files)
     , _postWidget(postWidget)
+    , _reportsToAutoTab(postWidget == nullptr)
     ,
 
     _extProc(nullptr)
@@ -337,6 +576,8 @@ PostingJob::PostingJob(NgPost *ngPost,
     , _stopPosting(0x0)
     , _noMoreFiles(0x0)
     , _postStarted(false)
+    , _queueRuntime(context != nullptr)
+    , _context(context ? *context : JobExecutionContext())
     , _packed(false)
     , _postFinished(false)
     , _obfuscateArticles(options.obfuscateArticles)
@@ -358,7 +599,7 @@ PostingJob::PostingJob(NgPost *ngPost,
     , _resumeTimer()
     , _authRejectedCycles(0)
     , _isActiveJob(false)
-    , _historyPostId(options.resumeHistoryPostId)
+    , _historyPostId(context ? context->postId : options.resumeHistoryPostId)
     , _resumeFromHistory(options.resumeHistoryPostId != 0)
     , _resumeFileStatesByPath(options.resumeFileStatesByPath)
 #ifdef __COMPUTE_IMMEDIATE_SPEED__
@@ -371,7 +612,10 @@ PostingJob::PostingJob(NgPost *ngPost,
 #ifdef __DEBUG__
     qDebug() << "[PostingJob] >>>> Construct " << this;
 #endif
-    _connectJobSignals();
+    if (_queueRuntime)
+        _connectRuntimeSignals();
+    else
+        _connectJobSignals();
 
 #ifdef __USE_HMI__
     _connectWidgetSignals();
@@ -390,7 +634,20 @@ PostingJob::PostingJob(NgPost *ngPost,
     if (ngPost->debugMode())
         _log(NntpConnection::sslSupportInfo());
 
-    _createHistoryRecord();
+    // A queued post was admitted, and its history row written, before any
+    // runtime existed.
+    if (!_queueRuntime)
+        _createHistoryRecord();
+}
+
+//! Only what a runtime needs for itself: its executor listens to the rest.
+void PostingJob::_connectRuntimeSignals()
+{
+    connect(this, &PostingJob::pauseChanged, _ngPost, &NgPost::postingStateChanged);
+    connect(this, &PostingJob::stopPosting, this, [this] {
+        _cancelRequested = true;
+    }, Qt::DirectConnection);
+    connect(this, &PostingJob::stopPosting, this, &PostingJob::onStopPosting, Qt::QueuedConnection);
 }
 
 void PostingJob::_connectJobSignals()
@@ -427,10 +684,25 @@ void PostingJob::_connectJobSignals()
             Qt::QueuedConnection);
 }
 
+void PostingJob::attachWidget(PostingWidget *postWidget)
+{
+#ifdef __USE_HMI__
+    if (_postWidget || !postWidget)
+        return;
+    _postWidget = postWidget;
+    _connectWidgetSignals();
+#else
+    Q_UNUSED(postWidget)
+#endif
+}
+
 #ifdef __USE_HMI__
 void PostingJob::_connectWidgetSignals()
 {
     if (_postWidget) {
+        // A tab out of the bar goes with its post (lot C7a.6): never followed
+        // once it is gone.
+        connect(_postWidget, &QObject::destroyed, this, [this] { _postWidget = nullptr; });
         connect(this,
                 &PostingJob::filePosted,
                 _postWidget,
@@ -446,6 +718,10 @@ void PostingJob::_connectWidgetSignals()
                 _postWidget,
                 &PostingWidget::onArticlesNumber,
                 Qt::QueuedConnection);
+        // A queue runtime outlives its transfer (NZB, then what follows): its
+        // tab is told by NgPost when the runtime goes.
+        if (_queueRuntime)
+            return;
         connect(this,
                 &PostingJob::postingFinished,
                 _postWidget,
@@ -522,6 +798,12 @@ PostingJob::~PostingJob()
     if (_ngPost->debugMode())
         _log("Deleting PostingJob");
 
+    // A supervised tool still running goes with the end of its lifeline: its
+    // supervisor stops the whole tree. Until that is proven, its files and the
+    // renamed sources stay as they are (the guards below see it running).
+    if (_tool)
+        disconnect(_tool, nullptr, this, nullptr);
+
     // A queued pre-packing job can be destroyed while its compressor is still
     // running. Release every process handle before trying to move the user's
     // source files back, particularly for Windows file-locking semantics.
@@ -547,11 +829,14 @@ PostingJob::~PostingJob()
     // Last resort: a job torn down before onCompressionFinished() ran would
     // otherwise leave the user's files in the staging folder under a random
     // name.
-    if (!_obfuscatedFileNames.isEmpty() || !_obfuscationStagingPath.isEmpty())
+    if (!_obfuscatedFileNames.isEmpty() || !_obfuscationStagingPath.isEmpty()
+        || !_unsettledMoves.isEmpty())
         _restoreObfuscatedFileNames();
 
     if (_compressDir) {
-        if (hasPostFinishedSuccessfully())
+        // A queue runtime is told by its controller; the historical job decides
+        // from its own transfer.
+        if (_queueRuntime ? _artifactCleanupAllowed : hasPostFinishedSuccessfully())
             _cleanCompressDir();
         delete _compressDir;
         _compressDir = nullptr;
@@ -568,6 +853,7 @@ PostingJob::~PostingJob()
         delete _nzb;
     if (_file)
         delete _file;
+    delete _tool; // closes its lifeline
 }
 
 PostingJob::PauseReason PostingJob::_mergedPauseReason(PauseReason current,
@@ -650,15 +936,20 @@ bool PostingJob::supportsSsl()
     return NntpConnection::supportsSsl();
 }
 
-void PostingJob::_flushHistoryService()
+bool PostingJob::_flushHistoryService()
 {
     PostHistoryService *history = _ngPost->historyService();
     if (!history)
-        return;
+        return true;
 
     QString err;
-    if (!history->flush(&err) && _ngPost->debugMode())
-        _error(tr("History: could not flush pending article events: %1").arg(err));
+    if (history->flush(&err))
+        return true;
+    // Said whatever the log level, as a warning: what was confirmed is not in
+    // the history yet and waits for it; the post fails only if it never gets
+    // there (lot C6.5).
+    _warn(tr("History: could not flush pending article events: %1").arg(err));
+    return false;
 }
 
 qint64 PostingJob::registerHistoryFile(int ordinal, const QFileInfo &file, NntpFile *nntpFile)
@@ -805,6 +1096,38 @@ void PostingJob::onStartPosting(bool isActiveJob)
     qDebug() << "[MB_TRACE][Issue#82][PostingJob::onStartPosting] job: " << this
              << ", file: " << nzbName() << " (isActive: " << isActiveJob << ")";
 #endif
+    _logStart();
+
+    // Resolve the .nfo before packing changes _files; copy it only after success.
+    if (_options.copyNfoWithNzb && !_nzbFilePath.isEmpty())
+        _resolveNfoSource();
+
+    // Validate all required executables before doing potentially long packing.
+    // The selected tool and path are already frozen in this job's options.
+    if ((_doCompress && !_canCompress(false)) || (_doPar2 && !_canGenPar2(false))) {
+        _abortBeforeTransfer();
+        return;
+    }
+
+    if (_doCompress) {
+        _chooseTmpPath(false);
+#ifdef __DEBUG__
+        _log("[PostingJob::onStartPosting] Starting compression...");
+#endif
+        if (!startCompressFiles(_rarPath, _tmpPath, _rarName, _rarPass, _rarSize))
+            _abortBeforeTransfer();
+    } else if (_doPar2) {
+        _chooseTmpPath(true);
+        if (!startGenPar2(_tmpPath, _rarName, _par2Pct))
+            _abortBeforeTransfer();
+    } else {
+        _packed = true;
+        _postFiles();
+    }
+}
+
+void PostingJob::_logStart()
+{
 #ifdef __USE_HMI__
     if (_postWidget)
         // Plain text, not an HTML fragment. The log pane builds its content
@@ -819,72 +1142,287 @@ void PostingJob::onStartPosting(bool isActiveJob)
     else
 #endif
         _log(QString("\n\n[%1] %2: %3").arg(timestamp()).arg(tr("Start posting")).arg(_nzbName));
+}
 
-    // Resolve the .nfo before packing changes _files; copy it only after success.
-    if (_ngPost->_copyNfoWithNzb && !_nzbFilePath.isEmpty())
-        _resolveNfoSource();
+void PostingJob::_chooseTmpPath(bool par2Only)
+{
+#ifdef __USE_TMP_RAM__
+    if (!_ngPost->useTmpRam())
+        return;
+    qint64 sourceSize = 0;
+    for (const QFileInfo &fi : _files)
+        sourceSize += NgPost::recursiveSize(fi);
+    const double ratio = par2Only ? _ngPost->ramRatio() - 1 : _ngPost->ramRatio();
+    const double needed = ratio * static_cast<double>(sourceSize);
+    const double available = static_cast<double>(_ngPost->ramAvailable());
+    if (needed < available) {
+        _tmpPath = _ngPost->_ramPath;
+        _log((par2Only ? tr("Using TMP_RAM path as temporary folder for par2. Post size: %1")
+                       : tr("Using TMP_RAM path as temporary folder. Post size: %1"))
+                 .arg(humanSize(static_cast<double>(sourceSize))));
+    } else if (par2Only) {
+        _error(tr("Couldn't use TMP_RAM as there is not enough space: %1 available for a "
+                  "par2 volume using TMP_RAM_RATIO of %2")
+                   .arg(humanSize(available))
+                   .arg(humanSize(needed)));
+    } else {
+        _error(tr("Couldn't use TMP_RAM as there is not enough space: %1 available for a "
+                  "Post with ratio of %2")
+                   .arg(humanSize(available))
+                   .arg(humanSize(needed)));
+    }
+#else
+    Q_UNUSED(par2Only)
+#endif
+}
 
-    // Validate all required executables before doing potentially long packing.
-    // The selected tool and path are already frozen in this job's options.
-    if ((_doCompress && !_canCompress(false)) || (_doPar2 && !_canGenPar2(false))) {
-        _abortBeforeTransfer();
+bool PostingJob::runPreparationStep(queue::PrepStep step)
+{
+    _toolPercent = -1; // not the last step's: a supervised tool leaves it at its end
+    if (!_stepDriven) {
+        _stepDriven = true;
+        _logStart();
+        // As onStartPosting(): the .nfo is found before packing changes _files,
+        // and every tool is checked before a long compression starts.
+        if (_options.copyNfoWithNzb && !_nzbFilePath.isEmpty())
+            _resolveNfoSource();
+        const bool noArchiver = _doCompress && !_canCompress(false);
+        if (noArchiver || (_doPar2 && !_canGenPar2(false))) {
+            // The reason is already in the log; the queue keeps the post for
+            // when the tool is there (review 66b.3).
+            _finishStep(step,
+                        false,
+                        queue::stepError(queue::kStepToolMissing,
+                                         noArchiver ? QStringLiteral("archiver")
+                                                    : QStringLiteral("par2")));
+            return false;
+        }
+    }
+    switch (step) {
+    case queue::PrepStep::Compress:
+        if (_refuseUnprovableMoves(step))
+            return false;
+        // A queue runtime prepares in the folder of its set: its root was
+        // chosen (TMP_RAM or TMP_DIR) before the set was recorded.
+        if (!_openWorkspace()) {
+            _finishStep(step, false, std::exchange(_stepFailure, QString()));
+            return false;
+        }
+        _stepStartBytes = _compressDirBytes();
+        if (_canCompress(false)
+            && startCompressFiles(_rarPath, _tmpPath, _rarName, _rarPass, _rarSize))
+            return true;
+        _finishStep(step, false, std::exchange(_stepFailure, QString())); // also in the log
+        return false;
+    case queue::PrepStep::Par2:
+        if (!_openWorkspace()) {
+            _finishStep(step, false, std::exchange(_stepFailure, QString()));
+            return false;
+        }
+        _stepStartBytes = _compressDirBytes(); // the archives are not this step's
+        if (_canGenPar2(false) && startGenPar2(_tmpPath, _rarName, _par2Pct))
+            return true;
+        _finishStep(step, false, {}); // the reason is already in the log
+        return false;
+    case queue::PrepStep::Collect:
+        // Nothing goes on while a source is aside (lot C5.7): no transfer,
+        // finalization or Keep ever has an unsettled move to carry.
+        if (!settleSources()) {
+            _finishStep(step,
+                        false,
+                        queue::stepError(queue::kStepSourcesPending,
+                                         tr("Some source files are still under their obfuscated "
+                                            "name: nothing is posted before they are back.")));
+            return false;
+        }
+        // NFO copies and the explicit list of files to publish, once: a later
+        // activation posts exactly this list.
+        if (!_collected) {
+            _copyNfoToArchive();
+            _collectPackedFiles();
+            _collected = true;
+        }
+        // The explicit list, durable before the step is acknowledged (lot C5.8).
+        if (_queueRuntime && (_doCompress || _doPar2)) {
+            QString failure;
+            if (!_syncPreparedFiles(&failure) || !_recordPreparedSet(&failure)) {
+                // Never trusted, never posted: its tool proven stopped, what it
+                // wrote goes as keepRar says (lot C5.12). A refusal of the
+                // history keeps it all for the step tried again.
+                if (!queue::stepErrorIs(failure, queue::kStepStoreFailed))
+                    _cleanCompressDir();
+                _finishStep(step, false, failure);
+                return false;
+            }
+        }
+        _packed = true;
+        _finishStep(step, true, {});
+        return true;
+    }
+    return false;
+}
+
+//! Where no stop of a tool can be proven (macOS, lot C5.12), what a set's
+//! tools wrote stays: said once, with the folder to delete by hand once that
+//! tool is known to have stopped.
+void PostingJob::noticeArtifactsKept()
+{
+    if (!_queueRuntime || !_workspace || _keepRar || _keptNoticeGiven
+        || ExternalToolProcess::provesStops())
+        return;
+    _keptNoticeGiven = true;
+    _log(tr("The temporary files of %1 are kept in %2: this system cannot prove that the tool "
+            "that wrote them has stopped. Delete that folder once you are sure it has.")
+             .arg(_nzbName, _workspace->setDir));
+}
+
+QString PostingJob::sourceMovesRefusal()
+{
+    return tr("Compression with obfuscated file names is not available on this system: "
+              "ngPost cannot prove here that the archive tool has stopped, so it could never "
+              "give the source files their names back. Post without obfuscating the names, or "
+              "without compression.");
+}
+
+//! An entry queued before (lot C5.12): where no stop can be proven, nothing
+//! is renamed aside, not even its set's folder is made.
+bool PostingJob::_refuseUnprovableMoves(queue::PrepStep step)
+{
+    if (!_queueRuntime || !_doCompress || !_obfuscateFileName || ExternalToolProcess::provesStops())
+        return false;
+    _error(sourceMovesRefusal());
+    _finishStep(step, false, sourceMovesRefusal());
+    return true;
+}
+
+void PostingJob::_finishStep(queue::PrepStep step, bool ok, const QString &reported)
+{
+    // A source move the history refused to record comes before any other
+    // outcome (lot C5.7): the queue must treat it as a storage failure.
+    QString error = reported;
+    if (_moveRecordFailed && !queue::stepErrorIs(error, queue::kStepStoreFailed)) {
+        ok = false;
+        error = queue::stepError(queue::kStepStoreFailed,
+                                 QStringLiteral("source move not recorded"));
+    }
+    qint64 bytes = 0;
+    if (ok) {
+        const qint64 total = _compressDirBytes();
+        bytes = std::max<qint64>(0, total - _bytesReported);
+        _bytesReported = std::max(total, _bytesReported);
+    }
+    QMetaObject::invokeMethod(this, [this, step, ok, error, bytes] {
+        emit preparationStepFinished(step, ok, error, bytes);
+    }, Qt::QueuedConnection);
+}
+
+void PostingJob::quiescePreparation()
+{
+    _preparationStopped = true;
+    // A tool under way answers once its supervisor proved (or not) its stop.
+    if (_tool && !toolOver(_tool->state())) {
+        _stopSupervisedTool();
         return;
     }
+    _answerQuiesce();
+}
 
-    if (_doCompress) {
-#ifdef __USE_TMP_RAM__
-        if (_ngPost->useTmpRam()) {
-            qint64 sourceSize = 0;
-            for (const QFileInfo &fi : _files)
-                sourceSize += NgPost::recursiveSize(fi);
+void PostingJob::_answerQuiesce()
+{
+    // Proven only when nothing it started can still write and the names are
+    // back: a tool that only exited, or ended unproven, keeps everything.
+    const bool proven = _toolStopProven() && _restoreObfuscatedFileNames();
+    QMetaObject::invokeMethod(this, [this, proven] {
+        emit preparationQuiesced(proven);
+    }, Qt::QueuedConnection);
+}
 
-            double sourceSizeWithRatio = _ngPost->ramRatio() * sourceSize,
-                   availableSize = static_cast<double>(_ngPost->ramAvailable());
-            if (sourceSizeWithRatio < availableSize) {
-                _tmpPath = _ngPost->_ramPath;
-                _log(tr("Using TMP_RAM path as temporary folder. Post size: %1")
-                         .arg(humanSize(static_cast<double>(sourceSize))));
-            } else {
-                _error(tr("Couldn't use TMP_RAM as there is not enough space: %1 available for a "
-                          "Post with ratio of %2")
-                           .arg(humanSize(availableSize))
-                           .arg(humanSize(sourceSizeWithRatio)));
-            }
+bool PostingJob::activateTransfer(const PreparedManifest &given)
+{
+    if (_finishIfCanceled())
+        return false; // stopped before its start: nothing is sent
+    // A queue runtime posts its durable manifest, read and checked in full
+    // (lot C5.8); the history unreadable, nothing starts and its runtime says so.
+    PreparedManifest manifest = given;
+    QString failure;
+    if (!_resumeManifestIntact())
+        return false;
+    if (_queueRuntime && !_context.setId.isEmpty()) {
+        const PreparedManifest checked = _loadPreparedSet(&failure);
+        if (_activationStoreFailed) {
+            _error(tr("History database error: %1").arg(failure));
+            return false;
         }
-#endif
-
-#ifdef __DEBUG__
-        _log("[PostingJob::onStartPosting] Starting compression...");
-#endif
-        if (!startCompressFiles(_rarPath, _tmpPath, _rarName, _rarPass, _rarSize))
-            _abortBeforeTransfer();
-    } else if (_doPar2) {
-#ifdef __USE_TMP_RAM__
-        if (_ngPost->useTmpRam()) {
-            qint64 sourceSize = 0;
-            for (const QFileInfo &fi : _files)
-                sourceSize += NgPost::recursiveSize(fi);
-
-            double par2Size = (_ngPost->ramRatio() - 1) * sourceSize,
-                   availableSize = static_cast<double>(_ngPost->ramAvailable());
-            if (par2Size < availableSize) {
-                _tmpPath = _ngPost->_ramPath;
-                _log(tr("Using TMP_RAM path as temporary folder for par2. Post size: %1")
-                         .arg(humanSize(static_cast<double>(sourceSize))));
-            } else {
-                _error(tr("Couldn't use TMP_RAM as there is not enough space: %1 available for a "
-                          "par2 volume using TMP_RAM_RATIO of %2")
-                           .arg(humanSize(availableSize))
-                           .arg(humanSize(par2Size)));
-            }
+        if (_doCompress || _doPar2) {
+            manifest = checked;
+        } else if (!checked.isValid()) {
+            // A resume of a prepared set: its own selection of articles, but
+            // never from files that are no longer the ones recorded.
+            _error(tr("The prepared files of %1 are not the ones recorded (%2): nothing is "
+                      "posted.")
+                       .arg(_nzbName, failure));
+            _abortBeforeTransfer(_resumeFromHistory);
+            return false;
         }
-#endif
-        if (!startGenPar2(_tmpPath, _rarName, _par2Pct))
-            _abortBeforeTransfer();
-    } else {
-        _packed = true;
-        _postFiles();
     }
+    _isActiveJob = true;
+    _logStart();
+    // Like onStartPosting(): the .nfo is looked for among the original sources.
+    if (_options.copyNfoWithNzb && !_nzbFilePath.isEmpty())
+        _resolveNfoSource();
+    if (_doCompress || _doPar2) {
+        if (!manifest.isValid()) {
+            if (failure.isEmpty())
+                _error(
+                    tr("The prepared files of %1 are missing: nothing is posted.").arg(_nzbName));
+            else
+                _error(tr("The prepared files of %1 are not the ones recorded (%2): nothing is "
+                          "posted.")
+                           .arg(_nzbName, failure));
+            _abortBeforeTransfer();
+            return false;
+        }
+        delete _compressDir;
+        _compressDir = new QDir(manifest.dir);
+        _loadWorkspace(); // its cleanup stays the set's own (lot C5.8)
+        _files.clear();
+        for (const QString &path : manifest.files)
+            _files << QFileInfo(path);
+        _copiedNfoPaths = QSet<QString>(manifest.copiedNfos.cbegin(), manifest.copiedNfos.cend());
+        _compressedThisRun = manifest.compressed;
+        _collected = true; // exactly the prepared list, in its order
+        emit archiveFileNames(manifest.files);
+    }
+    _packed = true;
+    _postFiles();
+    return true;
+}
+
+QString PostingJob::_outOfSpaceError() const
+{
+    // Its file system all but full as its tool failed: the room ran out, and
+    // what it wrote says how much more is needed at least.
+    if (!_compressDir)
+        return {};
+    // A step that wrote nothing did not fill anything: another failure, even
+    // beside the archives an earlier step made (reviews 69.3, 70.3).
+    const qint64 written = _compressDirBytes();
+    if (written - _stepStartBytes <= 0)
+        return {};
+    const QStorageInfo storage(_compressDir->absolutePath());
+    constexpr qint64 kAllButFull = 64LL * 1024 * 1024;
+    if (!storage.isValid() || !storage.isReady() || storage.bytesAvailable() >= kAllButFull)
+        return {};
+    return queue::stepError(queue::kStepOutOfSpace, QString::number(written));
+}
+
+qint64 PostingJob::_compressDirBytes() const
+{
+    qint64 total = 0;
+    if (_compressDir)
+        for (const QFileInfo &file : _compressDir->entryInfoList(QDir::Files))
+            total += file.size();
+    return total;
 }
 
 #include "Poster.h"
@@ -903,9 +1441,11 @@ void PostingJob::_postFiles()
         _originalDirectory = fileDir.absolutePath();
     }
 
-    _copyNfoToArchive();
-
-    _collectPackedFiles();
+    if (!_collected) {
+        _copyNfoToArchive();
+        _collectPackedFiles();
+        _collected = true;
+    }
 
     if (!_initPosting()) {
         _abortBeforeTransfer(_resumeFromHistory);
@@ -930,6 +1470,44 @@ void PostingJob::_postFiles()
         return;
     } else {
         _writeNzbHeader();
+    }
+    // The scratch as this run created it: only that file is ever removed (lot C5.10).
+    if (_queueRuntime) {
+        if (auto *scratch = qobject_cast<QFile *>(_nzb))
+            _scratchIdentity = NativeFileIdentity::ofOpen(*scratch);
+    }
+    if (_queueRuntime && _ngPost->historyService()) {
+        // Before the first article: where the NZB streams, and the transfer
+        // manifest (every file and article of the post) as complete. From then
+        // on an interrupted post is resumed, never prepared again. A manifest
+        // missing a file would resume, and publish, without it: nothing is sent.
+        QString err;
+        if (_historyDataUnreliable) {
+            _error(tr("History database error: %1").arg(QStringLiteral("file records")));
+            _abortBeforeTransfer(_resumeFromHistory);
+            return;
+        }
+        PostHistoryService *history = _ngPost->historyService();
+        // The scratch known by the file it is: removed once published, by
+        // whatever session publishes it (lot C6.5).
+        bool ready = _scratchNzbPath.isEmpty()
+            || history->setRunScratchNzb(_context.runId,
+                                         _scratchNzbPath,
+                                         _scratchIdentity ? _scratchIdentity->toJson() : QString(),
+                                         &err);
+        if (!ready)
+            err = tr("History database error: %1").arg(err);
+        ready = ready && _recordRunHeader(&err); // says itself what failed
+        if (ready && !history->markTransferManifestComplete(_historyPostId, &err)) {
+            err = tr("History database error: %1").arg(err);
+            ready = false;
+        }
+        if (!ready) {
+            _error(err);
+            _abortBeforeTransfer(_resumeFromHistory);
+            return;
+        }
+        _manifestEngaged = true;
     }
 
     // The transfer really starts here, which can be long after the job was
@@ -974,11 +1552,14 @@ void PostingJob::_copyNfoToArchive()
 {
     // keep nfo visible: copy any .nfo file into the archive folder so it is
     // posted alongside the rar volumes (named after the archive)
-    if (_ngPost->_keepNfoExtension && _compressDir && _doCompress) {
+    if (_options.keepNfoExtension && _compressDir && _doCompress) {
         int nfoCount = 0;
-        for (const QFileInfo &origFi : _originalFiles) {
+        // A queue runtime copies every .nfo admitted with its post, whatever
+        // the job keeps of its sources (lot C5.8); each attempt is counted.
+        for (const QFileInfo &origFi : _queueRuntime ? _options.files : _originalFiles) {
             if (origFi.suffix().compare("nfo", Qt::CaseInsensitive) != 0)
                 continue;
+            ++_nfoCopiesAsked;
             QString srcPath = origFi.absoluteFilePath();
             if (!QFileInfo::exists(srcPath)) {
                 for (auto it = _obfuscatedFileNames.cbegin(); it != _obfuscatedFileNames.cend(); ++it) {
@@ -993,6 +1574,10 @@ void PostingJob::_copyNfoToArchive()
                     : QString("%1_%2.nfo").arg(_rarName).arg(nfoCount);
             QString destPath = _compressDir->filePath(destName);
             if (QFile::copy(srcPath, destPath)) {
+                // Our copy, whatever the rights of its source: writable, as
+                // Windows asks to make it durable (_syncPreparedFiles()).
+                QFile::setPermissions(destPath,
+                                      QFile::permissions(destPath) | QFileDevice::WriteOwner);
                 // remembered, not guessed from the extension later: this is what
                 // keeps __postSize__ on "rar + par2" only
                 _copiedNfoPaths.insert(QFileInfo(destPath).absoluteFilePath());
@@ -1051,12 +1636,18 @@ void PostingJob::_collectPackedFiles()
 
 void PostingJob::_writeNzbHeader()
 {
-    const QString &tab = _ngPost->space();
     _nzbStream.setDevice(_nzb);
-    _nzbStream << "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
-               << "<!DOCTYPE nzb PUBLIC \"-//newzBin//DTD NZB 1.1//EN\" "
-                  "\"http://www.newzbin.com/DTD/nzb/nzb-1.1.dtd\">\n"
-               << "<nzb xmlns=\"http://www.newzbin.com/DTD/2003/nzb\">\n";
+    _writeNzbHeaderTo(_nzbStream);
+    _nzbStream << MB_FLUSH;
+}
+
+void PostingJob::_writeNzbHeaderTo(QTextStream &stream) const
+{
+    const QString &tab = _ngPost->space();
+    stream << "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
+           << "<!DOCTYPE nzb PUBLIC \"-//newzBin//DTD NZB 1.1//EN\" "
+              "\"http://www.newzbin.com/DTD/nzb/nzb-1.1.dtd\">\n"
+           << "<nzb xmlns=\"http://www.newzbin.com/DTD/2003/nzb\">\n";
 
     // Only the metadata the user chose to publish: an nzb circulates, and
     // a portal link or a private note has no business travelling with it.
@@ -1068,16 +1659,127 @@ void PostingJob::_writeNzbHeader()
     const QString declaredPass = _rarPass.isEmpty() ? _options.declaredPassword : _rarPass;
 
     if (!declaredPass.isEmpty() || !publishedMeta.isEmpty()) {
-        _nzbStream << tab << "<head>\n";
+        stream << tab << "<head>\n";
         for (auto it = publishedMeta.cbegin(); it != publishedMeta.cend(); ++it)
-            _nzbStream << tab << tab << "<meta type=\"" << NgPost::escapeXML(it.key()) << "\">"
-                       << NgPost::escapeXML(it.value().value) << "</meta>\n";
+            stream << tab << tab << "<meta type=\"" << NgPost::escapeXML(it.key()) << "\">"
+                   << NgPost::escapeXML(it.value().value) << "</meta>\n";
         if (!declaredPass.isEmpty())
-            _nzbStream << tab << tab << "<meta type=\"password\">"
-                       << NgPost::escapeXML(declaredPass) << "</meta>\n";
-        _nzbStream << tab << "</head>\n\n";
+            stream << tab << tab << "<meta type=\"password\">" << NgPost::escapeXML(declaredPass)
+                   << "</meta>\n";
+        stream << tab << "</head>\n\n";
     }
-    _nzbStream << MB_FLUSH;
+    stream << MB_FLUSH;
+}
+
+//! Once the NZB holding the secret is published and confirmed: the header
+//! witnesses and streamed copies the runs of this post left, each removed
+//! only where it is still itself; one that changed stays, as does its record.
+void PostingJob::_dropRunHeaders()
+{
+    PostHistoryService *history = _ngPost->historyService();
+    QString headersError;
+    for (const PostHistoryStore::RunHeader &header :
+         history->runHeaders(_historyPostId, &headersError)) {
+        NativeFileIdentity there;
+        const auto head = NativeFileIdentity::fromJson(header.headIdentityJson);
+        if (head
+            && NativeFileIdentity::probe(header.headPath, &there)
+                == NativeFileIdentity::Presence::Present
+            && head->unchanged(there))
+            QFile::remove(header.headPath);
+    }
+    // Every run's scratch, a witness or not, each only while it is the file
+    // that run created (lot C6.5).
+    QString scratchesError;
+    for (const PostHistoryStore::RunHeader &run :
+         history->runScratches(_historyPostId, &scratchesError)) {
+        NativeFileIdentity there;
+        const auto scratch = NativeFileIdentity::fromJson(run.scratchIdentityJson);
+        if (scratch
+            && NativeFileIdentity::probe(run.scratchPath, &there)
+                == NativeFileIdentity::Presence::Present
+            && !there.link && scratch->sameFile(there))
+            QFile::remove(run.scratchPath);
+        QDir().rmdir(QFileInfo(run.scratchPath).absolutePath()); // only if now empty
+    }
+    // Not all of them known again: whatever is left stays, and is said.
+    if (!headersError.isEmpty() || !scratchesError.isEmpty())
+        _warn(tr("The temporary files of %1 could not all be found again in the history; some "
+                 "may be left in its work folder (%2).")
+                  .arg(_nzbName, headersError.isEmpty() ? scratchesError : headersError));
+}
+
+//! In tests, a file of someone else's takes the witness's name first
+//! (NGPOST_TEST_OCCUPY_HEAD).
+static void occupyHeadForTest(const QString &path)
+{
+#ifdef NGPOST_TESTING
+    if (!qEnvironmentVariableIsSet("NGPOST_TEST_OCCUPY_HEAD"))
+        return;
+    QFile theirs(path);
+    if (theirs.open(QIODevice::WriteOnly | QIODevice::NewOnly))
+        theirs.write("theirs");
+#else
+    Q_UNUSED(path)
+#endif
+}
+
+//! A queued run whose NZB declares a password, before its first article (lot
+//! C5.10): its header also goes into a witness written once, owner only and
+//! durable, never written again, then recorded with its identity and the
+//! scratch's. That witness alone gives the password back to a resume when
+//! the history does not keep it; any failure here sends nothing.
+bool PostingJob::_recordRunHeader(QString *error)
+{
+    const QString declared = _rarPass.isEmpty() ? _options.declaredPassword : _rarPass;
+    if (declared.isEmpty() || _scratchNzbPath.isEmpty())
+        return true; // no secret to give back
+    _nzbStream.flush();
+    auto *scratch = qobject_cast<QFile *>(_nzb);
+    if (!scratch || !atomicpublish::syncFile(*scratch)) {
+        *error = tr("the NZB being written cannot be made durable");
+        return false;
+    }
+    PostHistoryStore::RunHeader header;
+    header.runId = _context.runId;
+    header.scratchPath = _scratchNzbPath;
+    header.headPath = _scratchNzbPath + QStringLiteral(".head");
+    if (_scratchIdentity)
+        header.scratchIdentityJson = _scratchIdentity->toJson();
+    occupyHeadForTest(header.headPath);
+    QFile witness(header.headPath);
+    // Not created: whatever is there is not ours, and stays.
+    if (!witness.open(QIODevice::WriteOnly | QIODevice::NewOnly)) {
+        *error = tr("the NZB header cannot be kept aside: %1").arg(header.headPath);
+        return false;
+    }
+    if (!PathHelper::restrictToOwner(header.headPath)) {
+        witness.remove(); // ours, still empty
+        *error = tr("the NZB header cannot be kept aside: %1").arg(header.headPath);
+        return false;
+    }
+    QTextStream head(&witness);
+    _writeNzbHeaderTo(head);
+    head << "</nzb>\n";
+    head.flush();
+    // The file, its folder, and that folder's own entry in the NZB folder.
+    const QString work = atomicpublish::folderOf(header.headPath);
+    const bool durable = head.status() == QTextStream::Ok && atomicpublish::syncFile(witness)
+        && noreplace::syncDirectory(work)
+        && noreplace::syncDirectory(atomicpublish::folderOf(work));
+    const auto identity = NativeFileIdentity::ofOpen(witness);
+    witness.close();
+    if (!durable || !identity) {
+        QFile::remove(header.headPath);
+        *error = tr("the NZB header cannot be kept aside: %1").arg(header.headPath);
+        return false;
+    }
+    header.headIdentityJson = identity->toJson();
+    QString err;
+    if (_ngPost->historyService()->recordRunHeader(_historyPostId, header, &err))
+        return true;
+    *error = tr("History database error: %1").arg(err);
+    return false;
 }
 
 void PostingJob::_startPosterThreads(int nbPosters, int nbCon)
@@ -1119,6 +1821,8 @@ void PostingJob::onStopPosting()
         return;
     if (_extProc && _extProc->state() != QProcess::NotRunning)
         _terminateExternalProcess();
+    else if (_tool && !toolOver(_tool->state()))
+        _stopSupervisedTool(); // its end finishes the cancel
     else
         _finishIfCanceled();
 }
@@ -1395,10 +2099,13 @@ void PostingJob::_copyNfoNextToNzb()
 {
     if (_nfoSrcToCopy.isEmpty() || !QFile::exists(_nfoSrcToCopy))
         return;
+    if (_queueRuntime) {
+        _publishNfoNextToNzb();
+        return;
+    }
 
-    QFileInfo nzbFi(_nzbFilePath);
-    QString destDir  = nzbFi.absolutePath();
-    QString destPath = QString("%1/%2.nfo").arg(destDir, nzbFi.completeBaseName());
+    QString destDir = QFileInfo(_nzbFilePath).absolutePath();
+    QString destPath = adjacentNfoPath(_nzbFilePath);
 
     QDir dir;
     if (!dir.exists(destDir) && !dir.mkpath(destDir)) {
@@ -1422,9 +2129,11 @@ void PostingJob::_copyNfoNextToNzb()
 //! folder sits NEXT TO the archive folder rather than inside it, because
 //! _cleanCompressDir() wipes the archive folder recursively on any compression
 //! error and the user's own files must never live inside something we delete.
-void PostingJob::_obfuscateInputFileNames(QString const &tmpFolder, QString const &archiveName)
+QString PostingJob::_obfuscateInputFileNames(QString const &tmpFolder, QString const &archiveName)
 {
-    QString const stagingPath = QString("%1/.ngPost_src_%2").arg(tmpFolder, archiveName);
+    QString const stagingPath = _workspace
+        ? _workspace->stagingDir
+        : QString("%1/.ngPost_src_%2").arg(tmpFolder, archiveName);
     QDir          staging(stagingPath);
     bool const    hasStaging = staging.exists() || staging.mkpath(QStringLiteral("."));
     if (!hasStaging)
@@ -1437,9 +2146,14 @@ void PostingJob::_obfuscateInputFileNames(QString const &tmpFolder, QString cons
     _files.clear();
     for (const QFileInfo &fileInfo : _originalFiles) {
         QString randomBase = _ngPost->randomName(_options.lengthName);
-        if (_ngPost->_keepNfoExtension
-            && fileInfo.suffix().compare("nfo", Qt::CaseInsensitive) == 0)
+        if (_options.keepNfoExtension && fileInfo.suffix().compare("nfo", Qt::CaseInsensitive) == 0)
             randomBase += ".nfo";
+        if (_queueRuntime) {
+            const QString failure = _obfuscateQueuedSource(fileInfo, randomBase);
+            if (!failure.isEmpty())
+                return failure;
+            continue;
+        }
 
         QString const fileName = fileInfo.absoluteFilePath();
         QString       obfuscatedName;
@@ -1451,7 +2165,7 @@ void PostingJob::_obfuscateInputFileNames(QString const &tmpFolder, QString cons
             // Registered before the move, because the watcher can fire on it
             // the instant it exists.
             _ngPost->ignoreMonitorPath(obfuscatedName);
-            renamed = moveWithoutCopying(fileName, obfuscatedName);
+            renamed = renameNoReplace(fileName, obfuscatedName);
             if (!renamed) {
                 _ngPost->stopIgnoringMonitorPath(obfuscatedName);
                 _log(tr("'%1' cannot be moved into the temporary folder without copying it "
@@ -1464,19 +2178,151 @@ void PostingJob::_obfuscateInputFileNames(QString const &tmpFolder, QString cons
             // Same folder, so this one is a plain rename whatever the layout.
             obfuscatedName = QString("%1/%2").arg(fileInfo.absolutePath(), randomBase);
             _ngPost->ignoreMonitorPath(obfuscatedName);
-            renamed = QFile::rename(fileName, obfuscatedName);
+            renamed = renameNoReplace(fileName, obfuscatedName);
             if (!renamed)
                 _ngPost->stopIgnoringMonitorPath(obfuscatedName);
         }
 
-        if (renamed) {
-            _obfuscatedFileNames.insert(obfuscatedName, fileName);
-            _files << QFileInfo(obfuscatedName);
-        } else {
-            _files << fileInfo;
-            _error(tr("Couldn't rename file %1").arg(fileName));
+        if (!renamed) {
+            // Never posted under its real name: the post stops, what moved
+            // comes back.
+            const QString failure = tr("Couldn't rename %1 without copying it or replacing another "
+                                       "file: nothing is posted, so that it never goes out under "
+                                       "its real name.")
+                                        .arg(fileName);
+            _error(failure);
+            return failure;
         }
+        _obfuscatedFileNames.insert(obfuscatedName, fileName);
+        _files << QFileInfo(obfuscatedName);
     }
+    return {};
+}
+
+//! False when the sources could not all be moved aside (queue runtime only):
+//! no tool ran yet, so what moved goes back, through its journal.
+bool PostingJob::_obfuscateBeforeCompression(QString const &tmpFolder, QString const &archiveName)
+{
+    const QString failure = _obfuscateInputFileNames(tmpFolder, archiveName);
+    if (failure.isEmpty())
+        return true;
+    _stepFailure = failure;
+    if (!_restoreObfuscatedFileNames())
+        _error(tr("Some source files are still under their obfuscated name; ngPost will try "
+                  "again when the job ends."));
+    _cleanCompressDir();
+    return false;
+}
+
+//! Queue runtime (lot C5.7): each move journaled before and after it, through
+//! the history worker; a staging folder on another file system falls back to
+//! a rename in place, journaled too, once the first failure is recorded.
+//! Empty, or why the source could not be moved aside: it is never posted
+//! under its real name.
+QString PostingJob::_obfuscateQueuedSource(const QFileInfo &fileInfo, const QString &randomBase)
+{
+    using sourcemoves::Outcome;
+    PostHistoryService *history = _ngPost->historyService();
+    const QString source = fileInfo.absoluteFilePath();
+    if (!history)
+        return queue::stepError(queue::kStepStoreFailed, QStringLiteral("no history"));
+    const sourcemoves::Run run{ _context.postId, _context.runId, _context.setId };
+    QStringList targets;
+    if (!_obfuscationStagingPath.isEmpty())
+        targets << _obfuscationStagingPath + QLatin1Char('/') + randomBase;
+    targets << fileInfo.absolutePath() + QLatin1Char('/') + randomBase;
+    for (const QString &target : std::as_const(targets)) {
+        const int sequence = _nextMoveSequence++;
+        // Whatever appears there is us: registered before the move.
+        _ngPost->ignoreMonitorPath(target);
+        const sourcemoves::Result result = history->moveSourceOut(run, sequence, source, target);
+        const bool aside = result.outcome == Outcome::Moved
+            || (result.outcome == Outcome::Unrecorded
+                && result.where == sourcemoves::Where::Staged);
+        if (aside) {
+            _obfuscatedFileNames.insert(target, source);
+            _moveSequences.insert(target, sequence);
+            _files << QFileInfo(target);
+        } else {
+            _ngPost->stopIgnoringMonitorPath(target);
+        }
+        // Every journaled move is held until it is recorded as restored.
+        if (result.planned && result.outcome != Outcome::NotMoved)
+            _unsettledMoves.insert(sequence);
+        if (result.outcome == Outcome::Moved)
+            return {};
+        if (result.outcome == Outcome::NotMoved) {
+            if (target != targets.last())
+                _log(tr("'%1' cannot be moved into the temporary folder without copying it "
+                        "(they are on different filesystems): renaming it where it is instead")
+                         .arg(source));
+            continue; // its failure is recorded: the next place may be tried
+        }
+        if (result.outcome == Outcome::Unrecorded) {
+            _error(tr("History database error: %1").arg(result.error));
+            return queue::stepError(queue::kStepStoreFailed, result.error);
+        }
+        break; // refused or blocked: nothing else is tried
+    }
+    const QString failure = tr("Couldn't rename file %1").arg(source);
+    _error(failure);
+    return failure;
+}
+
+//! Queue runtime (lot C5.7): each source back through its journal; every move
+//! not recorded as restored stays held (blocked ones are looked at again next
+//! time), and a refused record fails the step (_moveRecordFailed).
+bool PostingJob::_restoreQueuedSources()
+{
+    using sourcemoves::Outcome;
+    PostHistoryService *history = _ngPost->historyService();
+    if (!history)
+        return false;
+    // Moves without a path of ours: never left, already back, or ambiguous.
+    const QList<int> mapped = _moveSequences.values();
+    for (const int sequence : QSet<int>(_unsettledMoves)) {
+        if (mapped.contains(sequence))
+            continue; // settled with its file below
+        const sourcemoves::Result result = history->moveSourceBack(_context.postId,
+                                                                   _context.runId,
+                                                                   sequence);
+        if (result.outcome == Outcome::Restored)
+            _unsettledMoves.remove(sequence);
+        _moveRecordFailed = _moveRecordFailed || result.outcome == Outcome::Unrecorded;
+    }
+    auto it = _obfuscatedFileNames.begin();
+    while (it != _obfuscatedFileNames.end()) {
+        const QString staged = it.key();
+        const QString original = it.value();
+        const int sequence = _moveSequences.value(staged, -1);
+        _ngPost->ignoreMonitorPath(original);
+        const sourcemoves::Result result = history->moveSourceBack(_context.postId,
+                                                                   _context.runId,
+                                                                   sequence);
+        const bool back = result.outcome == Outcome::Restored
+            || (result.outcome == Outcome::Unrecorded
+                && result.where == sourcemoves::Where::Source);
+        if (result.outcome == Outcome::Restored)
+            _unsettledMoves.remove(sequence);
+        _moveRecordFailed = _moveRecordFailed || result.outcome == Outcome::Unrecorded;
+        if (back) {
+            _ngPost->stopIgnoringMonitorPath(staged);
+            _moveSequences.remove(staged);
+            it = _obfuscatedFileNames.erase(it);
+            continue;
+        }
+        _ngPost->stopIgnoringMonitorPath(original);
+        _error(tr("Couldn't restore %1 to its original name %2").arg(staged, original));
+        ++it;
+    }
+    // The staging folder stays while a move is unsettled: making a later
+    // return durable syncs it.
+    if (_obfuscatedFileNames.isEmpty() && _unsettledMoves.isEmpty()
+        && !_obfuscationStagingPath.isEmpty()
+        && (!QFileInfo::exists(_obfuscationStagingPath) || QDir().rmdir(_obfuscationStagingPath)))
+        _obfuscationStagingPath.clear();
+    return _obfuscatedFileNames.isEmpty() && _obfuscationStagingPath.isEmpty()
+        && _unsettledMoves.isEmpty();
 }
 
 //! Put every obfuscated input back under its real name and location. Failed
@@ -1484,6 +2330,19 @@ void PostingJob::_obfuscateInputFileNames(QString const &tmpFolder, QString cons
 //! released its handles.
 bool PostingJob::_restoreObfuscatedFileNames()
 {
+    // Only once nothing it started can still use them, and that is recorded:
+    // otherwise the journal of lot C5.7 brings them back.
+    if (!_toolStopProven())
+        return _obfuscatedFileNames.isEmpty() && _obfuscationStagingPath.isEmpty()
+            && _unsettledMoves.isEmpty();
+    if (_queueRuntime) {
+        const bool back = _restoreQueuedSources();
+        if (!_obfuscationStagingPath.isEmpty())
+            _error(tr("The staging folder '%1' is not empty: some obfuscated files could not be "
+                      "put back")
+                       .arg(_obfuscationStagingPath));
+        return back;
+    }
     QList<QPair<QString, QString>> failedRestores;
     const bool restored = restoreObfuscatedPaths(_obfuscatedFileNames,
                                                   _obfuscationStagingPath,
@@ -1647,8 +2506,9 @@ bool PostingJob::_initPosting()
         return false;
     }
 
-    // initialize buffer and nzb file
-    if (!_overwriteNzb) {
+    // initialize buffer and nzb file. A queued post keeps the destination its
+    // admission chose and reserved: never another name here (lot C5.9).
+    if (!_overwriteNzb && !_queueRuntime) {
         QFileInfo fi(_nzbFilePath);
         if (fi.exists()) {
             QString baseName = fi.completeBaseName();
@@ -1664,7 +2524,23 @@ bool PostingJob::_initPosting()
             _nzbFilePath = fi.absoluteFilePath();
         }
     }
-    if (_resumeFromHistory) {
+    if (_queueRuntime) {
+        // Never the destination: the deliverable is published from the history
+        // once the result is durable. The stream goes to a private scratch file,
+        // kept for a recovery, named without any secret.
+        // Inside the destination folder only: a folder that does not exist is
+        // not created, and opening fails as it always did.
+        const QDir destination = QFileInfo(_nzbFilePath).absoluteDir();
+        const QDir work(destination.filePath(QStringLiteral(".ngpost-work")));
+        if (destination.exists())
+            destination.mkdir(QStringLiteral(".ngpost-work"));
+        _scratchNzbPath = work.filePath(
+            QStringLiteral("%1-%2-%3.nzb")
+                .arg(_context.postId)
+                .arg(_context.runId.left(8))
+                .arg(QUuid::createUuid().toString(QUuid::Id128).left(8)));
+        _nzb = new QFile(_scratchNzbPath);
+    } else if (_resumeFromHistory) {
         // Never truncate the last usable NZB before the consolidated history
         // rewrite has succeeded. The streamed retry contains only the missing
         // files, so it is diagnostic scratch data, not a deliverable NZB.
@@ -1758,9 +2634,10 @@ bool PostingJob::_initPosting()
         QList<QString> fileGroups;
         if (useResumeState && !resumeState.groups.isEmpty()) {
             fileGroups = resumeState.groups;
+        } else if (_frozenGroups.contains(file.absoluteFilePath())) {
+            fileGroups = _frozenGroups.value(file.absoluteFilePath()); // its manifest's
         } else {
-            fileGroups = _obfuscateArticles && _ngPost->groupPolicyPerFile()
-                         && nbGroups > 1
+            fileGroups = _obfuscateArticles && _options.groupPolicyPerFile && nbGroups > 1
                 ? QStringList(_grpList.at(QRandomGenerator::global()->bounded(nbGroups)))
                 : _grpList;
         }
@@ -1796,8 +2673,24 @@ bool PostingJob::_initPosting()
         _filesToUpload.enqueue(nntpFile);
         _nbArticlesTotal += nntpFile->nbArticles();
     }
-    emit articlesNumber(_nbArticlesTotal);
+    _countArticlesPostedBefore();
+    emit articlesNumber(nbArticlesOfPost()); // the range of its progress bar
     return true;
+}
+
+void PostingJob::_countArticlesPostedBefore()
+{
+    if (!_resumeFromHistory)
+        return;
+    // Its progress is the whole post's: a resume does not start from 0 %.
+    for (const NntpFile *nntpFile : std::as_const(_filesToUpload)) {
+        const ResumeFileState state = _resumeFileStatesByPath.value(nntpFile->path());
+        if (state.historyFileId)
+            _nbArticlesConfirmedBefore += static_cast<uint>(state.postedParts.size());
+    }
+    for (const uint nbArticles : std::as_const(_options.resumeCompletedFiles))
+        _nbArticlesOfCompletedFiles += nbArticles;
+    _nbArticlesConfirmedBefore += _nbArticlesOfCompletedFiles;
 }
 
 void PostingJob::_abortBeforeTransfer(bool keepResumeResumable)
@@ -1822,6 +2715,35 @@ void PostingJob::_finishPosting()
     // on the last file, connection lost, user stop).
     if (_finishedAtWall.isValid())
         return;
+    if (_queueRuntime) {
+        // Its controller records the result, publishes the NZB and runs what
+        // follows, each step once it is durable (plan_queue.md §6.2).
+        _stopProducers();
+        _closeNzbStream();
+        return;
+    }
+    _stopProducers();
+    _recordHistoricalResult();
+
+    // 2.: close nzb file
+    _closeNzb();
+
+    if (_ngPost->debugMode())
+        _log("All posters stopped...");
+
+#ifdef __DEBUG__
+    _log("All connections are closed...");
+#endif
+    _reportUnpostedFiles();
+    if (_filesToUpload.isEmpty() && _filesInProgress.isEmpty() && _filesFailed.isEmpty())
+        _afterCompletePost();
+}
+
+//! The end of the transfer itself: the duration frozen, every producer stopped
+//! and joined, the history flushed. Each in-flight article is classified by the
+//! closing of its transport. No result is recorded and nothing is published.
+void PostingJob::_stopProducers()
+{
     _finishedAtWall = QDateTime::currentDateTime();
 
     // A job may be stopped while still paused. resume() normally accounts for
@@ -1836,6 +2758,7 @@ void PostingJob::_finishPosting()
     }
 
     _stopPosting = 0x1;
+    _activeMsAtEnd = _activeMs(); // the transfer time, frozen once
 
     if (_timeStart.isValid() && _postFinished && _filesFailed.isEmpty()) {
         _nbArticlesUploaded = _nbArticlesTotal; // we might not have processed the last onArticlePosted
@@ -1858,88 +2781,181 @@ void PostingJob::_finishPosting()
     for (Poster *poster : _posters)
         poster->stopThreads();
 
-    _flushHistoryService();
+    _historyFlushed = _flushHistoryService();
 
     // Closing the transports above classifies every in-flight article before
     // the final CLI counters are produced.
     if (_timeStart.isValid())
         _printStats();
+}
 
-    if (_historyPostId && _ngPost->historyService()) {
-        QString status;
-        if (_postFinished)
-            status = hasPostFinishedSuccessfully() ? QStringLiteral("success")
-                                                   : QStringLiteral("partial");
-        else
-            status = QStringLiteral("failed");
-        // Added, not set: a resumed post transfers in several sittings.
-        qint64 activeSeconds = 0;
-        if (_timeStart.isValid()) {
-            const qint64 activeMs = _timeStart.elapsed() - _pauseDuration;
-            if (activeMs > 0)
-                activeSeconds = activeMs / 1000;
-        }
-        // One transaction: a crash in between must not leave a finished post
-        // whose duration was never recorded.
-        QString err;
-        if (!_ngPost->historyService()->finalizePost(_historyPostId,
-                                                     status,
-                                                     avgSpeed(),
-                                                     activeSeconds,
-                                                     &err)) {
-            _historyDataUnreliable = true;
-            // The post itself went out; say so rather than fail the run, but
-            // say it: the history is what resume and the record sheets read.
-            _warn(tr("History: could not record the outcome of post %1: %2")
-                      .arg(_historyPostId)
-                      .arg(err));
-        }
+PostingJob::TransferOutcome PostingJob::transferOutcome() const
+{
+    TransferOutcome outcome;
+    if (_postFinished)
+        outcome.result = hasPostFinishedSuccessfully() ? QStringLiteral("success")
+                                                       : QStringLiteral("partial");
+    else
+        // As the historical job: stopped once it sent something, a post failed
+        // (and stays resumable); stopped before, it was cancelled.
+        outcome.result = _cancelRequested && !_timeStart.isValid() ? QStringLiteral("cancelled")
+                                                                   : QStringLiteral("failed");
+    outcome.endCause = _cancelRequested && !_postFinished ? QStringLiteral("user_stop")
+                                                          : QStringLiteral("normal");
+    outcome.avgSpeed = avgSpeed();
+    outcome.activeMs = _activeMsAtEnd >= 0 ? _activeMsAtEnd : _activeMs();
+    outcome.transferred = _timeStart.isValid();
+    outcome.flushed = _historyFlushed;
+    return outcome;
+}
+
+qint64 PostingJob::_activeMs() const
+{
+    if (!_timeStart.isValid())
+        return 0;
+    const qint64 activeMs = _timeStart.elapsed() - _pauseDuration;
+    return activeMs > 0 ? activeMs : 0;
+}
+
+//! The historical job queue: the result of the post, recorded by the job.
+void PostingJob::_recordHistoricalResult()
+{
+    if (!_historyPostId || !_ngPost->historyService())
+        return;
+    QString status;
+    if (_postFinished)
+        status = hasPostFinishedSuccessfully() ? QStringLiteral("success")
+                                               : QStringLiteral("partial");
+    else
+        status = QStringLiteral("failed");
+    // Added, not set: a resumed post transfers in several sittings.
+    const qint64 activeSeconds = (_activeMsAtEnd >= 0 ? _activeMsAtEnd : _activeMs()) / 1000;
+    // One transaction: a crash in between must not leave a finished post
+    // whose duration was never recorded.
+    QString err;
+    if (!_ngPost->historyService()
+             ->finalizePost(_historyPostId, status, avgSpeed(), activeSeconds, &err)) {
+        _historyDataUnreliable = true;
+        // The post itself went out; say so rather than fail the run, but
+        // say it: the history is what resume and the record sheets read.
+        _warn(tr("History: could not record the outcome of post %1: %2")
+                  .arg(_historyPostId)
+                  .arg(err));
     }
+}
 
-    // 2.: close nzb file
-    _closeNzb();
-
-    if (_ngPost->debugMode())
-        _log("All posters stopped...");
-
-#ifdef __DEBUG__
-    _log("All connections are closed...");
-#endif
-
-    // 5.: print out the list of files that havn't been posted
-    // (in case of disconnection)
+//! 5.: print out the list of files that havn't been posted (in case of
+//! disconnection).
+void PostingJob::_reportUnpostedFiles()
+{
     int nbPendingFiles = _filesToUpload.size() + _filesInProgress.size() + _filesFailed.size();
-    if (nbPendingFiles) {
-        _error(tr("ERROR: there were %1 on %2 that havn't been posted:")
-                   .arg(nbPendingFiles)
-                   .arg(_nbFiles));
-        bool isDebugMode = _ngPost->debugMode();
-        for (NntpFile *file : _filesInProgress) {
-            QString msg = QString("  - %1").arg(file->stats());
-            if (isDebugMode)
-                msg += QString(" (fInProgress%1)").arg(file->missingArticles());
-            _error(msg);
-        }
-        for (NntpFile *file : _filesToUpload) {
-            QString msg = QString("  - %1").arg(file->stats());
-            if (isDebugMode)
-                msg += QString(" (fToUpload%1)").arg(file->missingArticles());
-            _error(msg);
-        }
-        for (NntpFile *file : _filesFailed) {
-            QString msg = QString("  - %1").arg(file->stats());
-            if (isDebugMode)
-                msg += QString(" (fFailed%1)").arg(file->missingArticles());
-            _error(msg);
-        }
-        _error(
-            tr("you can try to repost only those and concatenate the nzb with the current one ;)"));
-    } else if (_postFinished) {
-        if (!_nfoSrcToCopy.isEmpty())
-            _copyNfoNextToNzb();
-        if (MB_LoadAtomic(_delFilesAfterPost))
-            _delOriginalFilesOfCompletePost();
+    if (!nbPendingFiles)
+        return;
+    _error(tr("ERROR: there were %1 on %2 that havn't been posted:")
+               .arg(nbPendingFiles)
+               .arg(_nbFiles));
+    bool isDebugMode = _ngPost->debugMode();
+    for (NntpFile *file : _filesInProgress) {
+        QString msg = QString("  - %1").arg(file->stats());
+        if (isDebugMode)
+            msg += QString(" (fInProgress%1)").arg(file->missingArticles());
+        _error(msg);
     }
+    for (NntpFile *file : _filesToUpload) {
+        QString msg = QString("  - %1").arg(file->stats());
+        if (isDebugMode)
+            msg += QString(" (fToUpload%1)").arg(file->missingArticles());
+        _error(msg);
+    }
+    for (NntpFile *file : _filesFailed) {
+        QString msg = QString("  - %1").arg(file->stats());
+        if (isDebugMode)
+            msg += QString(" (fFailed%1)").arg(file->missingArticles());
+        _error(msg);
+    }
+    _error(tr("you can try to repost only those and concatenate the nzb with the current one ;)"));
+}
+
+//! What this post is about to publish at @p path, by the identity of its
+//! staged file: recorded first, or not published at all (an output its
+//! history cannot tell as its own could be posted again by a watcher).
+bool PostingJob::_recordOutputIdentity(const QString &role,
+                                       const QString &path,
+                                       const std::optional<NativeFileIdentity> &identity)
+{
+    QString err;
+    if (identity
+        && _ngPost->historyService()
+               ->recordOutputIdentity(_historyPostId, role, path, identity->toJson(), &err))
+        return true;
+    _warn(tr("%1 is not published: the history could not record it (%2)")
+              .arg(path, err.isEmpty() ? QStringLiteral("no identity") : err));
+    return false;
+}
+
+//! A queued post's NFO next to its NZB (lot C5.9c): copied whole under a
+//! temporary name, then published over nothing unless overwriting is allowed.
+//! A failure is said and does not fail the post.
+void PostingJob::_publishNfoNextToNzb()
+{
+    const QString destPath = adjacentNfoPath(_nzbFilePath);
+    const QString staged = atomicpublish::stagingPath(destPath);
+    if (!QDir().mkpath(atomicpublish::folderOf(destPath)) || !_stageCopy(_nfoSrcToCopy, staged)) {
+        QFile::remove(staged);
+        _error(tr("Couldn't copy nfo %1 to %2").arg(_nfoSrcToCopy, destPath));
+        return;
+    }
+    // Known by what it is before it takes its name (lot C5.11): a watcher
+    // seeing it late, here or in another instance, knows it is ours.
+    if (!_recordOutputIdentity(QStringLiteral("metadata"),
+                               destPath,
+                               NativeFileIdentity::of(staged))) {
+        QFile::remove(staged);
+        return;
+    }
+    _ngPost->ignoreMonitorPath(destPath);
+    const atomicpublish::Result result = atomicpublish::publish(staged, destPath, _overwriteNzb);
+    if (!result.published()) // what is there, if anything, is not ours
+        _ngPost->stopIgnoringMonitorPath(destPath);
+    if (result.published())
+        _log(tr("Copied nfo file %1 next to the nzb: %2").arg(_nfoSrcToCopy, destPath));
+    else if (result.outcome == atomicpublish::Outcome::Exists)
+        _error(tr("Did not copy the nfo next to the nzb: %1 is already there").arg(destPath));
+    else
+        _error(tr("Couldn't copy nfo %1 to %2").arg(_nfoSrcToCopy, destPath));
+    if (result.outcome == atomicpublish::Outcome::PublishedUnsynced)
+        _warn(
+            tr("The nfo was copied to %1, but its folder could not be made durable").arg(destPath));
+    if (result.stagedLeft)
+        _warn(tr("A temporary file was left next to the nzb: %1").arg(staged));
+}
+
+//! @p source copied whole into new file @p staged, writable whatever the
+//! rights of the source, and made durable.
+bool PostingJob::_stageCopy(const QString &source, const QString &staged)
+{
+    QFile from(source);
+    QFile to(staged);
+    if (!from.open(QIODevice::ReadOnly) || !to.open(QIODevice::WriteOnly | QIODevice::NewOnly))
+        return false;
+    while (!from.atEnd()) {
+        const QByteArray chunk = from.read(1 << 16);
+        if (chunk.isEmpty() || to.write(chunk) != chunk.size())
+            return false;
+    }
+    return from.error() == QFileDevice::NoError && atomicpublish::syncFile(to);
+}
+
+//! What a complete post allows once its NZB exists: the .nfo next to it, and
+//! the deletion of its sources when asked.
+void PostingJob::_afterCompletePost()
+{
+    if (!_postFinished)
+        return;
+    if (!_nfoSrcToCopy.isEmpty())
+        _copyNfoNextToNzb();
+    if (MB_LoadAtomic(_delFilesAfterPost))
+        _delOriginalFilesOfCompletePost();
 }
 
 void PostingJob::_delOriginalFilesOfCompletePost()
@@ -1955,60 +2971,394 @@ void PostingJob::_delOriginalFilesOfCompletePost()
                    .arg(_nbArticlesFailed + nbArticlesUnknown()));
         return;
     }
+    // Queue runtime (lot C5.6): sources a tool read go only once that tool and
+    // everything it started are proven stopped, and the history holds it.
+    if (_queueRuntime && (!_toolStopProven() || !preparedSetStopProven())) {
+        _error(tr("Not deleting the posted files: nothing proves that their archive or PAR2 "
+                  "tool, and everything it started, stopped using them."));
+        return;
+    }
+    if (_queueRuntime) {
+        _deleteInventoriedSources();
+        return;
+    }
     _delOriginalFiles();
+}
+
+//! A queued post's sources, deleted only as they were when it was queued (lot
+//! C5.11): each file of the inventory still that very file, unchanged, under
+//! folders still those very folders; then each listed folder left empty,
+//! deepest first. Never a link followed, never a folder emptied whole:
+//! whatever is not listed, or changed, stays and is said.
+void PostingJob::_deleteInventoriedSources()
+{
+    PostHistoryService *history = _ngPost->historyService();
+    QString err;
+    bool inUse = true;
+    if (!history || !history->sourcesInUse(_historyPostId, _context.setId, &inUse, &err) || inUse) {
+        _error(tr("Not deleting the posted files: an archive or PAR2 tool, or a rename, may "
+                  "still be using them %1")
+                   .arg(err.isEmpty() ? QString() : QStringLiteral("(%1)").arg(err)));
+        return;
+    }
+    const QList<PostHistoryStore::InventoryEntry> inventory = history->sourceInventory(
+        _historyPostId,
+        &err);
+    if (inventory.isEmpty()) {
+        _error(tr("Not deleting the posted files: nothing recorded when the post was queued "
+                  "tells what they were"));
+        return;
+    }
+    // Held by this post, destructively, all along: no other post may use them.
+    for (const PostHistoryStore::InventoryEntry &entry : inventory)
+        if (entry.parent < 0
+            && !history->holdsPlace(_historyPostId, QStringLiteral("source"), entry.path, &err)) {
+            _error(tr("Not deleting the posted files: %1").arg(err));
+            return;
+        }
+    QHash<int, const PostHistoryStore::InventoryEntry *> bySequence;
+    for (const PostHistoryStore::InventoryEntry &entry : inventory)
+        bySequence.insert(entry.sequence, &entry);
+    // Still what it was: a folder the same folder, a file the same file, unchanged.
+    auto still = [](const PostHistoryStore::InventoryEntry &entry) {
+        NativeFileIdentity there;
+        const auto recorded = NativeFileIdentity::fromJson(entry.identityJson);
+        if (!recorded
+            || NativeFileIdentity::probe(entry.path, &there)
+                != NativeFileIdentity::Presence::Present
+            || there.link || there.directory != entry.isDir)
+            return false;
+        return entry.isDir ? recorded->sameFile(there) : recorded->unchanged(there);
+    };
+    auto underItsFolders = [&](const PostHistoryStore::InventoryEntry &entry) {
+        for (int parent = entry.parent; parent >= 0;) {
+            const PostHistoryStore::InventoryEntry *folder = bySequence.value(parent);
+            if (!folder || !still(*folder))
+                return false;
+            parent = folder->parent;
+        }
+        return true;
+    };
+    QStringList kept;
+    // A source never listed (a link, a device...) is never deleted: said so.
+    QSet<QString> roots;
+    for (const PostHistoryStore::InventoryEntry &entry : inventory)
+        if (entry.parent < 0)
+            roots.insert(QDir::cleanPath(entry.path));
+    for (const QFileInfo &source : std::as_const(_options.files))
+        if (!roots.contains(QDir::cleanPath(source.absoluteFilePath())))
+            kept << source.absoluteFilePath();
+    int deleted = 0;
+    for (const PostHistoryStore::InventoryEntry &entry : inventory) {
+        if (entry.isDir)
+            continue;
+        if (underItsFolders(entry) && still(entry) && QFile::remove(entry.path))
+            ++deleted;
+        else
+            kept << entry.path;
+    }
+    // Folders: the deepest first (later in the inventory), only when left empty.
+    for (auto it = inventory.crbegin(); it != inventory.crend(); ++it) {
+        if (!it->isDir)
+            continue;
+        if (underItsFolders(*it) && still(*it) && QDir().rmdir(it->path))
+            ++deleted;
+        else
+            kept << it->path;
+    }
+    _log(tr("Deleted %1 posted source entries").arg(deleted));
+    if (!kept.isEmpty())
+        _warn(tr("Not deleted, changed or holding something else since the post was queued: %1")
+                  .arg(kept.join(QStringLiteral(", "))));
 }
 
 void PostingJob::_closeNzb()
 {
-    if (_nzb) {
-        if (_nzb->isOpen()) {
-            _nzbStream << "</nzb>\n";
-            _nzb->close();
-            bool nzbReady = !(_resumeFromHistory && _historyDataUnreliable);
-            if (!nzbReady)
-                _error(tr("Could not consolidate the resumed NZB because its history is incomplete; "
-                          "the previous NZB was left untouched."));
-            if (_historyPostId && _ngPost->historyService()
-                && !_historyDataUnreliable) {
-                QStringList warnings;
-                QString err;
-                const QString livePassword =
-                    _rarPass.isEmpty() ? _options.declaredPassword : _rarPass;
-                if (!_ngPost->historyService()->regenerateNzbToFile(
-                        _historyPostId,
-                        _nzbFilePath,
-                        true,
-                        &warnings,
-                        &err,
-                        livePassword)) {
-                    _error(tr("Could not regenerate final NZB from history: %1").arg(err));
-                    // A fresh post still has its complete streamed NZB. A
-                    // resume deliberately streamed only to a scratch file and
-                    // therefore has no new deliverable until consolidation
-                    // succeeds.
-                    if (_resumeFromHistory)
-                        nzbReady = false;
-                }
-                for (const QString &warning : warnings)
-                    _error(tr("NZB history warning: %1").arg(warning));
-            }
-            // Consolidated once, then used by both the post info file and the
-            // post commands: they must describe the same post, and for a
-            // resume that means the whole post, not the leftovers.
-            bool postInfoReady = nzbReady;
-            if (_ngPost->needsPostInfoData(_options))
-                postInfoReady = postInfoReady && _buildFinalPostInfoData();
-            // Written before the post commands so a script can pick it up with
-            // __postInfoPath__, and only when an nzb exists: a post info file
-            // without its nzb would describe nothing.
-            if (postInfoReady) {
-                _writePostInfoFile();
-                _ngPost->doNzbPostCMD(this);
-            }
-        }
-        delete _nzb;
-        _nzb = nullptr;
+    if (!_nzb)
+        return;
+    if (_nzb->isOpen()) {
+        _closeNzbStream();
+        const bool nzbReady = _publishNzb(nullptr);
+        _runPostActions(nzbReady);
     }
+    delete _nzb;
+    _nzb = nullptr;
+}
+
+//! The streamed NZB is complete: for a resume it is only scratch data.
+void PostingJob::_closeNzbStream()
+{
+    if (!_nzb || !_nzb->isOpen())
+        return;
+    _nzbStream << "</nzb>\n";
+    _nzb->close();
+}
+
+//! The deliverable, rebuilt from the history: what a resume or a crash can
+//! rely on. False when no reliable NZB exists, with @p error saying why.
+bool PostingJob::_publishNzb(QString *error)
+{
+    bool nzbReady = !(_resumeFromHistory && _historyDataUnreliable);
+    if (!nzbReady) {
+        const QString message = tr("Could not consolidate the resumed NZB because its history is "
+                                   "incomplete; the previous NZB was left untouched.");
+        _error(message);
+        if (error)
+            *error = message;
+    }
+    if (_historyPostId && _ngPost->historyService() && !_historyDataUnreliable) {
+        QStringList warnings;
+        QString err;
+        const QString livePassword = _rarPass.isEmpty() ? _options.declaredPassword : _rarPass;
+        if (!_ngPost->historyService()->regenerateNzbToFile(_historyPostId,
+                                                            _nzbFilePath,
+                                                            true,
+                                                            &warnings,
+                                                            &err,
+                                                            livePassword)) {
+            const QString message = tr("Could not regenerate final NZB from history: %1").arg(err);
+            _error(message);
+            if (error)
+                *error = message;
+            // A fresh post still has its complete streamed NZB. A
+            // resume deliberately streamed only to a scratch file and
+            // therefore has no new deliverable until consolidation
+            // succeeds.
+            if (_resumeFromHistory)
+                nzbReady = false;
+        }
+        for (const QString &warning : warnings)
+            _error(tr("NZB history warning: %1").arg(warning));
+    }
+    return nzbReady;
+}
+
+//! The post info file and the post commands, once the NZB they describe exists.
+void PostingJob::_runPostActions(bool nzbReady)
+{
+    // Consolidated once, then used by both the post info file and the
+    // post commands: they must describe the same post, and for a
+    // resume that means the whole post, not the leftovers.
+    bool postInfoReady = nzbReady;
+    if (_ngPost->needsPostInfoData(_options))
+        postInfoReady = postInfoReady && _buildFinalPostInfoData();
+    // Written before the post commands so a script can pick it up with
+    // __postInfoPath__, and only when an nzb exists: a post info file
+    // without its nzb would describe nothing.
+    if (postInfoReady) {
+        _writePostInfoFile();
+        _postActionsQueued = _ngPost->doNzbPostCMD(this);
+    }
+}
+
+// --- queue runtime (plan_queue.md §6.2: F1, F2, then the work after F3) -------------
+
+PostingJob::TransferOutcome PostingJob::finishTransfer()
+{
+    if (!_finishedAtWall.isValid()) {
+        _ngPost->flushConnectionRetries();
+        _stopProducers();
+        _closeNzbStream();
+    }
+    return transferOutcome();
+}
+
+void PostingJob::flushHistoryLater(const std::function<void(bool flushed)> &done)
+{
+    PostHistoryService *history = _ngPost->historyService();
+    if (!history) {
+        _historyFlushed = true;
+        QMetaObject::invokeMethod(this, [done] { done(true); }, Qt::QueuedConnection);
+        return;
+    }
+    history->flushLater(this, [this, done](bool ok, const QString &) {
+        _historyFlushed = _historyFlushed || ok;
+        done(ok);
+    });
+}
+
+bool PostingJob::publishDeliverable(QString *error)
+{
+    if (!_queueRuntime)
+        return _publishNzb(error);
+    // Nothing was sent: there is nothing to publish, but a repaired
+    // finalization publishes what an earlier session sent (lot C6.5).
+    if (_finalizationRepair)
+        return _publishRepairedDeliverable(error);
+    if (!_timeStart.isValid())
+        return true;
+    return _publishFromHistory(error);
+}
+
+namespace
+{
+enum class RepairedDeliverable {
+    None,
+    Refused,
+    Publish
+};
+
+//! What a repaired F2 does with what its history holds (lot C6.5).
+RepairedDeliverable repairedDeliverable(const PostHistoryStore::DeliverableFacts &facts,
+                                        bool succeeded)
+{
+    if (!facts.posted) {
+        // A success with nothing posted left contradicts itself: said, never
+        // taken for done. Otherwise nothing is published, and whatever NZB
+        // is already there (an empty one, or one the history no longer
+        // backs) is left as it is.
+        return succeeded ? RepairedDeliverable::Refused : RepairedDeliverable::None;
+    }
+    // Rebuilt only from a whole manifest whose posted articles NZBs can name,
+    // and, for a run that succeeded, with every article of it posted.
+    return facts.engaged && facts.intact && (!succeeded || facts.complete)
+        ? RepairedDeliverable::Publish
+        : RepairedDeliverable::Refused;
+}
+} // namespace
+
+bool PostingJob::_publishRepairedDeliverable(QString *error)
+{
+    PostHistoryService *history = _ngPost->historyService();
+    QString err = QStringLiteral("no history");
+    // Its own facts are durable already: never held by the confirmations
+    // another transfer still has on their way.
+    const auto facts = history && _historyPostId
+        ? history->deliverableFacts(_historyPostId, _context.runId, &err)
+        : std::nullopt;
+    if (!facts) {
+        // The history cannot tell: the queue waits for it, nothing is decided.
+        if (error)
+            *error = queue::stepError(queue::kStepStoreFailed, err);
+        return false;
+    }
+    // The result F1 recorded for this very run, not this runtime that sent
+    // nothing nor the post's status: what its post info sheet goes by too.
+    _repairSucceeded = facts->result == QLatin1String("success");
+    switch (repairedDeliverable(*facts, _repairSucceeded)) {
+    case RepairedDeliverable::None: return true; // none to publish, none touched
+    case RepairedDeliverable::Refused:
+        // Never rebuilt from what remains: the NZB there stays as it is.
+        if (error)
+            *error = NgPost::tr("the history no longer holds every file of post %1")
+                         .arg(_historyPostId);
+        return false;
+    case RepairedDeliverable::Publish: break;
+    }
+    if (_repairNeedsSecret && _repairSecret.isEmpty()) {
+        // Read again at each attempt: its NZB may be readable again since.
+        QString why;
+        _repairSecret = _ngPost->_provenSecretOf(_historyPostId, &why);
+        if (_repairSecret.isEmpty()) {
+            if (error)
+                *error = why;
+            return false;
+        }
+    }
+    return _publishFromHistory(error, false);
+}
+
+QString PostingJob::_livePassword() const
+{
+    if (!_rarPass.isEmpty())
+        return _rarPass;
+    // A repaired finalization's, read from what the post proves its own.
+    return _options.declaredPassword.isEmpty() ? _repairSecret : _options.declaredPassword;
+}
+
+bool PostingJob::_publishFromHistory(QString *error, bool flushFirst)
+{
+    if (_historyDataUnreliable || !_historyPostId || !_ngPost->historyService()) {
+        if (error)
+            *error = tr("Could not consolidate the resumed NZB because its history is incomplete; "
+                        "the previous NZB was left untouched.");
+        return false;
+    }
+    QStringList warnings;
+    QString err;
+    const QString livePassword = _livePassword();
+    // Over what is there only when overwriting is allowed, or when it is the
+    // NZB this post wrote there itself and nobody changed (lot C5.9c).
+    // Allowed to overwrite what was there: once it published there itself,
+    // only its own, never a file put there since; read from what the history
+    // knows, so the same after a restart (reviews 84.1, 85.1).
+    const auto replace = _overwriteNzb ? PostHistoryService::NzbReplace::OwnWhereRecorded
+                                       : PostHistoryService::NzbReplace::Own;
+    // Ours before it appears: a watched folder never posts it (lot C5.11);
+    // left to the watcher to consume once it is there.
+    _ngPost->ignoreMonitorPath(_nzbFilePath);
+    bool published = false;
+    bool storeFailed = false;
+    if (!_ngPost->historyService()->publishNzb(_historyPostId,
+                                               _nzbFilePath,
+                                               replace,
+                                               true,
+                                               &warnings,
+                                               &err,
+                                               livePassword,
+                                               &published,
+                                               &storeFailed,
+                                               flushFirst)) {
+        // Nothing of ours took that name: whatever is there is not ours.
+        if (!published)
+            _ngPost->stopIgnoringMonitorPath(_nzbFilePath);
+        for (const QString &warning : warnings)
+            _error(tr("NZB history warning: %1").arg(warning));
+        const QString why = tr("Could not regenerate final NZB from history: %1").arg(err);
+        if (storeFailed) {
+            // The history, not the NZB, failed: the queue waits and asks again
+            // (lot C6.5); said here, the pause only names its cause.
+            _error(why);
+            if (error)
+                *error = queue::stepError(queue::kStepStoreFailed, why);
+            return false;
+        }
+        if (error)
+            *error = why;
+        return false;
+    }
+    for (const QString &warning : warnings)
+        _error(tr("NZB history warning: %1").arg(warning));
+    _repairPublished = _finalizationRepair;
+    // Its info file's place, while the post is still queued (lot C5.9d).
+    _reservePostInfo();
+    // Published and confirmed: the streamed copies and header witnesses of
+    // its runs served their purpose (lot C5.10), each removed only where it
+    // is still the file that run wrote.
+    NativeFileIdentity there;
+    if (_scratchIdentity
+        && NativeFileIdentity::probe(_scratchNzbPath, &there)
+            == NativeFileIdentity::Presence::Present
+        && !there.link && _scratchIdentity->sameFile(there))
+        QFile::remove(_scratchNzbPath);
+    _dropRunHeaders();
+    if (!_scratchNzbPath.isEmpty())
+        QDir().rmdir(QFileInfo(_scratchNzbPath).absolutePath()); // only if now empty
+    return true;
+}
+
+void PostingJob::runPostFinalizationWork(bool nzbReady)
+{
+    if (_finalizationRepair) {
+        // Its sheet only, never over another file; what else may have run
+        // before the earlier session ended is never run again (lot C6.5).
+        if (nzbReady && _buildFinalPostInfoData())
+            _writePostInfoFile();
+        if (_ngPost->hasPostActionsConfigured())
+            _warn(tr("The post commands and the NZB upload of %1 are not run for a post "
+                     "finished from its history; run them by hand if they are needed.")
+                      .arg(_nzbName));
+        if (MB_LoadAtomic(_delFilesAfterPost))
+            _warn(tr("The sources of %1 are not deleted for a post finished from its history; "
+                     "delete them by hand if they are no longer needed.")
+                      .arg(_nzbName));
+        return;
+    }
+    _runPostActions(nzbReady);
+    _reportUnpostedFiles();
+    if (nzbReady && _filesToUpload.isEmpty() && _filesInProgress.isEmpty()
+        && _filesFailed.isEmpty())
+        _afterCompletePost();
 }
 
 PostInfoData PostingJob::postInfoData() const
@@ -2037,7 +3387,7 @@ PostInfoData PostingJob::_livePostInfoData() const
     data.nzbFileName = nzbFi.fileName();
 
     data.rarName = _rarName;
-    data.rarPass = _rarPass.isEmpty() ? _options.declaredPassword : _rarPass;
+    data.rarPass = _livePassword();
     data.groups  = groups();
     // the poster declared in the nzb; under article obfuscation the real From:
     // of each article is random and differs from this one
@@ -2081,6 +3431,9 @@ bool PostingJob::_buildFinalPostInfoData()
         return true;
 
     PostInfoData data = _livePostInfoData();
+    // A resume holds only the leftovers, a repaired finalization nothing at
+    // all: the history alone describes the post (lot C6.5).
+    const bool historyOnly = _resumeFromHistory || _finalizationRepair;
 
     // The history holds the consolidated counters and, for a resume, the only
     // view of the whole post. The live job stays authoritative for the final
@@ -2089,7 +3442,13 @@ bool PostingJob::_buildFinalPostInfoData()
     if (_historyPostId && _ngPost->historyService() && !_historyDataUnreliable) {
         PostHistoryStore::PostInfoRecord record;
         QString err;
-        if (_ngPost->historyService()->loadPostInfoRecord(_historyPostId, &record, &err)) {
+        // A repaired finalization's facts are durable already: never held by
+        // the confirmations another transfer has on their way (lot C6.5).
+        PostHistoryService *history = _ngPost->historyService();
+        const bool loaded = _finalizationRepair
+            ? history->loadRecordedPostInfo(_historyPostId, &record, &err)
+            : history->loadPostInfoRecord(_historyPostId, &record, &err);
+        if (loaded) {
             PostInfoData fromHistory    = record.toPostInfoData();
             fromHistory.nzbPath         = data.nzbPath;
             fromHistory.nzbDir          = data.nzbDir;
@@ -2098,7 +3457,7 @@ bool PostingJob::_buildFinalPostInfoData()
             // A resumed job only sees the remaining upload files; its live
             // originalDirectory therefore describes the retry, not the post.
             // Keep the original path reconstructed from the post_info row.
-            if (!_resumeFromHistory) {
+            if (!historyOnly) {
                 fromHistory.originalPath = data.originalPath;
                 // A fresh job still owns the raw inputs and the historical
                 // meaning of __sizeInByte__. A resumed job only owns the
@@ -2112,7 +3471,7 @@ bool PostingJob::_buildFinalPostInfoData()
             if (fromHistory.meta.isEmpty())
                 fromHistory.meta = data.meta;
             data = fromHistory;
-        } else if (_resumeFromHistory) {
+        } else if (historyOnly) {
             // A resumed job only holds the leftovers: describing them as if
             // they were the whole post would be a lie.
             _warn(tr("Post info: could not read the history of post %1 (%2); a resumed post "
@@ -2125,7 +3484,7 @@ bool PostingJob::_buildFinalPostInfoData()
                      "post knows.")
                       .arg(err));
         }
-    } else if (_historyDataUnreliable && _resumeFromHistory) {
+    } else if (_historyDataUnreliable && historyOnly) {
         // The live resume contains only the remaining files. If persistence of
         // its final counters failed, neither that view nor the pre-resume
         // snapshot can honestly describe the completed whole post.
@@ -2141,43 +3500,28 @@ bool PostingJob::_buildFinalPostInfoData()
 
 void PostingJob::_writePostInfoFile()
 {
-    if (!_options.writePostInfoFile)
-        return; // this post was told not to
-
-    // The post may bring its own model; otherwise the configured one applies.
-    const QString templatePath = _options.postInfoTemplate.isEmpty()
-                                     ? _ngPost->postInfoTemplatePath()
-                                     : _options.postInfoTemplate;
-    if (templatePath.isEmpty())
-        return; // feature off: nothing written, nothing said
-
-    if (_ngPost->_postInfoOnlySuccess && !hasPostFinishedSuccessfully()) {
-        if (_ngPost->debugMode())
-            _log(tr("Post info: skipped, the post did not fully succeed "
-                    "(POST_INFO_ONLY_ON_SUCCESS)"));
+    if (_queueRuntime) {
+        _publishPostInfo();
         return;
     }
-
+    if (!_postInfoWanted())
+        return;
     if (!_finalPostInfoDataReady) {
         _warn(tr("Post info: no post info file was written, the post could not be described."));
         return;
     }
 
     QStringList protectedPaths = _protectedPaths();
-    protectedPaths << templatePath;
+    protectedPaths << _postInfoTemplatePath();
 
     // A destination chosen for this post wins over the configured one. A
     // relative path is understood the same way either came: from the folder
     // of the configuration file, never from wherever the process was started.
-    const QString outputPattern =
-        _options.postInfoOutput.isEmpty() ? _ngPost->_postInfoOutput : _options.postInfoOutput;
-
-    const PostInfoTemplate::Result result =
-        PostInfoTemplate::renderToFile(templatePath,
-                                       outputPattern,
-                                       _finalPostInfoData,
-                                       protectedPaths,
-                                       _ngPost->postInfoOutputBaseDir());
+    const PostInfoTemplate::Result result = PostInfoTemplate::renderToFile(_postInfoTemplatePath(),
+                                                                           _postInfoOutputPattern(),
+                                                                           _finalPostInfoData,
+                                                                           protectedPaths,
+                                                                           _postInfoBaseDir());
 
     for (const QString &warning : result.warnings)
         _warn(tr("Post info: %1").arg(warning));
@@ -2189,6 +3533,237 @@ void PostingJob::_writePostInfoFile()
 
     _postInfoFilePath = result.outPath;
     _log(tr("Post info file written: %1").arg(result.outPath));
+}
+
+// --- post info choices: frozen with a queued post (lot C5.9d), else the configuration ---
+
+QString PostingJob::_postInfoTemplatePath() const
+{
+    if (_options.postInfoFrozen || !_options.postInfoTemplate.isEmpty())
+        return _options.postInfoTemplate;
+    return _ngPost->postInfoTemplatePath();
+}
+
+QString PostingJob::_postInfoOutputPattern() const
+{
+    if (_options.postInfoFrozen || !_options.postInfoOutput.isEmpty())
+        return _options.postInfoOutput;
+    return _ngPost->_postInfoOutput;
+}
+
+QString PostingJob::_postInfoBaseDir() const
+{
+    return _options.postInfoFrozen ? _options.postInfoOutputBaseDir
+                                   : _ngPost->postInfoOutputBaseDir();
+}
+
+//! Whether this post writes its info file: asked, with a model, and
+//! successful when only success counts.
+bool PostingJob::_postInfoWanted() const
+{
+    if (!_options.writePostInfoFile)
+        return false; // this post was told not to
+    if (_postInfoTemplatePath().isEmpty())
+        return false; // feature off: nothing written, nothing said
+    const bool onlySuccess = _options.postInfoFrozen ? _options.postInfoOnlySuccess
+                                                     : _ngPost->_postInfoOnlySuccess;
+    // A repaired finalization goes by the result its history recorded.
+    const bool succeeded = _finalizationRepair ? _repairSucceeded : hasPostFinishedSuccessfully();
+    if (onlySuccess && !succeeded) {
+        if (_ngPost->debugMode())
+            _log(tr("Post info: skipped, the post did not fully succeed "
+                    "(POST_INFO_ONLY_ON_SUCCESS)"));
+        return false;
+    }
+    return true;
+}
+
+//! A queued post's info file, at F2 once its NZB is published (lot C5.9d):
+//! its place resolved with the final facts and reserved while the post is
+//! still queued, nothing created. Said and given up when that fails: the
+//! file is optional, the post is not.
+void PostingJob::_reservePostInfo()
+{
+    // Decided once for the run: a replayed F2 neither moves nor revives it.
+    if (_postInfoDecided)
+        return;
+    _postInfoDecided = true;
+    if (!_postInfoWanted())
+        return;
+    if (!_buildFinalPostInfoData()) {
+        _warn(tr("Post info: no post info file was written, the post could not be described."));
+        return;
+    }
+    QStringList protectedPaths = _protectedPaths();
+    protectedPaths << _postInfoTemplatePath();
+    const PostInfoTemplate::Result resolved = PostInfoTemplate::resolveOutputPath(
+        _postInfoOutputPattern(),
+        _finalPostInfoData,
+        protectedPaths,
+        _postInfoBaseDir());
+    if (!resolved.ok) {
+        _warn(tr("Post info: %1").arg(resolved.error));
+        return;
+    }
+    QString err;
+    if (!_ngPost->historyService()->reservePlace(_historyPostId,
+                                                 _context.runId,
+                                                 QStringLiteral("postinfo"),
+                                                 resolved.outPath,
+                                                 &err)) {
+        _warn(tr("Post info: %1 is not written: %2").arg(resolved.outPath, err));
+        return;
+    }
+    _postInfoReservedPath = resolved.outPath;
+}
+
+//! A queued post's info file, after F3, at the place reserved at F2 only:
+//! written whole under a temporary name, owner-only before its body when it
+//! holds a secret, then published over nothing unless overwriting is allowed.
+void PostingJob::_publishPostInfo()
+{
+    const QString path = _postInfoReservedPath;
+    if (path.isEmpty())
+        return; // not wanted, or already said at F2
+    const PostInfoTemplate::RenderResult rendered = PostInfoTemplate::renderTemplateFile(
+        _postInfoTemplatePath(),
+        _finalPostInfoData);
+    for (const QString &warning : rendered.warnings)
+        _warn(tr("Post info: %1").arg(warning));
+    if (!rendered.ok) {
+        _warn(tr("Post info: %1").arg(rendered.error));
+        return;
+    }
+    // Its place checked again before each step that touches the disk.
+    QString err;
+    auto held = [this, &path, &err] {
+        return _ngPost->historyService()->holdsPlace(_historyPostId,
+                                                     QStringLiteral("postinfo"),
+                                                     path,
+                                                     &err);
+    };
+    if (held() && !QDir().mkpath(atomicpublish::folderOf(path)))
+        err = tr("its folder cannot be created");
+    if (!err.isEmpty() || !held()) {
+        _warn(tr("Post info: %1 is not written: %2").arg(path, err));
+        return;
+    }
+    const QString staged = atomicpublish::stagingPath(path);
+    std::optional<NativeFileIdentity> identity;
+    const bool secret = PostInfoTemplate::bodyHoldsSecret(rendered.text,
+                                                          _finalPostInfoData,
+                                                          rendered.escape);
+    if (!_stagePostInfo(staged, rendered.text, secret, &identity, &err)) {
+        _dropStagedPostInfo(staged, identity);
+        _warn(tr("Post info: %1 is not written: %2").arg(path, err));
+        return;
+    }
+    // Still the place reserved, its temporary still there, now that it is
+    // about to take its name.
+    _postInfoParentSwapForTest(path);
+    NativeFileIdentity there;
+    const bool stagedThere = identity
+        && NativeFileIdentity::probe(staged, &there) == NativeFileIdentity::Presence::Present
+        && there.sameFile(*identity);
+    if (!held() || !stagedThere) {
+        _dropStagedPostInfo(staged, identity);
+        _warn(tr("Post info: %1 is not written: %2")
+                  .arg(path, err.isEmpty() ? tr("its folder changed") : err));
+        return;
+    }
+    // Known by what it is before it takes its name (lot C5.11).
+    if (!_recordOutputIdentity(QStringLiteral("postinfo"), path, identity)) {
+        _dropStagedPostInfo(staged, identity);
+        return;
+    }
+    _ngPost->ignoreMonitorPath(path);
+    // A repaired finalization never replaces a sheet that may be its own.
+    const atomicpublish::Result result = atomicpublish::publish(staged,
+                                                                path,
+                                                                _overwriteNzb
+                                                                    && !_finalizationRepair);
+    if (!result.published()) // what is there, if anything, is not ours
+        _ngPost->stopIgnoringMonitorPath(path);
+    if (result.outcome == atomicpublish::Outcome::Exists)
+        _warn(tr("Post info: %1 is already there; it was not replaced").arg(path));
+    else if (!result.published())
+        _warn(tr("Post info: %1 is not written: %2").arg(path, qt_error_string(result.error)));
+    if (result.outcome == atomicpublish::Outcome::PublishedUnsynced)
+        _warn(tr("Post info: %1 was written, but its folder could not be made durable").arg(path));
+    if (result.stagedLeft)
+        _warn(tr("A temporary file was left next to the nzb: %1").arg(staged));
+    if (!result.published())
+        return;
+    _postInfoFilePath = path;
+    _log(tr("Post info file written: %1").arg(path));
+}
+
+//! The temporary file of a post info not published, removed only where it is
+//! still itself; one that its folder took away is said, never searched for.
+void PostingJob::_dropStagedPostInfo(const QString &staged,
+                                     const std::optional<NativeFileIdentity> &identity) const
+{
+    NativeFileIdentity there;
+    const auto presence = NativeFileIdentity::probe(staged, &there);
+    if (!identity && presence == NativeFileIdentity::Presence::Absent)
+        return; // never created
+    if (presence == NativeFileIdentity::Presence::Present && identity && there.sameFile(*identity)
+        && QFile::remove(staged))
+        return;
+    _warn(tr("Post info: a temporary file could not be removed: %1").arg(staged));
+}
+
+//! In tests, the folder of @p path is moved away right before the publication
+//! (NGPOST_TEST_SWAP_PARENT_BEFORE_PUBLISH): "link" leaves a link to it in its
+//! place, anything else a new folder of the same name.
+void PostingJob::_postInfoParentSwapForTest(const QString &path)
+{
+#if defined(NGPOST_TESTING) && !defined(Q_OS_WIN)
+    if (!qEnvironmentVariableIsSet("NGPOST_TEST_SWAP_PARENT_BEFORE_PUBLISH"))
+        return;
+    const QString folder = atomicpublish::folderOf(path);
+    const QString moved = folder + QStringLiteral(".moved");
+    if (!QDir().rename(folder, moved))
+        return;
+    if (qgetenv("NGPOST_TEST_SWAP_PARENT_BEFORE_PUBLISH") == "link")
+        QFile::link(moved, folder); // the same folder, reached another way
+    else
+        QDir().mkpath(folder); // another folder, under the same name
+#else
+    Q_UNUSED(path)
+#endif
+}
+
+//! @p body in new file @p staged, readable by its owner only before a byte of
+//! it is written when it holds a secret, and made durable.
+bool PostingJob::_stagePostInfo(const QString &staged,
+                                const QString &body,
+                                bool secret,
+                                std::optional<NativeFileIdentity> *identity,
+                                QString *error) const
+{
+    QFile file(staged);
+    if (!file.open(QIODevice::WriteOnly | QIODevice::NewOnly)) {
+        *error = file.errorString();
+        return false;
+    }
+    *identity = NativeFileIdentity::of(staged);
+    if (!*identity) {
+        *error = tr("its temporary file cannot be identified");
+        return false;
+    }
+    // Owner only, its DACL too on Windows, before a byte of a secret is in it.
+    if (secret && !PathHelper::restrictToOwner(staged)) {
+        *error = tr("it would hold the archive password and its permissions cannot be "
+                    "restricted");
+        return false;
+    }
+    const QByteArray encoded = body.toUtf8(); // UTF-8, no BOM
+    if (file.write(encoded) != encoded.size() || !atomicpublish::syncFile(file)) {
+        *error = file.errorString();
+        return false;
+    }
+    return true;
 }
 
 //! Everything a generated file must never overwrite: the nzb, and every source
@@ -2218,7 +3793,9 @@ void PostingJob::_printStats() const
 {
     QString size = postSize();
 
-    int duration = static_cast<int>(_timeStart.elapsed() - _pauseDuration);
+    // The time its transfer lasted, as its speed: not the history's wait after.
+    int duration = static_cast<int>(_activeMsAtEnd >= 0 ? _activeMsAtEnd
+                                                        : _timeStart.elapsed() - _pauseDuration);
     double sec = duration / 1000.0;
 
     QString msgEnd("\n"), ts = QString("[%1] ").arg(timestamp());
@@ -2301,12 +3878,7 @@ bool PostingJob::startCompressFiles(const QString &cmdRar,
     if (archiveTmpFolder.isEmpty())
         return false;
 
-    _createExtProc();
-    connect(_extProc,
-            static_cast<void (QProcess::*)(int, QProcess::ExitStatus)>(&QProcess::finished),
-            this,
-            &PostingJob::onCompressionFinished,
-            Qt::QueuedConnection);
+    _prepareLegacyProcess(&PostingJob::onCompressionFinished);
 
     _use7z = false;
     if (_options.rarTool == QLatin1String("7zip")
@@ -2321,14 +3893,13 @@ bool PostingJob::startCompressFiles(const QString &cmdRar,
     }
 
     // 2.: create rar args (rar a -v50m -ed -ep1 -m0 -hp"$PASS" "$TMP_FOLDER/$RAR_NAME.rar" "${FILES[@]}")
-    //    QStringList args = {"a", "-idp", "-ep1", compressLevel, QString("%1/%2.rar").arg(archiveTmpFolder).arg(archiveName)};
     // Use QProcess::splitCommand so quoted values (paths, switches like -p"my key")
     // survive intact — plain split(' ') was breaking on any embedded space.
     QStringList args = QProcess::splitCommand(_rarArgs);
     if (!args.contains("a"))
         args.prepend("a");
-    if (!_use7z && !args.contains("-idp"))
-        args << "-idp";
+    if (_use7z)
+        askProgress(args); // rar prints it unless told -idp: no longer added
     if (!pass.isEmpty()) {
         if (_use7z) {
             if (!args.contains("-mhe=on"))
@@ -2377,8 +3948,8 @@ bool PostingJob::startCompressFiles(const QString &cmdRar,
 #endif
     args << QString("%1/%2.%3").arg(archiveTmpFolder, archiveName, _use7z ? "7z" : "rar");
 
-    if (_obfuscateFileName)
-        _obfuscateInputFileNames(tmpFolder, archiveName);
+    if (_obfuscateFileName && !_obfuscateBeforeCompression(tmpFolder, archiveName))
+        return false;
 
     bool hasDir = false;
     if (_files.size()
@@ -2391,7 +3962,7 @@ bool PostingJob::startCompressFiles(const QString &cmdRar,
 #endif
         if (fileInfo.isDir()) {
             hasDir = true;
-            if (_ngPost->removeRarRootFolder())
+            if (_options.removeRarRootFolder)
                 path += "/";
         }
         args << path;
@@ -2423,7 +3994,9 @@ bool PostingJob::startCompressFiles(const QString &cmdRar,
     else
         _log(QString("%1...\n").arg(tr("Compressing files")));
     _limitProcDisplay = false;
-    _extProcIsPar2 = false;
+    _toolStarts(false, args);
+    if (_queueRuntime)
+        return _startSupervisedTool(cmdRar, args);
     _extProc->start(cmdRar, args);
 
 #ifdef __DEBUG__
@@ -2433,9 +4006,10 @@ bool PostingJob::startCompressFiles(const QString &cmdRar,
     return true;
 }
 
-void PostingJob::onCompressionFinished(int exitCode)
+void PostingJob::onCompressionFinished(int exitCode, QProcess::ExitStatus exitStatus)
 {
-    if (_finishIfCanceled())
+    _settleToolOutput();
+    if (_preparationStopped || _finishIfCanceled())
         return;
     if (_ngPost->debugMode())
         _log(tr("=> rar exit code: %1\n").arg(exitCode));
@@ -2457,11 +4031,33 @@ void PostingJob::onCompressionFinished(int exitCode)
         _error(tr("Some source files are still under their obfuscated name; ngPost will try "
                   "again when the job ends. The post itself is unaffected."));
 
-    if (exitCode != 0) {
-        _error(tr("Error during compression: %1").arg(exitCode));
+    const bool failed = exitCode != 0 || exitStatus != QProcess::NormalExit;
+    if (_stepDriven) {
+        // The queue decides what comes next: PAR2, collection or a retry.
+        QString error;
+        if (_moveRecordFailed) {
+            // A source is back but the history does not hold it (lot C5.7):
+            // that comes first, the archive and the journal stay as they are.
+            error = queue::stepError(queue::kStepStoreFailed,
+                                     QStringLiteral("source move not recorded"));
+        } else if (failed) {
+            error = _withToolWords(tr("Error during compression: %1").arg(exitCode));
+            _error(error);
+            if (const QString full = _outOfSpaceError(); !full.isEmpty())
+                error = full; // told before its partial files go (review 66b.1)
+            _cleanCompressDir();
+        } else
+            _compressedThisRun = true;
+        _cleanExtProc();
+        _finishStep(queue::PrepStep::Compress, error.isEmpty(), error);
+        return;
+    }
+    if (failed) {
+        _error(_withToolWords(tr("Error during compression: %1").arg(exitCode)));
         _cleanCompressDir();
         _abortBeforeTransfer();
     } else {
+        _compressedThisRun = true;
         if (_doPar2) {
             disconnect(_extProc,
                        static_cast<void (QProcess::*)(int, QProcess::ExitStatus)>(
@@ -2495,10 +4091,10 @@ bool PostingJob::startGenPar2(const QString &tmpFolder, const QString &archiveNa
                                      (_par2Tool == par2::Tool::MultiPar),
                                      redundancy);
 
-    QString archiveTmpFolder = QString("%1/%2").arg(tmpFolder, archiveName);
+    QString archiveTmpFolder = _archiveFolder(tmpFolder, archiveName);
 
     // we've already compressed => we gen par2 for the files in the archive folder
-    if (_extProc) {
+    if (_compressedThisRun) {
         if (useParPar && (args.isEmpty() || args.last().trimmed() != "-o"))
             args << "-o";
         args << QString("%1/%2.par2").arg(archiveTmpFolder, archiveName);
@@ -2562,15 +4158,9 @@ bool PostingJob::startGenPar2(const QString &tmpFolder, const QString &archiveNa
         QString const createdFolder = _createArchiveFolder(tmpFolder, archiveName);
         if (createdFolder.isEmpty())
             return false;
-
-        _createExtProc();
     }
 
-    connect(_extProc,
-            static_cast<void (QProcess::*)(int, QProcess::ExitStatus)>(&QProcess::finished),
-            this,
-            &PostingJob::onGenPar2Finished,
-            Qt::QueuedConnection);
+    _prepareLegacyProcess(&PostingJob::onGenPar2Finished);
 
     if (_ngPost->debugMode() || !_postWidget)
         _log(QString("[%1] %2: %3 %4")
@@ -2581,16 +4171,19 @@ bool PostingJob::startGenPar2(const QString &tmpFolder, const QString &archiveNa
     else
         _log(QString("%1...\n").arg(tr("Generating par2")));
     _limitProcDisplay = true;
-    _extProcIsPar2 = true;
+    _toolStarts(true, args);
     _nbProcDisp = 0;
+    if (_queueRuntime)
+        return _startSupervisedTool(_par2Path, args);
     _extProc->start(_par2Path, args);
 
     return true;
 }
 
-void PostingJob::onGenPar2Finished(int exitCode)
+void PostingJob::onGenPar2Finished(int exitCode, QProcess::ExitStatus exitStatus)
 {
-    if (_finishIfCanceled())
+    _settleToolOutput();
+    if (_preparationStopped || _finishIfCanceled())
         return;
     if (_ngPost->debugMode())
         _log(tr("=> par2 exit code: %1\n").arg(exitCode));
@@ -2603,16 +4196,28 @@ void PostingJob::onGenPar2Finished(int exitCode)
     // recovery file as proof that parity generation actually succeeded.
     bool const wrote = !_compressDir
         || !_compressDir->entryList({ QStringLiteral("*.par2") }, QDir::Files).isEmpty();
-    if (exitCode != 0 || !wrote) {
-        if (exitCode != 0)
-            _error(tr("Error during par2 generation: %1").arg(exitCode));
-        else
-            _error(tr("The par2 tool ended without an error but wrote no par2 file, so nothing "
-                      "is posted. Its arguments are probably written for another tool: check "
-                      "them against PAR2_TOOL."));
+    const bool failed = exitCode != 0 || exitStatus != QProcess::NormalExit;
+    QString error;
+    if (failed)
+        error = _withToolWords(tr("Error during par2 generation: %1").arg(exitCode));
+    else if (!wrote)
+        error = tr("The par2 tool ended without an error but wrote no par2 file, so nothing "
+                   "is posted. Its arguments are probably written for another tool: check "
+                   "them against PAR2_TOOL.");
+    if (!error.isEmpty()) {
+        _error(error);
+        if (const QString full = _stepDriven && failed ? _outOfSpaceError() : QString();
+            !full.isEmpty())
+            error = full; // told before its partial files go (review 66b.1)
         _cleanCompressDir();
+    }
+    if (_stepDriven) {
+        _finishStep(queue::PrepStep::Par2, error.isEmpty(), error);
+        return;
+    }
+    if (!error.isEmpty())
         _abortBeforeTransfer();
-    } else {
+    else {
         _packed = true;
         if (this == _ngPost->_activeJob)
             _postFiles();
@@ -2643,27 +4248,659 @@ void PostingJob::_createExtProc()
             Qt::DirectConnection);
 }
 
+//! Historical jobs: their QProcess (created once, kept from rar to par2), its
+//! end handled by @p onEnd. A queue runtime has none: its tool runs
+//! supervised (_startSupervisedTool).
+void PostingJob::_prepareLegacyProcess(void (PostingJob::*onEnd)(int, QProcess::ExitStatus))
+{
+    _toolPercent = -1; // a new tool, in a queue runtime too: nothing said yet
+    _toolFormat = ProgressFormat::None;
+    _toolProgressOnErrors = false;
+    _toolCarry.clear();
+    _toolErrors.clear();
+    _toolOutput.clear();
+    _toolErrorsCut = false;
+    _toolOutputCut = false;
+    _toolArgs.clear();
+    _toolSaid.clear();
+    if (_queueRuntime)
+        return;
+    if (!_extProc)
+        _createExtProc();
+    connect(_extProc,
+            static_cast<void (QProcess::*)(int, QProcess::ExitStatus)>(&QProcess::finished),
+            this,
+            onEnd,
+            Qt::QueuedConnection);
+}
+
+QString PostingJob::_withToolWords(const QString &error) const
+{
+    return _toolSaid.isEmpty() ? error : QStringLiteral("%1 (%2)").arg(error, _toolSaid);
+}
+
+void PostingJob::_toolStarts(bool par2, const QStringList &args)
+{
+    _extProcIsPar2 = par2;
+    // A PAR2 tool takes no password: ParPar's -p16 is a slice count, never
+    // to be masked in what it prints (review 153.2).
+    _toolArgs = par2 ? QStringList() : args;
+    const QString tool = par2 ? par2ToolName(_par2Tool)
+                              : (_use7z ? QStringLiteral("7zip") : QStringLiteral("rar"));
+    std::tie(_toolFormat, _toolProgressOnErrors) = progressSource(tool, args);
+}
+
+void PostingJob::_noteProgress(const QByteArray &output, bool errorOutput)
+{
+    // Each tool prints its progress on one stream only, the one its arguments
+    // chose, in its own words: the other may name a "50% off.txt".
+    if (errorOutput != _toolProgressOnErrors)
+        return;
+    if (const int value = readProgress(_toolFormat, _toolCarry, output); value >= 0)
+        _toolPercent = value;
+}
+
+void PostingJob::_settleToolOutput()
+{
+    if (_toolErrors.isEmpty() && _toolOutput.isEmpty())
+        return; // told already, or nothing to tell
+    // Masked as a whole: a secret a read cut, or a line break inside, is
+    // masked all the same (review 151.2).
+    const bool parpar = _extProcIsPar2 && _par2Tool == par2::Tool::ParPar;
+    const QStringList errors = shownLines(_toolErrors, _toolArgs, parpar);
+    _toolSaid = lastWords(errors);
+    // ParPar writes its own output there, told in debug mode only.
+    if (!errors.isEmpty() && !parpar)
+        _error(errors.join(QLatin1Char('\n')));
+    else if (!errors.isEmpty() && _ngPost->debugMode())
+        _log(errors.join(QLatin1Char('\n')));
+    if (_ngPost->debugMode() && !_toolOutput.isEmpty())
+        _log(shownLines(_toolOutput, _toolArgs, parpar).join(QLatin1Char('\n')));
+    _toolErrors.clear();
+    _toolOutput.clear();
+    _toolErrorsCut = false;
+    _toolOutputCut = false;
+}
+
 void PostingJob::_cleanExtProc()
 {
     delete _extProc;
     _extProc = nullptr;
     _extProcIsPar2 = false;
+    _toolPercent = -1; // over: its last words stay for its failure message
     if (_ngPost->debugFull())
         _log(tr("External process deleted."));
 }
 
+// --- supervised tools (queue runtime, plan_queue.md lot C5.6) -------------------------
+
+bool PostingJob::settleSources()
+{
+    if (hasUnrestoredSources() || !_obfuscationStagingPath.isEmpty())
+        _restoreObfuscatedFileNames();
+    return !hasUnrestoredSources();
+}
+
+bool PostingJob::holdsUnprovenTool() const
+{
+    return !_toolStopProven();
+}
+
+bool PostingJob::_toolStopProven() const
+{
+    // Exited (macOS) says nothing of descendants; Unproven, nothing at all.
+    if (_toolEndedUnproven || _toolEndedExited)
+        return false;
+    if (!_tool || _tool->state() == ToolState::Idle)
+        return true;
+    // Never told to run, or its exec failed: nothing ran, whatever its
+    // supervisor could prove, once that supervisor is over.
+    if (!_toolAllowed || !_toolFailure.isEmpty())
+        return toolOver(_tool->state());
+    // It ran: proven by its supervisor, and that proof held by the history
+    // before anything depends on it.
+    return _tool->state() == ToolState::StoppedVerified && _toolEndRecorded;
+}
+
+bool PostingJob::preparedSetStopProven() const
+{
+    if (_context.setId.isEmpty())
+        return true; // nothing was prepared
+    PostHistoryService *history = _ngPost->historyService();
+    const auto set = history ? history->artifactSet(_context.setId)
+                             : std::optional<PostHistoryStore::ArtifactSetRecord>();
+    return set && PostHistoryStore::toolStopProven(*set);
+}
+
+bool PostingJob::_startSupervisedTool(const QString &program, const QStringList &args)
+{
+    // A tool runs only once how it is stopped is recorded with its set; its
+    // proof lives outside every archive folder, one file per launch.
+    PostHistoryService *history = _ngPost->historyService();
+    const QString proofDir = PathHelper::configDir() + QStringLiteral("/tool-proofs");
+    QString failure;
+    if (!history || _context.setId.isEmpty())
+        failure = tr("its supervision cannot be recorded in the history");
+    else if (!QDir().mkpath(proofDir))
+        failure = tr("the folder %1 cannot be created").arg(proofDir);
+    if (failure.isEmpty()) {
+        if (_tool)
+            _tool->deleteLater(); // over: the flags keep what it proved
+        _tool = new ExternalToolProcess(this);
+        _toolProgram = program;
+        _toolProof = QStringLiteral("%1/%2-%3.proof")
+                         .arg(proofDir,
+                              _context.setId,
+                              QUuid::createUuid().toString(QUuid::WithoutBraces));
+        _toolDurable.clear();
+        _toolFailure.clear();
+        _toolStoreFailed = false;
+        _toolAllowed = false;
+        _toolEndRecorded = false;
+        connect(_tool, &ExternalToolProcess::ready, this, &PostingJob::_onToolReady);
+        connect(_tool, &ExternalToolProcess::started, this, &PostingJob::_onToolStarted);
+        connect(_tool, &ExternalToolProcess::execFailed, this, [this](int error) {
+            _toolFailure = tr("Could not start external tool %1: %2")
+                               .arg(_toolProgram, qt_error_string(error));
+        });
+        connect(_tool, &ExternalToolProcess::standardOutput, this, &PostingJob::_onToolOutput);
+        connect(_tool, &ExternalToolProcess::standardError, this, &PostingJob::_onToolErrorOutput);
+        connect(_tool, &ExternalToolProcess::stopped, this, &PostingJob::_onToolStopped);
+        if (_tool->start(program, args, QString(), _toolProof))
+            return true;
+        failure = tr("its supervisor did not start");
+    }
+    _error(tr("Could not start external tool %1: %2").arg(program, failure));
+    // Nothing ran: the names go back and the folder goes, as after any failed start.
+    if (!_restoreObfuscatedFileNames())
+        _error(tr("Some source files are still under their obfuscated name; ngPost will try "
+                  "again when the job ends."));
+    _cleanCompressDir();
+    return false;
+}
+
+bool PostingJob::_recordToolState(const QString &state, const QString &capability)
+{
+    PostHistoryService *history = _ngPost->historyService();
+    QString err = QStringLiteral("no history");
+    if (history
+        && history->recordToolSupervision(_context.postId,
+                                          _context.runId,
+                                          _context.setId,
+                                          capability,
+                                          state,
+                                          _tool->identityJson(),
+                                          &err)) {
+        _toolDurable = state;
+        return true;
+    }
+    _toolStoreFailed = true;
+    _error(tr("History database error: %1").arg(err));
+    return false;
+}
+
+void PostingJob::_onToolReady(const QString &capability, const QString & /*identityJson*/)
+{
+    if (_preparationStopped || _cancelRequested)
+        return; // its stop is asked already: it never runs
+    // Durable first: a tool whose supervision is not recorded never runs.
+    if (!_recordToolState(QStringLiteral("starting"), capability)) {
+        _tool->stop();
+        return;
+    }
+    _toolAllowed = true;
+    _tool->allowExecution();
+}
+
+void PostingJob::_onToolStarted()
+{
+    if (_toolDurable == QLatin1String("starting") && !_recordToolState(QStringLiteral("running")))
+        _stopSupervisedTool();
+}
+
+void PostingJob::_stopSupervisedTool()
+{
+    if (!_tool || toolOver(_tool->state()) || _tool->state() == ToolState::Quiescing)
+        return; // over, or its stop under way: the same answer will come
+    // "quiescing" is only recorded once "running" is; its failure is no
+    // reason to keep the tool running.
+    if (_toolDurable == QLatin1String("running"))
+        _recordToolState(QStringLiteral("quiescing"));
+    _tool->stop();
+}
+
+void PostingJob::_onToolStopped()
+{
+    _settleToolOutput(); // before any end of it is told
+    const ToolState state = _tool->state();
+    const bool ranNothing = !_toolAllowed || !_toolFailure.isEmpty();
+    const bool unproven = state == ToolState::Unproven && !ranNothing;
+    const bool exited = state == ToolState::Exited && !ranNothing;
+    // Sticky: the guards of an earlier tool of this job stay.
+    _toolEndedUnproven = _toolEndedUnproven || unproven;
+    _toolEndedExited = _toolEndedExited || exited;
+    // Its end is durable before anything depends on it (_toolStopProven()).
+    // The proof goes once the history holds the stop; otherwise it stays for
+    // the recovery.
+    if (!_toolDurable.isEmpty()) {
+        const QString end = state == ToolState::StoppedVerified ? QStringLiteral("stopped_verified")
+            : exited                                            ? QStringLiteral("exited")
+                                                                : QStringLiteral("unproven");
+        _toolEndRecorded = _recordToolState(end);
+        if (_toolEndRecorded && state == ToolState::StoppedVerified)
+            QFile::remove(_toolProof);
+    }
+    if (_preparationStopped) {
+        _answerQuiesce();
+        return;
+    }
+    if (_finishIfCanceled())
+        return;
+    const queue::PrepStep step = _extProcIsPar2 ? queue::PrepStep::Par2 : queue::PrepStep::Compress;
+    if (unproven) {
+        const QString error = tr("ngPost could not make sure that %1 and everything it started "
+                                 "stopped: its files and the source names are left as they are.")
+                                  .arg(_toolProgram);
+        _error(error);
+        _failToolStep(step, queue::stepError(queue::kStepToolUnproven, error));
+        return;
+    }
+    QString failure = _toolFailure;
+    if (_toolStoreFailed)
+        failure = queue::stepError(
+            queue::kStepStoreFailed,
+            tr("the supervision of %1 could not be recorded").arg(_toolProgram));
+    if (!failure.isEmpty()) {
+        if (!_toolStoreFailed)
+            _error(failure);
+        if (!_restoreObfuscatedFileNames())
+            _error(tr("Some source files are still under their obfuscated name; ngPost will try "
+                      "again when the job ends."));
+        _cleanCompressDir();
+        _failToolStep(step, failure);
+        return;
+    }
+    // The business criteria of the historical end; what they would delete or
+    // rename back goes through the guards of an unproven or exited tool.
+    if (step == queue::PrepStep::Par2)
+        onGenPar2Finished(_tool->toolStatus(), QProcess::NormalExit);
+    else
+        onCompressionFinished(_tool->toolStatus(), QProcess::NormalExit);
+}
+
+void PostingJob::_failToolStep(queue::PrepStep step, const QString &error)
+{
+    if (_stepDriven)
+        _finishStep(step, false, error);
+    else
+        _abortBeforeTransfer();
+}
+
+//! A queued post's set whose folder is gone, proven absent, its sources
+//! settled: discarded, and its folder's reservation let go (lot C5.9e). A
+//! folder still there (staging left, keepRar) keeps both.
+void PostingJob::_discardSetIfGone()
+{
+    if (!_workspace || _context.setId.isEmpty() || !_unsettledMoves.isEmpty()
+        || NativeFileIdentity::probe(_workspace->setDir) != NativeFileIdentity::Presence::Absent)
+        return;
+    QString err;
+    if (_historyPostId && _ngPost->historyService()
+        && !_ngPost->historyService()->discardArtifactSet(_historyPostId, _context.setId, &err))
+        _log(tr("The temporary files of %1 are gone, but the history still holds their "
+                "folder: %2")
+                 .arg(_nzbName, err));
+}
+
 void PostingJob::_cleanCompressDir()
 {
-    if (!_compressDir)
+    // Nothing is deleted while a source move is not recorded: its record
+    // comes first (lot C5.7).
+    if (!_compressDir || _moveRecordFailed)
         return;
+    // A queue runtime deletes only its own set, proven by its marker (lot
+    // C5.8); keepRar retains it. Without its workspace, nothing at all.
+    if (_queueRuntime) {
+        if (!_toolStopProven()) {
+            noticeArtifactsKept();
+            return;
+        }
+        QString err;
+        if (_workspace && !_workspace->removeArchives(_context.setId, _markerJson, _keepRar, &err)
+            && !_keepRar)
+            _log(tr("The temporary files of %1 are kept: %2").arg(_nzbName, err));
+        else if (_workspace)
+            _discardSetIfGone();
+        return;
+    }
+    if (!_toolStopProven()) {
+        _log(tr("The temporary files of %1 are kept: their tool may still write in them.")
+                 .arg(_nzbName));
+        return;
+    }
     if (!_keepRar)
         _compressDir->removeRecursively();
     if (_ngPost->debugMode())
         _log(tr("Compressed files deleted."));
 }
 
+//! What the tools wrote, durable before it is recorded as verified (lot
+//! C5.12): each file of the set's folder, then the folder itself, so that no
+//! manifest outlives the contents it describes. A file gone since it was
+//! listed is never created again; nothing is written. Windows asks for write
+//! access to flush a file, POSIX for none. Test builds only:
+//! NGPOST_TEST_FAIL_PREPARED_SYNC, and NGPOST_TEST_REMOVE_BEFORE_SYNC (the name
+//! of a file removed once listed).
+bool PostingJob::_syncPreparedFiles(QString *failure)
+{
+    const QString archives = _compressDir ? _compressDir->absolutePath() : QString();
+    bool durable = true;
+#ifdef NGPOST_TESTING
+    durable = !qEnvironmentVariableIsSet("NGPOST_TEST_FAIL_PREPARED_SYNC");
+    const QString removedForTest = qEnvironmentVariable("NGPOST_TEST_REMOVE_BEFORE_SYNC");
+#endif
+    for (const QFileInfo &file : std::as_const(_files)) {
+        const QString path = file.absoluteFilePath();
+        if (!durable || archives.isEmpty() || !path.startsWith(archives + QLatin1Char('/')))
+            continue; // a source a PAR2 alone posts is not ours to write
+#ifdef NGPOST_TESTING
+        if (!removedForTest.isEmpty() && file.fileName() == removedForTest)
+            QFile::remove(path);
+#endif
+        QFile prepared(path);
+#ifdef Q_OS_WIN
+        const QIODevice::OpenMode mode = QIODevice::ReadWrite | QIODevice::ExistingOnly;
+#else
+        const QIODevice::OpenMode mode = QIODevice::ReadOnly | QIODevice::ExistingOnly;
+#endif
+        durable = prepared.open(mode) && atomicpublish::syncFile(prepared);
+    }
+    if (durable && !archives.isEmpty())
+        durable = noreplace::syncDirectory(archives);
+    if (!durable) {
+        *failure = tr("The prepared files of %1 could not be made durable: nothing is posted.")
+                       .arg(_nzbName);
+        _error(*failure);
+    }
+    return durable;
+}
+
+//! Queue runtime (lot C5.8): the explicit list of what the preparation made,
+//! in publication order, each file with its role, identity and groups, checked
+//! against what was asked, then recorded: the set becomes verified.
+bool PostingJob::_recordPreparedSet(QString *failure)
+{
+    const QString archives = _compressDir ? _compressDir->absolutePath() : QString();
+    // The sources admitted with the post, whatever the job keeps of them.
+    QSet<QString> originals;
+    for (const QFileInfo &file : std::as_const(_options.files))
+        originals << file.absoluteFilePath();
+    const int nfoAsked = _nfoCopiesAsked; // every copy attempted must be there
+    // The volumes the tools are asked for, and nothing else (lot C5.8).
+    const QString name = QRegularExpression::escape(_rarName);
+    const QRegularExpression volume(
+        QStringLiteral("^%1(\\.part\\d+)?\\.rar$|^%1\\.r\\d{2,}$|^%1\\.7z(\\.\\d{3,})?$").arg(name),
+        QRegularExpression::CaseInsensitiveOption);
+    const QRegularExpression parity(QStringLiteral("^%1(\\..+)?\\.par2$").arg(name),
+                                    QRegularExpression::CaseInsensitiveOption);
+    QList<PostHistoryStore::ArtifactRecord> records;
+    int archiveCount = 0;
+    int par2Count = 0;
+    int nfoCount = 0;
+    const qsizetype nbGroups = _grpList.size();
+    for (const QFileInfo &file : std::as_const(_files)) {
+        const QString path = file.absoluteFilePath();
+        NativeFileIdentity identity;
+        if (NativeFileIdentity::probe(path, &identity) != NativeFileIdentity::Presence::Present
+            || identity.directory || identity.link) {
+            *failure = tr("The prepared file %1 is missing or is not a regular file: nothing is "
+                          "posted.")
+                           .arg(path);
+            _error(*failure);
+            return false;
+        }
+        PostHistoryStore::ArtifactRecord record;
+        record.sequence = static_cast<int>(records.size());
+        record.path = path;
+        record.size = identity.size;
+        record.mtime = QString::number(identity.mtimeMs);
+        record.identityJson = identity.toJson();
+        record.publish = true;
+        const bool inside = !archives.isEmpty() && path.startsWith(archives + QLatin1Char('/'));
+        if (_copiedNfoPaths.contains(path)) {
+            record.role = QStringLiteral("nfo");
+            ++nfoCount;
+        } else if (inside && parity.match(file.fileName()).hasMatch()) {
+            record.role = QStringLiteral("par2");
+            ++par2Count;
+        } else if (inside && _doCompress && volume.match(file.fileName()).hasMatch()) {
+            record.role = QStringLiteral("archive");
+            ++archiveCount;
+        } else if (!inside && !_doCompress && originals.contains(path)) {
+            record.role = QStringLiteral("source"); // an original a PAR2 alone posts
+        } else {
+            *failure = tr("%1 is not one of the files this preparation made: nothing is posted.")
+                           .arg(path);
+            _error(*failure);
+            return false;
+        }
+        // Drawn once, here: the transfer posts each file to these groups.
+        record.groups = (_obfuscateArticles && _options.groupPolicyPerFile && nbGroups > 1
+                             ? QStringList(_grpList.at(
+                                   static_cast<qsizetype>(QRandomGenerator::global()->bounded(
+                                       static_cast<int>(nbGroups)))))
+                             : QStringList(_grpList))
+                            .join(QLatin1Char(','));
+        records << record;
+    }
+    if ((_doCompress && archiveCount == 0) || (_doPar2 && par2Count == 0) || nfoCount < nfoAsked) {
+        *failure = tr("The preparation of %1 did not make every file it should have (archives, "
+                      "PAR2 or NFO): nothing is posted.")
+                       .arg(_nzbName);
+        _error(*failure);
+        return false;
+    }
+    PostHistoryService *history = _ngPost->historyService();
+    QString err = QStringLiteral("no history");
+    if (!history
+        || !history->recordPreparedArtifacts(_context.postId,
+                                             _context.runId,
+                                             _context.setId,
+                                             records,
+                                             &err)) {
+        _error(tr("History database error: %1").arg(err));
+        *failure = queue::stepError(queue::kStepStoreFailed, err);
+        return false;
+    }
+    _freezeGroups(records);
+    return true;
+}
+
+void PostingJob::_freezeGroups(const QList<PostHistoryStore::ArtifactRecord> &artifacts)
+{
+    _frozenGroups.clear();
+    for (const PostHistoryStore::ArtifactRecord &artifact : artifacts)
+        if (artifact.publish && !artifact.groups.isEmpty())
+            _frozenGroups.insert(artifact.path, artifact.groups.split(QLatin1Char(',')));
+}
+
+PreparedManifest PostingJob::manifestOf(const PostHistoryStore::ArtifactSetRecord &set)
+{
+    PreparedManifest manifest;
+    manifest.dir = set.plan.archiveDir;
+    QList<PostHistoryStore::ArtifactRecord> artifacts = set.artifacts;
+    std::sort(artifacts.begin(), artifacts.end(), [](const auto &a, const auto &b) {
+        return a.sequence < b.sequence;
+    });
+    for (const PostHistoryStore::ArtifactRecord &artifact : std::as_const(artifacts)) {
+        if (!artifact.publish)
+            continue;
+        manifest.files << artifact.path;
+        if (artifact.role == QLatin1String("nfo"))
+            manifest.copiedNfos << artifact.path;
+        manifest.compressed = manifest.compressed || artifact.role == QLatin1String("archive");
+        manifest.par2 = manifest.par2 || artifact.role == QLatin1String("par2");
+    }
+    manifest.bytes = set.bytes;
+    return manifest;
+}
+
+//! A queued resume posts only from a manifest the history holds whole (lot
+//! C6.4); the history unreadable, nothing starts and the post waits for it.
+bool PostingJob::_resumeManifestIntact()
+{
+    if (!_activationRefused.isEmpty()) {
+        _activationStoreFailed = true;
+        _error(tr("History database error: %1").arg(_activationRefused));
+        return false;
+    }
+    if (!_queueRuntime || !_resumeFromHistory)
+        return true;
+    PostHistoryService *history = _ngPost->historyService();
+    QString err;
+    const auto intact = history ? history->manifestIntact(_context.postId, &err)
+                                : std::optional<bool>();
+    if (!intact) {
+        _activationStoreFailed = true;
+        _error(tr("History database error: %1")
+                   .arg(err.isEmpty() ? QStringLiteral("no history") : err));
+        return false;
+    }
+    if (!*intact) {
+        _error(
+            tr("The history no longer holds every file of %1: nothing is posted.").arg(_nzbName));
+        _abortBeforeTransfer(_resumeFromHistory);
+        return false;
+    }
+    return true;
+}
+
+//! Queue runtime activated on a prepared set (lot C5.8): its durable manifest
+//! only, never a scan, checked in full; any doubt and nothing is posted.
+PreparedManifest PostingJob::_loadPreparedSet(QString *failure)
+{
+    PostHistoryService *history = _ngPost->historyService();
+    QString err;
+    const auto set = history ? history->artifactSet(_context.setId, &err)
+                             : std::optional<PostHistoryStore::ArtifactSetRecord>();
+    auto refuse = [failure](const QString &why) {
+        *failure = queue::stepError(queue::kPreparedFilesChanged, why);
+        return PreparedManifest();
+    };
+    if (!set && history && err.isEmpty())
+        return refuse(QStringLiteral("no such set")); // read, and not there
+    if (!set) {
+        _activationStoreFailed = true;
+        *failure = queue::stepError(queue::kStepStoreFailed,
+                                    err.isEmpty() ? QStringLiteral("no history") : err);
+        return {};
+    }
+    if (!_context.setCurrent)
+        return refuse(QStringLiteral("no longer the set of its post"));
+    // A resume checks only the files it still posts from (lot C6.4): one
+    // already posted in full may be gone, its proofs and places stay.
+    const auto needed = _resumeFromHistory
+        ? std::function<bool(const QString &)>([this](const QString &path) {
+        return _resumeFileStatesByPath.contains(QFileInfo(path).absoluteFilePath());
+    })
+        : std::function<bool(const QString &)>();
+    const QString why = preparedset::refusal(*set, _context.postId, needed);
+    if (!why.isEmpty())
+        return refuse(why);
+    if (!_loadWorkspace(&*set) || !_workspace)
+        return refuse(QStringLiteral("its folder is no longer provably its own"));
+    _freezeGroups(set->artifacts);
+    return manifestOf(*set);
+}
+
+QString PostingJob::_archiveFolder(const QString &tmpFolder, const QString &archiveName) const
+{
+    return _workspace ? _workspace->archiveDir : QString("%1/%2").arg(tmpFolder, archiveName);
+}
+
+//! Queue runtime (lot C5.8): the folder of its set, in that order: its places
+//! recorded, the folders created, the identity of its marker recorded. Any
+//! failure stops there; what was created is kept (nothing proves it ours).
+bool PostingJob::_openWorkspace()
+{
+    if (!_queueRuntime || _workspace)
+        return true;
+    PostHistoryService *history = _ngPost->historyService();
+    QString err;
+    const auto plan = PreparationWorkspace::plan(_context.setRoot,
+                                                 _context.postId,
+                                                 _context.setGeneration,
+                                                 &err);
+    if (!plan || !history || _context.setId.isEmpty()) {
+        _stepFailure = tr("No temporary folder can be used for %1: %2")
+                           .arg(_nzbName, err.isEmpty() ? QStringLiteral("no set") : err);
+        _error(_stepFailure);
+        return false;
+    }
+    const PostHistoryStore::ArtifactSetPlan places{ _context.setId,
+                                                    _context.postId,
+                                                    _context.runId,
+                                                    _context.setGeneration,
+                                                    _context.setRecipeRevision,
+                                                    plan->root,
+                                                    plan->archiveDir,
+                                                    plan->stagingDir };
+    if (!history->createArtifactSet(places, &err)) {
+        _error(tr("History database error: %1").arg(err));
+        _stepFailure = queue::stepError(queue::kStepStoreFailed, err);
+        return false;
+    }
+    NativeFileIdentity marker;
+    if (!plan->create(_context.setId, &marker, &err)) {
+        _stepFailure = tr("Couldn't create the temporary folder '%1': %2").arg(plan->setDir, err);
+        _error(_stepFailure);
+        return false;
+    }
+    if (!history->recordArtifactMarker(_context.postId,
+                                       _context.runId,
+                                       _context.setId,
+                                       marker.toJson(),
+                                       &err)) {
+        _error(tr("History database error: %1").arg(err));
+        _stepFailure = queue::stepError(queue::kStepStoreFailed, err);
+        return false;
+    }
+    _workspace = *plan;
+    _markerJson = marker.toJson();
+    _tmpPath = plan->root;
+    return true;
+}
+
+//! Queue runtime activated on a prepared set (lot C5.8): its folder and marker
+//! as the history holds them, so that its cleanup stays the set's own.
+bool PostingJob::_loadWorkspace(const PostHistoryStore::ArtifactSetRecord *known)
+{
+    if (!_queueRuntime || _workspace || _context.setId.isEmpty())
+        return _workspace.has_value();
+    // The record just read when there is one: never a second read whose
+    // failure would look like a folder that changed.
+    PostHistoryService *history = _ngPost->historyService();
+    const auto set = known ? std::optional<PostHistoryStore::ArtifactSetRecord>(*known)
+        : history          ? history->artifactSet(_context.setId)
+                           : std::optional<PostHistoryStore::ArtifactSetRecord>();
+    const auto plan = set
+        ? PreparationWorkspace::plan(set->plan.root, _context.postId, set->plan.generation)
+        : std::nullopt;
+    if (!plan || set->markerIdentityJson.isEmpty() || plan->archiveDir != set->plan.archiveDir)
+        return false;
+    _workspace = *plan;
+    _markerJson = set->markerIdentityJson;
+    return true;
+}
+
 QString PostingJob::_createArchiveFolder(const QString &tmpFolder, const QString &archiveName)
 {
+    if (_workspace) {
+        // Created with its set: the tools write there and nowhere else.
+        delete _compressDir;
+        _compressDir = new QDir(_workspace->archiveDir);
+        return _workspace->archiveDir;
+    }
     QString archiveTmpFolder = QString("%1/%2").arg(tmpFolder).arg(archiveName);
     _compressDir = new QDir(archiveTmpFolder);
     if (_compressDir->exists()) {
@@ -2688,23 +4925,35 @@ void PostingJob::onExtProcError(QProcess::ProcessError error)
 {
     // FailedToStart does not emit finished(): a missing interpreter or shared
     // library must terminate this job, rather than leaving it packing forever.
-    if (error != QProcess::FailedToStart || !_extProc)
+    if (error != QProcess::FailedToStart || !_extProc || _preparationStopped)
         return;
-    _error(tr("Could not start external tool %1: %2")
-               .arg(_extProc->program(), _extProc->errorString()));
+    const QString message = tr("Could not start external tool %1: %2")
+                                .arg(_extProc->program(), _extProc->errorString());
+    _error(message);
     if (!_restoreObfuscatedFileNames())
         _error(tr("Some source files are still under their obfuscated name; ngPost will try "
                   "again when the job ends."));
+    const bool par2 = _extProcIsPar2;
     _cleanExtProc();
     if (_compressDir)
         _cleanCompressDir();
+    if (_stepDriven) {
+        _finishStep(par2 ? queue::PrepStep::Par2 : queue::PrepStep::Compress, false, message);
+        return;
+    }
     _abortBeforeTransfer();
 }
 
 void PostingJob::onExtProcReadyReadStandardOutput()
 {
-    if (_ngPost->debugMode())
-        _log(_extProc->readAllStandardOutput(), false);
+    _onToolOutput(_extProc->readAllStandardOutput());
+}
+
+void PostingJob::_onToolOutput(const QByteArray &output)
+{
+    _noteProgress(output, false);
+    if (_ngPost->debugMode()) // told masked once it ends: it may repeat a password
+        keepEnd(_toolOutput, _toolOutputCut, output);
     else if (_isActiveJob) {
         if (!_limitProcDisplay || ++_nbProcDisp % 42 == 0)
             _log("*", false);
@@ -2713,19 +4962,17 @@ void PostingJob::onExtProcReadyReadStandardOutput()
 
 void PostingJob::onExtProcReadyReadStandardError()
 {
-    const QByteArray output = _extProc->readAllStandardError();
+    _onToolErrorOutput(_extProc->readAllStandardError());
+}
 
-    if (_extProcIsPar2 && (_par2Tool == par2::Tool::ParPar)) {
-        if (_ngPost->debugMode())
-            _log(QString::fromLocal8Bit(output), false);
-        else if (_isActiveJob) {
-            if (!_limitProcDisplay || ++_nbProcDisp % 42 == 0)
-                _log("*", false);
-        }
-        return;
-    }
-
-    _error(QString::fromLocal8Bit(output));
+void PostingJob::_onToolErrorOutput(const QByteArray &output)
+{
+    _noteProgress(output, true);                  // where its arguments may send its progress
+    keepEnd(_toolErrors, _toolErrorsCut, output); // told masked once it ends: a password?
+    const bool parpar = _extProcIsPar2 && (_par2Tool == par2::Tool::ParPar);
+    if (parpar && !_ngPost->debugMode() && _isActiveJob
+        && (!_limitProcDisplay || ++_nbProcDisp % 42 == 0))
+        _log("*", false);
 }
 
 bool PostingJob::_checkTmpFolder() const

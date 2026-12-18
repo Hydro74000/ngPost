@@ -97,7 +97,7 @@ TRANSLATIONS = $$PWD/lang/ngPost_en.ts $$PWD/lang/ngPost_fr.ts $$PWD/lang/ngPost
 
 win32: {
     # ws2_32 is needed by the Windows VPN bind helper.
-    LIBS += -luser32 -ladvapi32 -lws2_32
+    LIBS += -luser32 -ladvapi32 -lws2_32 -lshell32
 }
 
 CONFIG(debug, debug|release) :{
@@ -129,15 +129,36 @@ SOURCES += \
         $$PWD/FoldersMonitorForNewFiles.cpp \
         $$PWD/history/NzbHistoryRegenerator.cpp \
         $$PWD/history/PostHistoryService.cpp \
+        $$PWD/history/NzbSecret.cpp \
+        $$PWD/history/OrphanClaims.cpp \
+        $$PWD/history/QueueReconstruction.cpp \
+        $$PWD/history/HistoryQueueStore.cpp \
         $$PWD/history/PostHistoryStore.cpp \
+        $$PWD/history/PostHistoryStoreQueue.cpp \
+        $$PWD/history/PostHistoryStorePreparation.cpp \
+        $$PWD/history/PostHistoryStorePaths.cpp \
+        $$PWD/tools/PreparationWorkspace.cpp \
+        $$PWD/tools/ExternalToolProcess.cpp \
+        $$PWD/tools/ToolSupervisor.cpp \
+        $$PWD/tools/SourceMoves.cpp \
+        $$PWD/tools/ToolProofs.cpp \
+        $$PWD/tools/PreparationRecovery.cpp \
+        $$PWD/tools/PreparedSet.cpp \
+        $$PWD/utils/NativeFileIdentity.cpp \
+        $$PWD/utils/NoReplaceRename.cpp \
+        $$PWD/utils/AtomicPublish.cpp \
+        $$PWD/utils/PathKey.cpp \
+        $$PWD/history/ServiceQueueStore.cpp \
         $$PWD/history/ResumePlanner.cpp \
         $$PWD/NgPost.cpp \
+        $$PWD/NgPostQueue.cpp \
         $$PWD/NntpCheckCon.cpp \
         $$PWD/NntpConnection.cpp \
         $$PWD/NzbCheck.cpp \
         $$PWD/PostCmdRunner.cpp \
         $$PWD/Poster.cpp \
         $$PWD/PostingJob.cpp \
+        $$PWD/PostingJobExecutor.cpp \
         $$PWD/par2/Par2Settings.cpp \
         $$PWD/tools/ExternalToolResolver.cpp \
         $$PWD/nntp/Nntp.cpp \
@@ -162,13 +183,31 @@ SOURCES += \
         $$PWD/vpn/WireGuardConfigPolicy.cpp \
         $$PWD/vpn/WireGuardBackend.cpp
 
+include($$PWD/queue/queue.pri)
+
 HEADERS += \
     $$PWD/ArticleBuilder.h \
     $$PWD/FileUploader.h \
     $$PWD/FoldersMonitorForNewFiles.h \
     $$PWD/history/NzbHistoryRegenerator.h \
     $$PWD/history/PostHistoryService.h \
+    $$PWD/history/NzbSecret.h \
+    $$PWD/history/OrphanClaims.h \
+    $$PWD/history/QueueReconstruction.h \
+    $$PWD/history/HistoryQueueStore.h \
     $$PWD/history/PostHistoryStore.h \
+    $$PWD/history/PostHistorySql.h \
+    $$PWD/tools/PreparationWorkspace.h \
+    $$PWD/tools/ExternalToolProcess.h \
+    $$PWD/tools/ToolSupervisor.h \
+    $$PWD/tools/SourceMoves.h \
+    $$PWD/tools/ToolProofs.h \
+    $$PWD/tools/PreparationRecovery.h \
+    $$PWD/tools/PreparedSet.h \
+    $$PWD/utils/NativeFileIdentity.h \
+    $$PWD/utils/NoReplaceRename.h \
+    $$PWD/utils/AtomicPublish.h \
+    $$PWD/utils/PathKey.h \
     $$PWD/history/ResumePlanner.h \
     $$PWD/NgPost.h \
     $$PWD/tools/ExternalToolResolver.h \
@@ -178,6 +217,8 @@ HEADERS += \
     $$PWD/PostCmdRunner.h \
     $$PWD/Poster.h \
     $$PWD/PostingJob.h \
+    $$PWD/PostingJobExecution.h \
+    $$PWD/PostingJobExecutor.h \
     $$PWD/nntp/Nntp.h \
     $$PWD/nntp/NntpArticle.h \
     $$PWD/nntp/NntpFile.h \
@@ -233,6 +274,12 @@ SOURCES += \
     $$PWD/hmi/SignedListWidget.cpp \
     $$PWD/hmi/StartupTabBar.cpp \
     $$PWD/hmi/MainWindow.cpp \
+    $$PWD/hmi/ForeignQueuesView.cpp \
+    $$PWD/hmi/MainWindowQueue.cpp \
+    $$PWD/hmi/QueueIcons.cpp \
+    $$PWD/hmi/QueueItemDelegate.cpp \
+    $$PWD/hmi/QueuePanel.cpp \
+    $$PWD/hmi/QueueTableModel.cpp \
     $$PWD/hmi/VpnProfileEditDialog.cpp \
     $$PWD/hmi/VpnSettingsDialog.cpp
 
@@ -248,7 +295,12 @@ HEADERS += \
     $$PWD/hmi/PostingWidget.h \
     $$PWD/hmi/SignedListWidget.h \
     $$PWD/hmi/StartupTabBar.h \
+    $$PWD/hmi/ForeignQueuesView.h \
     $$PWD/hmi/MainWindow.h \
+    $$PWD/hmi/QueueIcons.h \
+    $$PWD/hmi/QueueItemDelegate.h \
+    $$PWD/hmi/QueuePanel.h \
+    $$PWD/hmi/QueueTableModel.h \
     $$PWD/hmi/VpnProfileEditDialog.h \
     $$PWD/hmi/VpnSettingsDialog.h \
     $$PWD/hmi/WrappedLabels.h

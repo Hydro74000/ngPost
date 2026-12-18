@@ -7,12 +7,23 @@
 
 #include <QCoreApplication>
 #include <QDir>
+
+#include <utility>
 #include <QFile>
 #include <QProcess>
 #include <QSaveFile>
 #include <QTimer>
 
 #include <limits>
+
+#if defined(Q_OS_WIN)
+#ifndef NOMINMAX
+#define NOMINMAX // std::numeric_limits<>::max() below
+#endif
+#include <windows.h>
+#elif defined(Q_OS_UNIX)
+#include <unistd.h>
+#endif
 
 namespace
 {
@@ -84,22 +95,32 @@ PostCmdRunner::~PostCmdRunner() { cancelAll(); }
 
 void PostCmdRunner::setSettings(Settings const &settings) { _settings = settings; }
 
-void PostCmdRunner::enqueue(PostInfoData const &data,
-                            QStringList const  &commands,
-                            QUrl const         &uploadUrl)
+quint64 PostCmdRunner::enqueue(PostInfoData const &data,
+                               QStringList const &commands,
+                               QUrl const &uploadUrl,
+                               QString const &runId)
 {
-    if (commands.isEmpty() && uploadUrl.isEmpty())
-        return;
+    if (commands.isEmpty() && uploadUrl.isEmpty()) {
+        // Nothing to run: said all the same, once, after the caller returned.
+        const qint64 postId = data.historyPostId;
+        QMetaObject::invokeMethod(this, [this, postId, runId] {
+            emit taskFinished(postId, runId, 0, true);
+        }, Qt::QueuedConnection);
+        return 0;
+    }
 
     Task task;
     task.data      = data; // a copy: the job is deleted well before we are done
     task.commands  = commands;
     task.uploadUrl = uploadUrl;
     task.settings  = _settings;
+    task.runId = runId;
+    task.id = ++_lastTaskId;
     _queue.enqueue(task);
 
     if (!_hasCurrent)
         _startNextTask();
+    return task.id;
 }
 
 bool PostCmdRunner::isIdle() const { return !_hasCurrent && _queue.isEmpty(); }
@@ -110,7 +131,8 @@ void PostCmdRunner::cancelAll()
         return;
 
     _canceled = true;
-    _queue.clear();
+    // Each task dropped is reported, so that its post lets go of what it held.
+    const QQueue<Task> dropped = std::exchange(_queue, {});
     _timer->stop();
 
     if (_process) {
@@ -130,8 +152,11 @@ void PostCmdRunner::cancelAll()
         if (!_current.jsonPath.isEmpty())
             QFile::remove(_current.jsonPath);
         _hasCurrent = false;
-        _current    = Task();
+        const Task current = std::exchange(_current, Task());
+        emit taskFinished(current.data.historyPostId, current.runId, current.id, false);
     }
+    for (const Task &task : dropped)
+        emit taskFinished(task.data.historyPostId, task.runId, task.id, false);
     _canceled = false;
     emit idle();
 }
@@ -174,6 +199,7 @@ void PostCmdRunner::_startUpload()
     _uploader = new FileUploader(_netMgr, _current.data.nzbPath);
     connect(_uploader, &FileUploader::error, this, [this](QString const &msg) {
         // Same reporting as before: an upload failure marks the run in error.
+        _current.failed = true;
         emit error(msg);
     });
     connect(_uploader, &FileUploader::log, this, [this](QString const &msg, bool) {
@@ -201,8 +227,10 @@ void PostCmdRunner::_finishUpload(QString const &errorMsg)
         _uploader->deleteLater();
         _uploader = nullptr;
     }
-    if (!errorMsg.isEmpty())
+    if (!errorMsg.isEmpty()) {
+        _current.failed = true; // a timed out upload did not deliver the nzb
         emit error(errorMsg);
+    }
 
     if (_canceled)
         return;
@@ -240,6 +268,16 @@ void PostCmdRunner::_runNextCommand()
     PostInfoTemplate::applyEnvironment(env, _current.data, _current.settings.exposeSecrets);
     _process->setProcessEnvironment(env);
     _process->setProcessChannelMode(QProcess::SeparateChannels);
+    // Out of reach of what stops ngPost (plan_queue.md lot C5.6): Ctrl+C in a
+    // terminal, a signal to the process group, Ctrl+Break on its console. A
+    // graceful exit waits for the command; only cancelAll() ends it early.
+#if defined(Q_OS_WIN)
+    _process->setCreateProcessArgumentsModifier([](QProcess::CreateProcessArguments *args) {
+        args->flags |= CREATE_NEW_PROCESS_GROUP | CREATE_NO_WINDOW;
+    });
+#elif defined(Q_OS_UNIX)
+    _process->setChildProcessModifier([] { ::setsid(); });
+#endif
 
     _stdout.clear();
     _stderr.clear();
@@ -386,6 +424,7 @@ void PostCmdRunner::onTimeout()
 
 void PostCmdRunner::_reportFailure(QString const &msg)
 {
+    _current.failed = true;
     if (_current.settings.failIsError)
         emit error(msg);
     else
@@ -396,8 +435,9 @@ void PostCmdRunner::_finishTask()
 {
     if (!_current.jsonPath.isEmpty())
         QFile::remove(_current.jsonPath);
-    _current    = Task();
+    const Task done = std::exchange(_current, Task());
     _hasCurrent = false;
+    emit taskFinished(done.data.historyPostId, done.runId, done.id, !done.failed);
     _startNextTask();
 }
 

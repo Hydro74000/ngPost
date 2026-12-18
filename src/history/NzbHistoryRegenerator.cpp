@@ -154,17 +154,25 @@ bool NzbHistoryRegenerator::writeNzb(qint64 postId,
                                      bool includePassword,
                                      QStringList *warnings,
                                      QString *error,
-                                     const QString &passwordOverride)
+                                     const QString &passwordOverride,
+                                     bool *storeFailed)
 {
+    if (storeFailed)
+        *storeFailed = false;
     if (!_store) {
+        if (storeFailed)
+            *storeFailed = true;
         if (error)
             *error = tr("history store is not available");
         return false;
     }
 
     PostHistoryStore::PostDetails details;
-    if (!_store->loadPostDetails(postId, &details, error))
+    if (!_store->loadPostDetails(postId, &details, error)) {
+        if (storeFailed)
+            *storeFailed = true; // a queued post always has its row: the read failed
         return false;
+    }
 
     if (details.post.status == QStringLiteral("partial") && warnings)
         *warnings << tr("post is partial; regenerated NZB may be incomplete");
@@ -178,7 +186,13 @@ bool NzbHistoryRegenerator::writeNzb(qint64 postId,
         && passwordOverride.isEmpty() && warnings)
         *warnings << tr("post had an archive password, but it is not stored");
 
-    if (!_writeHeader(postId, details, stream, includePassword, error, passwordOverride))
+    if (!_writeHeader(postId,
+                      details,
+                      stream,
+                      includePassword,
+                      error,
+                      passwordOverride,
+                      storeFailed))
         return false;
 
     if (!_writeFiles(details, stream, warnings, error))
@@ -193,7 +207,8 @@ bool NzbHistoryRegenerator::_writeHeader(qint64 postId,
                                          QTextStream &stream,
                                          bool includePassword,
                                          QString *error,
-                                         const QString &passwordOverride)
+                                         const QString &passwordOverride,
+                                         bool *storeFailed)
 {
     const QString &tab = NgPost::space();
     stream << "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
@@ -214,6 +229,8 @@ bool NzbHistoryRegenerator::_writeHeader(qint64 postId,
                     publishedMeta.insert(it.key(), it.value());
             }
         } else {
+            if (storeFailed)
+                *storeFailed = true;
             if (error)
                 *error = tr("could not read the metadata of the post: %1").arg(metaError);
             return false;
@@ -314,6 +331,17 @@ bool NzbHistoryRegenerator::_writeFiles(const PostHistoryStore::PostDetails &det
 }
 
 
+namespace
+{
+//! The date of the post, not of the rebuild: publishing the same NZB again
+//! (a finalization repaired after a crash) gives the same bytes.
+qint64 postDate(const PostHistoryStore::PostDetails &details)
+{
+    const QDateTime created = QDateTime::fromString(details.post.createdAt, Qt::ISODate);
+    return created.isValid() ? created.toSecsSinceEpoch() : QDateTime::currentSecsSinceEpoch();
+}
+} // namespace
+
 bool NzbHistoryRegenerator::_writeFile(const PostHistoryStore::PostDetails &details,
                                        const PostHistoryStore::FileSummary &file,
                                        QTextStream &stream,
@@ -346,7 +374,7 @@ bool NzbHistoryRegenerator::_writeFile(const PostHistoryStore::PostDetails &deta
     }
 
     stream << tab << "<file poster=\"" << escapeXml(details.from) << "\""
-           << " date=\"" << QDateTime::currentSecsSinceEpoch() << "\""
+           << " date=\"" << postDate(details) << "\""
            << QString(" subject=\"[%1/%2] - &quot;")
                   .arg(file.ordinal, padding, 10, QChar('0'))
                   .arg(details.files.size())

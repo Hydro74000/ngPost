@@ -96,9 +96,13 @@ public:
 
 signals:
     void emptyStripDoubleClicked();
+    //! A tab came into the bar or left it.
+    void tabsChanged();
 
 protected:
     void mouseDoubleClickEvent(QMouseEvent *event) override;
+    void tabInserted(int index) override;
+    void tabRemoved(int index) override;
 };
 
 #endif // STARTUPTABBAR_H

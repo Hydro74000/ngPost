@@ -8,21 +8,27 @@
 #ifndef NGPOST_H
 #define NGPOST_H
 #include "PostingJobOptions.h"
+#include "history/NzbSecret.h"
+#include "PostingJobOptionsCodec.h"
 #include "history/PostHistoryStore.h"
+#include "queue/QueueTypes.h"
 #include "par2/Par2Settings.h"
 #include "tools/ExternalToolResolver.h"
 #include "utils/LogTimestamp.h"
 #include "utils/PathHelper.h"
 #include "utils/CmdOrGuiApp.h"
 #include "utils/Macros.h"
+#include "utils/NativeFileIdentity.h"
 #include "utils/RandomToken.h"
 
 #include <QCommandLineOption>
 #include <QDir>
 #include <QFileInfo>
+#include <QHash>
 #include <QMutex>
 #include <QNetworkAccessManager>
 #include <QNetworkProxy>
+#include <QPointer>
 #include <QProcess>
 #include <QQueue>
 #include <QScopeGuard>
@@ -50,10 +56,29 @@ class UpdateChecker;
 class VpnManager;
 class PostHistoryService;
 class PostCmdRunner;
+class PostingJobExecutor;
+class ServiceQueueStore;
+struct JobExecutionContext;
+namespace queue
+{
+class OwnerLock;
+class PostQueue;
+class QueueExecutor;
+class QueueScheduler;
+struct QueueEntry;
+} // namespace queue
+namespace orphanclaims
+{
+struct Result;
+} // namespace orphanclaims
 
 #define NB_ARTICLES_TO_PREPARE_PER_CONNECTION 3
 
+#include "history/QueueReconstruction.h"
+
 #include <QTimer>
+#include <functional>
+#include <optional>
 #include <random>
 #include <string>
 #include <vector>
@@ -107,6 +132,10 @@ public:
         NO_RESUME_AUTO,
         SOCK_TIMEOUT,
         PREPARE_PACKING,
+        QUEUE_RESTORE,
+        QUEUE_PREPARED_MAX,
+        QUEUE_TMP_MARGIN,
+        QUEUE_KEEP_ON_CLOSE,
         INPUT,
         OUTPUT,
         NZB_PATH,
@@ -334,6 +363,9 @@ private:
     int _nbFiles;     //!< number of files to post in this iteration
 
     QList<NntpServerParams *> _nntpServers; //!< the servers parameters
+    //! Replaced or removed while the connections of a post under way may still
+    //! read them (each holds its server's parameters): kept until nothing posts.
+    QList<NntpServerParams *> _retiredServers;
 
     bool _obfuscateArticles; //!< shall we obfuscate each Article (subject + from)
     bool _obfuscateFileName; //!< for single file or folder, rename it with a random name prior to compress it
@@ -427,6 +459,39 @@ private:
     QQueue<PostingJob *> _pendingJobs;
     PostingJob *_packingJob;
     bool _queuePaused = false;
+    const bool _queueEngine = qEnvironmentVariable("NGPOST_QUEUE_ENGINE") == QLatin1String("1");
+    bool _queueLeftBlocked = false; //!< the command line run said it once
+    QList<qint64> _restoredLot;     //!< restored at start-up (lot C7a.3)
+    bool _restoreBanner = false;    //!< its banner not answered yet
+    bool _restoreIntentDropped = false; //!< a "post now" of that lot not replayed
+    bool _restoreAsks = false;          //!< QUEUE_RESTORE asks with a banner
+    int _queuePreparedMax = -1;     //!< QUEUE_PREPARED_MAX, -1 not set: 2 (lot C6.8)
+    qint64 _queueTmpMarginMb = 1024; //!< QUEUE_TMP_MARGIN, in MB
+    QString _queueKeepOnClose = QStringLiteral("ask"); //!< QUEUE_KEEP_ON_CLOSE (lot C7a.4)
+    QSet<qint64> _resourcesSaid;     //!< posts whose wait for room was said
+    bool _queueClosing = false;     //!< closeQueueKeeping() under way
+    QString _queueLockSpace;        //!< the database's real path, kept once the queue runs
+    QString _historyDbPath() const;
+    bool _queueClosed = false;      //!< kept by a close: nothing new until the end
+    bool _queueExitRequested = false; //!< a fatal exit already closed the queue
+    bool _stopRequested = false;      //!< requestGracefulExit() ran
+    void _checkQueueClosed();
+    void _connectQueueExecutor(); //!< runtimes and post actions, for _ensureQueueEngine()
+    void _connectQueueEvents();   //!< scheduler and queue, for _ensureQueueEngine()
+    //! Some queue entry still has a runtime (transfer, preparation, finalization).
+    bool _queueHasRuntimes() const;
+    bool _startingFromView = false; //!< within startQueuedWork()
+    // The queue engine (NgPostQueue.cpp), built by _ensureQueueEngine().
+    queue::OwnerLock *_ownerLock = nullptr;
+    ServiceQueueStore *_queueStore = nullptr;
+    queue::PostQueue *_postQueue = nullptr;
+    PostingJobExecutor *_queueExecutor = nullptr;
+    queue::QueueScheduler *_queueScheduler = nullptr;
+#ifdef __USE_HMI__
+    QHash<qint64, QPointer<PostingWidget>> _queueViews; //!< post id -> its tab
+    QHash<qint64, QString> _autoRows; //!< Auto post id -> its line in the Auto Posting tab
+#endif
+    QHash<qint64, QString> _blockShown; //!< post id -> the block its tab and line show
     bool _cancelingAll = false;
     quint64 _postingCancelGeneration = 0;
     bool _resumeActiveJob();
@@ -473,8 +538,150 @@ private:
     void _resetShutdownCompletion();
     void _releaseShutdownHold();
     void _onPostingJobEnded(const PostingJob *job);
+    //! The traces a finished transfer leaves: post history file, Auto tab, tab
+    //! closing. Shared by the job queue and the queue engine.
+    void _recordFinishedJob(PostingJob *job);
+
+    bool _ensureQueueEngine();
+    //! The owner lock (kept once taken) and the session queue, its lots
+    //! claimed first into @p claimInto at start-up (lot C6.6b), then loaded.
+    bool _openQueue(std::optional<queue::Domain> claimInto = std::nullopt,
+                    orphanclaims::Result *claimed = nullptr);
+    //! The executor and the scheduler of the queue opened.
+    bool _startQueue();
+    void _connectQueueVpn();
+    //! What the sources of @p entry weigh now, 0 when none is there.
+    static qint64 _measureSources(const queue::QueueEntry &entry);
+    //! The paths of this machine a queued post never records (lot C6.6c):
+    //! its frozen archiver and PAR2 families resolved in the configuration of
+    //! now, never another family; TMP_DIR as configured now.
+    void _localizeTools(const PersistedQueueOptions &recipe, PostingJobOptions &job) const;
+    //! The tools a queue runtime runs: see _localizeTools(), the configured
+    //! path taking over where it names the post's frozen family (lot F5).
+    void _runtimeTools(const PersistedQueueOptions &recipe, PostingJobOptions &job) const;
+    //! Its archiver or PAR2 engine still not found here (review 66b.3).
+    bool _toolsMissing(const queue::QueueEntry &entry) const;
+    //! Its tab and Auto line told whether the queue keeps it blocked (lot F5).
+    void _showBlockState(qint64 postId);
+    //! A post waiting for room, said once until it goes on.
+    void _sayResourcesBlock(const queue::QueueEntry &entry);
+
+    //! What a start does with the posts an earlier session left queued
+    //! (QUEUE_RESTORE, plan_queue.md §7, lot C6.6b).
+    enum class QueueRestore {
+        Default, //!< not configured: ask with a window, never without
+        Ask,     //!< restored, the queue paused (a banner asks, lot C7a)
+        Paused,  //!< restored, the queue paused
+        Auto,    //!< restored and run
+        Never    //!< kept apart (deferred), never run until asked
+    };
+    QueueRestore _queueRestore = QueueRestore::Default;
+    QueueRestore _effectiveQueueRestore(bool gui);
+    QString _queueRestoreLine() const;
+    //! The barrier of a start (GUI, or a daemon): claimed, normalized,
+    //! recovered and rebuilt before any History snapshot or folder scan.
+    void _restorePersistedQueue(bool gui);
+    void _claimAtStart(queue::Domain into, orphanclaims::Result *claimed);
+    bool _rebuildRestoredQueue();
+    //! A restoration not complete is done again before the queue may run.
+    bool _completeRestoration();
+    //! A command line post or resume: only what nobody holds is normalized.
+    void _normalizeLegacyPosts();
+    queuerestore::StoreAccess _storeAccess() const;
+    queuerestore::Hooks _restoreHooks() const;
+    QString _sessionQueueId;                      //!< chosen with the owner lock, kept with it
+    bool _queueRestorePaused = false;             //!< paused by a restoration, not by the user
+    bool _restoreIncomplete = false;              //!< done again before the queue may run
+    std::optional<queue::Domain> _retryClaimInto; //!< a claim to ask again, and where to
+    bool _legacyNormalized = false;
+    QStringList _monitorFoldersAfterRestore; //!< --monitor, once the restoration is done
+    void _stopQueueRuntimes();
+    void _releaseQueueOwner();
+    PersistedQueueOptions _queueRecipe(const PostingJobOptions &options) const;
+    //! Where its password comes from, and its length, as the recipe says now.
+    void _settleRecipePassword(PersistedQueueOptions &recipe) const;
+    //! Its archiver and PAR2 families, from its options and the configuration.
+    void _settleRecipeTools(PersistedQueueOptions &recipe) const;
+    void _freezePostInfo(PostingJobOptions &job) const;
+    //! @p unread: the history could not say where all of them are.
+    QList<nzbsecret::Candidate> _secretFiles(qint64 postId, bool *unread = nullptr) const;
+    PostingJob *_createQueueRuntime(const queue::QueueEntry &entry,
+                                    const JobExecutionContext &context);
+    void _onQueueRuntimeActivated(qint64 postId, PostingJob *job);
+    void _onQueueTransferEnded(qint64 postId, PostingJob *job);
+    void _onQueueRuntimeKept(qint64 postId, PostingJob *job);
+    //! The runtime that finishes the finalization of @p entry from the history,
+    //! its transfer's runtime gone (lot C6.5). A password it cannot find
+    //! refuses only the publication of an NZB, never the end of a run that
+    //! posted nothing.
+    PostingJob *_createRepairRuntime(const queue::QueueEntry &entry,
+                                     const JobExecutionContext &context,
+                                     QString *error);
+    //! After a repaired finalization: what is left of it recovered, then the
+    //! post is nobody's again (lot C6.3).
+    void _recoverRepairedPost(qint64 postId);
+    //! The secret of @p postId read from what it proves its own (lot C5.10);
+    //! empty, with @p why, when none is found.
+    QString _provenSecretOf(qint64 postId, QString *why) const;
+    QSet<qint64> _repairedPosts; //!< finalized by a repair runtime, not yet recovered
+    //! A post's local work handed over: let go, waiting for its tasks, or
+    //! recovered after a repaired finalization.
+    void _onQueueLocalWorkQueued(qint64 postId, bool postActionsQueued);
+    //! Cancel all: a finalization that failed meanwhile is abandoned too.
+    void _abandonFinalizationsForCancel();
+    //! A queued entry whose manifest is engaged, with nothing left to send,
+    //! goes to its local finalization (lot C6.5), as its restoration would.
+    queue::NothingLeft _finalizeIfNothingLeft(const queue::QueueEntry &entry);
+    //! @p nzbPath names the NZB @p postId published itself, as it was.
+    bool _publishedThere(qint64 postId, const QString &nzbPath) const;
+    //! Where a post of the history publishes its NZB, and in which groups.
+    QString _historyNzbPath(const PostHistoryStore::PostDetails &details) const;
+    QList<QString> _historyGroups(const PostHistoryStore::PostDetails &details) const;
+    //! The options resuming what is left of a queued post's transfer manifest;
+    //! @p storeFailed tells the history could not be read (lot C6.4).
+    bool _queuedResumeOptions(qint64 postId,
+                              const PostingJobOptions &original,
+                              PostingJobOptions *options,
+                              QString *error,
+                              bool *storeFailed = nullptr);
+    void _onQueueRuntimeEnded(qint64 postId, PostingJob *job);
+    //! The local work of a post out of the queue is over: it has no owner.
+    void _releaseQueuedPost(qint64 postId, int attempt = 0);
+    QSet<qint64> _ownersAwaitingTasks; //!< posts whose post commands still run
+    QSet<qint64> _pendingReleases;     //!< posts whose owner release is not written yet
+    static constexpr int kMaxReleaseAttempts = 4;
+    //! Entries remain in the session queue, whatever their state.
+    bool _queueHasWork() const;
+    //! Removes, in one command, every entry (or every Auto one) that may be
+    //! removed now; false when the queue refused to write it.
+    bool _removeQueuedPosts(bool monitoredOnly);
+    quint64 _monitorGeneration = 0;        //!< bumped when monitoring stops
+    //! Monitored arrival -> its failed admissions: each its own, whatever else
+    //! arrives at its path meanwhile (review 74.3).
+    QHash<quint64, int> _admissionRetries;
+    quint64 _arrivals = 0; //!< monitored files reported so far, each its own number
+    static constexpr int kMaxAdmissionRetries = 5;
+    int _admissionRetryBaseMs = 1000; //!< doubled at each retry, 30 s at most
+    //! A monitored file the queue refused: asked again later, the watcher
+    //! having already counted it as seen.
+    //! @p seenSize, @p seenModified: the file as it arrived; another one in
+    //! its place is never posted for it.
+    void _retryMonitoredAdmission(const QFileInfo &fileInfo,
+                                  const QString &monitorFolder,
+                                  quint64 arrival,
+                                  const PathIdentity &arrived);
+    //! Something will still happen without the user: not only blocked or held.
+    bool _queueCanProgress() const;
+    //! The arguments parseCommandLine() reads: the process's own.
+    QStringList _commandLineArguments() const;
 #ifdef NGPOST_TESTING
+    QStringList _argumentsForTest; //!< parseCommandLineForTest()'s, while it parses
+    bool _queueEngineUnavailableForTest = false;
+    bool _failQueueLoadForTest = false;
+    std::function<void()> _duringAdmissionQuestionForTest;
+    std::function<void()> _beforeQueueCommitForTest; //!< every check of admitPost() made
     int _shutdownStartCount = 0;
+    int _exitRequestCount = 0; //!< QCoreApplication::exit() asked by a fatal error
     int _shutdownRecheckCount = 0;
     QString _allowedShutdownCmdForTest;
 #endif
@@ -659,6 +866,17 @@ public:
     explicit NgPost(int &argc, char *argv[]);
     ~NgPost() override;
 
+    //! What closing the window does with a queue (QUEUE_KEEP_ON_CLOSE, lot
+    //! C7a.4): "ask", "keep" it for the next start, or "clear" it.
+    QString queueKeepOnClose() const { return _queueKeepOnClose; }
+    //! The queue waits for the history: nothing it was asked can be written.
+    bool queueTechnicallyPaused() const;
+    //! A global cancel still under way: posts stopping, none refused yet.
+    bool isCancelingAll() const { return _cancelingAll; }
+    //! What an earlier session left is not all restored yet: Resume tries
+    //! again, even with nothing queued (review 66a.4).
+    bool restorationIncomplete() const { return _queueEngine && _restoreIncomplete; }
+
     // pure virtual from CmdOrGuiApp
     bool parseCommandLine(int argc, char *argv[]) override;
     inline const char *appName() override;
@@ -686,6 +904,72 @@ public:
         return true;
     }
     int shutdownStartCountForTest() const { return _shutdownStartCount; }
+    //! parseCommandLine() on these arguments rather than the test binary's own.
+    bool parseCommandLineForTest(const QStringList &args)
+    {
+        _argumentsForTest = args;
+        QByteArray name = args.value(0).toLocal8Bit();
+        char *argv[] = { name.data(), nullptr };
+        const bool parsed = parseCommandLine(1, argv);
+        _argumentsForTest.clear();
+        return parsed;
+    }
+    bool ensureHistoryStoreForTest() { return _ensureHistoryStore(); }
+    void restorePersistedQueueForTest(bool gui) { _restorePersistedQueue(gui); }
+    bool queueRestorePausedForTest() const { return _queueRestorePaused; }
+    void postMonitoredForTest(const QFileInfo &file) { _post(file, QString()); }
+    //! As the watcher reports @p file, @p identity being what it saw then.
+    void reportArrivalForTest(const QFileInfo &file, const PathIdentity &identity)
+    {
+        onNewFileArrived(file, identity);
+    }
+    void setAdmissionRetryBaseMsForTest(int ms) { _admissionRetryBaseMs = ms; }
+    int pendingAdmissionRetriesForTest() const { return int(_admissionRetries.size()); }
+    bool cancelingAllForTest() const { return _cancelingAll; }
+    bool hasPendingReleasesForTest() const { return !_pendingReleases.isEmpty(); }
+    //! What a fatal error does: a VPN that cannot come up, for instance.
+    void requestExitForTest(bool waitForActiveJob)
+    {
+        _requestExit(ERROR_CODE::ERR_VPN, waitForActiveJob);
+    }
+    bool exitPendingForTest() const { return _pendingExitCode >= 0; }
+    int exitRequestCountForTest() const { return _exitRequestCount; }
+    //! The queue engine cannot be built, as with an unusable database.
+    void setQueueEngineUnavailableForTest(bool unavailable)
+    {
+        _queueEngineUnavailableForTest = unavailable;
+    }
+    //! The next read of the queue fails, after what it claimed was written.
+    void failNextQueueLoadForTest() { _failQueueLoadForTest = true; }
+    //! Run while an admission asks its questions, as their event loop would.
+    void setDuringAdmissionQuestionForTest(std::function<void()> work)
+    {
+        _duringAdmissionQuestionForTest = std::move(work);
+    }
+    void setBeforeQueueCommitForTest(std::function<void()> work)
+    {
+        _beforeQueueCommitForTest = std::move(work);
+    }
+    void runtimeToolsForTest(const PersistedQueueOptions &recipe, PostingJobOptions &job) const
+    {
+        _runtimeTools(recipe, job);
+    }
+    queue::QueueScheduler *queueSchedulerForTest() const { return _queueScheduler; }
+    bool resourcesSaidForTest(qint64 postId) const { return _resourcesSaid.contains(postId); }
+    const QList<NntpServerParams *> &nntpServersForTest() const { return _nntpServers; }
+    //! The runtime that would repair @p entry's finalization (lot C6.5).
+    PostingJob *createRepairRuntimeForTest(const queue::QueueEntry &entry,
+                                           const JobExecutionContext &context,
+                                           QString *error)
+    {
+        return _createRepairRuntime(entry, context, error);
+    }
+    //! The runtime the queue engine would create for @p entry (a resume too).
+    PostingJob *createQueueRuntimeForTest(const queue::QueueEntry &entry,
+                                          const JobExecutionContext &context)
+    {
+        return _createQueueRuntime(entry, context);
+    }
     //! What a monitored \a file would be posted with, without posting it.
     PostingJobOptions monitoredPostOptionsForTest(const QFileInfo &file);
     int shutdownRecheckCountForTest() const { return _shutdownRecheckCount; }
@@ -717,6 +1001,16 @@ public:
     QString nzbPath(const QString &monitorFolder);
 
     inline bool removeNntpServer(NntpServerParams *server);
+    //! Takes @p servers out of use: freed at once when nothing posts, kept until
+    //! then otherwise, the connections of a post reading them (Save Config,
+    //! Post or a server removed during a transfer used to free them under them).
+    void retireNntpServers(const QList<NntpServerParams *> &servers);
+#ifdef NGPOST_TESTING
+    int retiredServersForTest() const { return int(_retiredServers.size()); }
+    int nntpServerCountForTest() const { return int(_nntpServers.size()); }
+    QString nntpServerHostForTest(int index) const;
+    bool nntpServerChecksNzbForTest(int index) const;
+#endif
 
     inline QString randomFrom(ushort length = 13) const;
     QString randomPass(uint length = 13) const;
@@ -776,7 +1070,11 @@ public:
 
     void changeLanguage(const QString &lang);
 
-    void doNzbPostCMD(PostingJob *job);
+    //! Hands the post's commands and upload to the runner; true if it took them.
+    bool doNzbPostCMD(PostingJob *job);
+    //! Post commands or an NZB upload are configured (what a repaired
+    //! finalization never runs again, lot C6.5).
+    bool hasPostActionsConfigured() const { return !_nzbPostCmd.isEmpty() || _urlNzbUpload; }
 
     //! The only place allowed to quit or to power the machine off. Waits for
     //! the posts, the post commands and the nzb uploads.
@@ -796,9 +1094,10 @@ public:
     //! database read, which nobody should pay for when unused.
     bool needsPostInfoData(const PostingJobOptions &options) const
     {
-        const bool wantsSheet =
-            options.writePostInfoFile
-            && !(options.postInfoTemplate.isEmpty() && _postInfoTemplate.isEmpty());
+        // Frozen at its admission, a post's own choice is the only one.
+        const bool wantsSheet = options.writePostInfoFile
+            && !(options.postInfoTemplate.isEmpty()
+                 && (options.postInfoFrozen || _postInfoTemplate.isEmpty()));
         return wantsSheet || !_nzbPostCmd.isEmpty() || _urlNzbUpload != nullptr;
     }
 
@@ -865,6 +1164,12 @@ public:
 
 #ifdef __USE_TMP_RAM__
     inline bool useTmpRam() const;
+    //! Queue engine (lot C5.8): where a preparation of @p entry writes, TMP_RAM
+    //! when it fits, TMP_DIR otherwise; canonical. Its set records it. Fits:
+    //! @p estimate bytes, TMP_RAM_RATIO applied, and the margin (lot C6.8).
+    QString preparationRoot(const queue::QueueEntry &entry, qint64 estimate) const;
+    //! Same, its sources measured now.
+    QString preparationRoot(const queue::QueueEntry &entry) const;
     inline double ramRatio() const;
     qint64 ramAvailable() const;
     static qint64 recursiveSize(const QFileInfo &fi);
@@ -900,8 +1205,130 @@ public:
 
     VpnManager *vpnManager() const { return _vpnManager; }
     PostHistoryService *historyService() const { return _historyService; }
+    //! Internal switch of the queue engine (lot C3), read once per instance from
+    //! NGPOST_QUEUE_ENGINE=1. Off, posts follow the historical job queue.
+    bool queueEngineEnabled() const { return _queueEngine; }
+    //! What the VPN does to a "post now": read before its switch (lot C6.10)
+    //! and said by its question (review 158 Q3). Changes nothing.
+    struct PostNowVpn
+    {
+        enum class Effect {
+            None,         //!< no VPN needed, and none can be without a setting changed
+            StartsTunnel, //!< started once the post being sent is set aside
+            Waits,        //!< neither off nor ready: coming up, recovering or stopping
+            Blocked,      //!< unavailable: the switch is refused
+            Ready,        //!< needed, and the tunnel is up and healthy
+            NotRequired   //!< not needed now, but switched on for every post (177.1)
+        };
+        Effect effect = Effect::None;
+        QString why; //!< when Blocked
+    };
+    PostNowVpn postNowVpn() const;
+
+    //! Answer of a queue admission: refused, or the post id it now has.
+    struct QueueAdmission
+    {
+        //! What an admission came to (lot C5.11), for the watcher above all.
+        enum class Outcome {
+            Accepted,
+            AlreadyRepresented, //!< a live post already stands for it: nothing new
+            RetryableFailure,   //!< the history could not take it now
+            Refused             //!< it never will, as it is
+        };
+        Outcome outcome = Outcome::Refused;
+        bool accepted = false; //!< outcome == Accepted
+        qint64 postId = 0;
+        QString error;
+    };
+    //! A new post enters the queue (queue engine only); @p view follows it.
+    //! @p autoArrival: the Auto Posting line of a monitored file (72.1).
+    //! The recipe of queued post @p postId once the fields a Quick Post tab
+    //! edits are taken from @p fromTab, everything else as it was admitted
+    //! (lot C7a.7a); @p redoesItsSet: its prepared set would be made again.
+    std::optional<PersistedQueueOptions> queueEditRecipe(qint64 postId,
+                                                         const PostingJobOptions &fromTab,
+                                                         bool *redoesItsSet,
+                                                         QString *error) const;
+    //! @p arrived: what its files named when they arrived (reported by the
+    //! watcher, dropped on the queue), the one every check compares to (review
+    //! 76.1, lot C7a.7b); a file not in it is read now.
+    QueueAdmission admitPost(const PostingJobOptions &options,
+                             queue::Origin origin,
+                             int tabNumber = 0,
+                             PostingWidget *view = nullptr,
+                             quint64 autoArrival = 0,
+                             const QHash<QString, PathIdentity> *arrived = nullptr);
+    //! A post of the history enters the queue again to be resumed.
+    //! A post of the history everything was posted for, never finalized: queued
+    //! for its finalization alone, nothing sent (lot C6.5).
+    QueueAdmission admitFinalizationOnly(qint64 postId,
+                                         const PostHistoryStore::PostDetails &details,
+                                         const QString &nzbPath,
+                                         const QList<QString> &groups,
+                                         PostingWidget *view = nullptr);
+    //! @p recorded: the sources its history recorded, for a resume with
+    //! nothing left to read again (lot C6.5).
+    QueueAdmission admitResume(qint64 postId,
+                               const PostingJobOptions &options,
+                               queue::Origin origin,
+                               PostingWidget *view = nullptr,
+                               const QList<PersistedSource> &recorded = {},
+                               bool finalizationOnly = false);
+    queue::PostQueue *postQueue() const { return _postQueue; }
+    //! The posts an earlier session left, restored into this one and still
+    //! there (lot C7a.3).
+    QList<qint64> restoredLot() const;
+    //! The restoration banner: a lot restored paused, as QUEUE_RESTORE = ask
+    //! does with a window, not answered yet.
+    bool restoreBannerWanted() const;
+    //! Paused by a restoration, not by the user: only the user takes it up,
+    //! banner shown or not (QUEUE_RESTORE = paused has none; lot C7a.7c).
+    bool queuePausedByRestoration() const { return _queueRestorePaused; }
+    //! A "post now" an earlier session asked was dropped as its lot came
+    //! back: the banner says so (review 66c.7).
+    bool restoreIntentDropped() const { return _restoreIntentDropped; }
+    void dismissRestoreBanner();
+    //! The restored lot set aside ("not restored", kept, never run), then the
+    //! queue goes on; false and @p why when it could not be written.
+    bool deferRestoredLot(QString *why = nullptr);
+    //! The restored lot taken out of the queue (its sources never touched; its
+    //! prepared archives as keepRar says, or discarded), then the queue goes on.
+    bool clearRestoredLot(bool discardArchives, QString *why = nullptr);
+    //! The executor of the running queue, null until it starts.
+    queue::QueueExecutor *queueExecutor() const;
+    //! The tab that follows a queued post, in the bar or out of it (lot C7a.6).
+    PostingWidget *queueViewOf(qint64 postId) const;
+    //! @p view follows @p postId from now on: its next run, and the one under
+    //! way if any (a tab opened from the queue while the post runs).
+    void followQueuedPost(qint64 postId, PostingWidget *view);
+    //! Queue engine: closes the session keeping its queue (plan_queue.md §6.2):
+    //! no admission, no new start, running transfers and preparations kept for
+    //! a restart, engaged finalizations finished. queueClosed() tells the end.
+    //! With @p letTransferFinish the transfer under way ends on its own.
+    void closeQueueKeeping(bool letTransferFinish = false);
+    //! The first SIGINT / SIGTERM (main.cpp), never a dialog: the historical
+    //! engine quits at once as it always did; with a queue, it is kept first
+    //! (closeQueueKeeping()), then the post actions end, as for a fatal exit.
+    void requestGracefulExit();
+    //! A stop signal, a session end or a fatal error is ending the run.
+    bool isExiting() const { return _pendingExitCode >= 0 || _stopRequested; }
+    bool isClosingQueue() const { return _queueClosing; }
+    //! The session queue holds some entry: a close has something to keep.
+    bool queueHasEntries() const;
+    //! Lets the scheduler start at once what may start, once the view that
+    //! submitted a post has taken its state (a tab's click reads as before).
+    void startQueuedWork();
+
+private:
+    QueueAdmission _queueAdmitted(const queue::QueueCommandResult &result, PostingWidget *view);
+    bool _queueAdmissionConfirmed(QueueAdmission *admission);
+
 
 signals:
+    //! closeQueueKeeping() is over: @p ok when everything was kept durably.
+    void queueClosed(bool ok);
+    //! The queue engine runs: its queue and executor can be shown (lot C7a).
+    void queueStarted();
     void postingStateChanged();
     void par2DefaultsChanged();
     void log(QString msg, bool newline); //!< in case we signal from another thread
@@ -931,12 +1358,21 @@ private slots:
     void onErrorConnecting(const QString &err);
     void onRefreshprogressbarBar();
 
+    //! A monitored file, as its path is now.
     void onNewFileToProcess(const QFileInfo &fileInfo);
+    //! A monitored file, as the watcher saw it when it reported it.
+    void onNewFileArrived(const QFileInfo &fileInfo, const PathIdentity &identity);
 
 private:
     void _loadTanslators();
 
-    void _post(const QFileInfo &fileInfo, const QString &monitorFolder = "");
+    //! @p arrival: its line in the Auto Posting tab, 0 when it has none.
+    //! Posts a monitored file; @p arrived is what its path named when it was
+    //! reported (now when not given).
+    void _post(const QFileInfo &fileInfo,
+               const QString &monitorFolder = "",
+               quint64 arrival = 0,
+               const std::optional<PathIdentity> &arrived = std::nullopt);
     //! The packing of a monitored post: the Auto Posting tab's in the GUI, the
     //! command line's otherwise.
     void _packMonitoredPost(PostingJobOptions &options);
@@ -1119,6 +1555,9 @@ private:
 
     void _showVersionASCII() const;
     bool _ensureHistoryStore();
+    //! --resume-all or --resume-post for real, confirmed: posts are queued,
+    //! after the restoration of what an earlier session left.
+    bool _historyCommandQueuesPosts(const QCommandLineParser &parser) const;
     bool _handleHistoryCommand(QCommandLineParser &parser, bool *startEventLoop = nullptr);
     void _printHistory(bool jsonOutput = false);
     void _printHistoryShow(qint64 postId, bool includePassword);
@@ -1321,7 +1760,7 @@ bool NgPost::isPosting() const
 }
 bool NgPost::hasPostingJobs() const
 {
-    return (_activeJob || _pendingJobs.size()) ? true : false;
+    return _activeJob || !_pendingJobs.isEmpty() || _queueHasWork() || !_admissionRetries.isEmpty();
 }
 
 bool NgPost::debugMode() const

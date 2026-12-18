@@ -2247,6 +2247,268 @@ Write their NZB file to %2 instead of their current folder?</source>
         <translation>等待发布的标签页：%1。
 将它们的 NZB 文件写入 %2，而不是当前文件夹？</translation>
     </message>
+    <message>
+        <source>Add files to the queue</source>
+        <translation>将文件添加到队列</translation>
+    </message>
+    <message>
+        <source>Blocked posts: show the queue</source>
+        <translation>已阻塞的发布：显示队列</translation>
+    </message>
+    <message>
+        <source>Queue (%1)</source>
+        <translation>队列 (%1)</translation>
+    </message>
+    <message>
+        <source>Show or fold the queue (Ctrl+Shift+Q)</source>
+        <translation>显示或折叠队列 (Ctrl+Shift+Q)</translation>
+    </message>
+    <message>
+        <source>ngPost queue</source>
+        <translation>ngPost 队列</translation>
+    </message>
+    <message>
+        <source>Saving the queue before closing...</source>
+        <translation>关闭前正在保存队列...</translation>
+    </message>
+    <message>
+        <source>Queue not saved</source>
+        <translation>队列未保存</translation>
+    </message>
+    <message>
+        <source>The queue could not be saved, so ngPost stays open.
+The log tells why; resuming the posts tries again.</source>
+        <translation>无法保存队列，因此 ngPost 保持打开。
+日志中说明了原因；恢复发布会重试。</translation>
+    </message>
+    <message>
+        <source>&lt;span style=&apos;color:darkblue&apos;&gt;Finalization only&lt;/span&gt;</source>
+        <translation>&lt;span style=&apos;color:darkblue&apos;&gt;仅需完成&lt;/span&gt;</translation>
+    </message>
+    <message>
+        <source>Blocked post</source>
+        <translation>已阻塞的帖子</translation>
+    </message>
+    <message>
+        <source>%1 is blocked: %2</source>
+        <translation>%1 已阻塞：%2</translation>
+    </message>
+    <message>
+        <source>Fix the cause, then try again: the post goes back in its place.</source>
+        <translation>请先解决原因再重试：帖子将回到原来的位置。</translation>
+    </message>
+    <message>
+        <source>Try again</source>
+        <translation>重试</translation>
+    </message>
+    <message>
+        <source>%1 is still blocked: %2</source>
+        <translation>%1 仍然阻塞：%2</translation>
+    </message>
+    <message>
+        <source>%1 could not be tried again (%2).</source>
+        <translation>无法重试 %1（%2）。</translation>
+    </message>
+    <message>
+        <source>Restored posts</source>
+        <translation>已恢复的帖子</translation>
+    </message>
+    <message>
+        <source>The restored posts could not be set aside (%1).</source>
+        <translation>无法搁置已恢复的帖子（%1）。</translation>
+    </message>
+    <message>
+        <source>Take the %1 restored posts out of the queue?</source>
+        <translation>要将 %1 个已恢复的帖子移出队列吗？</translation>
+    </message>
+    <message>
+        <source>Their source files are never touched; what they already sent stays in the history.</source>
+        <translation>其源文件永远不会被改动；已发送的内容仍保留在历史记录中。</translation>
+    </message>
+    <message>
+        <source>Also delete their prepared archives</source>
+        <translation>同时删除其已准备的压缩包</translation>
+    </message>
+    <message>
+        <source>The restored posts could not be taken out (%1).</source>
+        <translation>无法移除已恢复的帖子（%1）。</translation>
+    </message>
+    <message>
+        <source>Quit ngPost?</source>
+        <translation>退出 ngPost？</translation>
+    </message>
+    <message>
+        <source>1 post is being sent and %1 others are queued.</source>
+        <translation>1 个帖子正在发送，另有 %1 个在队列中。</translation>
+    </message>
+    <message>
+        <source>%1 posts are queued.</source>
+        <translation>队列中有 %1 个帖子。</translation>
+    </message>
+    <message>
+        <source>Keep the queue and quit</source>
+        <translation>保留队列并退出</translation>
+    </message>
+    <message>
+        <source>Clear the queue and quit</source>
+        <translation>清空队列并退出</translation>
+    </message>
+    <message>
+        <source>Clearing the queue before closing...</source>
+        <translation>正在关闭前清空队列...</translation>
+    </message>
+    <message>
+        <source>Queue not cleared</source>
+        <translation>队列未清空</translation>
+    </message>
+    <message>
+        <source>The queue could not be cleared, so ngPost stays open.
+The log tells why; resuming the posts tries again.</source>
+        <translation>无法清空队列，因此 ngPost 保持打开。
+日志说明了原因；恢复帖子会再次尝试。</translation>
+    </message>
+    <message>
+        <source>Stop</source>
+        <translation>停止</translation>
+    </message>
+    <message>
+        <source>What should stop?</source>
+        <translation>要停止什么？</translation>
+    </message>
+    <message>
+        <source>Pausing keeps every post where it is; the queue goes on when resumed.</source>
+        <translation>暂停会让每个帖子保持原位；恢复后队列将继续。</translation>
+    </message>
+    <message>
+        <source>Pause the queue</source>
+        <translation>暂停队列</translation>
+    </message>
+    <message>
+        <source>Stop the post being sent</source>
+        <translation>停止正在发送的帖子</translation>
+    </message>
+    <message>
+        <source>%1 stops; it stays resumable from the history.</source>
+        <translation>%1 将停止；仍可从历史记录中恢复。</translation>
+    </message>
+    <message>
+        <source>Clear the queue…</source>
+        <translation>清空队列…</translation>
+    </message>
+    <message>
+        <source>The post being sent could not be stopped (%1).</source>
+        <translation>无法停止正在发送的帖子（%1）。</translation>
+    </message>
+    <message>
+        <source>Clear the queue</source>
+        <translation>清空队列</translation>
+    </message>
+    <message>
+        <source>Take the %1 posts out of the queue?</source>
+        <translation>要将这 %1 个帖子移出队列吗？</translation>
+    </message>
+    <message>
+        <source>The post being sent stops; whatever was already sent stays resumable from the history. Prepared archives go as each post&apos;s &quot;Keep Archives&quot; says.</source>
+        <translation>正在发送的帖子将停止；已发送的内容仍可从历史记录中恢复。已准备的压缩包按各帖子的“保留压缩包”设置处理。</translation>
+    </message>
+    <message>
+        <source>The queue starts with the first post.</source>
+        <translation>队列将从第一个发布开始。</translation>
+    </message>
+    <message>
+        <source>The queue: every post sent, and in which order</source>
+        <translation>队列：每个要发送的发布及其顺序</translation>
+    </message>
+    <message>
+        <source>Show the queue (Ctrl+Shift+Q)</source>
+        <translation>显示队列 (Ctrl+Shift+Q)</translation>
+    </message>
+    <message>
+        <source>%1 is no longer the post being sent: nothing was stopped.</source>
+        <translation>%1 已不再是正在发送的发布：未停止任何内容。</translation>
+    </message>
+    <message>
+        <source>Changes not saved</source>
+        <translation>更改未保存</translation>
+    </message>
+    <message>
+        <source>The changes made to the queued post %1 are not saved yet.</source>
+        <translation>对队列中帖子 %1 的更改尚未保存。</translation>
+    </message>
+    <message>
+        <source>Add to the queue</source>
+        <translation>添加到队列</translation>
+    </message>
+    <message>
+        <source>One post with all</source>
+        <translation>全部合为一个帖子</translation>
+    </message>
+    <message>
+        <source>One post per item</source>
+        <translation>每项一个帖子</translation>
+    </message>
+    <message>
+        <source>Not added to the queue (%1): %2</source>
+        <translation>未添加到队列（%1）：%2</translation>
+    </message>
+    <message>
+        <source>%1 items were dropped on the queue: how should they be posted?</source>
+        <translation>已将 %1 个项目拖放到队列：如何发布？</translation>
+    </message>
+    <message>
+        <source>Posts added to the queue: %1</source>
+        <translation>已添加到队列的帖子：%1</translation>
+    </message>
+    <message>
+        <source>Not added to the queue: %1</source>
+        <translation>未添加到队列：%1</translation>
+    </message>
+    <message>
+        <source>The restored queue is paused</source>
+        <translation>恢复的队列已暂停</translation>
+    </message>
+    <message>
+        <source>Posts left by an earlier session wait in the queue, which is paused.
+Resume it and post all the tabs, or add them to the queue while it stays paused?</source>
+        <translation>上一个会话留下的帖子正在已暂停的队列中等待。
+恢复队列并发布所有标签页，还是在队列保持暂停时将它们加入队列？</translation>
+    </message>
+    <message>
+        <source>Resume and post all</source>
+        <translation>恢复并全部发布</translation>
+    </message>
+    <message>
+        <source>Queue them, keeping the pause</source>
+        <translation>加入队列，保持暂停</translation>
+    </message>
+    <message>
+        <source>every post was stopped</source>
+        <translation>所有帖子都已停止</translation>
+    </message>
+    <message>
+        <source>its tab changed meanwhile</source>
+        <translation>其标签页在此期间已更改</translation>
+    </message>
+    <message>
+        <source>Post all tabs: %1 added to the queue, %2 refused, %3 not handled</source>
+        <translation>发布所有标签页：%1 个已加入队列，%2 个被拒绝，%3 个未处理</translation>
+    </message>
+    <message>
+        <source>see the messages above</source>
+        <translation>请参阅上方消息</translation>
+    </message>
+    <message>
+        <source>Not handled (%1): %2</source>
+        <translation>未处理（%1）：%2</translation>
+    </message>
+    <message>
+        <source>The queue stays paused: resume it to send them.</source>
+        <translation>队列仍处于暂停状态：恢复队列即可发送。</translation>
+    </message>
+    <message>
+        <source>%1 changed while this was open: look at it again before trying again.</source>
+        <translation>%1 在此窗口打开期间已更改：请重新查看后再重试。</translation>
+    </message>
 </context>
 <context>
     <name>NgPost</name>
@@ -4383,8 +4645,8 @@ Your active configuration file is:
     </message>
     <message>
         <location line="+16"/>
-        <source>## RAR EXTRA options (the first &apos;a&apos; and &apos;-idp&apos; will be added automatically)</source>
-        <translation>##RAR额外选项（参数“a”以及“-idp”将会被自动添加）</translation>
+        <source>## RAR EXTRA options (the first &apos;a&apos; will be added automatically)</source>
+        <translation>##RAR额外选项（参数“a”将会被自动添加）</translation>
     </message>
     <message>
         <location line="+1"/>
@@ -4672,6 +4934,178 @@ Your active configuration file is:
     <message>
         <source>Wrong keywords for AUTO_PACK: %1. It should be a subset of (COMPRESS, GEN_NAME, GEN_PAR2); the password of the Auto Posting is AUTO_PASS.</source>
         <translation>AUTO_PACK 的关键字错误：%1。应为 (COMPRESS, GEN_NAME, GEN_PAR2) 的子集；自动发布的密码由 AUTO_PASS 设置。</translation>
+    </message>
+    <message>
+        <source>Some posts could not be sent and remain in the queue.</source>
+        <translation>部分帖子未能发送，仍保留在队列中。</translation>
+    </message>
+    <message>
+        <source>ngPost is closing: nothing new is posted.</source>
+        <translation>ngPost 正在关闭：不会发布新的内容。</translation>
+    </message>
+    <message>
+        <source>Exiting without the queue saved: the interrupted posts can be resumed from the history.</source>
+        <translation>退出时未保存队列：中断的发布可以从历史记录中恢复。</translation>
+    </message>
+    <message>
+        <source>The queue waits: ngPost could not make sure that a post stopped (%1). Its files are left as they are until ngPost restarts.</source>
+        <translation>队列正在等待：ngPost 无法确认某个发布已停止（%1）。在 ngPost 重新启动之前，其文件保持原样。</translation>
+    </message>
+    <message>
+        <source>The queue waits: some source files are still under their obfuscated name. They are left as they are until ngPost restarts.</source>
+        <translation>队列正在等待：部分源文件仍使用混淆后的名称。在 ngPost 重新启动之前，它们保持原样。</translation>
+    </message>
+    <message>
+        <source>%1 is already being posted: not queued again</source>
+        <translation>%1 已在发布中：不再重新排队</translation>
+    </message>
+    <message>
+        <source>%1 could not be queued after %2 attempts: drop it again to post it</source>
+        <translation>%1 在 %2 次尝试后仍无法排队：请重新放入以发布</translation>
+    </message>
+    <message>
+        <source>the history no longer holds every file of post %1</source>
+        <translation>历史记录中已不再包含帖子 %1 的全部文件</translation>
+    </message>
+    <message>
+        <source>The queue waits: the history cannot record what was just sent yet. ngPost tries again.</source>
+        <translation>队列正在等待：历史记录暂时无法保存刚刚发送的内容。ngPost 会重试。</translation>
+    </message>
+    <message>
+        <source>the password of post %1 cannot be found: its NZB is left as it is</source>
+        <translation>找不到帖子 %1 的密码：其 NZB 保持原样</translation>
+    </message>
+    <message>
+        <source>%1 is already there: post %2 is not finalized over it</source>
+        <translation>%1 已存在：帖子 %2 不会覆盖它完成</translation>
+    </message>
+    <message>
+        <source>nothing remains to resume</source>
+        <translation>没有剩余内容可恢复</translation>
+    </message>
+    <message>
+        <source>This post can no longer be finalized on its own: it was finalized, or something is left to send, since it was checked.</source>
+        <translation>此帖子已无法单独完成：自检查以来，它已被完成，或仍有内容需要发送。</translation>
+    </message>
+    <message>
+        <source>Post %1 could not be restored: %2</source>
+        <translation>无法恢复帖子 %1：%2</translation>
+    </message>
+    <message>
+        <source>Post %1 waits for its recovery (%2).</source>
+        <translation>帖子 %1 正在等待恢复（%2）。</translation>
+    </message>
+    <message>
+        <source>Posts left by an earlier session are back in the queue (%1), paused: resume the queue to send them.</source>
+        <translation>上一个会话留下的帖子已回到队列中（%1），处于暂停状态：恢复队列即可发送。</translation>
+    </message>
+    <message>
+        <source>QUEUE_RESTORE = %1 needs a window: without it, the posts an earlier session left queued are kept apart, not run.</source>
+        <translation>QUEUE_RESTORE = %1 需要窗口：没有窗口时，上一个会话留在队列中的帖子会被搁置，不会执行。</translation>
+    </message>
+    <message>
+        <source>QUEUE_RESTORE must be ask, paused, auto or never.</source>
+        <translation>QUEUE_RESTORE 必须为 ask、paused、auto 或 never。</translation>
+    </message>
+    <message>
+        <source>The posts an earlier session left could not all be taken over: %1</source>
+        <translation>无法全部接管上一个会话留下的帖子：%1</translation>
+    </message>
+    <message>
+        <source>The queue of another ngPost session (%1) is left as it is: whether that session still runs cannot be told.</source>
+        <translation>另一个 ngPost 会话（%1）的队列保持原样：无法确定该会话是否仍在运行。</translation>
+    </message>
+    <message>
+        <source>The queue stays paused: what an earlier session left could not all be restored yet.</source>
+        <translation>队列保持暂停：上一个会话留下的内容尚未能全部恢复。</translation>
+    </message>
+    <message>
+        <source>## What a start does with the posts an earlier session left queued: ask, paused, auto or never</source>
+        <translation>## 启动时如何处理上一个会话留在队列中的帖子：ask、paused、auto 或 never</translation>
+    </message>
+    <message>
+        <source>## (with a window: ask by default, restored and paused; without one: never, kept apart and not run)</source>
+        <translation>## （有窗口时：默认 ask，恢复并暂停；无窗口时：never，搁置且不执行）</translation>
+    </message>
+    <message>
+        <source>%1 waits: the free space of %2 cannot be read. It goes on by itself once it can.</source>
+        <translation>%1 正在等待：无法读取 %2 的可用空间。一旦可以读取，它会自行继续。</translation>
+    </message>
+    <message>
+        <source>%1 waits for room in %2: %3 needed with the margin of QUEUE_TMP_MARGIN, %4 free. It goes on by itself once there is room.</source>
+        <translation>%1 正在等待 %2 中的空间：含 QUEUE_TMP_MARGIN 余量需要 %3，可用 %4。一旦有空间，它会自行继续。</translation>
+    </message>
+    <message>
+        <source>QUEUE_PREPARED_MAX must be a whole number, 0 or more.</source>
+        <translation>QUEUE_PREPARED_MAX 必须是 0 或更大的整数。</translation>
+    </message>
+    <message>
+        <source>QUEUE_TMP_MARGIN must be a number of MB, 0 or more.</source>
+        <translation>QUEUE_TMP_MARGIN 必须是 0 或更大的 MB 数。</translation>
+    </message>
+    <message>
+        <source>## Queue: with PREPARE_PACKING, how many posts are prepared ahead while another one is posted (default: 2)</source>
+        <translation>## 队列：启用 PREPARE_PACKING 时，在发送一个帖子的同时预先准备多少个帖子（默认：2）</translation>
+    </message>
+    <message>
+        <source>## Queue: free space (MB) kept on the temporary folder; a post that would take it waits</source>
+        <translation>## 队列：临时文件夹中保留的可用空间（MB）；会占用该空间的帖子将等待</translation>
+    </message>
+    <message>
+        <source>The post being sent is interrupted for %1, then the VPN it needs is started.</source>
+        <translation>正在发送的帖子将为 %1 中断，然后启动它所需的 VPN。</translation>
+    </message>
+    <message>
+        <source>The %1 restored posts are set aside: kept, they run only once taken up again.</source>
+        <translation>%1 个已恢复的帖子已被搁置：它们会被保留，只有重新启用后才会运行。</translation>
+    </message>
+    <message>
+        <source>QUEUE_KEEP_ON_CLOSE must be ask, keep or clear.</source>
+        <translation>QUEUE_KEEP_ON_CLOSE 必须是 ask、keep 或 clear。</translation>
+    </message>
+    <message>
+        <source>## Queue: closing the window with posts queued: ask, keep them for the next start, or clear them</source>
+        <translation>## 队列：在有帖子排队时关闭窗口：询问（ask）、保留到下次启动（keep）或清除（clear）</translation>
+    </message>
+    <message>
+        <source>%1 of them have settings that cannot be read: clear them first</source>
+        <translation>其中 %1 个的设置无法读取：请先将其移除</translation>
+    </message>
+    <message>
+        <source>Post %1 could not be checked: %2</source>
+        <translation>无法检查发布 %1：%2</translation>
+    </message>
+    <message>
+        <source>A &quot;post now&quot; asked before ngPost stopped is not replayed: the posts it concerned keep their place.</source>
+        <translation>ngPost 停止前请求的“立即发布”不会重放：相关发布保持原有位置。</translation>
+    </message>
+    <message>
+        <source>%1 changed while ngPost was asking: it is not queued</source>
+        <translation>%1 在 ngPost 询问期间发生了变化：未加入队列</translation>
+    </message>
+    <message>
+        <source>%1 changed while it waited to be queued: drop it again to post it</source>
+        <translation>%1 在等待加入队列期间发生了变化：请重新放入以发布</translation>
+    </message>
+    <message>
+        <source>%1 changed while ngPost was queuing it: it is not queued</source>
+        <translation>%1 在 ngPost 将其加入队列期间发生了变化：未加入队列</translation>
+    </message>
+    <message>
+        <source>%1 left before it was queued: nothing to post</source>
+        <translation>%1 在加入队列前已消失：没有可发布的内容</translation>
+    </message>
+    <message>
+        <source>This post is no longer in the queue.</source>
+        <translation>此帖子已不在队列中。</translation>
+    </message>
+    <message>
+        <source>%1 is no longer there: the changes are not saved</source>
+        <translation>%1 已不存在：更改未保存</translation>
+    </message>
+    <message>
+        <source>%1 is not posted now, the post being sent keeps its place: %2</source>
+        <translation>%1 现在不发送，正在发送的帖子保留其位置：%2</translation>
     </message>
 </context>
 <context>
@@ -6372,6 +6806,10 @@ Save the model now?</source>
         <source>on Windows the post info file inherits the permissions of its folder; it holds the archive password, so keep it in a restricted folder</source>
         <translation>在 Windows 上，信息文件会继承其所在文件夹的权限；它含有压缩包密码，因此请把它放在受限的文件夹中</translation>
     </message>
+    <message>
+        <source>cannot tell where %1 leads (%2)</source>
+        <translation>无法确定 %1 指向何处（%2）</translation>
+    </message>
 </context>
 <context>
     <name>PostingJob</name>
@@ -6890,6 +7328,186 @@ Set PAR2_SOURCE = custom and fix PAR2_PATH in the configuration (PAR2 Settings i
         <source>Not deleting the posted files: %1 article(s) failed or are unconfirmed. Resume the post from the history once the problem is solved.</source>
         <translation>未删除已发布的文件：%1 篇文章失败或未确认。问题解决后请从历史记录中续传该贴。</translation>
     </message>
+    <message>
+        <source>The prepared files of %1 are missing: nothing is posted.</source>
+        <translation>%1 的预处理文件缺失：不会发布任何内容。</translation>
+    </message>
+    <message>
+        <source>History database error: %1</source>
+        <translation>历史数据库错误：%1</translation>
+    </message>
+    <message>
+        <source>The temporary files of %1 are kept: their tool may still write in them.</source>
+        <translation>%1 的临时文件被保留：其工具可能仍在写入。</translation>
+    </message>
+    <message>
+        <source>its supervision cannot be recorded in the history</source>
+        <translation>无法在历史记录中记录其监管</translation>
+    </message>
+    <message>
+        <source>the folder %1 cannot be created</source>
+        <translation>无法创建文件夹 %1</translation>
+    </message>
+    <message>
+        <source>its supervisor did not start</source>
+        <translation>其监管进程未能启动</translation>
+    </message>
+    <message>
+        <source>ngPost could not make sure that %1 and everything it started stopped: its files and the source names are left as they are.</source>
+        <translation>ngPost 无法确认 %1 及其启动的所有进程均已停止：其文件和源文件名保持原样。</translation>
+    </message>
+    <message>
+        <source>the supervision of %1 could not be recorded</source>
+        <translation>无法记录对 %1 的监管</translation>
+    </message>
+    <message>
+        <source>Not deleting the posted files: nothing proves that their archive or PAR2 tool, and everything it started, stopped using them.</source>
+        <translation>不删除已发布的文件：无法证明其归档或 PAR2 工具及其启动的所有进程已停止使用它们。</translation>
+    </message>
+    <message>
+        <source>Couldn&apos;t rename %1 without copying it or replacing another file: nothing is posted, so that it never goes out under its real name.</source>
+        <translation>无法在不复制或替换其他文件的情况下重命名 %1：不发布任何内容，以确保它绝不会以真实名称发布。</translation>
+    </message>
+    <message>
+        <source>Some source files are still under their obfuscated name: nothing is posted before they are back.</source>
+        <translation>部分源文件仍使用混淆后的名称：在它们恢复之前不会发布任何内容。</translation>
+    </message>
+    <message>
+        <source>No temporary folder can be used for %1: %2</source>
+        <translation>%1 无法使用任何临时文件夹：%2</translation>
+    </message>
+    <message>
+        <source>Couldn&apos;t create the temporary folder &apos;%1&apos;: %2</source>
+        <translation>无法创建临时文件夹“%1”：%2</translation>
+    </message>
+    <message>
+        <source>The temporary files of %1 are kept: %2</source>
+        <translation>%1 的临时文件被保留：%2</translation>
+    </message>
+    <message>
+        <source>The prepared file %1 is missing or is not a regular file: nothing is posted.</source>
+        <translation>准备好的文件 %1 缺失或不是普通文件：不发布任何内容。</translation>
+    </message>
+    <message>
+        <source>%1 is not one of the files this preparation made: nothing is posted.</source>
+        <translation>%1 不是本次准备生成的文件：不发布任何内容。</translation>
+    </message>
+    <message>
+        <source>The preparation of %1 did not make every file it should have (archives, PAR2 or NFO): nothing is posted.</source>
+        <translation>%1 的准备未生成所有应有的文件（归档、PAR2 或 NFO）：不发布任何内容。</translation>
+    </message>
+    <message>
+        <source>The prepared files of %1 are not the ones recorded (%2): nothing is posted.</source>
+        <translation>%1 的准备文件已不是记录中的文件（%2）：不发布任何内容。</translation>
+    </message>
+    <message>
+        <source>Did not copy the nfo next to the nzb: %1 is already there</source>
+        <translation>未将 nfo 复制到 nzb 旁边：%1 已存在</translation>
+    </message>
+    <message>
+        <source>The nfo was copied to %1, but its folder could not be made durable</source>
+        <translation>nfo 已复制到 %1，但其文件夹无法持久保存</translation>
+    </message>
+    <message>
+        <source>A temporary file was left next to the nzb: %1</source>
+        <translation>nzb 旁边留下了一个临时文件：%1</translation>
+    </message>
+    <message>
+        <source>Post info: %1 is not written: %2</source>
+        <translation>信息文件：未写入 %1：%2</translation>
+    </message>
+    <message>
+        <source>Post info: %1 is already there; it was not replaced</source>
+        <translation>信息文件：%1 已存在；未替换</translation>
+    </message>
+    <message>
+        <source>Post info: %1 was written, but its folder could not be made durable</source>
+        <translation>信息文件：已写入 %1，但其文件夹无法持久保存</translation>
+    </message>
+    <message>
+        <source>its folder cannot be created</source>
+        <translation>无法创建其文件夹</translation>
+    </message>
+    <message>
+        <source>it would hold the archive password and its permissions cannot be restricted</source>
+        <translation>它将包含压缩包密码，且无法限制其权限</translation>
+    </message>
+    <message>
+        <source>Post info: a temporary file could not be removed: %1</source>
+        <translation>信息文件：无法删除临时文件：%1</translation>
+    </message>
+    <message>
+        <source>its folder changed</source>
+        <translation>其文件夹已更改</translation>
+    </message>
+    <message>
+        <source>its temporary file cannot be identified</source>
+        <translation>无法识别其临时文件</translation>
+    </message>
+    <message>
+        <source>The temporary files of %1 are gone, but the history still holds their folder: %2</source>
+        <translation>%1 的临时文件已删除，但历史记录仍保留其文件夹：%2</translation>
+    </message>
+    <message>
+        <source>the NZB being written cannot be made durable</source>
+        <translation>正在写入的 NZB 无法持久保存</translation>
+    </message>
+    <message>
+        <source>the NZB header cannot be kept aside: %1</source>
+        <translation>无法另存 NZB 头部：%1</translation>
+    </message>
+    <message>
+        <source>%1 is not published: the history could not record it (%2)</source>
+        <translation>%1 未发布：历史记录无法记录（%2）</translation>
+    </message>
+    <message>
+        <source>Not deleting the posted files: an archive or PAR2 tool, or a rename, may still be using them %1</source>
+        <translation>不删除已发布的文件：归档或 PAR2 工具，或某个重命名操作，可能仍在使用它们 %1</translation>
+    </message>
+    <message>
+        <source>Not deleting the posted files: nothing recorded when the post was queued tells what they were</source>
+        <translation>不删除已发布的文件：帖子加入队列时记录的信息无法说明它们是什么</translation>
+    </message>
+    <message>
+        <source>Not deleting the posted files: %1</source>
+        <translation>不删除已发布的文件：%1</translation>
+    </message>
+    <message>
+        <source>Deleted %1 posted source entries</source>
+        <translation>已删除 %1 个已发布的源条目</translation>
+    </message>
+    <message>
+        <source>Not deleted, changed or holding something else since the post was queued: %1</source>
+        <translation>未删除：自帖子加入队列以来已更改或包含其他内容：%1</translation>
+    </message>
+    <message>
+        <source>The prepared files of %1 could not be made durable: nothing is posted.</source>
+        <translation>%1 的准备文件无法持久写入磁盘：不发布任何内容。</translation>
+    </message>
+    <message>
+        <source>Compression with obfuscated file names is not available on this system: ngPost cannot prove here that the archive tool has stopped, so it could never give the source files their names back. Post without obfuscating the names, or without compression.</source>
+        <translation>此系统不支持使用混淆文件名进行压缩：ngPost 无法在此证明归档工具已停止，因此永远无法恢复源文件的名称。请不混淆文件名或不压缩后再发布。</translation>
+    </message>
+    <message>
+        <source>The temporary files of %1 are kept in %2: this system cannot prove that the tool that wrote them has stopped. Delete that folder once you are sure it has.</source>
+        <translation>%1 的临时文件保留在 %2 中：此系统无法证明写入它们的工具已停止。确认其已停止后，请删除该文件夹。</translation>
+    </message>
+    <message>
+        <source>The history no longer holds every file of %1: nothing is posted.</source>
+        <translation>历史记录中已不再包含 %1 的全部文件：不会发布任何内容。</translation>
+    </message>
+    <message>
+        <source>The post commands and the NZB upload of %1 are not run for a post finished from its history; run them by hand if they are needed.</source>
+        <translation>对于从历史记录完成的帖子，不会运行 %1 的发布后命令和 NZB 上传；如有需要，请手动运行。</translation>
+    </message>
+    <message>
+        <source>The sources of %1 are not deleted for a post finished from its history; delete them by hand if they are no longer needed.</source>
+        <translation>对于从历史记录完成的帖子，不会删除 %1 的源文件；如不再需要，请手动删除。</translation>
+    </message>
+    <message>
+        <source>The temporary files of %1 could not all be found again in the history; some may be left in its work folder (%2).</source>
+        <translation>无法在历史记录中找回 %1 的全部临时文件；部分文件可能留在其工作文件夹中（%2）。</translation>
+    </message>
 </context>
 <context>
     <name>PostingWidget</name>
@@ -7213,6 +7831,82 @@ Some Usenet indexes ask for one.</source>
         <source>requires: %1 or %2</source>
         <translation>需要：%1 或 %2</translation>
     </message>
+    <message>
+        <source>Waiting in the queue</source>
+        <translation>在队列中等待</translation>
+    </message>
+    <message>
+        <source>Blocked in the queue: %1</source>
+        <translation>在队列中受阻：%1</translation>
+    </message>
+    <message>
+        <source>Save</source>
+        <translation>保存</translation>
+    </message>
+    <message>
+        <source>Save these changes to the queued post</source>
+        <translation>将这些更改保存到队列中的帖子</translation>
+    </message>
+    <message>
+        <source>%1 left the queue&apos;s waiting line before its changes were saved: they were not applied</source>
+        <translation>%1 在更改保存前已离开队列等待：更改未被应用</translation>
+    </message>
+    <message>
+        <source>it changed in the queue meanwhile; open it again</source>
+        <translation>它在此期间已在队列中更改；请重新打开</translation>
+    </message>
+    <message>
+        <source>one of its files changed while they were being saved</source>
+        <translation>保存期间其中一个文件发生了变化</translation>
+    </message>
+    <message>
+        <source>another post holds one of its files or its NZB</source>
+        <translation>另一个帖子占用了它的某个文件或其 NZB</translation>
+    </message>
+    <message>
+        <source>part of it was sent already</source>
+        <translation>其中一部分已发送</translation>
+    </message>
+    <message>
+        <source>Give this post the name of its NZB file.</source>
+        <translation>请为此帖子指定其 NZB 文件名。</translation>
+    </message>
+    <message>
+        <source>Prepare it again?</source>
+        <translation>重新准备？</translation>
+    </message>
+    <message>
+        <source>This post is prepared already: with these changes its archives will be made again. Save them?</source>
+        <translation>此帖子已准备好：这些更改将导致重新生成其压缩包。是否保存？</translation>
+    </message>
+    <message>
+        <source>The changes to %1 were not saved: %2</source>
+        <translation>%1 的更改未保存：%2</translation>
+    </message>
+    <message>
+        <source>%1 is no longer there: put it back, or remove it from the list, before saving</source>
+        <translation>%1 已不存在：请在保存前将其放回，或从列表中移除</translation>
+    </message>
+    <message>
+        <source>%1 is no longer there</source>
+        <translation>%1 已不存在</translation>
+    </message>
+    <message>
+        <source>its post has already been sent</source>
+        <translation>其帖子已发送</translation>
+    </message>
+    <message>
+        <source>its NZB file is kept: nothing was posted</source>
+        <translation>保留其 NZB 文件：未发布任何内容</translation>
+    </message>
+    <message>
+        <source>posting canceled</source>
+        <translation>已取消发布</translation>
+    </message>
+    <message>
+        <source>Added to the queue, which stays paused: resume the queue to send it.</source>
+        <translation>已加入队列，队列仍处于暂停状态：恢复队列即可发送。</translation>
+    </message>
 </context>
 <context>
     <name>QObject</name>
@@ -7248,6 +7942,50 @@ Some Usenet indexes ask for one.</source>
         <location line="+279"/>
         <source>History service flush failed: %1</source>
         <translation>历史服务写入失败：%1</translation>
+    </message>
+    <message>
+        <source>Could not record the NZB about to be published: %1</source>
+        <translation>无法记录即将发布的 NZB：%1</translation>
+    </message>
+    <message>
+        <source>A temporary file was left next to the NZB: %1</source>
+        <translation>NZB 旁边留下了一个临时文件：%1</translation>
+    </message>
+    <message>
+        <source>The NZB was published to %1, but the history could not record it: retry to confirm it (%2)</source>
+        <translation>NZB 已发布到 %1，但历史记录无法记录：请重试以确认（%2）</translation>
+    </message>
+    <message>
+        <source>The NZB was published to %1, but its folder could not be made durable: retry to confirm it</source>
+        <translation>NZB 已发布到 %1，但其文件夹无法持久保存：请重试以确认</translation>
+    </message>
+    <message>
+        <source>The NZB destination %1 is taken by a file this post did not write: move it away or allow overwriting, then retry</source>
+        <translation>NZB 目标 %1 已被一个并非由此发布写入的文件占用：请将其移走或允许覆盖，然后重试</translation>
+    </message>
+    <message>
+        <source>The NZB cannot be published to %1 without risking to replace a file there: allow overwriting or choose another folder</source>
+        <translation>无法在不冒替换文件风险的情况下将 NZB 发布到 %1：请允许覆盖或选择其他文件夹</translation>
+    </message>
+    <message>
+        <source>Could not publish the NZB to %1: %2</source>
+        <translation>无法将 NZB 发布到 %1：%2</translation>
+    </message>
+    <message>
+        <source>%1 is no longer the place reserved for this post: nothing was written there (%2)</source>
+        <translation>%1 已不再是为此发布保留的位置：未在此写入任何内容（%2）</translation>
+    </message>
+    <message>
+        <source>The NZB rebuilt from the history lacks segments of the one published at %1, which is left as it is</source>
+        <translation>从历史记录重建的 NZB 缺少已发布于 %1 的 NZB 中的分段，已发布的文件保持原样</translation>
+    </message>
+    <message>
+        <source>The NZB at %1 changed while it was compared with the one rebuilt from the history; it is left as it is</source>
+        <translation>%1 处的 NZB 在与从历史记录重建的 NZB 比较期间发生了变化；保持原样</translation>
+    </message>
+    <message>
+        <source>The NZB about to be published to %1 changed before it took its name; nothing was published</source>
+        <translation>即将发布到 %1 的 NZB 在获得其名称前发生了变化；未发布任何内容</translation>
     </message>
 </context>
 <context>
@@ -7292,6 +8030,18 @@ Some Usenet indexes ask for one.</source>
         <location line="+3"/>
         <source>post can be resumed</source>
         <translation>帖子可以恢复</translation>
+    </message>
+    <message>
+        <source>the history no longer holds every file of this post</source>
+        <translation>历史记录中已不再包含此帖子的全部文件</translation>
+    </message>
+    <message>
+        <source>this post was already finalized</source>
+        <translation>该帖子已完成</translation>
+    </message>
+    <message>
+        <source>nothing remains to send: finalization only</source>
+        <translation>没有剩余内容需要发送：仅需完成</translation>
     </message>
 </context>
 <context>
@@ -8467,6 +9217,847 @@ Its config file under &lt;configDir&gt;/vpn/ and its credentials in the keychain
         <location line="-17"/>
         <source>this profile carries a key ngPost has not reviewed</source>
         <translation>此配置包含 ngPost 尚未审核的键</translation>
+    </message>
+</context>
+<context>
+    <name>QueuePanel</name>
+    <message>
+        <source>Posts: %1 (%2 held, %3 blocked) · %4 left · temporary files: %5</source>
+        <translation>发布：%1（%2 个已暂停，%3 个已阻塞）· 剩余 %4 · 临时文件：%5</translation>
+    </message>
+    <message>
+        <source>time left: %1</source>
+        <translation>剩余时间：%1</translation>
+    </message>
+    <message>
+        <source>Add files…</source>
+        <translation>添加文件…</translation>
+    </message>
+    <message>
+        <source>Another post is already waiting to be posted now.</source>
+        <translation>已有另一个发布在等待立即发布。</translation>
+    </message>
+    <message>
+        <source>Detach into a window</source>
+        <translation>分离到独立窗口</translation>
+    </message>
+    <message>
+        <source>Don&apos;t ask again</source>
+        <translation>不再询问</translation>
+    </message>
+    <message>
+        <source>Duplicate</source>
+        <translation>复制</translation>
+    </message>
+    <message>
+        <source>Edit…</source>
+        <translation>编辑…</translation>
+    </message>
+    <message>
+        <source>Enlarge or reduce the queue</source>
+        <translation>放大或缩小队列</translation>
+    </message>
+    <message>
+        <source>Fold the queue</source>
+        <translation>折叠队列</translation>
+    </message>
+    <message>
+        <source>Hold</source>
+        <translation>暂停</translation>
+    </message>
+    <message>
+        <source>Move</source>
+        <translation>移动</translation>
+    </message>
+    <message>
+        <source>Move down</source>
+        <translation>下移</translation>
+    </message>
+    <message>
+        <source>Move to bottom</source>
+        <translation>移到末尾</translation>
+    </message>
+    <message>
+        <source>Move to top</source>
+        <translation>移到最前</translation>
+    </message>
+    <message>
+        <source>Move up</source>
+        <translation>上移</translation>
+    </message>
+    <message>
+        <source>Nothing goes before the post being sent: use Post now.</source>
+        <translation>任何发布都不能排在正在发送的发布之前：请使用“立即发布”。</translation>
+    </message>
+    <message>
+        <source>Part of this post is already on Usenet: only Keep Archives can change.</source>
+        <translation>此发布的部分内容已在 Usenet 上：只能更改“保留压缩包”。</translation>
+    </message>
+    <message>
+        <source>Post next</source>
+        <translation>下一个发布</translation>
+    </message>
+    <message>
+        <source>Post now</source>
+        <translation>立即发布</translation>
+    </message>
+    <message>
+        <source>Post now?</source>
+        <translation>立即发布？</translation>
+    </message>
+    <message>
+        <source>Queue (%1)</source>
+        <translation>队列 (%1)</translation>
+    </message>
+    <message>
+        <source>Release</source>
+        <translation>恢复</translation>
+    </message>
+    <message>
+        <source>Remove from queue</source>
+        <translation>从队列中移除</translation>
+    </message>
+    <message>
+        <source>Remove from the queue</source>
+        <translation>从队列中移除</translation>
+    </message>
+    <message>
+        <source>Resolve…</source>
+        <translation>解决…</translation>
+    </message>
+    <message>
+        <source>That place is kept for the post waiting to be posted now.</source>
+        <translation>该位置已为等待立即发布的发布保留。</translation>
+    </message>
+    <message>
+        <source>The change could not be saved; nothing was changed.</source>
+        <translation>无法保存更改；未做任何修改。</translation>
+    </message>
+    <message>
+        <source>The problem is still there.</source>
+        <translation>问题依然存在。</translation>
+    </message>
+    <message>
+        <source>The queue changed meanwhile: check the new order and try again.</source>
+        <translation>队列已在此期间发生变化：请检查新的顺序后重试。</translation>
+    </message>
+    <message>
+        <source>Refused (%1).</source>
+        <translation>已拒绝（%1）。</translation>
+    </message>
+    <message>
+        <source>Resume the queue</source>
+        <translation>恢复队列</translation>
+    </message>
+    <message>
+        <source>Check</source>
+        <translation>检查</translation>
+    </message>
+    <message>
+        <source>Defer</source>
+        <translation>搁置</translation>
+    </message>
+    <message>
+        <source>Clear…</source>
+        <translation>清空…</translation>
+    </message>
+    <message>
+        <source>Hide: the queue stays paused</source>
+        <translation>隐藏：队列保持暂停</translation>
+    </message>
+    <message>
+        <source>%1 posts restored from an earlier session — the queue is paused.</source>
+        <translation>已从之前的会话恢复 %1 个帖子——队列已暂停。</translation>
+    </message>
+    <message>
+        <source>%1 to check before resuming.</source>
+        <translation>恢复前需检查 %1 个。</translation>
+    </message>
+    <message>
+        <source>Open</source>
+        <translation>打开</translation>
+    </message>
+    <message>
+        <source>The &quot;Post now&quot; asked before ngPost stopped is not replayed.</source>
+        <translation>ngPost 停止前请求的“立即发布”不会重放。</translation>
+    </message>
+    <message>
+        <source>One of these posts left the queue meanwhile: nothing was changed.</source>
+        <translation>其中一个帖子在此期间已离开队列：未做任何更改。</translation>
+    </message>
+    <message>
+        <source>One of these posts started or changed meanwhile: nothing was done.</source>
+        <translation>其中一个帖子在此期间已开始或已更改：未执行任何操作。</translation>
+    </message>
+    <message>
+        <source>Dropping is off while a filter or a search is on: clear it first.</source>
+        <translation>存在筛选或搜索时无法拖放：请先清除。</translation>
+    </message>
+    <message>
+        <source>Dragging is off while a filter or a search is on: clear it to reorder.</source>
+        <translation>存在筛选或搜索时无法拖动：请清除后再调整顺序。</translation>
+    </message>
+    <message>
+        <source>One of these posts is hidden by the filter: nothing was done.</source>
+        <translation>其中一个帖子已被筛选隐藏：未执行任何操作。</translation>
+    </message>
+    <message>
+        <source>Search (%1)</source>
+        <translation>搜索 (%1)</translation>
+    </message>
+    <message>
+        <source>No post matches</source>
+        <translation>没有匹配的帖子</translation>
+    </message>
+    <message>
+        <source>%1 of %2 shown</source>
+        <translation>显示 %1 / %2</translation>
+    </message>
+    <message>
+        <source>All</source>
+        <translation>全部</translation>
+    </message>
+    <message>
+        <source>Tabs</source>
+        <translation>标签页</translation>
+    </message>
+    <message>
+        <source>Auto</source>
+        <translation>自动</translation>
+    </message>
+    <message>
+        <source>CLI</source>
+        <translation>命令行</translation>
+    </message>
+    <message>
+        <source>Resume</source>
+        <translation>续传</translation>
+    </message>
+    <message>
+        <source>Drop</source>
+        <translation>拖放</translation>
+    </message>
+    <message>
+        <source>Blocked (%1)</source>
+        <translation>已阻止 (%1)</translation>
+    </message>
+    <message>
+        <source>Held (%1)</source>
+        <translation>已暂缓 (%1)</translation>
+    </message>
+    <message>
+        <source>Search (Ctrl+F)</source>
+        <translation>搜索 (Ctrl+F)</translation>
+    </message>
+    <message>
+        <source>Restore the lot</source>
+        <translation>恢复这批</translation>
+    </message>
+    <message>
+        <source>Abandon the lot…</source>
+        <translation>放弃这批…</translation>
+    </message>
+    <message>
+        <source>This session (%1)</source>
+        <translation>本次会话 (%1)</translation>
+    </message>
+    <message>
+        <source>Not restored (%1)</source>
+        <translation>未恢复 (%1)</translation>
+    </message>
+    <message>
+        <source>%1 posts kept from an earlier session (queue %2, since %3), not restored: they never run until taken up again.</source>
+        <translation>%1 个帖子保留自之前的会话（队列 %2，自 %3 起），未恢复：重新接收前不会运行。</translation>
+    </message>
+    <message>
+        <source>The %1 posts not restored are back at the end of the queue.</source>
+        <translation>%1 个未恢复的帖子已回到队列末尾。</translation>
+    </message>
+    <message>
+        <source>Abandon the posts not restored</source>
+        <translation>放弃未恢复的帖子</translation>
+    </message>
+    <message>
+        <source>Abandon the %1 posts kept from an earlier session? They leave the queue for good; what they already sent stays resumable from History › Resume.</source>
+        <translation>放弃保留自之前会话的 %1 个帖子？它们将永久离开队列；已发送的部分仍可在 历史 › 续传 中继续。</translation>
+    </message>
+    <message>
+        <source>The posts not restored changed meanwhile: nothing was abandoned.</source>
+        <translation>未恢复的帖子在此期间已更改：未放弃任何内容。</translation>
+    </message>
+    <message>
+        <source>Other instances (%1)</source>
+        <translation>其他实例（%1）</translation>
+    </message>
+    <message>
+        <source>Auto Posting: %1 posts waiting (%2), #%3 to #%4. Click, or press → or +, to show them.</source>
+        <translation>自动发布：%1 个发布等待中（%2），第 %3 至 %4 项。单击或按 → 或 + 显示。</translation>
+    </message>
+    <message>
+        <source>Dragging is off while posts are folded: show them to reorder.</source>
+        <translation>有折叠的发布时无法拖动：请先显示它们再重新排序。</translation>
+    </message>
+    <message>
+        <source>Show them</source>
+        <translation>显示</translation>
+    </message>
+    <message>
+        <source>Show and select them</source>
+        <translation>显示并选中</translation>
+    </message>
+    <message>
+        <source>One of these posts was folded meanwhile: nothing was done.</source>
+        <translation>其中一个发布在此期间已被折叠：未执行任何操作。</translation>
+    </message>
+    <message>
+        <source>Held: release it first</source>
+        <translation>已暂停：请先恢复</translation>
+    </message>
+    <message>
+        <source>Blocked: resolve it first</source>
+        <translation>已阻塞：请先解决</translation>
+    </message>
+    <message>
+        <source>Being prepared</source>
+        <translation>正在准备</translation>
+    </message>
+    <message>
+        <source>Already being sent</source>
+        <translation>已在发送中</translation>
+    </message>
+    <message>
+        <source>Being finalized</source>
+        <translation>正在完成</translation>
+    </message>
+    <message>
+        <source>Not restored: restore its lot first</source>
+        <translation>未恢复：请先恢复其所在批次</translation>
+    </message>
+    <message>
+        <source>Another instance&apos;s post</source>
+        <translation>其他实例的发布</translation>
+    </message>
+    <message>
+        <source>Being stopped or recovered</source>
+        <translation>正在停止或恢复</translation>
+    </message>
+    <message>
+        <source>The switch to the post to post now is in progress</source>
+        <translation>正在切换到要立即发布的发布</translation>
+    </message>
+    <message>
+        <source>Nothing to resolve</source>
+        <translation>无需解决</translation>
+    </message>
+    <message>
+        <source>Not being finalized</source>
+        <translation>未在完成中</translation>
+    </message>
+    <message>
+        <source>Already held</source>
+        <translation>已暂停</translation>
+    </message>
+    <message>
+        <source>Not held</source>
+        <translation>未暂停</translation>
+    </message>
+    <message>
+        <source>Not possible now (%1)</source>
+        <translation>当前不可用（%1）</translation>
+    </message>
+    <message>
+        <source>Open the NZB folder</source>
+        <translation>打开 NZB 文件夹</translation>
+    </message>
+    <message>
+        <source>Go to tab</source>
+        <translation>转到标签页</translation>
+    </message>
+    <message>
+        <source>Select a post first</source>
+        <translation>请先选择一个发布</translation>
+    </message>
+    <message>
+        <source>One post at a time</source>
+        <translation>一次只能一个发布</translation>
+    </message>
+    <message>
+        <source>Other instances&apos; posts are only shown</source>
+        <translation>其他实例的发布仅供查看</translation>
+    </message>
+    <message>
+        <source>Not restored: restore their lot first</source>
+        <translation>未恢复：请先恢复其批次</translation>
+    </message>
+    <message>
+        <source>%1 (“%2”)</source>
+        <translation>%1（“%2”）</translation>
+    </message>
+    <message>
+        <source>No NZB file for this post</source>
+        <translation>此发布没有 NZB 文件</translation>
+    </message>
+    <message>
+        <source>The NZB folder does not exist yet</source>
+        <translation>NZB 文件夹尚不存在</translation>
+    </message>
+    <message>
+        <source>This post left the list meanwhile: nothing was opened.</source>
+        <translation>此发布已在此期间离开列表：未打开任何内容。</translation>
+    </message>
+    <message>
+        <source>%1: nothing was opened.</source>
+        <translation>%1：未打开任何内容。</translation>
+    </message>
+    <message>
+        <source>Cancel “Post now”</source>
+        <translation>取消“立即发布”</translation>
+    </message>
+    <message>
+        <source>That “Post now” was over meanwhile: nothing was cancelled.</source>
+        <translation>该“立即发布”在此期间已结束：未取消任何内容。</translation>
+    </message>
+    <message>
+        <source>Remove “%1” from the queue?</source>
+        <translation>从队列中移除“%1”？</translation>
+    </message>
+    <message>
+        <source>Remove %1 posts from the queue?</source>
+        <translation>从队列中移除 %1 个发布？</translation>
+    </message>
+    <message>
+        <source>Remove</source>
+        <translation>移除</translation>
+    </message>
+    <message>
+        <source>Sending “%1” stops.</source>
+        <translation>“%1”的发送将停止。</translation>
+    </message>
+    <message>
+        <source>Preparing “%1” stops.</source>
+        <translation>“%1”的准备将停止。</translation>
+    </message>
+    <message>
+        <source>at least %1</source>
+        <translation>至少 %1</translation>
+    </message>
+    <message>
+        <source>size unknown</source>
+        <translation>大小未知</translation>
+    </message>
+    <message>
+        <source>Archives kept for the resume: %1</source>
+        <translation>为续传保留的压缩包：%1</translation>
+    </message>
+    <message>
+        <source>Archives kept (Keep Archives): %1</source>
+        <translation>保留的压缩包（“保留压缩包”）：%1</translation>
+    </message>
+    <message>
+        <source>Upload progress of “%1”: %2 %</source>
+        <translation>“%1”的发送进度：%2 %</translation>
+    </message>
+    <message>
+        <source>What removing them does changed meanwhile: nothing was done.</source>
+        <translation>移除它们的影响在此期间已改变：未执行任何操作。</translation>
+    </message>
+    <message>
+        <source>Archives to delete, if still recognized as ngPost&apos;s: %1</source>
+        <translation>待删除的压缩包（若 ngPost 仍能确认属于自己）：%1</translation>
+    </message>
+    <message>
+        <source>“%1” keeps its confirmed articles: resumed later, it does not send them again (History › Resume, while its files are unchanged).</source>
+        <translation>“%1”保留已确认的文章：稍后续传时不会重新发送（“历史记录 › 续传”，前提是其文件未更改）。</translation>
+    </message>
+    <message>
+        <source>Posts that keep their confirmed articles, never sent again on a resume (History › Resume, while their files are unchanged): %1</source>
+        <translation>保留已确认文章的发布，续传时不会重新发送（“历史记录 › 续传”，前提是其文件未更改）：%1</translation>
+    </message>
+    <message>
+        <source>The queue is paused: the switch waits for it to resume.</source>
+        <translation>队列已暂停：切换将等待队列恢复。</translation>
+    </message>
+    <message>
+        <source>“Post now” cancelled: the post being sent keeps its place.</source>
+        <translation>已取消“立即发布”：正在发送的发布保持其位置。</translation>
+    </message>
+    <message>
+        <source>“%1” goes right after the post being sent. When the switch comes, “%2” is set aside and comes back in 2nd place: it resumes later without sending its confirmed articles again.</source>
+        <translation>“%1”将排在正在发送的发布之后。切换时，“%2”会被暂时搁置并回到第 2 位：稍后继续，不会重新发送已确认的文章。</translation>
+    </message>
+    <message>
+        <source>“%1” is prepared first: the switch waits until it is ready.</source>
+        <translation>“%1”会先进行准备：切换会等到它准备就绪。</translation>
+    </message>
+    <message>
+        <source>If there is room for “%1”, the preparation of “%2” stops for it and starts over later.</source>
+        <translation>若有空间容纳“%1”，“%2”的准备将为其停止，稍后重新开始。</translation>
+    </message>
+    <message>
+        <source>“%1” resumes a post: if all its articles are already confirmed, no switch comes: ngPost tries to write its NZB from its history beside the post being sent, which is not set aside.</source>
+        <translation>“%1”是续传的发布：若其所有文章均已确认，则不会切换：ngPost 将尝试根据历史记录在正在发送的发布旁边写入其 NZB，后者不会被搁置。</translation>
+    </message>
+    <message>
+        <source>Another post waits to be posted now: cancel its “Post now” first</source>
+        <translation>另一个发布正等待立即发布：请先取消其“立即发布”</translation>
+    </message>
+    <message>
+        <source>The switch to the post to post now is in progress.</source>
+        <translation>正在切换到要立即发布的发布。</translation>
+    </message>
+    <message>
+        <source>The VPN is off now.</source>
+        <translation>VPN 当前已关闭。</translation>
+    </message>
+    <message>
+        <source>The VPN cannot be used now (%1).</source>
+        <translation>VPN 当前无法使用（%1）。</translation>
+    </message>
+    <message>
+        <source>The VPN is ready now.</source>
+        <translation>VPN 当前已就绪。</translation>
+    </message>
+    <message>
+        <source>The VPN is not ready now.</source>
+        <translation>VPN 当前尚未就绪。</translation>
+    </message>
+    <message>
+        <source>When the switch comes, ngPost checks the VPN again: if one is required then and cannot be used, “%1” stays in 2nd place, where it may be prepared, and the post being sent keeps its place; otherwise, the VPN may be waited for or started before “%1” is sent.</source>
+        <translation>切换时，ngPost 会再次检查 VPN：若届时需要 VPN 但无法使用，“%1”将留在第 2 位（可能在此进行准备），正在发送的发布保留其位置；否则，可能会先等待或启动 VPN，然后再发送“%1”。</translation>
+    </message>
+    <message>
+        <source>No VPN is required now.</source>
+        <translation>当前不需要 VPN。</translation>
+    </message>
+    <message>
+        <source>1 post → position %1</source>
+        <translation>1 个发布 → 第 %1 位</translation>
+    </message>
+    <message>
+        <source>%1 posts → position %2</source>
+        <translation>%1 个发布 → 第 %2 位</translation>
+    </message>
+    <message>
+        <source>The rows moved under the pointer: nothing was moved.</source>
+        <translation>指针下的行已移动：未移动任何内容。</translation>
+    </message>
+</context>
+<context>
+    <name>QueueTableModel</name>
+    <message>
+        <source>%1 % · %2/s</source>
+        <translation>%1 % · %2/s</translation>
+    </message>
+    <message>
+        <source>%1 %2 %</source>
+        <translation>%1 %2 %</translation>
+    </message>
+    <message>
+        <source>A source file is missing or changed</source>
+        <translation>某个源文件缺失或已更改</translation>
+    </message>
+    <message>
+        <source>Added</source>
+        <translation>添加时间</translation>
+    </message>
+    <message>
+        <source>Archive or PAR2 creation failed</source>
+        <translation>压缩包或 PAR2 创建失败</translation>
+    </message>
+    <message>
+        <source>Archives ready · %1 in temp</source>
+        <translation>压缩包已就绪 · 临时占用 %1</translation>
+    </message>
+    <message>
+        <source>Auto</source>
+        <translation>自动</translation>
+    </message>
+    <message>
+        <source>Blocked</source>
+        <translation>已阻塞</translation>
+    </message>
+    <message>
+        <source>CLI</source>
+        <translation>命令行</translation>
+    </message>
+    <message>
+        <source>Checking</source>
+        <translation>检查</translation>
+    </message>
+    <message>
+        <source>Drop</source>
+        <translation>拖放</translation>
+    </message>
+    <message>
+        <source>Finalizing</source>
+        <translation>正在完成</translation>
+    </message>
+    <message>
+        <source>Held</source>
+        <translation>已暂停</translation>
+    </message>
+    <message>
+        <source>Held by you</source>
+        <translation>已由您暂停</translation>
+    </message>
+    <message>
+        <source>Held · ready</source>
+        <translation>已暂停 · 已就绪</translation>
+    </message>
+    <message>
+        <source>Not enough temporary space</source>
+        <translation>临时空间不足</translation>
+    </message>
+    <message>
+        <source>Origin</source>
+        <translation>来源</translation>
+    </message>
+    <message>
+        <source>Password to enter again</source>
+        <translation>需要重新输入密码</translation>
+    </message>
+    <message>
+        <source>Position %1: %2, %3, %4, %5</source>
+        <translation>位置 %1：%2，%3，%4，%5</translation>
+    </message>
+    <message>
+        <source>Post</source>
+        <translation>发布</translation>
+    </message>
+    <message>
+        <source>Post now: waiting for its preparation</source>
+        <translation>立即发布：等待其准备完成</translation>
+    </message>
+    <message>
+        <source>Posting</source>
+        <translation>正在发布</translation>
+    </message>
+    <message>
+        <source>Preparing</source>
+        <translation>正在准备</translation>
+    </message>
+    <message>
+        <source>Progress / details</source>
+        <translation>进度 / 详情</translation>
+    </message>
+    <message>
+        <source>Queued</source>
+        <translation>排队中</translation>
+    </message>
+    <message>
+        <source>Quick</source>
+        <translation>快速</translation>
+    </message>
+    <message>
+        <source>Ready</source>
+        <translation>已就绪</translation>
+    </message>
+    <message>
+        <source>Recovering</source>
+        <translation>正在恢复</translation>
+    </message>
+    <message>
+        <source>Recovering sources and archives…</source>
+        <translation>正在恢复源文件和压缩包…</translation>
+    </message>
+    <message>
+        <source>Resume</source>
+        <translation>续传</translation>
+    </message>
+    <message>
+        <source>Resume · held by you</source>
+        <translation>续传 · 已由您暂停</translation>
+    </message>
+    <message>
+        <source>Resume: confirmed articles are not posted again</source>
+        <translation>续传：已确认的文章不会重新发布</translation>
+    </message>
+    <message>
+        <source>Size</source>
+        <translation>大小</translation>
+    </message>
+    <message>
+        <source>Starting…</source>
+        <translation>正在启动…</translation>
+    </message>
+    <message>
+        <source>%1 left</source>
+        <translation>剩余 %1</translation>
+    </message>
+    <message>
+        <source>State</source>
+        <translation>状态</translation>
+    </message>
+    <message>
+        <source>Stopping</source>
+        <translation>正在停止</translation>
+    </message>
+    <message>
+        <source>Stopping…</source>
+        <translation>正在停止…</translation>
+    </message>
+    <message>
+        <source>Tab #%1</source>
+        <translation>标签页 #%1</translation>
+    </message>
+    <message>
+        <source>The NZB could not be written</source>
+        <translation>无法写入 NZB</translation>
+    </message>
+    <message>
+        <source>The VPN is unavailable</source>
+        <translation>VPN 不可用</translation>
+    </message>
+    <message>
+        <source>The stop could not be confirmed</source>
+        <translation>无法确认已停止</translation>
+    </message>
+    <message>
+        <source>Waiting for its sources to be restored</source>
+        <translation>等待其源文件恢复</translation>
+    </message>
+    <message>
+        <source>Writing the NZB…</source>
+        <translation>正在写入 NZB…</translation>
+    </message>
+    <message>
+        <source>Its archive or PAR2 tool could not be confirmed stopped</source>
+        <translation>无法确认其归档或 PAR2 工具已停止</translation>
+    </message>
+    <message>
+        <source>A source file cannot be read</source>
+        <translation>无法读取某个源文件</translation>
+    </message>
+    <message>
+        <source>Its password is to be confirmed</source>
+        <translation>需要确认其密码</translation>
+    </message>
+    <message>
+        <source>The history no longer holds every file of this post</source>
+        <translation>历史记录中已不再包含此帖子的全部文件</translation>
+    </message>
+    <message>
+        <source>Its temporary folder cannot be told apart</source>
+        <translation>无法确定其临时文件夹</translation>
+    </message>
+    <message>
+        <source>Its settings cannot be read</source>
+        <translation>无法读取其设置</translation>
+    </message>
+    <message>
+        <source>The free space of %1 cannot be read.</source>
+        <translation>无法读取 %1 的可用空间。</translation>
+    </message>
+    <message>
+        <source>%1 needed with the margin of QUEUE_TMP_MARGIN, %2 free in %3.</source>
+        <translation>含 QUEUE_TMP_MARGIN 余量需要 %1，%3 中可用 %2。</translation>
+    </message>
+    <message>
+        <source>Its archiver or PAR2 engine is missing</source>
+        <translation>缺少其压缩工具或 PAR2 引擎</translation>
+    </message>
+    <message>
+        <source>Its archiver arguments are to be entered again</source>
+        <translation>需要重新输入其压缩工具参数</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>取消</translation>
+    </message>
+    <message>
+        <source>Post now: the post being sent is set aside…</source>
+        <translation>立即发布：正在发送的发布被暂放一旁…</translation>
+    </message>
+    <message>
+        <source>Post now: waits for the queue to resume</source>
+        <translation>立即发布：等待队列恢复</translation>
+    </message>
+    <message>
+        <source>Post now: waiting to take over from the post being sent</source>
+        <translation>立即发布：等待接替正在发送的发布</translation>
+    </message>
+    <message>
+        <source>Cancel “Post now”: the post being sent keeps its place</source>
+        <translation>取消“立即发布”：正在发送的发布保持其位置</translation>
+    </message>
+</context>
+<context>
+    <name>ForeignQueuesView</name>
+    <message>
+        <source>Refresh</source>
+        <translation>刷新</translation>
+    </message>
+    <message>
+        <source>#</source>
+        <translation>序号</translation>
+    </message>
+    <message>
+        <source>Post</source>
+        <translation>发布</translation>
+    </message>
+    <message>
+        <source>State</source>
+        <translation>状态</translation>
+    </message>
+    <message>
+        <source>Origin</source>
+        <translation>来源</translation>
+    </message>
+    <message>
+        <source>Size</source>
+        <translation>大小</translation>
+    </message>
+    <message>
+        <source>Added</source>
+        <translation>添加时间</translation>
+    </message>
+    <message>
+        <source>the history could not be read</source>
+        <translation>无法读取历史记录</translation>
+    </message>
+    <message>
+        <source>Reading the queues of the other ngPost instances…</source>
+        <translation>正在读取其他 ngPost 实例的队列…</translation>
+    </message>
+    <message>
+        <source>The queues of the other ngPost instances could not be read (%1): %2</source>
+        <translation>无法读取其他 ngPost 实例的队列（%1）：%2</translation>
+    </message>
+    <message>
+        <source>No other ngPost instance sharing this history has a queue (read at %1).</source>
+        <translation>共享此历史记录的其他 ngPost 实例都没有队列（读取于 %1）。</translation>
+    </message>
+    <message>
+        <source>Queues of the other ngPost instances sharing this history, read at %1: shown only, they run there.</source>
+        <translation>共享此历史记录的其他 ngPost 实例的队列，读取于 %1：仅供查看，它们在各自实例中运行。</translation>
+    </message>
+    <message>
+        <source>Reading them again failed (%1): %2. Shown as they were then.</source>
+        <translation>重新读取失败（%1）：%2。显示的是当时的状态。</translation>
+    </message>
+    <message>
+        <source>Instance %1, running</source>
+        <translation>实例 %1，运行中</translation>
+    </message>
+    <message>
+        <source>Instance %1, ended: the next start of ngPost takes it up</source>
+        <translation>实例 %1，已结束：下次启动 ngPost 时将接管</translation>
+    </message>
+    <message>
+        <source>Instance %1, whether it still runs is unknown</source>
+        <translation>实例 %1，无法确定是否仍在运行</translation>
+    </message>
+    <message>
+        <source>Queue %1, held by no instance</source>
+        <translation>队列 %1，不属于任何实例</translation>
+    </message>
+    <message>
+        <source>%1 (posts it did not restore)</source>
+        <translation>%1（其未恢复的发布）</translation>
+    </message>
+    <message>
+        <source>%1 · %2 posts since %3</source>
+        <translation>%1 · 自 %3 起 %2 个发布</translation>
     </message>
 </context>
 </TS>

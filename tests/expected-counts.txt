@@ -51,21 +51,34 @@
 tst_CliParser                 68  Linux
 tst_FoldersMonitor            10  Linux
 tst_GoldenNzb                  4  Linux
-tst_MainWindow               250  Linux
+tst_MainWindow               257  Linux
 tst_MockNntp                   8  Linux
 tst_NntpFile                  29  Linux
 tst_OpenVpnConfigPolicy       74  Linux
-tst_Par2Settings              17  Linux
+tst_Par2Settings              18  Linux
 tst_PathHelper                45  Linux
-tst_PostFlow                  28  Linux
-tst_PostHistory               48  Linux
-tst_PostInfoTemplate          36  Linux
+tst_PostFlow                  40  Linux
+tst_PostHistory               65  Linux
+tst_PostInfoTemplate          39  Linux
+tst_PostQueue                 37  Linux
+tst_QueueEta                  15  Linux
+tst_PostingJobOptionsCodec    28  Linux
+tst_QueuePanel                133  Linux
+tst_QueueScheduler            74  Linux
+tst_QueueStoreSqlite         134  Linux
+tst_PostingJobExecutor       114  Linux
+tst_PreparationWorkspace      14  Linux
+tst_SourceMoves               24  Linux
+tst_PathKey                   11  Linux
+tst_AtomicPublish             11  Linux
+tst_ExternalToolProcess       18  Linux
+tst_NgPostQueue               95  Linux
 tst_RandomToken                3  Linux
-tst_SecretMasker              22  Linux
+tst_SecretMasker              25  Linux
 tst_UpdateChecker             46  Linux
 tst_VpnDnsResolver             8  Linux
 tst_VpnE2E_WireGuard           7  Linux
-tst_VpnProfile                62  Linux
+tst_VpnProfile                63  Linux
 tst_VpnSocketBinder            8  Linux
 tst_WindowsCommandLine         3  Linux
 tst_WindowsSecurity            5  Linux
@@ -80,20 +93,35 @@ tst_Yenc                      30  Linux
 # Lower than Linux where the platform decides: tst_CliParser skips the five
 # cases that isolate the Qt TLS plugins with bwrap, tst_MainWindow skips the
 # GPU probe and the bundled-tool case, tst_VpnProfile skips one install check.
+# tst_PostingJobExecutor skips what needs a proven stop of a tool: crashes,
+# stops, and every compression with obfuscated names, refused there (C5.12b).
 tst_CliParser                 63  Darwin
 tst_FoldersMonitor            10  Darwin
 tst_GoldenNzb                  4  Darwin
-tst_MainWindow               203  Darwin
+tst_MainWindow               210  Darwin
 tst_MockNntp                   8  Darwin
 tst_NntpFile                  29  Darwin
 tst_OpenVpnConfigPolicy       74  Darwin
-tst_Par2Settings              17  Darwin
+tst_Par2Settings              18  Darwin
 tst_PathHelper                45  Darwin
-tst_PostFlow                  24  Darwin
-tst_PostHistory               48  Darwin
-tst_PostInfoTemplate          36  Darwin
+tst_PostFlow                  35  Darwin
+tst_PostHistory               65  Darwin
+tst_PostInfoTemplate          39  Darwin
+tst_PostQueue                 37  Darwin
+tst_QueueEta                  15  Darwin
+tst_PostingJobOptionsCodec    28  Darwin
+tst_QueuePanel                133  Darwin
+tst_QueueScheduler            74  Darwin
+tst_QueueStoreSqlite         134  Darwin
+tst_PostingJobExecutor        73  Darwin
+tst_PreparationWorkspace      14  Darwin
+tst_SourceMoves               24  Darwin
+tst_PathKey                   11  Darwin
+tst_AtomicPublish             11  Darwin
+tst_ExternalToolProcess       10  Darwin
+tst_NgPostQueue               92  Darwin
 tst_RandomToken                3  Darwin
-tst_SecretMasker              22  Darwin
+tst_SecretMasker              25  Darwin
 tst_UpdateChecker             46  Darwin
 tst_VpnDnsResolver             8  Darwin
 tst_VpnProfile                61  Darwin
@@ -109,23 +137,40 @@ tst_Yenc                      30  Darwin
 # The Windows-only suites run here and only here; tst_PathHelper and
 # tst_PostInfoTemplate skip the cases that need a symlink privilege, and
 # tst_MainWindow skips the tool-path cases that need a POSIX file mode.
+# tst_PostingJobExecutor skips the case that needs a stop a job object cannot lose
+# and the one built on a symbolic link; tst_SourceMoves, tst_PathKey and
+# tst_QueueStoreSqlite, their symbolic link cases; tst_AtomicPublish, its hard
+# link fallback (MoveFileExW never replaces) and its symbolic link case.
 tst_CliParser                 65  Windows
 tst_FoldersMonitor            10  Windows
 tst_GoldenNzb                  4  Windows
-tst_MainWindow               227  Windows
+tst_MainWindow               234  Windows
 tst_MockNntp                   8  Windows
 tst_NntpFile                  29  Windows
 tst_OpenVpnConfigPolicy       74  Windows
-tst_Par2Settings              18  Windows
+tst_Par2Settings              19  Windows
 tst_PathHelper                38  Windows
-tst_PostFlow                  18  Windows
-tst_PostHistory               48  Windows
-tst_PostInfoTemplate          34  Windows
+tst_PostFlow                  31  Windows
+tst_PostHistory               65  Windows
+tst_PostInfoTemplate          36  Windows
+tst_PostQueue                 37  Windows
+tst_QueueEta                  15  Windows
+tst_PostingJobOptionsCodec    28  Windows
+tst_QueuePanel                133  Windows
+tst_QueueScheduler            74  Windows
+tst_QueueStoreSqlite         129  Windows
+tst_PostingJobExecutor       110  Windows
+tst_PreparationWorkspace      14  Windows
+tst_SourceMoves               23  Windows
+tst_PathKey                    7  Windows
+tst_AtomicPublish              8  Windows
+tst_ExternalToolProcess       17  Windows
+tst_NgPostQueue               87  Windows
 tst_RandomToken                3  Windows
-tst_SecretMasker              22  Windows
+tst_SecretMasker              25  Windows
 tst_UpdateChecker             46  Windows
 tst_VpnDnsResolver             8  Windows
-tst_VpnProfile                62  Windows
+tst_VpnProfile                63  Windows
 tst_VpnSocketBinder            8  Windows
 tst_WindowsBindHelper          9  Windows
 tst_WindowsCommandLine        11  Windows

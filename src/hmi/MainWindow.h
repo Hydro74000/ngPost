@@ -21,6 +21,7 @@
 #ifndef MAINWINDOW_H
 #define MAINWINDOW_H
 
+#include "utils/NativeFileIdentity.h"
 #include "vpn/VpnManager.h"
 #include "history/PostHistoryStore.h"
 #include "utils/LogTimestamp.h"
@@ -29,6 +30,8 @@
 #include <QMainWindow>
 #include <QFileInfoList>
 #include <QFont>
+#include <QHash>
+#include <QPointer>
 #include <QSet>
 #include <QUrl>
 class NgPost;
@@ -36,6 +39,7 @@ class UpdateChecker;
 struct NntpServerParams;
 class NntpFile;
 class PostingWidget;
+class PostingJob;
 class AutoPostWidget;
 class QAction;
 class QCheckBox;
@@ -51,6 +55,14 @@ class QMenu;
 class QPushButton;
 class QSlider;
 class QToolButton;
+class QueuePanel;
+namespace queue
+{
+class QueuePreview;
+class PostQueue;
+class QueueExecutor;
+struct QueueView;
+}
 class QFrame;
 class QResizeEvent;
 class QShowEvent;
@@ -97,7 +109,25 @@ private:
     void _refreshNewQuickTab();
     QPushButton *_addPostingControl(QHBoxLayout *layout, const char *name, const QIcon &icon);
     void _retranslate();
-    void _submitPreparedTabs();
+    //! Post All during a restoration pause: one question (arbitrage 79.6).
+    enum class PostAllRestore {
+        NotAsked,
+        Resume,
+        KeepPaused,
+        Cancel
+    };
+    PostAllRestore _askRestoredQueueForPostAll();
+    //! The tabs ready to post, each with its name, in tab order.
+    using PreparedTabs = QList<QPair<QPointer<PostingWidget>, QString>>;
+    PreparedTabs _preparedTabs();
+    void _submitPreparedTabs(const PreparedTabs &posts, PostAllRestore restore, quint64 generation);
+    struct PostAllSummary
+    {
+        int admitted = 0;
+        QList<QPair<QString, QString>> refused;   //!< tab, why
+        QList<QPair<QString, QString>> untouched; //!< tab, why it was not handled
+    };
+    void _logPostAllSummary(const PostAllSummary &summary, PostAllRestore restore) const;
     //! The release announced last: the status-bar link reopens its popup.
     QString _updateTag, _updateNotes;
     QUrl _updateReleasePage;
@@ -115,14 +145,30 @@ private:
     int _progressJobNumber = 1;
     QPushButton *_par2SettingsButton = nullptr;
     bool _submittingAll = false;
+    //! Queue engine: the queue is being kept before the window closes.
+    bool _keepingQueueForClose = false;
+    bool _closeApproved = false; //!< the queue was kept: the next close goes through
+    void _keepQueueThenClose();
+    //! QUEUE_KEEP_ON_CLOSE, or the user's answer: "keep", "clear", or empty
+    //! to stay open (lot C7a.4).
+    QString _askHowToCloseWithQueue();
+    QString _askHowToCloseWith(int total);
+    //! The posts in the queue now, and whether one came since @p shown.
+    QSet<qint64> _queuedPostIds() const;
+    bool _queueGrewSince(const QSet<qint64> &shown) const;
+    void _clearQueueThenClose();
+    //! The stop of every post: with the queue engine, pause it, stop the post
+    //! being sent, or clear the queue, said explicitly (D11, lot C7a.5).
+    void _onStopAll();
+    void _confirmClearQueue();
     //! NZB destination path the prepared tabs were last offered to follow.
     QString _offeredNzbPath;
     void _offerNzbPathToTabs();
 
-    //! Tab opened when ngPost starts: 0 history, 1 folder monitoring,
-    //! 2 quick post, and -1 when the user never picked one -- which is the quick
-    //! post tab, without a setting written anywhere.
-    int             _startupTab;
+    //! Tab opened when ngPost starts, by its stable id: 0 quick post, 1 folder
+    //! monitoring, 2 history, 3 queue, and -1 when the user never picked one --
+    //! which is the quick post tab, without a setting written anywhere.
+    int _startupTabId;
 
     //! An unattributed VPN state seen at startup. Recorded rather than shown
     //! in a modal: nothing is broken, ngPost still runs and still posts to
@@ -188,6 +234,8 @@ private:
     QSet<qint64>  _ignoredResumeIds;
     int           _historyPageOffset  = 0;
     int           _historyRefreshGeneration = 0;
+    //! A post left the queue since the history was read: read again when shown.
+    bool _historyStale = false;
 
     //! The user dragged a history column: ngPost stops sizing them.
     bool          _historyColumnsResizedByUser = false;
@@ -225,6 +273,8 @@ public:
     ~MainWindow() override;
 
     void init(NgPost *ngPost);
+    //! Post All is submitting its tabs: each tab leaves the summary to it.
+    bool submittingAll() const { return _submittingAll; }
     //! Index of the "Use VPN" column in sServerListHeaders. Named rather than
     //! written as a literal 4 because the column is hidden wholesale where
     //! there is no VPN, and an off-by-one there would quietly hide the user's
@@ -236,7 +286,7 @@ public:
     bool resumePostForTest(qint64 id) { return _startResumePost(id, true); }
     QTableWidget *resumeTableForTest() const { return _resumeTable; }
     void     fitHistoryColumnsForTest(bool toContents) { _fitHistoryColumns(toContents); }
-    int      startupTabForTest() const { return _startupTab; }
+    int startupTabForTest() const { return _startupTabIndex(); }
     int      logBlockCapForTest() const { return _logBlockCap; }
     int      logBlockCountForTest() const;
     int      logMaxBlockCharactersForTest() const;
@@ -260,6 +310,9 @@ public:
                            , const QString &immediateSpeed = "0 B/s"
                        #endif
                            );
+    //! The queue post whose transfer @p job is, as it becomes the one the
+    //! counters show (lot C7b.7): their time left follows that attempt only.
+    void showQueueTransfer(qint64 postId, PostingJob *job);
 
     void updateServers();
     void updateParams();
@@ -272,6 +325,12 @@ public:
     PostingWidget *addNewQuickTab(const QFileInfoList &files = QFileInfoList());
 
     void setTab(QWidget *postWidget);
+    //! A tab whose post the queue now runs leaves the bar (D12, lot C7a.6):
+    //! kept as that post's view until it leaves the queue, the default tab
+    //! replaced by a new draft. Nothing without the queue engine.
+    void detachQueuedTab(PostingWidget *post, qint64 postId);
+    //! The queue tab, null without the queue engine (tests).
+    QWidget *queueTab() const { return _queueTab; }
     void clearJobTab(QWidget *postWidget);
     void updateJobTab(QWidget *postWidget, const QColor &color, const QIcon &icon, const QString &tooltip = "");
 
@@ -295,6 +354,8 @@ public:
     void closeTab(PostingWidget *postWidget);
 
     QToolButton *zoomButton() const { return _zoomBtn; }
+    //! Queue manager drawer; null until the queue manager is enabled.
+    QueuePanel *queuePanel() const { return _queuePanel; }
     QFrame *zoomPopup() const { return _zoomPopup; }
     QSlider *zoomSlider() const { return _zoomSlider; }
     void applyUiZoom(int percent, bool userInteractive = false);
@@ -447,6 +508,8 @@ private:
     QWidget *_buildHistoryTab();
     void     _retranslateHistoryTab();
     void _refreshHistoryViews(bool rewindEmptyPage = true);
+    void _refreshHistoryIfStale();
+    void _exportPostInfo(qint64 postId);
     //! Size the history columns to their content (\a toContents) and hand the
     //! name column the room the others leave. Does nothing once the user has
     //! resized a column themselves.
@@ -460,6 +523,25 @@ private:
 
     void _addServer(NntpServerParams *serverParam);
     int  _serverRow(QObject *delButton);
+    //! The tabs always there, in this order, after the queue tab, which comes
+    //! first when it exists. FirstPost: where the extra Quick Post tabs start.
+    enum class FixedTab {
+        History,
+        Auto,
+        Quick,
+        FirstPost
+    };
+    //! Where @p tab is in the bar.
+    int _fixedTab(FixedTab tab) const;
+    //! The stable id of the tab at @p tabIndex as a startup tab, -1 for one
+    //! that cannot be (an extra Quick Post tab).
+    int _startupIdOf(int tabIndex) const;
+    //! Where the startup tab is, -1 when none is picked or it is not there
+    //! (the queue tab without the queue engine).
+    int _startupTabIndex() const;
+    //! The queue tab when it can open at startup: only with the queue engine,
+    //! never the preview's (NGPOST_QUEUE_PREVIEW) alone.
+    QWidget *_startupQueueTab() const;
     PostingWidget *_getPostWidget(int tabIndex) const;
     int _getPostWidgetIndex(PostingWidget *postWidget) const;
     //! Every posting tab, the default one included, in visual order.
@@ -494,6 +576,70 @@ private:
     int _lastLogBoxWidth = 250;
     bool _logBoxCollapsed = true;
     bool _logBoxStateRestored = false;
+
+    // Queue manager drawer (plan_queue.md §4), see MainWindowQueue.cpp.
+    void _initQueuePanel();
+    void _initEngineQueuePanel();
+    void _attachQueuePanel(queue::PostQueue *queue, queue::QueueExecutor *executor);
+    //! ngPost_gui.ini: the GUI-only preferences, the queue panel's too.
+    static QString _guiSettingsFile();
+    //! "Resolve…": why the post is blocked, and its retry (lot C7a.2).
+    void _resolveQueuePost(qint64 postId, const queue::QueueView &seen);
+    //! The restoration banner of the drawer and its answers (lot C7a.3).
+    void _connectRestoreBanner();
+    void _updateRestoreBanner();
+    void _clearRestoredLot();
+    bool _restoreBannerOpened = false; //!< the drawer opened once for it
+    void _setQueuePanelShown(bool shown);
+    //! The "Queue" tab, pinned at the right of the post tabs (D1, lot C7a.6).
+    void _ensureQueueTab();
+    void _showQueueTab();
+    void _retranslateQueueTab();
+    //! What updateJobTab() last showed of a post tab, kept on its widget.
+    static constexpr const char *kTabIconProperty = "ngpostTabIcon";
+    static constexpr const char *kTabToolTipProperty = "ngpostTabToolTip";
+    //! "Open" from the queue: the post's tab back in the bar, or a new one
+    //! made from the post, following its progress (lot C7a.6).
+    void _openQueuedPost(qint64 postId);
+    //! The tab in front does something with files dropped on the window.
+    bool _currentTabTakesDrops() const;
+    //! Files dropped on the queue or picked by "Add files…" (lot C7a.7b): one
+    //! post, or one per item, as asked, each admitted with a new tab's
+    //! defaults, without a tab; the log says what was added or refused.
+    void _addFilesToQueue(QStringList paths);
+    //! False with @p why for a draft that cannot be posted or a refused
+    //! admission (its reason, when it gives one).
+    bool _admitDroppedPost(const QStringList &paths,
+                           const QHash<QString, PathIdentity> &arrived,
+                           QString *why);
+    //! A queued post's tab with changes not saved (lot C7a.7a): saved,
+    //! dropped, or kept as they are; true unless canceled or refused.
+    bool _settleQueueEdits(PostingWidget *post);
+    void _replaceDefaultQuickTab();
+    void _insertQuickTab(PostingWidget *post);
+    QWidget *_queueTab = nullptr;
+    QHash<qint64, QPointer<PostingWidget>> _tabsOutOfBar; //!< queued posts' views
+    QSet<qint64> _tabsLeftQueue; //!< of those, posts already out of the queue
+    //! A tab out of the bar whose post left the queue: back as a draft when it
+    //! can be posted again (stopped, removed), gone once its post was sent.
+    void _settleTabOutOfBar(qint64 postId);
+    void _keepTabOutOfBar(qint64 postId, PostingWidget *post);
+    void _onQueueCounts(int total, int blocked);
+    void _buildQueueEtaLabels();
+    void _onQueueEta(const QString &queueLeft);
+    //! The time left of the transfer the counters show, beside them: written
+    //! with them (@p withCounters), hidden as soon as it is no longer theirs.
+    void _showActiveEta(bool withCounters);
+
+    QueuePanel *_queuePanel = nullptr;
+    queue::QueuePreview *_queuePreview = nullptr;
+    QToolButton *_queueToggle = nullptr;
+    QToolButton *_queueBlockedBadge = nullptr;
+    QLabel *_queueEtaLabel = nullptr;       //!< the queue's time left, by its button
+    QLabel *_queueActiveEtaLabel = nullptr; //!< the transfer's, after its counters
+    QPointer<PostingJob> _etaJob;           //!< the transfer they are about
+    qint64 _etaPostId = 0;
+    QString _etaRunId;
 
     QToolButton *_zoomBtn = nullptr;
     QFrame *_zoomPopup = nullptr;

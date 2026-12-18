@@ -67,13 +67,27 @@ public:
 
     void handleKeyEvent(QKeyEvent *keyEvent);
     void handleDropEvent(QDropEvent *e);
+    //! Files dropped here are listed: never while the folders are monitored.
+    bool takesDrops() const { return !_isMonitoring; }
 
 
     void udatePostingParams();
 
-    void newFileToProcess(const QFileInfo &fileInfo);
-    void updateStartedJob(const QString &path);
-    void updateFinishedJob(const QString &path, uint nbArticles, uint nbUploaded, uint nbFailed);
+    //! Its line, for arrival @p arrival: what its admission names (72.1), NgPost
+    //! numbering every arrival, with or without a window (74.3).
+    void newFileToProcess(const QFileInfo &fileInfo, quint64 arrival = 0);
+    //! The line of arrival @p arrival is post @p postId's from now on.
+    void tagArrival(quint64 arrival, qint64 postId);
+    void updateStartedJob(const QString &path, qint64 postId = 0);
+    //! The line of @p path waiting for its post, @p postId from now on.
+    void tagRow(const QString &path, qint64 postId);
+    //! Its post kept in the queue, blocked for @p why; empty: no longer.
+    void updateBlockedJob(const QString &path, const QString &why, qint64 postId = 0);
+    void updateFinishedJob(const QString &path,
+                           uint nbArticles,
+                           uint nbUploaded,
+                           uint nbFailed,
+                           qint64 postId = 0);
 
     bool deleteFilesOncePosted() const;
 
@@ -100,7 +114,12 @@ private:
     //! replaying their coupling (compress off forces PAR2 on, and back).
     void updatePackingDependents();
 
-    void _handleFinishedJob(const QString &path, uint nbArticles, uint nbUploaded, uint nbFailed);
+    void _handleFinishedJob(const QString &path,
+                            uint nbArticles,
+                            uint nbUploaded,
+                            uint nbFailed,
+                            qint64 postId);
+    int _rowOf(const QString &srcPath, qint64 postId, int from) const;
 
 private slots:
     void onSelectFilesClicked();

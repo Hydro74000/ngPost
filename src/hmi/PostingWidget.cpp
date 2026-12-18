@@ -28,6 +28,7 @@
 #include "PostingJob.h"
 #include "history/PostHistoryService.h"
 #include "nntp/NntpFile.h"
+#include "queue/PostQueue.h"
 
 #include <QCheckBox>
 #include <QDebug>
@@ -40,6 +41,11 @@
 #include <QVBoxLayout>
 #include <QFrame>
 #include <QMessageBox>
+#include <QScopedValueRollback>
+#include <QSpinBox>
+
+#include <algorithm>
+#include <memory>
 #include <QFileDialog>
 #include <QDir>
 #include <QAction>
@@ -47,6 +53,7 @@
 #include <QClipboard>
 #include <QKeyEvent>
 #include <QMimeData>
+#include <QSet>
 #include <QStatusBar>
 #include <QTimer>
 #include <QToolTip>
@@ -59,6 +66,14 @@ namespace
 //! Set on a file once posted: files finish out of order, and a name may well
 //! contain what the "[n ok]" suffix says.
 constexpr int kFilePostedRole = Qt::UserRole;
+//! The path of a row its "[n ok]" suffix annotates.
+constexpr int kFilePathRole = Qt::UserRole + 1;
+
+QString rowPath(const QListWidgetItem *item)
+{
+    const QVariant path = item->data(kFilePathRole);
+    return path.isValid() ? path.toString() : item->text();
+}
 
 //! The switches the PACK keywords ask of a post, all off while PACK is.
 struct PackingChoice
@@ -121,6 +136,7 @@ PostingWidget::PostingWidget(NgPost *ngPost, MainWindow *hmi, uint jobNumber)
 
     _ui->filesList->setSignature(QString("<pre>%1</pre>").arg(_ngPost->escapeXML(_ngPost->asciiArt())));
     connect(_ui->filesList, &SignedListWidget::rightClick, this, &PostingWidget::onSelectFilesClicked);
+    _initQueueEdit();
 }
 
 PostingWidget::~PostingWidget()
@@ -144,23 +160,70 @@ void PostingWidget::_handleFilePosted(const QString &filePath, uint nbArticles, 
     // Every file above the one in progress is posted already.
     for (int i = qMax(0, _ui->filesList->followedRow()); i < nbFiles; ++i) {
         QListWidgetItem *item = _ui->filesList->item(i);
-        if (item && item->text() == filePath) {
-            QColor color(_hmi->sDoneOKColor);
-            if (nbFailed == 0)
-                item->setText(QString("%1 [%2 ok]").arg(filePath).arg(nbArticles));
-            else {
-                item->setText(QString("%1 [%2 err / %3]").arg(filePath).arg(nbFailed).arg(nbArticles));
-                if (nbFailed == nbArticles)
-                    color = _hmi->sDoneKOColor;
-                else
-                    color = _hmi->sArticlesFailedColor;
-            }
-            item->setForeground(color);
-            item->setData(kFilePostedRole, true);
+        if (item && rowPath(item) == filePath) {
+            _showFilePosted(item, filePath, nbArticles, nbFailed);
             if (!_highlightFirstPendingFile())
                 _ui->filesList->followItem(item);
             break;
         }
+    }
+}
+
+void PostingWidget::_showFilePosted(QListWidgetItem *item,
+                                    const QString &filePath,
+                                    uint nbArticles,
+                                    uint nbFailed)
+{
+    QColor color(_hmi->sDoneOKColor);
+    if (nbFailed == 0)
+        item->setText(QString("%1 [%2 ok]").arg(filePath).arg(nbArticles));
+    else {
+        item->setText(QString("%1 [%2 err / %3]").arg(filePath).arg(nbFailed).arg(nbArticles));
+        if (nbFailed == nbArticles)
+            color = _hmi->sDoneKOColor;
+        else
+            color = _hmi->sArticlesFailedColor;
+    }
+    item->setForeground(color);
+    item->setData(kFilePostedRole, true);
+    item->setData(kFilePathRole, filePath);
+}
+
+void PostingWidget::_showFilesPostedBefore(const PostingJob *job)
+{
+    if (!job->isResumeFromHistory())
+        return;
+    // A new run: what it posts is looked for from the top, not from the row
+    // an earlier run followed (review 68.4).
+    _ui->filesList->followItem(nullptr);
+    const QMap<QString, uint> &postedBefore = job->filesPostedBefore();
+    QSet<QString> listed;
+    for (int i = 0; i < _ui->filesList->count(); ++i) {
+        QListWidgetItem *item = _ui->filesList->item(i);
+        const QString path = rowPath(item);
+        const QString absolute = QFileInfo(path).absoluteFilePath();
+        listed << path << absolute;
+        auto it = postedBefore.constFind(path);
+        if (it == postedBefore.cend())
+            it = postedBefore.constFind(absolute);
+        if (it != postedBefore.cend()) {
+            _showFilePosted(item, path, it.value(), 0);
+        } else if (item->data(kFilePostedRole).toBool()) {
+            // Posted again by this run: what an earlier one showed is gone.
+            item->setText(path);
+            item->setData(kFilePostedRole, false);
+            item->setForeground(postingTextColor());
+        }
+    }
+    // A resume lists what it posts: the files posted whole come first, done.
+    int row = 0;
+    for (auto it = postedBefore.cbegin(); it != postedBefore.cend(); ++it) {
+        if (listed.contains(it.key()))
+            continue;
+        _ui->filesList->addPath(it.key());
+        QListWidgetItem *item = _ui->filesList->takeItem(_ui->filesList->count() - 1);
+        _ui->filesList->insertItem(row++, item);
+        _showFilePosted(item, it.key(), it.value(), 0);
     }
 }
 
@@ -198,8 +261,10 @@ void PostingWidget::_handlePostingJobDone()
     // every tab, and one still holding a job that is no longer the active one
     // gets the queued icon back. We don't own it, NgPost will delete it.
     PostingJob *job = std::exchange(_postingJob, nullptr);
-    disconnect(job);
     _postingFinished = true;
+    _blockedWhy.clear();
+    _postSent = job->postWentThrough();
+    _queuedPostId = 0;
 
     if (job->nbArticlesTotal() > 0) {
         if (job->nbArticlesFailed() > 0)
@@ -253,13 +318,14 @@ bool PostingWidget::acceptsFiles() const
 
 void PostingWidget::_refreshFileControls()
 {
-    bool const accepts = acceptsFiles();
+    bool const accepts = takesFiles();
     _ui->selectFilesButton->setEnabled(accepts);
     _ui->selectFolderButton->setEnabled(accepts);
     _ui->filesList->setEditable(accepts);
     // A finished tab is emptied to serve again: the default one cannot close.
-    _ui->clearFilesButton->setEnabled(!_isSubmitted());
+    _ui->clearFilesButton->setEnabled(!_isSubmitted() || (_queueEditable && !_keepRarOnly));
     _refreshPostButton();
+    _applyRecipeLock();
 }
 
 void PostingWidget::_refreshPostButton()
@@ -273,7 +339,7 @@ void PostingWidget::_refreshPostButton()
 
 bool PostingWidget::isBlank() const
 {
-    return _state == STATE::IDLE && !_postingJob && !_postingFinished
+    return _state == STATE::IDLE && !_postingJob && !_queuedPostId && !_postingFinished
         && _ui->filesList->count() == 0;
 }
 
@@ -334,33 +400,38 @@ void PostingWidget::onPostFiles()
     postFiles(true);
 }
 
-void PostingWidget::postFiles(bool updateMainParams)
+PostingWidget::Submission PostingWidget::postFiles(bool updateMainParams)
 {
+    // A stop during one of its questions (overwrite, VPN) is not a refusal of
+    // this post: Post All says so (review 94.4).
+    const quint64 generation = _ngPost->_postingCancelGeneration;
+    Submission submitted = _submitFiles(updateMainParams);
+    submitted.stopped = !submitted.admitted && generation != _ngPost->_postingCancelGeneration;
+    return submitted;
+}
+
+PostingWidget::Submission PostingWidget::_submitFiles(bool updateMainParams)
+{
+    // A refusal is logged as it always was, and given back for Post All.
+    auto refused = [this](const QString &why) {
+        _hmi->logError(why);
+        return Submission{ false, why };
+    };
     if (_state == STATE::IDLE)
     {
         // Greyed button or not, a post that ran to its end is not posted again.
         if (!acceptsFiles())
-            return;
+            return { false, tr("its post has already been sent") };
         if (_ui->filesList->count() == 0)
-        {
-            _hmi->logError(tr("There are no selected files to post..."));
-            return;
-        }
+            return refused(tr("There are no selected files to post..."));
 
         QFileInfoList files;
         bool hasFolder = false;
         _buildFilesList(files, hasFolder);
         if (files.isEmpty())
-        {
-            _hmi->logError(tr("There are no existing files to post..."));
-            return;
-        }
-
+            return refused(tr("There are no existing files to post..."));
         if (hasFolder && !_ui->compressCB->isChecked())
-        {
-            _hmi->logError(tr("You can't post folders without using compression..."));
-            return;
-        }
+            return refused(tr("You can't post folders without using compression..."));
 
 
         if (updateMainParams)
@@ -379,7 +450,9 @@ void PostingWidget::postFiles(bool updateMainParams)
         if (!nzbPath.endsWith(".nzb"))
             nzbPath += ".nzb";
         if (!_confirmNzbOverwrite(nzbPath))
-            return;
+            return { false, tr("its NZB file is kept: nothing was posted") };
+        if (_ngPost->queueEngineEnabled())
+            return _submitToQueue(options, nzbPath, files);
         // Before the job exists: an active one may compress at once.
         _supersedeStoppedAttempt();
 
@@ -397,7 +470,7 @@ void PostingWidget::postFiles(bool updateMainParams)
             _postingJob = nullptr;
             _postingFinished = false;
             setIDLE();
-            return;
+            return { false, tr("posting canceled") };
         }
 
         _ui->postButton->setText(hasStarted ? tr("Stop Posting") : tr("Cancel Posting"));
@@ -405,15 +478,56 @@ void PostingWidget::postFiles(bool updateMainParams)
                            hasStarted ? _hmi->sPostingColor : _hmi->pendingColor(),
                            hasStarted ? QIcon(_hmi->sPostingIcon) : _hmi->pendingIcon(),
                            _postingJob->nzbName());
+        return { true, {} };
     }
     else  if (_state == STATE::POSTING)
     {
         _state = STATE::STOPPING;
-        emit _postingJob->stopPosting();
+        if (_queuedPostId && _ngPost->postQueue()) {
+            // Through the queue: a running transfer stops, a waiting post leaves.
+            queue::PostQueue *queue = _ngPost->postQueue();
+            if (!queue->remove({ _queuedPostId }, queue::RemovePolicy::Default, queue->view()).ok())
+                _state = STATE::POSTING;
+        } else if (_postingJob)
+            emit _postingJob->stopPosting();
         emit submissionEligibilityChanged();
     }
+    return {};
 }
 
+
+bool PostingWidget::draftOptions(PostingJobOptions *options, QString *error)
+{
+    QFileInfoList files;
+    bool hasFolder = false;
+    // One listed and gone is not left out quietly: the post is refused, and
+    // the file named; in the very pass that lists what it posts (90.2, 92.1).
+    for (int i = 0; i < _ui->filesList->count(); ++i) {
+        const QFileInfo file(_ui->filesList->item(i)->text());
+        if (!file.exists()) {
+            *error = tr("%1 is no longer there").arg(file.filePath());
+            return false;
+        }
+        files << file;
+        hasFolder = hasFolder || file.isDir();
+    }
+    if (files.isEmpty()) {
+        *error = tr("There are no existing files to post...");
+        return false;
+    }
+    if (hasFolder && !_ui->compressCB->isChecked()) {
+        *error = tr("You can't post folders without using compression...");
+        return false;
+    }
+    udatePostingParams();
+    *options = _ngPost->_baseJobOptions();
+    QString nzbPath = nzbFolder().isEmpty() ? _ngPost->nzbPath()
+                                            : QDir(nzbFolder()).filePath(_ngPost->_nzbName);
+    if (!nzbPath.endsWith(QLatin1String(".nzb")))
+        nzbPath += QLatin1String(".nzb");
+    _fillJobOptions(*options, nzbPath, files);
+    return true;
+}
 
 void PostingWidget::_fillJobOptions(PostingJobOptions &options,
                                     const QString &nzbPath,
@@ -437,6 +551,8 @@ void PostingWidget::_fillJobOptions(PostingJobOptions &options,
     int const redundancy = _ui->redundancySB->value();
     options.par2Pct = redundancy < 0 ? _ngPost->_par2PctDefault : static_cast<uint>(redundancy);
     options.keepRar = _ui->keepRarCB->isChecked();
+    // What its tab shows, a queued post's choice brought back included (86.2).
+    options.copyNfoWithNzb = _ui->copyNfoWithNzbCB->isChecked();
     // per post, deliberately not copied into the NgPost globals
     // The fields belong to the post info feature as a whole: with the box
     // unticked there is no sheet, and nothing to publish in the nzb either.
@@ -457,6 +573,8 @@ bool PostingWidget::_stoppedAttemptIsReplaceable() const
     qint64 const id = _stoppedAttempt.historyPostId;
     if (!id)
         return true;
+    if (_ngPost->postQueue() && _ngPost->postQueue()->find(id))
+        return false; // queued again, for a resume
     QList<PostingJob *> jobs(_ngPost->_pendingJobs.cbegin(), _ngPost->_pendingJobs.cend());
     jobs << _ngPost->_activeJob;
     for (PostingJob const *job : jobs)
@@ -479,6 +597,7 @@ bool PostingWidget::_isStoppedAttemptNzb(const QString &nzbPath) const
 
 bool PostingWidget::_confirmNzbOverwrite(const QString &nzbPath)
 {
+    const auto scope = dialogScope();
     const quint64 generation = _ngPost->_postingCancelGeneration;
     if (QFileInfo::exists(nzbPath) && !_isStoppedAttemptNzb(nzbPath)
         && QMessageBox::question(
@@ -508,6 +627,7 @@ void PostingWidget::onNzbPassToggled(bool checked)
     setDependentEnabled(_ui->passLengthSB, on,
                         tr("length of the password drawn by the dice button (config LENGTH_PASS)"), needs);
     setDependentEnabled(_ui->genPass, on, tr("generate random password"), needs);
+    _enforceRecipeLock();
 }
 
 void PostingWidget::onGenNzbPassword()
@@ -519,13 +639,16 @@ void PostingWidget::onGenNzbPassword()
 void PostingWidget::onSelectFilesClicked()
 {
     // The right click on the list lands here too, button greyed or not.
-    if (!acceptsFiles())
+    if (!takesFiles())
         return;
-    const auto shutdownHold = _ngPost->holdShutdown();
+    const auto scope = dialogScope(); // its tab outlives the picker (82.2)
+    const quint64 session = _editSession;
     QStringList files = QFileDialog::getOpenFileNames(
                 this,
                 tr("Select one or more files to Post"),
                 _ngPost->_inputDir);
+    if (session != _editSession)
+        return; // picked for an edit that is no longer there (83.2)
 
     int currentNbFiles = _ui->filesList->count();
     for (const QString &file : files)
@@ -534,19 +657,26 @@ void PostingWidget::onSelectFilesClicked()
 
 void PostingWidget::onSelectFolderClicked()
 {
-    const auto shutdownHold = _ngPost->holdShutdown();
+    const auto scope = dialogScope();
+    const quint64 session = _editSession;
     QString folder = QFileDialog::getExistingDirectory(
                 this,
                 tr("Select a Folder"),
                 _ngPost->_inputDir,
                 QFileDialog::ShowDirsOnly);
 
-    if (!folder.isEmpty())
+    if (!folder.isEmpty() && session == _editSession) // (83.2)
         addPath(folder, _ui->filesList->count(), true);
 }
 
 void PostingWidget::onClearFilesClicked()
 {
+    // A queued post being edited: its list only, the rest is its recipe's.
+    if (_queueEditable) {
+        if (!_keepRarOnly)
+            _ui->filesList->clear2();
+        return;
+    }
     // Also reached when the list is emptied: during a post this would wipe its
     // NZB name, its post information and its tab mark.
     if (_isSubmitted())
@@ -651,6 +781,7 @@ void PostingWidget::onCompressCB(bool checked)
     // answers to both. Keep Archives answers to this box or to PAR2.
     onNzbPassToggled(_ui->nzbPassCB->isChecked());
     onPar2CB(_ui->par2CB->isChecked());
+    _enforceRecipeLock();
 }
 
 void PostingWidget::onPar2CB(bool checked)
@@ -662,6 +793,7 @@ void PostingWidget::onPar2CB(bool checked)
         tr("requires: %1").arg(_ui->par2CB->text()));
 
     showKeepArchivesRule(_ui->keepRarCB, _ui->compressCB, _ui->par2CB);
+    _enforceRecipeLock();
 }
 
 void PostingWidget::showKeepArchivesRule(QCheckBox *keepRar,
@@ -684,6 +816,8 @@ void PostingWidget::onGenCompressName()
 
 void PostingWidget::onNzbFileClicked()
 {
+    const auto scope = dialogScope();
+    const quint64 session = _editSession;
     QString path = QFileDialog::getSaveFileName(
                 this,
                 tr("Create nzb file"),
@@ -691,7 +825,8 @@ void PostingWidget::onNzbFileClicked()
                 "*.nzb"
                 );
 
-    if (!path.isEmpty())
+    // Still its own to change: a draft's, or the edit it was opened in (83.2).
+    if (!path.isEmpty() && session == _editSession && _ui->nzbFileEdit->isEnabled())
         _ui->nzbFileEdit->setText(path);
 }
 
@@ -860,7 +995,10 @@ void PostingWidget::udatePostingParams()
     // job options (_fillJobOptions). Written into NgPost, it became what the
     // next new tab started with, what the Auto Posting used, and PACK on disk.
 
-    _ngPost->_copyNfoWithNzb = _ui->copyNfoWithNzbCB->isChecked();
+    // A queued post's own frozen choice, shown in its tab, during its post or
+    // after it: not the default of the posts to come (reviews 84.3, 85.4).
+    if (!_nfoFromRecipe)
+        _ngPost->_copyNfoWithNzb = _ui->copyNfoWithNzbCB->isChecked();
 }
 
 void PostingWidget::_buildPostInfoRow()
@@ -910,25 +1048,34 @@ void PostingWidget::retranslatePostInfoTexts()
 void PostingWidget::onPostInfoToggled(bool checked)
 {
     _postInfoButton->setEnabled(checked);
+    _enforceRecipeLock();
 }
 
 void PostingWidget::onEditPostInfo()
 {
-    PostInfoDialog dlg(_ngPost->postInfoTemplatePath(),
-                       _postInfoTemplate,
-                       _postInfoMeta,
-                       _ngPost->sessionPostInfoTemplates(),
-                       _postInfoPreview(),
-                       _ngPost->postInfoOutputPattern(),
-                       _postInfoOutput,
-                       this);
+    // Owned by the window, its tab kept while it is open (81.3, 82.2), and its
+    // answer for the edit it was opened in only (82.3).
+    const auto scope = dialogScope();
+    const QPointer<PostingWidget> alive(this);
+    NgPost *const ngPost = _ngPost;
+    const quint64 session = _editSession;
+    const std::unique_ptr<PostInfoDialog> owned(
+        new PostInfoDialog(_ngPost->postInfoTemplatePath(),
+                           _postInfoTemplate,
+                           _postInfoMeta,
+                           _ngPost->sessionPostInfoTemplates(),
+                           _postInfoPreview(),
+                           _ngPost->postInfoOutputPattern(),
+                           _postInfoOutput,
+                           _hmi));
+    PostInfoDialog &dlg = *owned;
     int const answer = dlg.exec();
 
     // The list of models is kept whatever the answer: opening a file, or
     // dropping one from the list, is housekeeping, not a change to this post.
-    _ngPost->setSessionPostInfoTemplates(dlg.sessionTemplates());
+    ngPost->setSessionPostInfoTemplates(dlg.sessionTemplates());
 
-    if (answer != QDialog::Accepted)
+    if (!alive || answer != QDialog::Accepted || session != _editSession)
         return;
 
     QString duplicate;
@@ -946,6 +1093,7 @@ void PostingWidget::onEditPostInfo()
     _postInfoTemplate = dlg.templateOverride();
     _postInfoOutput   = dlg.outputOverride();
     _postInfoMeta     = meta;
+    _noteQueueEdit(); // a queued post's: to save, or to lose (review 80.5)
 
     if (dlg.setAsDefault())
     {
@@ -1070,7 +1218,7 @@ void PostingWidget::setPackingAuto(bool enabled, const QStringList &keys)
 void PostingWidget::addPath(const QString &path, int currentNbFiles, int isDir)
 {
     // Every way of adding comes here: drop, paste, file and folder pickers.
-    if (!acceptsFiles())
+    if (!takesFiles())
         return;
     if (_ui->filesList->addPathIfNotInList(path, currentNbFiles, isDir))
     {
@@ -1099,13 +1247,16 @@ bool PostingWidget::_fileAlreadyInList(const QString &fileName, int currentNbFil
 
 QColor PostingWidget::postingTextColor() const
 {
-    const bool submitted = _postingJob && !_postingFinished;
-    const bool stopping = submitted && _postingJob->cancelRequested();
-    const bool active = submitted && _ngPost->_activeJob == _postingJob;
+    const bool submitted = (_postingJob || _queuedPostId) && !_postingFinished;
+    const bool stopping = submitted
+        && (_state == STATE::STOPPING || (_postingJob && _postingJob->cancelRequested()));
+    const bool active = submitted && _postingJob && _ngPost->_activeJob == _postingJob;
     const bool paused = submitted && !stopping
-        && (_ngPost->_queuePaused || _postingJob->isPaused());
+        && (_ngPost->_queuePaused || (_postingJob && _postingJob->isPaused()));
     const QPalette theme = _hmi->palette();
     const bool dark = theme.color(QPalette::Window).lightness() < 128;
+    if (submitted && !_blockedWhy.isEmpty())
+        return _hmi->sDoneKOColor; // kept in the queue, blocked (lot F5)
     if (paused)
         return dark ? QColor(Qt::yellow) : QColor(160, 110, 0);
     if (active && !stopping)
@@ -1115,14 +1266,31 @@ QColor PostingWidget::postingTextColor() const
 
 void PostingWidget::refreshPostingState()
 {
-    const bool submitted = _postingJob && !_postingFinished;
-    const bool active = submitted && _ngPost->_activeJob == _postingJob;
+    const bool submitted = (_postingJob || _queuedPostId) && !_postingFinished;
+    const bool active = submitted && _postingJob && _ngPost->_activeJob == _postingJob;
     _ui->postButton->setText(!submitted   ? tr("Start Quick Post #%1").arg(displayNumber())
                                  : active ? tr("Stop Posting")
                                           : tr("Cancel Posting"));
     _refreshPostButton();
-    const QIcon icon = (submitted && !active) ? _hmi->pendingIcon() : QIcon();
+    const QIcon icon = submitted && !_blockedWhy.isEmpty() ? QIcon(_hmi->sDoneKOIcon)
+        : (submitted && !active)                           ? _hmi->pendingIcon()
+                                                           : QIcon();
     _hmi->updateJobTab(this, postingTextColor(), icon);
+}
+
+void PostingWidget::showQueuedBlock(const QString &why)
+{
+    _blockedWhy = why;
+    if (why.isEmpty())
+        _hmi->updateJobTab(this,
+                           postingTextColor(),
+                           _hmi->pendingIcon(),
+                           tr("Waiting in the queue"));
+    else
+        _hmi->updateJobTab(this,
+                           postingTextColor(),
+                           QIcon(_hmi->sDoneKOIcon),
+                           tr("Blocked in the queue: %1").arg(why));
 }
 
 void PostingWidget::setIDLE()
@@ -1145,6 +1313,120 @@ void PostingWidget::_activatePosting()
     _state = STATE::POSTING;
     _highlightFirstPendingFile();
     emit submissionEligibilityChanged();
+}
+
+PostingWidget::Submission PostingWidget::_submitToQueue(const PostingJobOptions &options,
+                                                        const QString &nzbPath,
+                                                        const QFileInfoList &files)
+{
+    PostingJobOptions filled = options;
+    _fillJobOptions(filled, nzbPath, files);
+    const NgPost::QueueAdmission admission = _ngPost->admitPost(filled,
+                                                                queue::Origin::Quick,
+                                                                jobNumber(),
+                                                                this);
+    if (!admission.accepted) // the form stays as it is: nothing was submitted
+        return { false, admission.error };
+    // Durable now: a stopped attempt of this tab may give way. The queue
+    // starts nothing before the event loop runs again.
+    _supersedeStoppedAttempt();
+    _queuedPostId = admission.postId;
+    _queuedInputPaths = filled.inputPaths;
+    _postingFinished = false;
+    _postSent = false;
+    _resubmittable = false;
+    _state = STATE::POSTING;
+    _ui->postButton->setText(tr("Cancel Posting"));
+    _hmi->updateJobTab(this,
+                       _hmi->pendingColor(),
+                       _hmi->pendingIcon(),
+                       QFileInfo(filled.nzbFilePath).fileName());
+    emit submissionEligibilityChanged();
+    // The head starts now, as a click always did; the rest waits its turn.
+    _ngPost->startQueuedWork();
+    // Paused by a restoration, its banner hidden or never shown: a post is
+    // queued without a question, and says so; Post All asked (arbitrage 79.6).
+    if (_ngPost->queuePausedByRestoration() && !_hmi->submittingAll())
+        _hmi->log(tr("Added to the queue, which stays paused: resume the queue to send it."));
+    // Its tab prepared it: the queue runs it now (D12, lot C7a.6).
+    _hmi->detachQueuedTab(this, admission.postId);
+    return { true, {} };
+}
+
+void PostingWidget::attachQueuedResume(qint64 postId,
+                                       const QString &nzbPath,
+                                       const QFileInfoList &files)
+{
+    showQueuedPost(postId, nzbPath, files);
+    // Its resume's own options, not a new tab's defaults (review 84.4).
+    if (const queue::QueueEntry *entry = _ngPost->postQueue() ? _ngPost->postQueue()->find(postId)
+                                                              : nullptr)
+        showQueuedOptions(entry->options.job);
+    _ngPost->startQueuedWork();
+}
+
+void PostingWidget::showQueuedPost(qint64 postId,
+                                   const QString &nzbPath,
+                                   const QFileInfoList &files)
+{
+    _ui->filesList->clear2();
+    for (const QFileInfo &file : files)
+        _ui->filesList->addPath(file.absoluteFilePath(), file.isDir());
+    _queuedPostId = postId;
+    _queuedInputPaths.clear();
+    _postingFinished = false;
+    _state = STATE::POSTING;
+    _ui->nzbFileEdit->setText(nzbPath);
+    _ui->postButton->setText(tr("Cancel Posting"));
+    _hmi->updateJobTab(this,
+                       _hmi->pendingColor(),
+                       _hmi->pendingIcon(),
+                       QFileInfo(nzbPath).fileName());
+    emit submissionEligibilityChanged();
+}
+
+void PostingWidget::bindQueueRuntime(PostingJob *job)
+{
+    _leaveQueueEdit(); // it runs: what it posts is settled
+    _postingJob = job; // the executor's: this tab only follows it
+    _blockedWhy.clear();
+    // A resume posts what is left: the files an earlier run posted whole are
+    // shown done, and the first one it posts is the one followed.
+    _showFilesPostedBefore(job);
+    _activatePosting();
+}
+
+void PostingWidget::onQueueRuntimeKept()
+{
+    _postingJob = nullptr; // gone with its run; the post stays this tab's
+    _state = STATE::POSTING;
+    _ui->postButton->setText(tr("Cancel Posting"));
+    _hmi->updateJobTab(this, _hmi->pendingColor(), _hmi->pendingIcon());
+    emit submissionEligibilityChanged();
+}
+
+void PostingWidget::onQueuedPostRemoved()
+{
+    _leaveQueueEdit(); // nothing left to save its changes to
+    if (!_queuedPostId || _postingJob)
+        return; // a transfer ends through onPostingJobDone()
+    _queuedPostId = 0;
+    _blockedWhy.clear();
+    // As a pending job that is cancelled: finished, and ready to be posted
+    // again from scratch. The queue already closed its history row, so
+    // nothing of it is left to supersede.
+    _postingFinished = true;
+    _resubmittable = true;
+    _stoppedAttempt = {};
+    // A preparation may have shown its archives: the sources come back.
+    if (!_queuedInputPaths.isEmpty()) {
+        _ui->filesList->clear2();
+        for (const QString &path : std::as_const(_queuedInputPaths))
+            _ui->filesList->addPath(path, QFileInfo(path).isDir());
+    }
+    _hmi->clearJobTab(this);
+    _clearActivePostingHighlights();
+    setIDLE();
 }
 
 void PostingWidget::attachResumeJob(PostingJob *job, const QFileInfoList &files, bool hasStarted)
@@ -1300,4 +1582,369 @@ void PostingWidget::_copyToClipboard(QAction *action, QLineEdit *edit)
     action->setIcon(QIcon(QStringLiteral(":/icons/ok.png")));
     // Restart the action's feedback timer; repeated clicks always restore the copy icon.
     action->findChild<QTimer *>()->start(1200);
+}
+
+void PostingWidget::_initQueueEdit()
+{
+    // Ticked by the user, as a draft: the configuration's again (85.4).
+    connect(_ui->copyNfoWithNzbCB, &QAbstractButton::toggled, this, [this] {
+        if (!_loadingRecipe)
+            _nfoFromRecipe = false;
+    });
+    _saveButton = new QPushButton(tr("Save"), this);
+    _saveButton->setObjectName(QStringLiteral("saveQueuedPostButton"));
+    _saveButton->setToolTip(tr("Save these changes to the queued post"));
+    _saveButton->hide();
+    _ui->postLayout->insertWidget(_ui->postLayout->indexOf(_ui->postButton), _saveButton);
+    connect(_saveButton, &QAbstractButton::clicked, this, [this] { saveQueueEdits(); });
+    // What the user changes in a queued post's tab: to save, or to lose.
+    for (QAbstractButton *box : std::initializer_list<QAbstractButton *>{ _ui->compressCB,
+                                                                          _ui->par2CB,
+                                                                          _ui->keepRarCB,
+                                                                          _ui->nzbPassCB,
+                                                                          _postInfoCB })
+        connect(box, &QAbstractButton::toggled, this, &PostingWidget::_noteQueueEdit);
+    for (QLineEdit *edit : { _ui->compressNameEdit, _ui->nzbPassEdit, _ui->nzbFileEdit })
+        connect(edit, &QLineEdit::textChanged, this, &PostingWidget::_noteQueueEdit);
+    for (QSpinBox *spin : { _ui->nameLengthSB, _ui->redundancySB })
+        connect(spin, &QSpinBox::valueChanged, this, &PostingWidget::_noteQueueEdit);
+    QAbstractItemModel *files = _ui->filesList->model();
+    connect(files, &QAbstractItemModel::rowsInserted, this, &PostingWidget::_noteQueueEdit);
+    connect(files, &QAbstractItemModel::rowsRemoved, this, &PostingWidget::_noteQueueEdit);
+    connect(files, &QAbstractItemModel::modelReset, this, &PostingWidget::_noteQueueEdit);
+}
+
+void PostingWidget::_noteQueueEdit()
+{
+    if (!_queueEditable || _loadingRecipe)
+        return;
+    _queueEdited = true;
+    _refreshQueueEditControls();
+}
+
+void PostingWidget::_refreshQueueEditControls()
+{
+    if (_saveButton) {
+        _saveButton->setVisible(_queueEditable);
+        _saveButton->setEnabled(_queueEditable && _queueEdited && !_ngPost->_cancelingAll);
+    }
+    _refreshFileControls();
+}
+
+bool PostingWidget::_editableNow(const queue::QueueEntry &entry) const
+{
+    queue::PostQueue *queue = _ngPost->postQueue();
+    return queue && !_postingJob && queue->capabilityOf(queue::Action::Edit, entry.postId).allowed;
+}
+
+void PostingWidget::openForEdit()
+{
+    queue::PostQueue *queue = _ngPost->postQueue();
+    const queue::QueueEntry *entry = queue && _queuedPostId ? queue->find(_queuedPostId) : nullptr;
+    if (!entry)
+        return;
+    connect(queue,
+            &queue::PostQueue::entryChanged,
+            this,
+            &PostingWidget::onQueueEntryChanged,
+            Qt::UniqueConnection);
+    if (!hasUnsavedQueueEdits() && _editableNow(*entry))
+        _loadQueuedRecipe(*entry);
+    _refreshQueueEdit();
+}
+
+void PostingWidget::_loadQueuedRecipe(const queue::QueueEntry &entry)
+{
+    const QScopedValueRollback<bool> loading(_loadingRecipe, true);
+    const PostingJobOptions &job = entry.options.job;
+    _ui->filesList->clear2();
+    for (const QFileInfo &file : job.files)
+        _ui->filesList->addPath(file.absoluteFilePath(), file.isDir());
+    _ui->nzbFileEdit->setText(job.nzbFilePath);
+    _showRecipeOptions(job);
+    // What comes back if it leaves the queue unsent: what it holds now (80.7).
+    _queuedInputPaths.clear();
+    for (const QFileInfo &file : job.files)
+        _queuedInputPaths << file.absoluteFilePath();
+    _editView = _ngPost->postQueue()->view();
+    _keepRarOnly = entry.transferManifestEngaged;
+    _queueEditable = true;
+    _queueEdited = false;
+    ++_editSession;
+}
+
+void PostingWidget::showQueuedOptions(const PostingJobOptions &job)
+{
+    const QScopedValueRollback<bool> loading(_loadingRecipe, true);
+    _showRecipeOptions(job);
+}
+
+void PostingWidget::_showRecipeOptions(const PostingJobOptions &job)
+{
+    _ui->compressCB->setChecked(job.doCompress);
+    _ui->compressNameEdit->setText(job.rarName);
+    _ui->nameLengthSB->setValue(static_cast<int>(job.lengthName));
+    _ui->nzbPassCB->setChecked(!job.rarPass.isEmpty());
+    _ui->nzbPassEdit->setText(job.rarPass);
+    _drawnPassword = job.passwordGenerated ? job.rarPass : QString();
+    _ui->par2CB->setChecked(job.doPar2);
+    // Its own redundancy, never the configured one that may change meanwhile
+    // (80.4); off, its value means nothing and would be posted as 0 % once
+    // ticked: the configured one, as in a new tab.
+    // Above what a new tab offers (up to 1000 % from the configuration): shown
+    // as it is, never cut down to the field's limit (review 81.5).
+    _ui->redundancySB->setMaximum(
+        std::max(_ui->redundancySB->maximum(), static_cast<int>(job.par2Pct)));
+    _ui->redundancySB->setValue(job.doPar2 ? static_cast<int>(job.par2Pct) : -1);
+    _ui->keepRarCB->setChecked(job.keepRar);
+    _ui->copyNfoWithNzbCB->setChecked(job.copyNfoWithNzb);
+    _nfoFromRecipe = true;
+    setPostInfo(job.writePostInfoFile, job.postInfoTemplate, job.postInfoOutput, job.meta);
+}
+
+void PostingWidget::_leaveQueueEdit()
+{
+    if (!_queueEditable)
+        return;
+    queue::PostQueue *queue = _ngPost->postQueue();
+    const queue::QueueEntry *entry = queue ? queue->find(_queuedPostId) : nullptr;
+    if (_queueEdited) {
+        _hmi->logError(tr("%1 left the queue's waiting line before its changes were saved: "
+                          "they were not applied")
+                           .arg(QFileInfo(_ui->nzbFileEdit->text()).fileName()));
+        if (entry)
+            _loadQueuedRecipe(*entry); // what it posts, not what was typed
+    }
+    _queueEditable = false;
+    _queueEdited = false;
+    _keepRarOnly = false;
+    ++_editSession;
+    _refreshQueueEditControls();
+}
+
+void PostingWidget::_applyRecipeLock()
+{
+    const RecipeLock lock = !_queuedPostId ? RecipeLock::Draft
+        : !_queueEditable                  ? RecipeLock::Locked
+        : _keepRarOnly                     ? RecipeLock::KeepRarOnly
+                                           : RecipeLock::Editable;
+    if (lock == _recipeLock)
+        return;
+    _recipeLock = lock;
+    if (lock == RecipeLock::Locked || lock == RecipeLock::KeepRarOnly)
+        return _enforceRecipeLock();
+    // What each switch lets through, as a draft has it.
+    for (QWidget *control : std::initializer_list<QWidget *>{ _ui->nzbFileEdit,
+                                                              _ui->nzbFileButton,
+                                                              _ui->compressCB,
+                                                              _ui->par2CB,
+                                                              _postInfoCB })
+        control->setEnabled(true);
+    onCompressCB(_ui->compressCB->isChecked());
+    onPostInfoToggled(_postInfoCB->isChecked());
+}
+
+void PostingWidget::_enforceRecipeLock()
+{
+    // Frozen when it was queued: shown as it is, never changed from here (82.5).
+    _ui->copyNfoWithNzbCB->setEnabled(_recipeLock == RecipeLock::Draft);
+    if (_recipeLock == RecipeLock::Draft || _recipeLock == RecipeLock::Editable)
+        return;
+    for (QWidget *control : std::initializer_list<QWidget *>{ _ui->nzbFileEdit,
+                                                              _ui->nzbFileButton,
+                                                              _ui->compressCB,
+                                                              _ui->par2CB,
+                                                              _postInfoCB,
+                                                              _postInfoButton,
+                                                              _ui->compressNameEdit,
+                                                              _ui->nameLengthSB,
+                                                              _ui->genCompressName,
+                                                              _ui->nzbPassCB,
+                                                              _ui->nzbPassEdit,
+                                                              _ui->passLengthSB,
+                                                              _ui->genPass,
+                                                              _ui->redundancySB })
+        control->setEnabled(false);
+    _ui->keepRarCB->setEnabled(_recipeLock == RecipeLock::KeepRarOnly);
+}
+
+std::shared_ptr<void> PostingWidget::dialogScope()
+{
+    ++_openDialogs;
+    auto hold = std::make_shared<decltype(_ngPost->holdShutdown())>(_ngPost->holdShutdown());
+    const QPointer<PostingWidget> self(this);
+    return std::shared_ptr<void>(nullptr, [self, hold](void *) mutable {
+        hold.reset();
+        if (!self || --self->_openDialogs > 0 || !self->_closeAfterDialogs)
+            return;
+        self->_closeAfterDialogs = false;
+        // After the dialog's own stack has unwound: never under its feet.
+        QTimer::singleShot(0, self.data(), [self] {
+            if (self)
+                emit self->dialogsEnded();
+        });
+    });
+}
+
+void PostingWidget::_refreshQueueEdit()
+{
+    queue::PostQueue *queue = _ngPost->postQueue();
+    const queue::QueueEntry *entry = queue && _queuedPostId ? queue->find(_queuedPostId) : nullptr;
+    if (_queueEditable && (!entry || !_editableNow(*entry)))
+        _leaveQueueEdit();
+    else if (entry && _editableNow(*entry)
+             && (!_queueEditable
+                 || (!_queueEdited
+                     && _editView.recipeRevisions.value(entry->postId) != entry->recipeRevision)))
+        _loadQueuedRecipe(*entry); // waiting again, or changed elsewhere: nothing typed yet
+    _refreshQueueEditControls();
+}
+
+void PostingWidget::onQueueEntryChanged(qint64 postId)
+{
+    if (postId == _queuedPostId)
+        _refreshQueueEdit();
+}
+
+void PostingWidget::discardQueueEdits()
+{
+    queue::PostQueue *queue = _ngPost->postQueue();
+    const queue::QueueEntry *entry = queue ? queue->find(_queuedPostId) : nullptr;
+    if (_queueEditable && entry)
+        _loadQueuedRecipe(*entry);
+    _refreshQueueEditControls();
+}
+
+//! Why the queue did not take the changes, for the log.
+static QString queueEditRefusal(const queue::QueueCommandResult &result)
+{
+    const QString &code = result.errorCode;
+    if (code == QLatin1String("stale_view"))
+        return PostingWidget::tr("it changed in the queue meanwhile; open it again");
+    if (code == QLatin1String("source_changed"))
+        return PostingWidget::tr("one of its files changed while they were being saved");
+    if (code == QLatin1String("path_reserved"))
+        return PostingWidget::tr("another post holds one of its files or its NZB");
+    if (code == QLatin1String("manifest_engaged"))
+        return PostingWidget::tr("part of it was sent already");
+    return result.message.isEmpty() ? code : result.message;
+}
+
+bool PostingWidget::_queueEditFromTab(const queue::QueueEntry &entry, PostingJobOptions *fromTab)
+{
+    if (_keepRarOnly) {
+        // Part of it sent: what it was, keepRar aside (79.2).
+        *fromTab = entry.options.job;
+        fromTab->keepRar = _ui->keepRarCB->isChecked();
+        return true;
+    }
+    // A file listed and gone is not left out quietly: it was part of it (80.3),
+    // read once, never filtered by a second look (81.4).
+    QFileInfoList files;
+    bool hasFolder = false;
+    for (int i = 0; i < _ui->filesList->count(); ++i) {
+        const QFileInfo file(_ui->filesList->item(i)->text());
+        if (!file.exists()) {
+            _hmi->logError(tr("%1 is no longer there: put it back, or remove it from the list, "
+                              "before saving")
+                               .arg(file.filePath()));
+            return false;
+        }
+        files << file;
+        hasFolder = hasFolder || file.isDir();
+    }
+    if (files.isEmpty()) {
+        _hmi->logError(tr("There are no existing files to post..."));
+        return false;
+    }
+    if (hasFolder && !_ui->compressCB->isChecked()) {
+        _hmi->logError(tr("You can't post folders without using compression..."));
+        return false;
+    }
+    QString nzbPath = _ui->nzbFileEdit->text().trimmed();
+    if (nzbPath.isEmpty()) {
+        _hmi->logError(tr("Give this post the name of its NZB file."));
+        return false;
+    }
+    if (!nzbPath.endsWith(QLatin1String(".nzb")))
+        nzbPath += QLatin1String(".nzb");
+    _fillJobOptions(*fromTab, nzbPath, files);
+    // Another NZB: replaced only if asked here, never by what its admission
+    // was allowed for its first one (review 80.1).
+    const bool renamed = QFileInfo(nzbPath).absoluteFilePath()
+        != QFileInfo(entry.options.job.nzbFilePath).absoluteFilePath();
+    fromTab->overwriteNzb = renamed ? QFileInfo::exists(nzbPath) : entry.options.job.overwriteNzb;
+    return true;
+}
+
+bool PostingWidget::saveQueueEdits()
+{
+    if (!hasUnsavedQueueEdits())
+        return true;
+    queue::PostQueue *queue = _ngPost->postQueue();
+    const queue::QueueEntry *entry = queue ? queue->find(_queuedPostId) : nullptr;
+    if (!entry) {
+        _refreshQueueEdit();
+        return false;
+    }
+    const QPointer<PostingWidget> alive(this); // a dialog may outlive its post's tab
+    MainWindow *const window = _hmi;           // their parent: it outlives this tab
+    const quint64 session = _editSession;      // the edit these fields belong to
+    const auto scope = dialogScope();          // this tab is kept meanwhile
+    PostingJobOptions fromTab;
+    if (!_queueEditFromTab(*entry, &fromTab))
+        return false;
+    bool redoesItsSet = false;
+    QString error;
+    const auto recipe = _ngPost->queueEditRecipe(_queuedPostId, fromTab, &redoesItsSet, &error);
+    if (!recipe) {
+        _hmi->logError(error);
+        _refreshQueueEdit();
+        return false;
+    }
+    // The questions, nothing of this tab read once one is open (81.2); then
+    // one look at what they let happen meanwhile.
+    bool agreed = !fromTab.overwriteNzb || _keepRarOnly
+        || fromTab.nzbFilePath == entry->options.job.nzbFilePath
+        || QMessageBox::question(window,
+                                 tr("Overwrite existing nzb file?"),
+                                 tr("The nzb file '%1' already exists.\nWould you like to "
+                                    "overwrite it ?")
+                                     .arg(fromTab.nzbFilePath),
+                                 QMessageBox::Yes | QMessageBox::No,
+                                 QMessageBox::No)
+            == QMessageBox::Yes;
+    if (agreed && redoesItsSet)
+        agreed = QMessageBox::question(window,
+                                       tr("Prepare it again?"),
+                                       tr("This post is prepared already: with these changes its "
+                                          "archives will be made again. Save them?"),
+                                       QMessageBox::Yes | QMessageBox::No,
+                                       QMessageBox::No)
+            == QMessageBox::Yes;
+    if (!alive)
+        return true; // its post ended meanwhile: nothing left to save it to
+    // Left, or loaded again, while asked: these fields are not that edit's (81.7).
+    if (!agreed || session != _editSession || !hasUnsavedQueueEdits())
+        return false;
+    queue = _ngPost->postQueue();
+    const queue::QueueCommandResult result = queue
+        ? queue->edit(_queuedPostId, *recipe, _editView)
+        : queue::QueueCommandResult::rejected(QStringLiteral("unknown_post"));
+    if (!result.ok()) {
+        _hmi->logError(
+            tr("The changes to %1 were not saved: %2")
+                .arg(QFileInfo(fromTab.nzbFilePath).fileName(), queueEditRefusal(result)));
+        _refreshQueueEdit();
+        return false;
+    }
+    if (const queue::QueueEntry *saved = queue->find(_queuedPostId)) {
+        _loadQueuedRecipe(*saved); // as the history settled it (its NZB may be renamed)
+        _hmi->updateJobTab(this,
+                           _hmi->pendingColor(),
+                           _hmi->pendingIcon(),
+                           QFileInfo(saved->options.job.nzbFilePath).fileName());
+    }
+    _refreshQueueEditControls();
+    return true;
 }

@@ -3,6 +3,7 @@
 #include "postinfo/PostInfoTemplate.h"
 
 #include "PostingJob.h" // humanSize, so that the fiche and the GUI never disagree
+#include "utils/PathKey.h"
 
 #include <QCoreApplication>
 #include <QDir>
@@ -614,43 +615,115 @@ RenderResult renderTemplateFile(QString const &templatePath, PostInfoData const 
     return res;
 }
 
-Result renderToFile(QString const      &templatePath,
-                    QString const      &outputPattern,
-                    PostInfoData const &data,
-                    QStringList const  &protectedPaths,
-                    QString const      &outputBaseDir)
+namespace
 {
-    Result res;
 
-    RenderResult const rendered = renderTemplateFile(templatePath, data);
-    res.warnings                 = rendered.warnings;
-    if (!rendered.ok) {
-        res.error = rendered.error;
-        return res;
-    }
-
+//! The destination @p outputPattern names for @p data, or why none can be told.
+bool renderedOutputPath(QString const &outputPattern,
+                        PostInfoData const &data,
+                        QString *outPath,
+                        QString *error)
+{
     // Secrets in a file body can be protected with restrictive permissions;
     // secrets in a filename are exposed by the directory listing and cannot.
     for (FieldDoc const &field : fields()) {
         if (field.isSecret && outputPattern.contains(field.placeholder)) {
-            res.error = tr("secret variables are not allowed in the output path");
-            return res;
+            *error = tr("secret variables are not allowed in the output path");
+            return false;
         }
     }
 
     // The destination must be exact: writing to an approximate location is worse
     // than not writing at all, so an unknown variable there is fatal.
     QStringList unknownInPath;
-    QString const outPath =
-        render(outputPattern, data, false, OnUnknown::Fail, &unknownInPath);
+    *outPath = render(outputPattern, data, false, OnUnknown::Fail, &unknownInPath);
     if (!unknownInPath.isEmpty()) {
-        res.error = tr("unknown variable in the output path: %1").arg(unknownInPath.join(", "));
+        *error = tr("unknown variable in the output path: %1").arg(unknownInPath.join(", "));
+        return false;
+    }
+    if (outPath->trimmed().isEmpty()) {
+        *error = tr("the output path is empty");
+        return false;
+    }
+    return true;
+}
+
+} // namespace
+
+bool bodyHoldsSecret(QString const &body, PostInfoData const &data, Escape escape)
+{
+    QMap<QString, QString> const rawValues = values(data, false);
+    for (FieldDoc const &field : fields()) {
+        if (!field.isSecret)
+            continue;
+        QString const secret = rawValues.value(bareName(field.placeholder));
+        if (secret.isEmpty())
+            continue;
+        // The body may hold the ESCAPED form: a password with a quote in it is
+        // written pa\"ss in a json sheet. Looking for the raw form only would
+        // leave that file world readable, which is the one case this whole
+        // permission contract exists for.
+        if (body.contains(secret) || body.contains(escapeValue(secret, escape)))
+            return true;
+    }
+    return false;
+}
+
+Result resolveOutputPath(QString const &outputPattern,
+                         PostInfoData const &data,
+                         QStringList const &protectedPaths,
+                         QString const &outputBaseDir)
+{
+    Result res;
+    QString outPath;
+    if (!renderedOutputPath(outputPattern, data, &outPath, &res.error))
+        return res;
+    // Absolute as written: a ".." after a link is the system's to follow.
+    QString written = QDir::fromNativeSeparators(outPath);
+    if (QDir::isRelativePath(written))
+        written = QDir::fromNativeSeparators(outputBaseDir.isEmpty() ? QDir::currentPath()
+                                                                     : outputBaseDir)
+            + QLatin1Char('/') + written;
+    QString keyError;
+    const auto key = pathkey::of(written, &keyError, pathkey::Last::Entry);
+    if (!key) {
+        res.error = tr("cannot tell where %1 leads (%2)").arg(written, keyError);
         return res;
     }
-    if (outPath.trimmed().isEmpty()) {
-        res.error = tr("the output path is empty");
+    // What it would replace, compared by where things really are: a link or
+    // another spelling of a protected path is that path.
+    for (QString const &protectedPath : protectedPaths) {
+        if (protectedPath.isEmpty())
+            continue;
+        const auto guarded = pathkey::of(protectedPath);
+        if ((guarded && pathkey::covers(*guarded, *key)) || isSameOrBelow(written, protectedPath)) {
+            res.error = tr("refusing to overwrite %1").arg(written);
+            return res;
+        }
+    }
+    res.outPath = written;
+    res.ok = true;
+    return res;
+}
+
+Result renderToFile(QString const &templatePath,
+                    QString const &outputPattern,
+                    PostInfoData const &data,
+                    QStringList const &protectedPaths,
+                    QString const &outputBaseDir)
+{
+    Result res;
+
+    RenderResult const rendered = renderTemplateFile(templatePath, data);
+    res.warnings = rendered.warnings;
+    if (!rendered.ok) {
+        res.error = rendered.error;
         return res;
     }
+
+    QString outPath;
+    if (!renderedOutputPath(outputPattern, data, &outPath, &res.error))
+        return res;
 
     // A relative destination follows the same rule as the model: it is
     // understood from the configuration, not from wherever the process happens
@@ -678,24 +751,7 @@ Result renderToFile(QString const      &templatePath,
     }
 
     QString const &body = rendered.text;
-
-    QMap<QString, QString> const rawValues  = values(data, false);
-    bool                         holdsSecret = false;
-    for (FieldDoc const &field : fields()) {
-        if (!field.isSecret)
-            continue;
-        QString const secret = rawValues.value(bareName(field.placeholder));
-        if (secret.isEmpty())
-            continue;
-        // The body may hold the ESCAPED form: a password with a quote in it is
-        // written pa\"ss in a json sheet. Looking for the raw form only would
-        // leave that file world readable, which is the one case this whole
-        // permission contract exists for.
-        if (body.contains(secret) || body.contains(escapeValue(secret, rendered.escape))) {
-            holdsSecret = true;
-            break;
-        }
-    }
+    const bool holdsSecret = bodyHoldsSecret(body, data, rendered.escape);
 
     QSaveFile file(res.outPath);
     if (!file.open(QIODevice::WriteOnly)) { // binary: the template's own line endings survive

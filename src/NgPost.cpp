@@ -19,6 +19,8 @@
 #include "history/PostHistoryStore.h"
 #include "history/ResumePlanner.h"
 #include "postinfo/PostInfoTemplate.h"
+#include "queue/PostQueue.h"
+#include "queue/QueueScheduler.h"
 #include "utils/PathHelper.h"
 #include "utils/UpdateChecker.h"
 #include "vpn/VpnManager.h"
@@ -54,7 +56,9 @@
 #include <QDir>
 #include <QNetworkProxy>
 #include <QStandardPaths>
+#include <limits>
 #include <optional>
+#include <utility>
 
 #include "nntp/NntpFile.h"
 #ifdef __USE_TMP_RAM__
@@ -120,6 +124,10 @@ const QMap<NgPost::Opt, QString> NgPost::sOptionNames =
     {Opt::RESUME_WAIT,     "resume_wait"},
     {Opt::SOCK_TIMEOUT,    "sock_timeout"},
     {Opt::PREPARE_PACKING, "prepare_packing"},
+    {Opt::QUEUE_RESTORE,   "queue_restore"},
+    {Opt::QUEUE_PREPARED_MAX, "queue_prepared_max"},
+    {Opt::QUEUE_TMP_MARGIN, "queue_tmp_margin"},
+    {Opt::QUEUE_KEEP_ON_CLOSE, "queue_keep_on_close"},
     {Opt::CHECK,           "check"},
     {Opt::CHECK_JSON,      "check_json"},
     {Opt::CHECK_FULL,      "check_full"},
@@ -558,9 +566,18 @@ void NgPost::_initVpnManager()
                 if (_activeJob->resumeIfPausedFor(PostingJob::PauseReason::VpnRecovery)) {
                     _progressbarTimer.start(_refreshRate);
                 }
+                // A "post now" that waited for its target's tunnel goes on
+                // beside the active post (review 66c.1).
+                if (_queueScheduler)
+                    QMetaObject::invokeMethod(_queueScheduler,
+                                              &queue::QueueScheduler::reevaluate,
+                                              Qt::QueuedConnection);
                 return;
             }
-            _startNextPostingJob();
+            if (_queueScheduler)
+                _queueScheduler->reevaluate(); // the head waited for the tunnel
+            else
+                _startNextPostingJob();
             emit postingStateChanged();
             return;
         }
@@ -597,6 +614,11 @@ void NgPost::_connectVpnRecoverySignals()
             bool const stopForPreservation = _activeJob->_vpnRequired;
             if (stopForPreservation)
                 _activeJob->pause(PostingJob::PauseReason::VpnRecovery);
+            if (_activeJob->isQueueRuntime()) {
+                // The queue keeps a stopped transfer for a restart.
+                _requestExit(ERROR_CODE::ERR_VPN, !stopForPreservation);
+                return;
+            }
             _requestExit(ERROR_CODE::ERR_VPN, true);
             if (stopForPreservation)
                 emit _activeJob->stopPosting();
@@ -623,7 +645,9 @@ void NgPost::_connectVpnRecoverySignals()
         }
         if (_activeJob) {
             _activeJob->pause(PostingJob::PauseReason::VpnRecovery);
-            if (!useHMI()) {
+            if (!useHMI() && _activeJob->isQueueRuntime()) {
+                _requestExit(ERROR_CODE::ERR_VPN); // kept for a restart by the queue
+            } else if (!useHMI()) {
                 // Let PostingJob close every connection and flush the unknown
                 // article states before the normal no-jobs barrier exits with
                 // ERR_VPN. Exiting immediately here would recreate the crash
@@ -644,12 +668,17 @@ void NgPost::_startMonitoring(const QString &folderPath)
     _monitorThread->setObjectName("Monitoring");
     _folderMonitor = new FoldersMonitorForNewFiles(folderPath);
     _folderMonitor->moveToThread(_monitorThread);
-    connect(_folderMonitor, &FoldersMonitorForNewFiles::newFileToProcess, this, &NgPost::onNewFileToProcess, Qt::QueuedConnection);
+    connect(_folderMonitor,
+            &FoldersMonitorForNewFiles::newFileToProcess,
+            this,
+            &NgPost::onNewFileArrived,
+            Qt::QueuedConnection);
     _monitorThread->start();
 }
 
 void NgPost::_stopMonitoring()
 {
+    ++_monitorGeneration;
     if (_folderMonitor)
     {
         _folderMonitor->stopListening();
@@ -668,6 +697,13 @@ NgPost::~NgPost()
     _log("Destuction NgPost...");
 #endif
 
+    // Queue engine: monitor and runtimes before the history they write to,
+    // the owner lock after it (plan_queue.md §3.6).
+    if (_queueEngine) {
+        _stopMonitoring();
+        _stopQueueRuntimes();
+    }
+
     if (_logStream){
         delete _logStream;
         delete _logFile;
@@ -678,6 +714,7 @@ NgPost::~NgPost()
 
     delete _historyService;
     _historyService = nullptr;
+    _releaseQueueOwner();
 
     _stopMonitoring();
 
@@ -692,6 +729,7 @@ NgPost::~NgPost()
     qDeleteAll(_pendingJobs);
 
     qDeleteAll(_nntpServers);
+    qDeleteAll(_retiredServers); // every connection is gone by now
 
     // Each ~QTranslator() takes itself off the application's list, installed
     // or not. "en" maps to nullptr, and deleting that is a no-op.
@@ -763,10 +801,18 @@ void NgPost::_finishPosting()
     }
 }
 
+QString NgPost::_historyDbPath() const
+{
+    // Once the queue engine holds its lock space, the history keeps that
+    // database for the rest of the session, whatever POST_DB says (lot C6.2).
+    return _queueLockSpace.isEmpty() ? _postDbFile : _queueLockSpace;
+}
+
 bool NgPost::_ensureHistoryStore()
 {
+    const QString dbPath = _historyDbPath();
     if (!_historyService) {
-        _historyService = new PostHistoryService(_postDbFile, _historyStorePasswords, this);
+        _historyService = new PostHistoryService(dbPath, _historyStorePasswords, this);
         connect(_historyService,
                 &PostHistoryService::error,
                 this,
@@ -778,7 +824,7 @@ bool NgPost::_ensureHistoryStore()
                 [this](bool ok) { _historyCrashedArticlesChecked = ok; },
                 Qt::QueuedConnection);
     } else {
-        _historyService->configure(_postDbFile, _historyStorePasswords);
+        _historyService->configure(dbPath, _historyStorePasswords);
     }
 
     QString err;
@@ -786,7 +832,9 @@ bool NgPost::_ensureHistoryStore()
         _error(tr("History database error: %1").arg(err), ERROR_CODE::ERR_HISTORY);
         return false;
     }
-    if (!_historyCrashedArticlesChecked) {
+    // The queue engine normalizes only what its start acquires, never on a
+    // read (lot C6.6b); the historical engine keeps its global clean-up.
+    if (!_historyCrashedArticlesChecked && !_queueEngine) {
         err.clear();
         if (!_historyService->markPostCrashedArticlesUnknown(&err)) {
             _error(tr("History cleanup failed: %1").arg(err), ERROR_CODE::ERR_HISTORY);
@@ -821,6 +869,18 @@ bool NgPost::_isHistoryCommand(QCommandLineParser &parser) const
             return true;
     }
     return false;
+}
+
+bool NgPost::_historyCommandQueuesPosts(const QCommandLineParser &parser) const
+{
+    const bool dryRun = parser.isSet(sOptionNames[Opt::DRY_RUN])
+        || parser.isSet(QStringLiteral("dry-run"));
+    const bool resume = parser.isSet(sOptionNames[Opt::RESUME_ALL])
+        || parser.isSet(QStringLiteral("resume-all"))
+        || parser.isSet(sOptionNames[Opt::RESUME_POST])
+        || parser.isSet(QStringLiteral("resume-post"));
+    // Without --yes it is refused before anything is queued (review 68.2).
+    return resume && !dryRun && parser.isSet(sOptionNames[Opt::YES]);
 }
 
 bool NgPost::_handleHistoryCommand(QCommandLineParser &parser, bool *startEventLoop)
@@ -899,15 +959,35 @@ bool NgPost::_handleHistoryCommand(QCommandLineParser &parser, bool *startEventL
 
     if (parser.isSet(sOptionNames[Opt::RESUME_ALL])
         || parser.isSet(QStringLiteral("resume-all"))) {
+        // A real resume, confirmed: what nobody holds normalized first, then
+        // selected; nothing changed for one refused (review 66a.8).
+        if (!dryRun && yes)
+            _normalizeLegacyPosts();
         QString err;
         const QList<PostHistoryStore::PostSummary> posts = _historyService->resumeCandidates(&err);
         if (!err.isEmpty()) {
             _error(tr("Resume query failed: %1").arg(err), ERROR_CODE::ERR_HISTORY);
             return true;
         }
+        // What each can be resumed for, now: never a post asked for that this
+        // engine cannot resume (C6.5d), nor one that has become impossible.
         QStringList ids;
-        for (const PostHistoryStore::PostSummary &post : posts)
-            ids << QString::number(post.id);
+        for (const PostHistoryStore::PostSummary &post : posts) {
+            PostHistoryService::ResumeRow decision;
+            QString checkErr;
+            if (!_historyService->checkResume(post.id, &decision, &checkErr)
+                && !checkErr.isEmpty()) {
+                // Unread is not ineligible: said, and the command fails (66a.6).
+                _error(tr("Post %1 could not be checked: %2").arg(post.id).arg(checkErr),
+                       ERROR_CODE::ERR_HISTORY);
+                continue;
+            }
+            const bool finalizationOnly = decision.state == QLatin1String("finalization_only");
+            if (decision.state == QLatin1String("resumable")
+                || decision.state == QLatin1String("partial_resumable")
+                || (finalizationOnly && _queueEngine))
+                ids << QString::number(post.id);
+        }
         const bool started = _resumePostFromHistory(ids.join(','), dryRun, yes);
         if (startEventLoop)
             *startEventLoop = started && !dryRun && hasPostingJobs();
@@ -922,6 +1002,8 @@ bool NgPost::_handleHistoryCommand(QCommandLineParser &parser, bool *startEventL
 
     if (parser.isSet(sOptionNames[Opt::RESUME_POST])
         || parser.isSet(QStringLiteral("resume-post"))) {
+        if (!dryRun && yes)
+            _normalizeLegacyPosts();
         const bool started = _resumePostFromHistory(parser.value(sOptionNames[Opt::RESUME_POST]), dryRun, yes);
         if (startEventLoop)
             *startEventLoop = started && !dryRun && hasPostingJobs();
@@ -1160,8 +1242,13 @@ bool NgPost::_resumePostFromHistory(const QString &ids, bool dryRun, bool assume
               << "failed: " << decision.failedArticles << "\n"
               << "unknown: " << decision.unknownArticles << "\n";
 
-        if (decision.state == QStringLiteral("not_resumable")) {
-            _error(tr("Post %1 cannot be resumed: %2").arg(postId).arg(decision.reason),
+        // Only its finalization left: the queue engine's alone (lot C6.5).
+        const bool finalizationOnly = decision.state == QStringLiteral("finalization_only");
+        if (decision.state == QStringLiteral("not_resumable")
+            || (finalizationOnly && !_queueEngine)) {
+            _error(tr("Post %1 cannot be resumed: %2")
+                       .arg(postId)
+                       .arg(finalizationOnly ? tr("nothing remains to resume") : decision.reason),
                    ERROR_CODE::ERR_HISTORY);
             continue;
         }
@@ -1172,6 +1259,15 @@ bool NgPost::_resumePostFromHistory(const QString &ids, bool dryRun, bool assume
         if (!_historyService->loadPostDetails(postId, &details, &err)) {
             _error(tr("Could not load history post %1: %2").arg(postId).arg(err),
                    ERROR_CODE::ERR_HISTORY);
+            continue;
+        }
+        if (finalizationOnly) {
+            scheduled = admitFinalizationOnly(postId,
+                                              details,
+                                              _historyNzbPath(details),
+                                              _historyGroups(details))
+                            .accepted
+                || scheduled;
             continue;
         }
 
@@ -1198,12 +1294,47 @@ bool NgPost::_resumePostFromHistory(const QString &ids, bool dryRun, bool assume
         if (groups.isEmpty())
             groups = getPostingGroups();
 
-        PostingJob *job = new PostingJob(
-            this, ResumePlanner::jobOptions(_baseJobOptions(), details, nzbPath, groups, resumePlan, from()));
-        startPostingJob(job);
+        // Queued, its unstored secret only from what provably is its own (lot
+        // C5.10), never from whatever NZB sits at its path.
+        const PostingJobOptions options = _queueEngine
+            ? ResumePlanner::queuedJobOptions(_baseJobOptions(),
+                                              details,
+                                              nzbPath,
+                                              groups,
+                                              resumePlan,
+                                              from(),
+                                              _secretFiles(postId))
+            : ResumePlanner::jobOptions(_baseJobOptions(),
+                                        details,
+                                        nzbPath,
+                                        groups,
+                                        resumePlan,
+                                        from());
+        if (_queueEngine) {
+            if (!admitResume(postId, options, queue::Origin::Resume).accepted)
+                continue;
+        } else
+            startPostingJob(new PostingJob(this, options));
         scheduled = true;
     }
     return scheduled;
+}
+
+QString NgPost::_historyNzbPath(const PostHistoryStore::PostDetails &details) const
+{
+    QString nzbPath = details.nzbPath;
+    if (nzbPath.isEmpty()) {
+        nzbPath = _nzbPath + QDir::separator() + details.post.nzbName;
+        if (!nzbPath.endsWith(QStringLiteral(".nzb")))
+            nzbPath += QStringLiteral(".nzb");
+    }
+    return nzbPath;
+}
+
+QList<QString> NgPost::_historyGroups(const PostHistoryStore::PostDetails &details) const
+{
+    QList<QString> groups = details.post.groups.split(',', Qt::SkipEmptyParts);
+    return groups.isEmpty() ? getPostingGroups() : groups;
 }
 
 bool NgPost::resumePostGui(qint64 postId, PostingWidget *widget, QString *error)
@@ -1217,9 +1348,14 @@ bool NgPost::resumePostGui(qint64 postId, PostingWidget *widget, QString *error)
     PostHistoryService::ResumeRow decision;
     QString err;
     _historyService->checkResume(postId, &decision, &err);
-    if (decision.state.isEmpty() || decision.state == QStringLiteral("not_resumable")) {
+    // Only its finalization left: the queue engine's alone (lot C6.5).
+    const bool finalizationOnly = decision.state == QStringLiteral("finalization_only");
+    if (decision.state.isEmpty() || decision.state == QStringLiteral("not_resumable")
+        || (finalizationOnly && !_queueEngine)) {
         if (error)
-            *error = decision.reason.isEmpty() ? err : decision.reason;
+            *error = finalizationOnly       ? tr("nothing remains to resume")
+                : decision.reason.isEmpty() ? err
+                                            : decision.reason;
         return false;
     }
 
@@ -1228,6 +1364,20 @@ bool NgPost::resumePostGui(qint64 postId, PostingWidget *widget, QString *error)
         if (error)
             *error = err;
         return false;
+    }
+    if (finalizationOnly) {
+        const QueueAdmission admission = admitFinalizationOnly(postId,
+                                                               details,
+                                                               _historyNzbPath(details),
+                                                               _historyGroups(details),
+                                                               widget);
+        if (!admission.accepted && error)
+            *error = admission.error;
+#ifdef __USE_HMI__
+        if (admission.accepted && widget)
+            widget->attachQueuedResume(admission.postId, _historyNzbPath(details), {});
+#endif
+        return admission.accepted;
     }
 
     const ResumePlanner::JobPlan resumePlan = ResumePlanner::buildJobPlan(details);
@@ -1251,6 +1401,32 @@ bool NgPost::resumePostGui(qint64 postId, PostingWidget *widget, QString *error)
     QList<QString> groups = details.post.groups.split(',', Qt::SkipEmptyParts);
     if (groups.isEmpty())
         groups = getPostingGroups();
+
+    if (_queueEngine) {
+        // Its unstored secret only from what provably is its own, as at its
+        // activation (lot C5.10): never from whatever NZB sits at its path.
+        const QueueAdmission admission = admitResume(
+            postId,
+            ResumePlanner::queuedJobOptions(_baseJobOptions(),
+                                            details,
+                                            nzbPath,
+                                            groups,
+                                            resumePlan,
+                                            from(),
+                                            _secretFiles(postId)),
+            queue::Origin::Resume,
+            widget);
+        if (!admission.accepted) {
+            if (error)
+                *error = admission.error;
+            return false;
+        }
+#ifdef __USE_HMI__
+        if (widget)
+            widget->attachQueuedResume(admission.postId, nzbPath, resumePlan.files);
+#endif
+        return true;
+    }
 
     PostingJob *job = new PostingJob(
         this,
@@ -1434,9 +1610,13 @@ int NgPost::startHMI()
     // snapshot. Both operations run in FIFO order on the history worker, so a
     // large database never blocks the GUI thread during startup.
     if (_historyService) {
-        _historyService->configure(_postDbFile, _historyStorePasswords);
-        _historyService->prepareForUse();
+        _historyService->configure(_historyDbPath(), _historyStorePasswords);
+        if (!_queueEngine)
+            _historyService->prepareForUse();
     }
+    // The queue engine: what an earlier session left is taken over, normalized
+    // and rebuilt before the first History snapshot (lot C6.6b).
+    _restorePersistedQueue(true);
     _reportConfigDirMigration();
 
     if (_from.empty())
@@ -1523,8 +1703,8 @@ void NgPost::onRefreshprogressbarBar()
 #endif
     if (_activeJob)
     {
-        nbArticlesTotal    = _activeJob->nbArticlesTotal();
-        nbArticlesUploaded = _activeJob->nbArticlesUploaded();
+        nbArticlesTotal = _activeJob->nbArticlesOfPost();
+        nbArticlesUploaded = _activeJob->nbArticlesDone();
         avgSpeed           = _activeJob->avgSpeed();
 #ifdef __COMPUTE_IMMEDIATE_SPEED__
         immediateSpeed     = _activeJob->immediateSpeed();
@@ -1563,7 +1743,12 @@ void NgPost::onRefreshprogressbarBar()
         _progressbarTimer.start(_refreshRate);
 }
 
-void NgPost::onNewFileToProcess(const QFileInfo & fileInfo)
+void NgPost::onNewFileToProcess(const QFileInfo &fileInfo)
+{
+    onNewFileArrived(fileInfo, PathIdentity::of(fileInfo.absoluteFilePath()));
+}
+
+void NgPost::onNewFileArrived(const QFileInfo &fileInfo, const PathIdentity &identity)
 {
     if (fileInfo.isDir())
     {
@@ -1604,12 +1789,16 @@ void NgPost::onNewFileToProcess(const QFileInfo & fileInfo)
         return;
     }
 
+    const quint64 arrival = ++_arrivals;
 #ifdef __USE_HMI__
     if (_hmi)
-        _hmi->autoWidget()->newFileToProcess(fileInfo);
+        _hmi->autoWidget()->newFileToProcess(fileInfo, arrival);
 #endif
     _log(tr("Processing new incoming file: %1").arg(fileInfo.absoluteFilePath()));
-    _post(fileInfo, _monitor_nzb_folders ? QDir(fileInfo.absolutePath()).dirName() : QString());
+    _post(fileInfo,
+          _monitor_nzb_folders ? QDir(fileInfo.absolutePath()).dirName() : QString(),
+          arrival,
+          identity);
 }
 
 #include <QTranslator>
@@ -1683,10 +1872,10 @@ void NgPost::reportNzbCheckSslUnavailable()
         _nzbCheck->reportUnusable(tr("SSL support is unavailable"));
 }
 
-void NgPost::doNzbPostCMD(PostingJob *job)
+bool NgPost::doNzbPostCMD(PostingJob *job)
 {
     if (!_postCmdRunner)
-        return;
+        return false;
 
     PostCmdRunner::Settings settings;
     settings.cmdTimeoutSec    = _postCmdTimeoutSec;
@@ -1699,7 +1888,9 @@ void NgPost::doNzbPostCMD(PostingJob *job)
     // before they are done.
     _postCmdRunner->enqueue(job->postInfoData(),
                             _nzbPostCmd,
-                            _urlNzbUpload ? *_urlNzbUpload : QUrl());
+                            _urlNzbUpload ? *_urlNzbUpload : QUrl(),
+                            job->isQueueRuntime() ? job->executionContext().runId : QString());
+    return true; // reported by PostCmdRunner::taskFinished, even when empty
 }
 
 //! The only place allowed to end the run. It waits for the posts, for the
@@ -1712,6 +1903,12 @@ void NgPost::_requestExit(ERROR_CODE code, bool waitForActiveJob)
 {
     _pendingExitCode = static_cast<int>(code);
     _pendingExitWaitsForActiveJob = _pendingExitWaitsForActiveJob || waitForActiveJob;
+    // Queue engine: what runs is kept for a restart, not cut by the exit; a
+    // transfer the caller waits for ends on its own.
+    if (_postQueue && !_queueExitRequested) {
+        _queueExitRequested = true;
+        closeQueueKeeping(waitForActiveJob);
+    }
     // A VPN admission failure can be emitted synchronously while CLI parsing
     // is still running, before exec(). Qt ignores exit() in that window.
     QTimer::singleShot(0, this, [this]() { maybeFinishApplication(); });
@@ -1772,7 +1969,10 @@ void NgPost::maybeFinishApplication()
         _waitingForUnsubmittedPosts = false;
 #endif
     if (_pendingExitCode >= 0) {
-        if (_pendingExitWaitsForActiveJob && _activeJob)
+        if (_pendingExitWaitsForActiveJob && _activeJob && !_activeJob->isQueueRuntime())
+            return;
+        // Queue engine: the stops and finalizations, then what follows a post.
+        if (_queueClosing || !_ownersAwaitingTasks.isEmpty() || !_pendingReleases.isEmpty())
             return;
         if (_postCmdRunner && !_postCmdRunner->isIdle()) {
             if (!_waitingForPostCmds) {
@@ -1781,12 +1981,29 @@ void NgPost::maybeFinishApplication()
             }
             return;
         }
+#ifdef NGPOST_TESTING
+        ++_exitRequestCount;
+#endif
         QCoreApplication::exit(_pendingExitCode);
         return;
     }
 
-    if (_shutdownHolds || _activeJob || !_pendingJobs.isEmpty())
+    if (_shutdownHolds || _activeJob || !_pendingJobs.isEmpty() || _queueCanProgress()
+        || !_admissionRetries.isEmpty() || !_ownersAwaitingTasks.isEmpty()
+        || !_pendingReleases.isEmpty())
         return;
+    if (_queueHasWork()) {
+        // Only blocked or held posts are left: the GUI keeps them for the user;
+        // a command line run ends in error and leaves them in the queue.
+        if (useHMI())
+            return;
+        if (!_queueLeftBlocked) {
+            _queueLeftBlocked = true;
+            if (_err == ERROR_CODE::NONE)
+                _err = ERROR_CODE::COMPLETED_WITH_ERRORS;
+            _error(tr("Some posts could not be sent and remain in the queue."));
+        }
+    }
     if (_postCmdRunner && !_postCmdRunner->isIdle()) {
         if (!_waitingForPostCmds) {
             _waitingForPostCmds = true;
@@ -1840,8 +2057,8 @@ bool NgPost::isPaused() const
 {
     if (_queuePaused || (_activeJob && _activeJob->isPaused()))
         return true;
-    else
-        return false;
+    // A queue write failed: Resume is what tries it again.
+    return _queueScheduler && _queueScheduler->isTechnicallyPaused();
 }
 
 void NgPost::pause()
@@ -1850,6 +2067,8 @@ void NgPost::pause()
         return;
     _queuePaused = true;
     const auto notify = qScopeGuard([this] { emit postingStateChanged(); });
+    if (_postQueue)
+        _postQueue->setPaused(true); // nothing new starts, not even a preparation
     if (_activeJob)
     {
         _activeJob->pause(PostingJob::PauseReason::User);
@@ -1858,12 +2077,27 @@ void NgPost::pause()
 
 void NgPost::resume()
 {
-    if (_cancelingAll)
-        return;
+    if (_cancelingAll || _queueClosing || _queueClosed)
+        return; // a close keeping the queue holds it
     const auto notify = qScopeGuard([this] { emit postingStateChanged(); });
+    if (_queueScheduler && _queueScheduler->isTechnicallyPaused())
+        _queueScheduler->retryAfterTechnicalPause();
+    // A restoration not complete is done first: never a queue run on part of
+    // what the history holds (lot C6.6b).
+    if (!_completeRestoration()) {
+        _error(tr("The queue stays paused: what an earlier session left could not all be "
+                  "restored yet."),
+               ERROR_CODE::ERR_HISTORY);
+        return;
+    }
     if (!_resumeActiveJob())
         return;
     _queuePaused = false;
+    _queueRestorePaused = false;
+    if (_postQueue)
+        _postQueue->setPaused(false);
+    if (_queueScheduler)
+        _queueScheduler->reevaluate(); // the next post starts now, as it always did
     _startNextPostingJob();
     if (_preparePacking && !_packingJob && _activeJob && _activeJob->isPacked())
         _prepareNextPacking();
@@ -1914,14 +2148,21 @@ qint64 NgPost::recursiveSize(const QFileInfo &fi)
 {
     if (fi.isDir())
     {
+        // What an archiver given the folder reads: hidden and system files
+        // too (review 66b.6); a sum that cannot grow past the largest size.
+        const auto add = [](qint64 a, qint64 b) {
+            return a > std::numeric_limits<qint64>::max() - b ? std::numeric_limits<qint64>::max()
+                                                              : a + b;
+        };
         qint64 size = 4096; // size of a dir on Unix
         QDir dir(fi.absoluteFilePath());
-        for (const QFileInfo &subFi : dir.entryInfoList(QDir::NoDotAndDotDot|QDir::AllEntries, QDir::Name|QDir::DirsLast))
-        {
+        for (const QFileInfo &subFi : dir.entryInfoList(QDir::NoDotAndDotDot | QDir::AllEntries
+                                                            | QDir::Hidden | QDir::System,
+                                                        QDir::Name | QDir::DirsLast)) {
             if (subFi.isDir())
-                size += recursiveSize(subFi);
+                size = add(size, recursiveSize(subFi));
             else
-                size += subFi.size();
+                size = add(size, qMax<qint64>(0, subFi.size()));
         }
         return size;
     }
@@ -1933,9 +2174,22 @@ qint64 NgPost::recursiveSize(const QFileInfo &fi)
 #endif
 
 
-
-void NgPost::_post(const QFileInfo &fileInfo, const QString &monitorFolder)
+void NgPost::_post(const QFileInfo &fileInfo,
+                   const QString &monitorFolder,
+                   quint64 arrival,
+                   const std::optional<PathIdentity> &arrived)
 {
+    if (!arrival)
+        arrival = ++_arrivals; // a scan at startup: its attempts are its own too
+    // However it ends but by another attempt, this arrival is no longer waited
+    // for: a .nfo bundled since included (review 75.3).
+    bool retrying = false;
+    const auto settle = qScopeGuard([this, arrival, &retrying] {
+        if (!retrying && _admissionRetries.remove(arrival))
+            QMetaObject::invokeMethod(this, &NgPost::maybeFinishApplication, Qt::QueuedConnection);
+    });
+    // What arrived: another file put at this path since is not it.
+    const PathIdentity seen = arrived ? *arrived : PathIdentity::of(fileInfo.absoluteFilePath());
     // AUTO_INCLUDE_NFO: a .nfo that belongs to a sibling file is not posted on its
     // own, it is bundled with that sibling (see the QFileInfoList built below).
     if (_autoIsBundledNfo(fileInfo))
@@ -1970,7 +2224,43 @@ void NgPost::_post(const QFileInfo &fileInfo, const QString &monitorFolder)
     options.nzbFilePath       = nzbFilePath;
     options.files             = postFiles;
     options.inputPaths        = QStringList{ fileInfo.absoluteFilePath() };
-    startPostingJob(new PostingJob(this, options));
+    if (!_queueEngine) {
+        startPostingJob(new PostingJob(this, options));
+        return;
+    }
+    const QString path = fileInfo.absoluteFilePath();
+    // Replaced or written since it was reported, even by a file of the same
+    // size and time: not what this line stands for, and the watcher knows its
+    // name already (reviews 73.1, 74.2). Gone, then or now: nothing to post
+    // (75.2, 76.2). Every later check compares to what arrived too (76.1).
+    const PathIdentity now = PathIdentity::of(path);
+    if (!seen.target || !now.target) {
+        _log(tr("%1 left before it was queued: nothing to post").arg(path));
+        return;
+    }
+    if (!now.unchanged(seen)) {
+        _error(tr("%1 changed while it waited to be queued: drop it again to post it").arg(path));
+        return;
+    }
+    const QHash<QString, PathIdentity> arrivedAs{ { path, seen } };
+    switch (admitPost(options, queue::Origin::Auto, 0, nullptr, arrival, &arrivedAs).outcome) {
+    case QueueAdmission::Outcome::RetryableFailure:
+        if (!_lastPostingStartCanceled) {
+            // The watcher will not report it again; its line goes on with it.
+            retrying = true;
+            _retryMonitoredAdmission(fileInfo, monitorFolder, arrival, seen);
+            return;
+        }
+        break;
+    case QueueAdmission::Outcome::AlreadyRepresented:
+        // Ours already (a source put back, an output of a post): never posted twice.
+        if (_debug)
+            _log(tr("%1 is already being posted: not queued again").arg(path));
+        break;
+    case QueueAdmission::Outcome::Accepted:
+    case QueueAdmission::Outcome::Refused: // said already
+        break;
+    }
 }
 
 #ifdef NGPOST_TESTING
@@ -2175,6 +2465,10 @@ PostingJobOptions NgPost::_baseJobOptions() const
     opt.passwordGenerated = _genPass;
     opt.lengthName = _lengthName;
     opt.keepRar           = _keepRar;
+    opt.removeRarRootFolder = removeRarRootFolder();
+    opt.keepNfoExtension = _keepNfoExtension;
+    opt.copyNfoWithNzb = _copyNfoWithNzb;
+    opt.groupPolicyPerFile = groupPolicyPerFile();
     opt.delFilesAfterPost = _delAuto;
     opt.overwriteNzb      = false;
     opt.meta              = _meta;
@@ -2303,41 +2597,7 @@ qDebug() << "[MB_TRACE][Issue#82][NgPost::onPostingJobFinished] job: " << job
 #endif
     if (job == _activeJob)
     {
-#ifdef __USE_HMI__
-        if (_hmi && !job->widget())
-            _hmi->autoWidget()->updateFinishedJob(job->getFirstOriginalFile(),
-                                                  job->nbArticlesTotal(),
-                                                  job->nbArticlesUploaded(),
-                                                  job->nbArticlesFailed());
-#endif
-
-        if (_activeJob->hasPostFinished() && !_postHistoryFile.isEmpty())
-        {
-            QFile hist(_postHistoryFile);
-            if (hist.open(QIODevice::WriteOnly|QIODevice::Append|QIODevice::Text))
-            {
-                QTextStream stream(&hist);
-                stream << QDateTime::currentDateTime().toString("yyyy/MM/dd hh:mm:ss")
-                       << _historyFieldSeparator << _activeJob->nzbName()
-                       << _historyFieldSeparator << _activeJob->postSize()
-                       << _historyFieldSeparator << _activeJob->avgSpeed();
-                if (_activeJob->hasCompressed())
-                    stream << _historyFieldSeparator << _activeJob->rarName()
-                           << _historyFieldSeparator << _activeJob->rarPass();
-                else
-                    stream << _historyFieldSeparator << _historyFieldSeparator;
-
-                stream << _historyFieldSeparator << _activeJob->groups()
-                       << _historyFieldSeparator << _activeJob->from()
-                       << "\n" << MB_FLUSH;
-                hist.close();
-            }
-        }
-
-#ifdef __USE_HMI__
-        if (_hmi && _autoCloseTabs && _activeJob->hasPostFinishedSuccessfully())
-            _hmi->closeTab(_activeJob->widget());
-#endif
+        _recordFinishedJob(job);
 
         PostingJob *finishedJob = _activeJob;
         _activeJob = nullptr;
@@ -2366,6 +2626,43 @@ qDebug() << "[MB_TRACE][Issue#82][NgPost::onPostingJobFinished] job: " << job
         _pendingJobs.removeOne(job);
         job->deleteLater();
     }
+}
+
+void NgPost::_recordFinishedJob(PostingJob *job)
+{
+#ifdef __USE_HMI__
+    if (_hmi && job->reportsToAutoTab())
+        _hmi->autoWidget()->updateFinishedJob(job->getFirstOriginalFile(),
+                                              job->nbArticlesTotal(),
+                                              job->nbArticlesUploaded(),
+                                              job->nbArticlesFailed(),
+                                              job->isQueueRuntime() ? job->historyPostId() : 0);
+#endif
+
+    if (job->hasPostFinished() && !_postHistoryFile.isEmpty()) {
+        QFile hist(_postHistoryFile);
+        if (hist.open(QIODevice::WriteOnly | QIODevice::Append | QIODevice::Text)) {
+            QTextStream stream(&hist);
+            stream << QDateTime::currentDateTime().toString("yyyy/MM/dd hh:mm:ss")
+                   << _historyFieldSeparator << job->nzbName() << _historyFieldSeparator
+                   << job->postSize() << _historyFieldSeparator << job->avgSpeed();
+            if (job->hasCompressed())
+                stream << _historyFieldSeparator << job->rarName() << _historyFieldSeparator
+                       << job->rarPass();
+            else
+                stream << _historyFieldSeparator << _historyFieldSeparator;
+
+            stream << _historyFieldSeparator << job->groups() << _historyFieldSeparator
+                   << job->from() << "\n"
+                   << MB_FLUSH;
+            hist.close();
+        }
+    }
+
+#ifdef __USE_HMI__
+    if (_hmi && _autoCloseTabs && job->hasPostFinishedSuccessfully())
+        _hmi->closeTab(job->widget());
+#endif
 }
 
 void NgPost::_startNextPostingJob()
@@ -2672,6 +2969,45 @@ void NgPost::cancelAllPostingJobs()
     for (PostingJob *job : _pendingJobs)
         if (!job->cancelRequested())
             emit job->stopPosting();
+    // A job of the historical coordinator stops directly; a queue runtime
+    // stops through its queue below.
+    if (_activeJob && !_activeJob->isQueueRuntime() && !_activeJob->cancelRequested())
+        emit _activeJob->stopPosting();
+    if (_queueEngine) {
+        // Refused admissions waiting for a retry are cancelled too, even
+        // when the queue itself could not be built.
+        _admissionRetries.clear();
+        ++_monitorGeneration;
+    }
+    if (_queueEngine && !_postQueue && !hasPostingJobs()) {
+        _cancelingAll = false; // nothing was admitted: nothing else to stop
+        emit postingStateChanged();
+        return;
+    }
+    if (_postQueue) {
+        // Paused first (the active transfer with it), then by id in one
+        // command: nothing starts in between. The queue is resumed once it is
+        // empty (_ensureQueueEngine()).
+        _postQueue->setPaused(true);
+        // A finalization still waiting to start (no runtime of its own, the
+        // queue paused) is abandoned, its facts kept; one under way ends on
+        // its own (lot C6.5).
+        if (!_removeQueuedPosts(false)
+            || (_queueScheduler && !_queueScheduler->abandonWaitingFinalizations())
+            || (_queueScheduler && _queueScheduler->isTechnicallyPaused())) {
+            // Not all written, or a write still waits for the history (a
+            // technical pause, lot C6.5): nothing may start or go on against
+            // the request, and Resume (which retries) and Cancel stay asked.
+            _cancelingAll = false;
+            _queuePaused = true;
+        } else if (!hasPostingJobs()) {
+            _cancelingAll = false; // nothing was left to stop
+            _queuePaused = false;
+            _postQueue->setPaused(false);
+        }
+        emit postingStateChanged();
+        return; // the active entry stops through the queue
+    }
     if (_activeJob && !_activeJob->cancelRequested())
         emit _activeJob->stopPosting();
     emit postingStateChanged();
@@ -2685,6 +3021,17 @@ void NgPost::stopActivePostingForResume()
 
 void NgPost::closeAllMonitoringJobs()
 {
+    if (_queueEngine) {
+        ++_monitorGeneration; // admissions still waiting to be retried are dropped
+        _admissionRetries.clear();
+    }
+    if (_postQueue && !_removeQueuedPosts(true)) {
+        // Not all written: no Auto post may run, or go on transferring, once
+        // monitoring is stopped. The pause holds the active one too.
+        _postQueue->setPaused(true);
+        _queuePaused = true;
+    }
+    // Jobs of the historical coordinator; a queue runtime stops through its queue.
     auto it = _pendingJobs.begin();
     while (it != _pendingJobs.end())
     {
@@ -2700,17 +3047,19 @@ void NgPost::closeAllMonitoringJobs()
         else
             ++it;
     }
-    if (_activeJob && !_activeJob->widget())
-    {
+    if (_activeJob && !_activeJob->isQueueRuntime() && !_activeJob->widget()) {
         emit _activeJob->stopPosting();
         if (_debug)
             _error(tr("Stopping monitoring job: %1").arg(_activeJob->getFirstOriginalFile()));
-
     }
 }
 
 bool NgPost::hasMonitoringPostingJobs() const
 {
+    if (_postQueue)
+        for (const queue::QueueEntry &entry : _postQueue->snapshot(queue::Domain::Session))
+            if (entry.origin == queue::Origin::Auto)
+                return true;
     if (_activeJob)
     {
         if (!_activeJob->widget())
@@ -2727,6 +3076,36 @@ bool NgPost::hasMonitoringPostingJobs() const
     return false;
 }
 
+
+#ifdef NGPOST_TESTING
+QString NgPost::nntpServerHostForTest(int index) const
+{
+    return _nntpServers.at(index)->host;
+}
+
+bool NgPost::nntpServerChecksNzbForTest(int index) const
+{
+    return _nntpServers.at(index)->nzbCheck;
+}
+#endif
+
+void NgPost::retireNntpServers(const QList<NntpServerParams *> &servers)
+{
+    _retiredServers << servers;
+    if (hasPostingJobs())
+        return;
+    qDeleteAll(_retiredServers);
+    _retiredServers.clear();
+}
+
+QStringList NgPost::_commandLineArguments() const
+{
+#ifdef NGPOST_TESTING
+    if (!_argumentsForTest.isEmpty())
+        return _argumentsForTest;
+#endif
+    return QCoreApplication::arguments();
+}
 
 bool NgPost::parseCommandLine(int argc, char *argv[])
 {
@@ -2746,7 +3125,7 @@ bool NgPost::parseCommandLine(int argc, char *argv[])
 
 
     // Process the actual command line arguments given by the user
-    QStringList args = QCoreApplication::arguments();
+    QStringList args = _commandLineArguments();
     if (!parser.parse(args))
     {
 #ifdef __DEBUG__
@@ -2843,6 +3222,26 @@ bool NgPost::parseCommandLine(int argc, char *argv[])
 
     if (!_parseCliSingleServer(parser))
         return false;
+
+    // A history command that queues nothing answers first: an inspection
+    // changes nothing, not even what an earlier session left (review 66a.2).
+    if (!_historyCommandQueuesPosts(parser)) {
+        bool startEventLoopFromHistory = false;
+        if (_handleHistoryCommand(parser, &startEventLoopFromHistory))
+            return startEventLoopFromHistory;
+    }
+
+    // A daemon of the queue engine: what an earlier session left is restored,
+    // as QUEUE_RESTORE says, before its first scan or watch; a classic command
+    // line run claims nothing (lot C6.6b).
+    if (_queueEngine && (isMonitoring || !_autoDirs.isEmpty()))
+        _restorePersistedQueue(false);
+    for (const QString &folder : std::exchange(_monitorFoldersAfterRestore, {})) {
+        if (_folderMonitor)
+            _folderMonitor->addFolder(folder);
+        else
+            _startMonitoring(folder);
+    }
 
     bool startEventLoopFromHistory = false;
     if (_handleHistoryCommand(parser, &startEventLoopFromHistory))
@@ -2965,7 +3364,7 @@ void NgPost::_applyCliConfigOverrides(const QCommandLineParser &parser)
         _postDbFile = parser.value(sOptionNames[Opt::POST_DB]);
 
     if (_historyService)
-        _historyService->configure(_postDbFile, _historyStorePasswords);
+        _historyService->configure(_historyDbPath(), _historyStorePasswords);
 }
 
 void NgPost::_parseCliDisplayOptions(const QCommandLineParser &parser)
@@ -3230,7 +3629,11 @@ bool NgPost::_parseCliMonitorOptions(const QCommandLineParser &parser, bool &isM
                 _cout << "[FolderMonitor] " << tr("start monitoring: ") << fi.absoluteFilePath()
                       << " (delay: " << FoldersMonitorForNewFiles::sMSleep << "ms)\n" << MB_FLUSH;
                 isMonitoring = true;
-                if (_folderMonitor)
+                // Queue engine: watched only once the start-up restoration is
+                // done, and the options all valid (lot C6.6b).
+                if (_queueEngine)
+                    _monitorFoldersAfterRestore << fi.absoluteFilePath();
+                else if (_folderMonitor)
                     _folderMonitor->addFolder(fi.absoluteFilePath());
                 else
                     _startMonitoring(fi.absoluteFilePath());
@@ -3809,7 +4212,18 @@ bool NgPost::_startCliPosting(const QCommandLineParser &parser,
         options.nzbFilePath       = nzbFilePath;
         options.files             = filesToUpload;
         options.inputPaths        = rawInputPaths;
-        startPostingJob(new PostingJob(this, options));
+        if (_queueEngine) {
+            _normalizeLegacyPosts(); // a classic run: only what nobody holds
+            if (!admitPost(options, queue::Origin::Cli).accepted) {
+                // Not posted: never a success, whatever the reason (74.4).
+                if (_err == ERROR_CODE::NONE)
+                    _err = ERROR_CODE::ERR_HISTORY;
+                // Nothing would ever end the event loop of this run.
+                if (_autoDirs.isEmpty() && !isMonitoring)
+                    return false;
+            }
+        } else
+            startPostingJob(new PostingJob(this, options));
     }
 
     if (_autoDirs.size())
@@ -3822,7 +4236,10 @@ bool NgPost::_startCliPosting(const QCommandLineParser &parser,
         }
     }
 
-
+    // Whatever was refused, the event loop that starts now looks once at what
+    // is left: nothing means the end of the run, with its error code.
+    if (_queueEngine)
+        QMetaObject::invokeMethod(this, &NgPost::maybeFinishApplication, Qt::QueuedConnection);
     return true;
 }
 
@@ -3887,6 +4304,18 @@ QStringList const &NgPost::topLevelServerKeys()
         sOptionNames[Opt::CONNECTION]
     };
     return keys;
+}
+
+QString NgPost::_queueRestoreLine() const
+{
+    switch (_queueRestore) {
+    case QueueRestore::Ask: return QStringLiteral("QUEUE_RESTORE = ask");
+    case QueueRestore::Paused: return QStringLiteral("QUEUE_RESTORE = paused");
+    case QueueRestore::Auto: return QStringLiteral("QUEUE_RESTORE = auto");
+    case QueueRestore::Never: return QStringLiteral("QUEUE_RESTORE = never");
+    case QueueRestore::Default: break;
+    }
+    return QStringLiteral("#QUEUE_RESTORE = ask");
 }
 
 bool NgPost::isKnownSetting(QString const &key)
@@ -4362,6 +4791,42 @@ bool NgPost::_parseConfigTransferKey(const QString &opt, QString val, QString &e
         val = val.toLower();
         if (val == "true" || val == "on" || val == "1")
             _preparePacking = true;
+    } else if (opt == sOptionNames[Opt::QUEUE_RESTORE]) {
+        // A value that means nothing is said, and read as absent (lot C6.6b).
+        static const QHash<QString, QueueRestore> policies{
+            { QStringLiteral("ask"), QueueRestore::Ask },
+            { QStringLiteral("paused"), QueueRestore::Paused },
+            { QStringLiteral("auto"), QueueRestore::Auto },
+            { QStringLiteral("never"), QueueRestore::Never }
+        };
+        const QString policy = val.trimmed().toLower();
+        if (policies.contains(policy)) {
+            _queueRestore = policies.value(policy);
+        } else {
+            // Never what an earlier line said: the default, which runs
+            // nothing on its own (review 66a.9).
+            _queueRestore = QueueRestore::Default;
+            _error(tr("QUEUE_RESTORE must be ask, paused, auto or never."));
+        }
+    } else if (opt == sOptionNames[Opt::QUEUE_PREPARED_MAX]) {
+        const int count = val.trimmed().toInt(&ok);
+        if (ok && count >= 0)
+            _queuePreparedMax = count;
+        else
+            _error(tr("QUEUE_PREPARED_MAX must be a whole number, 0 or more."));
+    } else if (opt == sOptionNames[Opt::QUEUE_TMP_MARGIN]) {
+        const qint64 mb = val.trimmed().toLongLong(&ok);
+        if (ok && mb >= 0 && mb <= (std::numeric_limits<qint64>::max() >> 20))
+            _queueTmpMarginMb = mb;
+        else
+            _error(tr("QUEUE_TMP_MARGIN must be a number of MB, 0 or more."));
+    } else if (opt == sOptionNames[Opt::QUEUE_KEEP_ON_CLOSE]) {
+        const QString policy = val.trimmed().toLower();
+        if (policy == QLatin1String("ask") || policy == QLatin1String("keep")
+            || policy == QLatin1String("clear"))
+            _queueKeepOnClose = policy;
+        else
+            _error(tr("QUEUE_KEEP_ON_CLOSE must be ask, keep or clear."));
     } else if (opt == sOptionNames[Opt::SOCK_TIMEOUT]) {
         int nb = val.toInt(&ok);
         if (ok) {
@@ -6195,6 +6660,18 @@ void NgPost::_writeConfigTransfer(QTextStream &stream)
            << tr("## when several Posts are queued, prepare the packing of the next Post while uploading the current one") << "\n"
            << (_preparePacking ? "" : "#") << "PREPARE_PACKING = true" << "\n"
            << "\n"
+           << tr("## What a start does with the posts an earlier session left queued: ask, paused, auto or never") << "\n"
+           << tr("## (with a window: ask by default, restored and paused; without one: never, kept apart and not run)") << "\n"
+           << _queueRestoreLine() << "\n"
+           << "\n"
+           << tr("## Queue: with PREPARE_PACKING, how many posts are prepared ahead while another one is posted (default: 2)") << "\n"
+           << (_queuePreparedMax >= 0 ? "" : "#") << "QUEUE_PREPARED_MAX = "
+           << (_queuePreparedMax >= 0 ? _queuePreparedMax : 2) << "\n"
+           << tr("## Queue: free space (MB) kept on the temporary folder; a post that would take it waits") << "\n"
+           << (_queueTmpMarginMb == 1024 ? "#" : "") << "QUEUE_TMP_MARGIN = " << _queueTmpMarginMb << "\n"
+           << tr("## Queue: closing the window with posts queued: ask, keep them for the next start, or clear them") << "\n"
+           << (_queueKeepOnClose == QLatin1String("ask") ? "#" : "") << "QUEUE_KEEP_ON_CLOSE = " << _queueKeepOnClose << "\n"
+           << "\n"
            << tr("## For GUI ONLY, save the logs in a file (to debug potential crashes)") << "\n"
            << tr("## ngPost.log is written in the ngPost configuration folder") << "\n"
            << tr("## The log is overwritten each time ngPost is launched") << "\n"
@@ -6298,7 +6775,7 @@ void NgPost::_writeConfigArchive(QTextStream &stream)
            << tr("## Automatic paths use the selected tool from the current bundle or the system. Custom paths must point to an executable.") << "\n"
            << (!_rarPathConfig.isEmpty() ? QString("RAR_PATH = %1\n").arg(_rarPathConfig) : QString())
            << "\n"
-           << tr("## RAR EXTRA options (the first 'a' and '-idp' will be added automatically)") << "\n"
+           << tr("## RAR EXTRA options (the first 'a' will be added automatically)") << "\n"
            << tr("## -hp will be added if you use a password with --gen_pass, --rar_pass or using the HMI") << "\n"
            << tr("## -v42m will be added with --rar_size or using the HMI") << "\n"
            << tr("## you could change the compression level, lock the archive, add redundancy...") << "\n"

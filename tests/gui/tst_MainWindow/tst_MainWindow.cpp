@@ -16,6 +16,7 @@
 //========================================================================
 
 #include <QtTest>
+#include <algorithm>
 #include <csignal>
 #include <cmath>
 #include <memory>
@@ -26,6 +27,7 @@
 #include <QApplication>
 #include <QClipboard>
 #include <QCheckBox>
+#include <QDeadlineTimer>
 #include <QDragEnterEvent>
 #include <QDropEvent>
 #include <QMimeData>
@@ -38,6 +40,9 @@
 
 #include "hmi/CheckBoxCenterWidget.h"
 #include "hmi/PostInfoDialog.h"
+#include "tools/ToolSupervisor.h"
+
+#include <cstring>
 
 #include <QComboBox>
 #include <QFile>
@@ -61,6 +66,10 @@
 #include <QTranslator>
 #include <QScreen>
 #include <QScrollArea>
+#include <QSqlDatabase>
+#include <QSqlError>
+#include <QSqlQuery>
+#include <QUuid>
 #include <QScrollBar>
 #include <QDirIterator>
 #include <QRegularExpression>
@@ -78,6 +87,8 @@
 #include "hmi/CompressionSettingsDialog.h"
 #include "hmi/ExternalToolPathWidget.h"
 #include "hmi/Par2SettingsDialog.h"
+#include "hmi/QueuePanel.h"
+#include "hmi/QueueTableModel.h"
 #include "MockNntpServer.h"
 #include <QDoubleSpinBox>
 #include <QDialogButtonBox>
@@ -87,13 +98,20 @@
 #include <QPointer>
 #include "utils/PathHelper.h"
 #include "NgPost.h"
+#include "queue/OwnerLock.h"
+#include "queue/PostQueue.h"
 #include "PostingJob.h"
+#include "PostingJobExecution.h"
+#include "PostingJobExecutor.h"
 #include "PostingJobOptions.h"
+#include "history/HistoryQueueStore.h"
 #include "history/PostHistoryService.h"
 #include "vpn/VpnManager.h"
+#include "QueueTestHelpers.h"
 #include "TestEnv.h"
 
 #include <QBoxLayout>
+#include <QTreeWidget>
 
 using ngpost::tests::HomeSandbox;
 
@@ -200,6 +218,9 @@ private slots:
     //! stopped posts in the history.
     void stop_then_post_all_restarts_stopped_tabs_data();
     void stop_then_post_all_restarts_stopped_tabs();
+    //! Queue engine (lot C5.8): a tab posting its files with PAR2 alone records
+    //! them in its manifest, though the tab keeps no list of its sources.
+    void queue_engine_posts_a_par2_only_tab();
     //! A new NZB destination path, confirmed by Enter or a save, offers once
     //! to move the prepared tabs' nzb files there; No leaves them alone.
     void nzb_path_change_offers_to_move_prepared_tabs_data();
@@ -254,8 +275,45 @@ private slots:
     void global_cancel_external_tool_data();
     void global_cancel_external_tool();
     void canceled_job_never_starts();
+    //! A monitored file whose post fails before any transfer (no compressor)
+    //! closes its line in the Auto Posting tab, in both posting engines.
+    void auto_post_failing_before_transfer_closes_its_line();
     void global_post_controls_pause_resume_and_cancel_data();
     void global_post_controls_pause_resume_and_cancel();
+    //! Queue engine: closing keeps the queue; the window goes only once it is kept.
+    void closing_keeps_the_queue_before_the_window_goes();
+    void closing_follows_queue_keep_on_close_data();
+    void the_stop_button_says_what_stops_data();
+    void the_stop_button_says_what_stops();
+    void the_stop_dialogs_act_on_what_they_showed_data();
+    void the_stop_dialogs_act_on_what_they_showed();
+    void post_now_asks_again_when_the_post_sent_changed();
+    void closing_follows_queue_keep_on_close();
+    void the_queue_drawer_shows_the_queue_that_posts();
+    void the_time_left_goes_with_the_transfer_it_is_about();
+    void a_queued_post_leaves_its_tab_and_opens_again();
+    void a_waiting_queued_post_is_edited_from_its_tab();
+    void a_queued_post_edit_keeps_to_what_it_holds();
+    void a_tab_closed_while_its_post_info_is_open_is_left_alone();
+    void saving_the_config_keeps_the_nfo_default_of_a_queued_post();
+    void servers_replaced_while_posting_stay_until_nothing_posts();
+    void files_dropped_on_the_queue_become_posts();
+    void files_dropped_on_the_window_are_copied_never_moved();
+    void post_all_with_a_restored_paused_queue_asks_once_data();
+    void post_all_with_a_restored_paused_queue_asks_once();
+    void posts_not_restored_come_back_as_a_lot();
+    void an_abandoned_lot_keeps_what_a_resume_needs();
+    void resume_actions_act_on_the_posts_asked_about();
+    void regenerating_an_nzb_keeps_the_post_asked_about();
+    void other_instances_queues_are_shown_read_only();
+    void a_blocked_post_says_why_and_is_tried_again();
+    void a_restored_queue_asks_in_the_drawer_data();
+    void a_restored_queue_asks_in_the_drawer();
+    void a_restored_queue_comes_before_the_pinned_tab_data();
+    void a_restored_queue_comes_before_the_pinned_tab();
+    //! A stop signal or the end of the session: Qt then closes the windows,
+    //! which must not ask whether to quit while a post is being sent.
+    void stop_request_closes_a_posting_window_without_asking();
     void shutdown_waits_for_every_post_data();
     void shutdown_waits_for_every_post();
     void shutdown_requires_new_completed_post_data();
@@ -559,6 +617,48 @@ private slots:
 
 namespace
 {
+//! The queue engine adds its "Queue" tab, first in the bar (lot C7a.6, design 154).
+int queueTabs()
+{
+    return qEnvironmentVariable("NGPOST_QUEUE_ENGINE") == QLatin1String("1") ? 1 : 0;
+}
+
+//! Where the fixed tabs are: after the queue tab, first in the bar with the
+//! queue engine (design 154).
+int historyAt()
+{
+    return queueTabs();
+}
+int autoAt()
+{
+    return 1 + queueTabs();
+}
+int quickAt()
+{
+    return 2 + queueTabs();
+}
+
+//! The queue engine: a queued post's tab back in the bar, as "Open" does.
+//! True when there is nothing to open (the historical engine keeps it there).
+bool openQueuedTab(MainWindow *window, PostingWidget *post)
+{
+    QueuePanel *panel = window->queuePanel();
+    if (!panel || !post || !post->queuedPostId())
+        return true;
+    // The table follows the queue a moment later.
+    const QList<qint64> wanted{ post->queuedPostId() };
+    QDeadlineTimer deadline(5000);
+    do {
+        panel->selectPosts(wanted);
+        if (panel->selectedPostIds() == wanted)
+            break;
+        QTest::qWait(20);
+    } while (!deadline.hasExpired());
+    panel->trigger(QueuePanel::Command::Edit);
+    auto *tabs = window->findChild<QTabWidget *>("postTabWidget");
+    return tabs->indexOf(post) >= 0;
+}
+
 //! MainWindow::onAddServer is a private slot that's only connected to the
 //! addServerButton inside init(NgPost*) — which we don't call in these
 //! tests (it would pull in NgPost / VpnManager / config). Invoking via
@@ -879,7 +979,7 @@ void TestMainWindow::post_info_row_exposes_a_checkbox_and_its_button()
 
     auto *tabs = window->findChild<QTabWidget *>(QStringLiteral("postTabWidget"));
     QVERIFY(tabs);
-    QWidget *quickTab = tabs->widget(2);
+    QWidget *quickTab = tabs->widget(quickAt());
     QVERIFY(quickTab);
 
     // One discreet checkbox on the tab, everything else behind a button
@@ -937,7 +1037,7 @@ void TestMainWindow::post_info_stays_on_across_tabs_and_posts()
     };
 
     // the first tab
-    auto *first = boxOf(tabs->widget(2));
+    auto *first = boxOf(tabs->widget(quickAt()));
     QVERIFY(first);
     QVERIFY2(first->isChecked(), "a configured model should tick the box on its own");
 
@@ -1448,8 +1548,8 @@ void TestMainWindow::save_config_persists_rar_max_and_par2_pct()
 
     auto *tabs = window->findChild<QTabWidget *>(QStringLiteral("postTabWidget"));
     QVERIFY2(tabs, "postTabWidget not found");
-    tabs->setCurrentIndex(0);
-    QWidget *quickTab = tabs->widget(2);
+    tabs->setCurrentIndex(historyAt());
+    QWidget *quickTab = tabs->widget(quickAt());
     QVERIFY(quickTab);
 
     auto *redundancy = quickTab->findChild<QSpinBox *>(QStringLiteral("redundancySB"));
@@ -1559,6 +1659,31 @@ namespace
 
 //! Boots an NgPost on a sandboxed HOME with the given configuration and returns
 //! its initialised MainWindow. Every test below needs the same six lines.
+//! Clicks the stop of every post. With the queue engine it asks what to
+//! stop (D11, lot C7a.5): answered "clear the queue", confirmed, which is what
+//! it always did. A no-op wrapper otherwise.
+void clickStopAll(QPushButton *stop)
+{
+    QTimer answer;
+    QObject::connect(&answer, &QTimer::timeout, stop, [] {
+        for (QWidget *widget : QApplication::topLevelWidgets()) {
+            auto *box = qobject_cast<QMessageBox *>(widget);
+            if (!box || !box->isVisible()
+                || (box->objectName() != QLatin1String("queueStopBox")
+                    && box->objectName() != QLatin1String("queueStopClearBox")))
+                continue;
+            for (QAbstractButton *button : box->buttons())
+                if (button->objectName() == QLatin1String("clear")) {
+                    button->click();
+                    return;
+                }
+        }
+    });
+    answer.start(5);
+    stop->click();
+    answer.stop();
+}
+
 MainWindow *bootWindow(NgPost &ngPost, const QString &confBody, QString *error)
 {
     const QString confPath = PathHelper::configFilePath();
@@ -1748,7 +1873,7 @@ void TestMainWindow::posting_tab_lines_are_in_the_new_order()
 
     auto *tabs = window->findChild<QTabWidget *>(QStringLiteral("postTabWidget"));
     QVERIFY2(tabs, "postTabWidget not found");
-    QWidget *quickTab = tabs->widget(2);
+    QWidget *quickTab = tabs->widget(quickAt());
     QVERIFY(quickTab);
 
     auto *column = quickTab->findChild<QVBoxLayout *>(QStringLiteral("verticalLayout"));
@@ -1984,7 +2109,7 @@ void TestMainWindow::greyed_controls_say_what_they_need()
 
     auto *tabs = window->findChild<QTabWidget *>(QStringLiteral("postTabWidget"));
     QVERIFY(tabs);
-    QWidget *quickTab = tabs->widget(2);
+    QWidget *quickTab = tabs->widget(quickAt());
     QVERIFY(quickTab);
 
     auto *compress = quickTab->findChild<QCheckBox *>(QStringLiteral("compressCB"));
@@ -2065,7 +2190,7 @@ void TestMainWindow::uncompressed_post_announces_no_password()
 
     auto *tabs = window->findChild<QTabWidget *>(QStringLiteral("postTabWidget"));
     QVERIFY(tabs);
-    auto *quickTab = qobject_cast<PostingWidget *>(tabs->widget(2));
+    auto *quickTab = qobject_cast<PostingWidget *>(tabs->widget(quickAt()));
     QVERIFY(quickTab);
     auto *compress = quickTab->findChild<QCheckBox *>(QStringLiteral("compressCB"));
     auto *nzbPass = quickTab->findChild<QCheckBox *>(QStringLiteral("nzbPassCB"));
@@ -2098,7 +2223,7 @@ void TestMainWindow::state_tooltips_survive_a_language_change()
 
     auto *tabs = window->findChild<QTabWidget *>(QStringLiteral("postTabWidget"));
     QVERIFY(tabs);
-    auto *quickTab = qobject_cast<PostingWidget *>(tabs->widget(2));
+    auto *quickTab = qobject_cast<PostingWidget *>(tabs->widget(quickAt()));
     QVERIFY(quickTab);
 
     auto *compress = quickTab->findChild<QCheckBox *>(QStringLiteral("compressCB"));
@@ -2132,7 +2257,7 @@ void TestMainWindow::auto_post_tab_greys_the_same_controls_as_a_posting_tab()
 
     auto *tabs = window->findChild<QTabWidget *>(QStringLiteral("postTabWidget"));
     QVERIFY(tabs);
-    QWidget *autoTab = tabs->widget(1);
+    QWidget *autoTab = tabs->widget(autoAt());
     QVERIFY(autoTab);
 
     // The paths and the volume size are gone from here too: one dialog owns them.
@@ -2177,7 +2302,7 @@ void TestMainWindow::default_archive_password_still_reaches_the_posting_tabs()
 
     auto *tabs = window->findChild<QTabWidget *>(QStringLiteral("postTabWidget"));
     QVERIFY(tabs);
-    QWidget *quickTab = tabs->widget(2);
+    QWidget *quickTab = tabs->widget(quickAt());
     QVERIFY(quickTab);
     auto *nzbPassEdit = quickTab->findChild<QLineEdit *>(QStringLiteral("nzbPassEdit"));
     QVERIFY(nzbPassEdit);
@@ -2227,7 +2352,7 @@ void TestMainWindow::default_quick_post_reset_restores_the_configured_packing()
 
     auto *tabs = window->findChild<QTabWidget *>(QStringLiteral("postTabWidget"));
     QVERIFY(tabs);
-    auto *quick = qobject_cast<PostingWidget *>(tabs->widget(2));
+    auto *quick = qobject_cast<PostingWidget *>(tabs->widget(quickAt()));
     QVERIFY(quick);
     auto *compress = quick->findChild<QCheckBox *>(QStringLiteral("compressCB"));
     auto *par2 = quick->findChild<QCheckBox *>(QStringLiteral("par2CB"));
@@ -2317,8 +2442,9 @@ void TestMainWindow::auto_posting_chooses_the_archive_password()
     files->addItem(source.fileName());
     QVERIFY(QMetaObject::invokeMethod(automatic, "onGenQuickPosts"));
     auto *tabs = window->findChild<QTabWidget *>(QStringLiteral("postTabWidget"));
+    // The last post tab: at the end of the bar.
     auto *post = qobject_cast<PostingWidget *>(tabs->widget(tabs->count() - 1));
-    QVERIFY(post && post != tabs->widget(2));
+    QVERIFY(post && post != tabs->widget(quickAt()));
     auto *passCB = post->findChild<QCheckBox *>(QStringLiteral("nzbPassCB"));
     QString const pass = post->findChild<QLineEdit *>(QStringLiteral("nzbPassEdit"))->text();
     // The same password reaches a monitored file.
@@ -2406,7 +2532,7 @@ void TestMainWindow::auto_posting_password_choice_is_saved_from_any_tab()
     // The user picks "none", then saves with Quick Post #1 in front.
     choice->setCurrentIndex(0);
     emit choice->activated(0);
-    window->findChild<QTabWidget *>(QStringLiteral("postTabWidget"))->setCurrentIndex(2);
+    window->findChild<QTabWidget *>(QStringLiteral("postTabWidget"))->setCurrentIndex(quickAt());
     ngPost.saveConfig();
     QFile conf(PathHelper::configFilePath());
     QVERIFY(conf.open(QIODevice::ReadOnly | QIODevice::Text));
@@ -2458,19 +2584,28 @@ void TestMainWindow::generated_auto_posts_all_keep_the_password_length()
         source.close();
         files->addItem(source.fileName());
     }
+    const QList<PostingWidget *> before = window->findChildren<PostingWidget *>();
     QVERIFY(QMetaObject::invokeMethod(automatic, "onGenQuickPosts"));
 
     // The first post started wrote its tab's LENGTH_PASS over the shared one:
-    // the second must still get the length chosen here.
+    // the second must still get the length chosen here. With the queue engine
+    // they left the bar at once (lot C7a.6): found among the window's posts.
     auto *tabs = window->findChild<QTabWidget *>(QStringLiteral("postTabWidget"));
-    QCOMPARE(tabs->count(), 5);
-    auto *first = qobject_cast<PostingWidget *>(tabs->widget(3));
-    auto *second = qobject_cast<PostingWidget *>(tabs->widget(4));
-    QVERIFY(first && second);
-    for (PostingWidget *post : { first, second })
+    QCOMPARE(tabs->count(), queueTabs() ? 4 : 5);
+    QList<QPointer<PostingWidget>> generated;
+    for (PostingWidget *post : window->findChildren<PostingWidget *>())
+        if (!before.contains(post))
+            generated << post;
+    QCOMPARE(generated.size(), 2);
+    for (const QPointer<PostingWidget> &post : std::as_const(generated))
         QCOMPARE(post->findChild<QLineEdit *>(QStringLiteral("nzbPassEdit"))->text().size(), 37);
-    QTRY_VERIFY(!ngPost.hasPostingJobs() && first->isPostingFinished()
-                && second->isPostingFinished());
+    // The queue engine keeps a post whose archiver fails, blocked (lot F5).
+    if (queueTabs())
+        ngPost.cancelAllPostingJobs();
+    QTRY_VERIFY(!ngPost.hasPostingJobs()
+                && std::all_of(generated.cbegin(), generated.cend(), [](const auto &post) {
+        return post.isNull() || post->isPostingFinished(); // sent, gone with its tab
+    }));
 }
 
 void TestMainWindow::keep_archives_default_is_owned_by_the_dialog()
@@ -2487,7 +2622,7 @@ void TestMainWindow::keep_archives_default_is_owned_by_the_dialog()
 
     auto *tabs = window->findChild<QTabWidget *>(QStringLiteral("postTabWidget"));
     QVERIFY(tabs);
-    QWidget *quickTab = tabs->widget(2);
+    QWidget *quickTab = tabs->widget(quickAt());
     QVERIFY(quickTab);
     auto *keepRar = quickTab->findChild<QCheckBox *>(QStringLiteral("keepRarCB"));
     QVERIFY(keepRar);
@@ -2610,8 +2745,19 @@ void pickStartupEntry(MainWindow *window, int tabIndex)
     startup->trigger();
 }
 
+//! The tab's menu offers "Open this tab on startup".
+bool hasStartupEntry(MainWindow *window, int tabIndex)
+{
+    QMenu menu;
+    window->fillTabContextMenuForTest(menu, tabIndex);
+    for (const QAction *action : menu.actions())
+        if (action->text() == QLatin1String("Open this tab on startup"))
+            return true;
+    return false;
+}
+
 //! Whether that entry is ticked in the context menu of \a tabIndex -- false
-//! too when the entry is not there at all, which no caller expects.
+//! too when the entry is not there at all (hasStartupEntry() tells).
 bool startupEntryIsTicked(MainWindow *window, int tabIndex)
 {
     QMenu menu;
@@ -2741,31 +2887,34 @@ void TestMainWindow::startup_tab_is_the_quick_post_until_one_is_pinned()
 
     // Nothing pinned: the quick post tab, and no title in bold.
     QCOMPARE(window->startupTabForTest(), -1);
-    QCOMPARE(tabs->currentIndex(), 2);
+    QCOMPARE(tabs->currentIndex(), quickAt());
     QCOMPARE(tabBar->startupTab(), -1);
 
-    QCOMPARE(tabs->count(), 3);
-    QVERIFY(tabs->widget(0)->findChild<QTableWidget *>("historyTable"));
-    QVERIFY(qobject_cast<AutoPostWidget *>(tabs->widget(1)));
-    auto *quick = qobject_cast<PostingWidget *>(tabs->widget(2));
+    // The queue tab first, with the queue engine (design 154).
+    QCOMPARE(tabs->count(), 3 + queueTabs());
+    if (queueTabs())
+        QCOMPARE(tabs->widget(0), window->queueTab());
+    QVERIFY(tabs->widget(historyAt())->findChild<QTableWidget *>("historyTable"));
+    QVERIFY(qobject_cast<AutoPostWidget *>(tabs->widget(autoAt())));
+    auto *quick = qobject_cast<PostingWidget *>(tabs->widget(quickAt()));
     QVERIFY(quick);
     QCOMPARE(quick->jobNumber(), 1u);
     for (const QString &language : ngPost.languages()) {
         ngPost.changeLanguage(language);
         QCoreApplication::processEvents();
-        QCOMPARE(tabs->tabText(0), QCoreApplication::translate("MainWindow", "History"));
-        QCOMPARE(tabs->tabText(1), ngPost.folderMonitoringName());
-        QCOMPARE(tabs->tabText(2), QString("%1 #1").arg(ngPost.quickJobName()));
+        QCOMPARE(tabs->tabText(historyAt()), QCoreApplication::translate("MainWindow", "History"));
+        QCOMPARE(tabs->tabText(autoAt()), ngPost.folderMonitoringName());
+        QCOMPARE(tabs->tabText(quickAt()), QString("%1 #1").arg(ngPost.quickJobName()));
         QCOMPARE(tabs->currentWidget(), quick);
     }
-    // Fixed tabs must stay open, including Quick Post now at index 2.
-    for (int index = 0; index < 3; ++index)
+    // Fixed tabs must stay open, the queue tab and Quick Post #1 included.
+    for (int index = 0; index < 3 + queueTabs(); ++index)
         QVERIFY(QMetaObject::invokeMethod(tabBar, "tabCloseRequested", Q_ARG(int, index)));
-    QCOMPARE(tabs->count(), 3);
+    QCOMPARE(tabs->count(), 3 + queueTabs());
     QCOMPARE(tabs->currentWidget(), quick);
 
-    // The three fixed tabs offer the option, unticked...
-    for (int tabIndex = 0; tabIndex < 3; ++tabIndex) {
+    // The three fixed tabs, and the queue tab, offer the option, unticked...
+    for (int tabIndex = 0; tabIndex < 3 + queueTabs(); ++tabIndex) {
         QMenu menu;
         window->fillTabContextMenuForTest(menu, tabIndex);
         QAction *startup = menu.actions().value(0);
@@ -2786,30 +2935,44 @@ void TestMainWindow::startup_tab_is_the_quick_post_until_one_is_pinned()
 
     // Pin the history tab: bold right away, saved right away, and the user is
     // left on the tab they were reading.
-    pickStartupEntry(window, 0);
-    QCOMPARE(window->startupTabForTest(), 0);
-    QCOMPARE(tabBar->startupTab(), 0);
-    QCOMPARE(tabs->currentIndex(), 2);
+    pickStartupEntry(window, historyAt());
+    QCOMPARE(window->startupTabForTest(), historyAt());
+    QCOMPARE(tabBar->startupTab(), historyAt());
+    QCOMPARE(tabs->currentIndex(), quickAt());
     {
         QSettings guiSettings(guiSettingsPath(), QSettings::IniFormat);
         QCOMPARE(guiSettings.value(QStringLiteral("MainWindow/startupTab")).toInt(), 2);
     }
 
     // The tick follows the pinned tab, and only it.
-    QVERIFY(startupEntryIsTicked(window, 0));
-    QVERIFY(!startupEntryIsTicked(window, 1));
+    QVERIFY(startupEntryIsTicked(window, historyAt()));
+    QVERIFY(!startupEntryIsTicked(window, autoAt()));
 
     // Pinning another tab moves the setting rather than adding one.
-    pickStartupEntry(window, 1);
-    QCOMPARE(tabBar->startupTab(), 1);
+    pickStartupEntry(window, autoAt());
+    QCOMPARE(tabBar->startupTab(), autoAt());
     {
         QSettings guiSettings(guiSettingsPath(), QSettings::IniFormat);
         QCOMPARE(guiSettings.value(QStringLiteral("MainWindow/startupTab")).toInt(), 1);
     }
 
+    // The queue tab can be the startup one too, under id 3 (design 154).
+    if (queueTabs()) {
+        pickStartupEntry(window, 0);
+        QCOMPARE(tabBar->startupTab(), 0);
+        QVERIFY(startupEntryIsTicked(window, 0));
+        QVERIFY(!startupEntryIsTicked(window, autoAt()));
+        {
+            QSettings guiSettings(guiSettingsPath(), QSettings::IniFormat);
+            QCOMPARE(guiSettings.value(QStringLiteral("MainWindow/startupTab")).toInt(), 3);
+        }
+        pickStartupEntry(window, autoAt());
+        QCOMPARE(tabBar->startupTab(), autoAt());
+    }
+
     // Picking it again on the tab that is already the startup one clears the
     // setting: back to unspecified, and the key leaves the file.
-    pickStartupEntry(window, 1);
+    pickStartupEntry(window, autoAt());
     QCOMPARE(window->startupTabForTest(), -1);
     QCOMPARE(tabBar->startupTab(), -1);
     {
@@ -2828,8 +2991,10 @@ void TestMainWindow::pinned_startup_tab_opens_on_the_next_start()
     QByteArray arg0("tst_MainWindow");
     char *argv[] = { arg0.data(), nullptr };
 
-    // Existing preference IDs retain their meanings across the visual reorder.
-    for (int savedId = 0; savedId < 3; ++savedId) {
+    // Existing preference IDs retain their meanings across the visual reorder;
+    // the queue tab's, 3, is nothing picked without the queue engine, and kept
+    // for when it is back (design 154).
+    for (int savedId = 0; savedId < 4; ++savedId) {
         {
             QSettings guiSettings(guiSettingsPath(), QSettings::IniFormat);
             guiSettings.setValue(QStringLiteral("MainWindow/startupTab"), savedId);
@@ -2846,10 +3011,50 @@ void TestMainWindow::pinned_startup_tab_opens_on_the_next_start()
         auto *tabBar = qobject_cast<StartupTabBar *>(tabs->tabBar());
         QVERIFY(tabBar);
 
-        const int expectedIndex = 2 - savedId;
-        QCOMPARE(tabs->currentIndex(), expectedIndex);
-        QCOMPARE(tabBar->startupTab(), expectedIndex);
-        QVERIFY(startupEntryIsTicked(window, expectedIndex));
+        const int pinned = savedId == 3
+            ? (queueTabs() ? 0 : -1)
+            : QList<int>{ quickAt(), autoAt(), historyAt() }.at(savedId);
+        QCOMPARE(tabs->currentIndex(), pinned < 0 ? quickAt() : pinned);
+        QCOMPARE(tabBar->startupTab(), pinned);
+        if (pinned >= 0)
+            QVERIFY(startupEntryIsTicked(window, pinned));
+        else
+            QVERIFY(!startupEntryIsTicked(window, quickAt()));
+        QSettings guiSettings(guiSettingsPath(), QSettings::IniFormat);
+        QCOMPARE(guiSettings.value(QStringLiteral("MainWindow/startupTab")).toInt(), savedId);
+    }
+
+    // The queue preview (NGPOST_QUEUE_PREVIEW) without the queue engine: its
+    // tab is no queue tab to open at startup. Id 3 opens Quick Post, with
+    // nothing in bold or ticked, and stays saved (design 154).
+    if (!queueTabs()) {
+        {
+            QSettings guiSettings(guiSettingsPath(), QSettings::IniFormat);
+            guiSettings.setValue(QStringLiteral("MainWindow/startupTab"), 3);
+        }
+        qputenv("NGPOST_QUEUE_PREVIEW", "1");
+        const auto unsetPreview = qScopeGuard([] { qunsetenv("NGPOST_QUEUE_PREVIEW"); });
+        NgPost ngPost(argc, argv);
+        const QString parseError = ngPost.parseDefaultConfig();
+        QVERIFY2(parseError.isEmpty(), qPrintable(parseError));
+        MainWindow *window = ngPost.mainWindowForTest();
+        QVERIFY(window);
+        window->init(&ngPost);
+
+        auto *tabs = window->findChild<QTabWidget *>(QStringLiteral("postTabWidget"));
+        QVERIFY(tabs);
+        auto *tabBar = qobject_cast<StartupTabBar *>(tabs->tabBar());
+        QVERIFY(tabBar);
+        QVERIFY(window->queueTab());
+        QCOMPARE(tabs->indexOf(window->queueTab()), 0);
+        const int quick = quickAt() + 1; // after the preview's tab
+        QCOMPARE(tabs->currentIndex(), quick);
+        QCOMPARE(tabBar->startupTab(), -1);
+        QVERIFY(!hasStartupEntry(window, 0)); // not offered at all
+        QVERIFY(hasStartupEntry(window, quick));
+        QVERIFY(!startupEntryIsTicked(window, quick));
+        QSettings guiSettings(guiSettingsPath(), QSettings::IniFormat);
+        QCOMPARE(guiSettings.value(QStringLiteral("MainWindow/startupTab")).toInt(), 3);
     }
 
     // A value pointing at no fixed tab (an old setting, a hand edited file)
@@ -2871,7 +3076,7 @@ void TestMainWindow::pinned_startup_tab_opens_on_the_next_start()
         auto *tabBar = qobject_cast<StartupTabBar *>(tabs->tabBar());
         QVERIFY(tabBar);
 
-        QCOMPARE(tabs->currentIndex(), 2);
+        QCOMPARE(tabs->currentIndex(), quickAt());
         QCOMPARE(tabBar->startupTab(), -1);
     }
 }
@@ -3208,6 +3413,9 @@ void TestMainWindow::no_log_call_passes_html_markup()
 
 int main(int argc, char **argv)
 {
+    // Queue runtimes run their tools under this binary, as under ngPost (lot C5.6).
+    if (argc > 1 && std::strcmp(argv[1], toolsupervisor::kSwitch) == 0)
+        return toolsupervisor::run(argc, argv);
     QCoreApplication::setAttribute(Qt::AA_DontUseNativeDialogs);
     QApplication app(argc, argv);
     if (app.arguments().size() == 3 && app.arguments().at(1) == "--ngpost-test-shutdown") {
@@ -3317,7 +3525,7 @@ void TestMainWindow::post_all_tabs_submits_only_prepared_posts()
     auto *button = window->findChild<QPushButton *>("postAllTabsButton");
     QVERIFY(button && tabs);
     QVERIFY(!button->isEnabled());
-    auto *first = qobject_cast<PostingWidget *>(tabs->widget(2));
+    auto *first = qobject_cast<PostingWidget *>(tabs->widget(quickAt()));
     auto *second = window->addNewQuickTab();
     auto *third = window->addNewQuickTab();
     auto *missing = window->addNewQuickTab();
@@ -3342,6 +3550,20 @@ void TestMainWindow::post_all_tabs_submits_only_prepared_posts()
     tabs->tabBar()->moveTab(tabs->indexOf(third), tabs->indexOf(second));
     QVERIFY(button->isEnabled());
     button->click();
+    if (ngPost.queueEngineEnabled()) {
+        // D12 (lot C7a.6): the prepared tabs leave the bar for the queue, in
+        // their visual order; the one with a missing file stays a draft.
+        for (PostingWidget *sent : { first, second, third })
+            QCOMPARE(tabs->indexOf(sent), -1);
+        QVERIFY(tabs->indexOf(missing) >= 0 && !missing->isPosting());
+        QStringList names;
+        for (const queue::QueueEntry &entry : ngPost.postQueue()->snapshot())
+            names << entry.name;
+        QCOMPARE(names, QStringList({ "input0", "input2", "input1" }));
+        QTRY_VERIFY_WITH_TIMEOUT(!ngPost.hasPostingJobs() && mock.receivedArticles().size() == 3,
+                                 20000);
+        return;
+    }
     QVERIFY(first->isPosting());
     QVERIFY(second->isPosting());
     QVERIFY(third->isPosting());
@@ -3384,7 +3606,7 @@ void TestMainWindow::par2_dialog_defaults_overrides_and_cancel()
     auto *window = bootWindow(ngPost, conf, &err);
     QVERIFY2(window, qPrintable(err));
     auto *tabs = window->findChild<QTabWidget *>("postTabWidget");
-    auto *first = qobject_cast<PostingWidget *>(tabs->widget(2));
+    auto *first = qobject_cast<PostingWidget *>(tabs->widget(quickAt()));
     auto *second = window->addNewQuickTab();
     auto *firstPct = first->findChild<QSpinBox *>("redundancySB");
     auto *secondPct = second->findChild<QSpinBox *>("redundancySB");
@@ -3943,8 +4165,8 @@ void TestMainWindow::queued_post_keeps_rar_and_par2_settings()
     auto *window = bootWindow(ngPost, conf, &err);
     QVERIFY2(window, qPrintable(err));
     auto *tabs = window->findChild<QTabWidget *>("postTabWidget");
-    auto *first = qobject_cast<PostingWidget *>(tabs->widget(2));
-    auto *second = window->addNewQuickTab();
+    QPointer<PostingWidget> first = qobject_cast<PostingWidget *>(tabs->widget(quickAt()));
+    QPointer<PostingWidget> second = window->addNewQuickTab();
     QFile firstFile(root + "/first.bin"), secondFile(root + "/second.bin");
     QVERIFY(firstFile.open(QIODevice::WriteOnly));
     firstFile.write(QByteArray(500000, 'a'));
@@ -3960,8 +4182,10 @@ void TestMainWindow::queued_post_keeps_rar_and_par2_settings()
     tabs->setCurrentWidget(second);
     window->findChild<QPushButton *>("postAllTabsButton")->click();
     QVERIFY(first->isPosting() && second->isPosting());
-    // The first post is on screen from the click, not once the queue moves on.
-    QCOMPARE(tabs->currentWidget(), first);
+    // The first post is on screen from the click, not once the queue moves on;
+    // with the queue engine, the queue that runs them (lot C7a.6).
+    QCOMPARE(tabs->currentWidget(),
+             queueTabs() ? window->queueTab() : static_cast<QWidget *>(first.data()));
     QVERIFY(!QFileInfo::exists(rar + ".args")); // the second job is still waiting
     {
         CompressionSettingsDialog dialog(&ngPost, window);
@@ -3976,7 +4200,10 @@ void TestMainWindow::queued_post_keeps_rar_and_par2_settings()
         parDialog.accept();
         QCOMPARE(parDialog.result(), int(QDialog::Accepted));
     }
-    QTRY_VERIFY_WITH_TIMEOUT(first->isPostingFinished() && second->isPostingFinished(), 20000);
+    // Sent, with the queue engine their tabs go with them.
+    QTRY_VERIFY_WITH_TIMEOUT((first.isNull() || first->isPostingFinished())
+                                 && (second.isNull() || second->isPostingFinished()),
+                             20000);
     QFile rarArgs(rar + ".args"), parArgs(par + ".args");
     QVERIFY(rarArgs.open(QIODevice::ReadOnly));
     const auto recordedRar =
@@ -4013,7 +4240,7 @@ void TestMainWindow::post_all_continues_after_overwrite_declined_and_auto_close(
     auto *window = bootWindow(ngPost, conf, &err);
     QVERIFY2(window, qPrintable(err));
     auto *tabs = window->findChild<QTabWidget *>("postTabWidget");
-    auto *first = qobject_cast<PostingWidget *>(tabs->widget(2));
+    auto *first = qobject_cast<PostingWidget *>(tabs->widget(quickAt()));
     QPointer<PostingWidget> second = window->addNewQuickTab();
     for (auto *post : { first, second.data() }) {
         const QString path = sandbox.rootPath() + (post == first ? "/existing.bin" : "/fresh.bin");
@@ -5471,6 +5698,2675 @@ void TestMainWindow::shutdown_waits_for_every_post_data()
     }
 }
 
+void TestMainWindow::closing_keeps_the_queue_before_the_window_goes()
+{
+    if (qEnvironmentVariable("NGPOST_QUEUE_ENGINE") != QLatin1String("1"))
+        QSKIP("only the queue engine keeps posts when the window closes");
+    HomeSandbox sandbox;
+    ngpost::tests::MockNntpServer mock;
+    // ARTICLE_SIZE stays the default: it is process-wide and would leak into
+    // the next tests. Slow replies keep a 20 MB post going long enough.
+    QVERIFY(mock.start({ "--slow-mode-ms", "150" }));
+    int argc = 1;
+    QByteArray arg0("tst_MainWindow");
+    char *argv[] = { arg0.data(), nullptr };
+    NgPost ngPost(argc, argv);
+    const auto root = sandbox.rootPath();
+    QString error;
+    auto *window = bootWindow(ngPost,
+                              QString("GROUPS = alt.binaries.test\nthread = 1\nnzbPath = %1\n"
+                                      "[server]\nhost = 127.0.0.1\nport = %2\nssl = false\n"
+                                      "connection = 1\n")
+                                  .arg(root)
+                                  .arg(mock.port()),
+                              &error);
+    QVERIFY2(window, qPrintable(error));
+    window->show();
+    auto *tabs = window->findChild<QTabWidget *>("postTabWidget");
+    QList<QPointer<PostingWidget>> posts{ qobject_cast<PostingWidget *>(tabs->widget(quickAt())),
+                                          window->addNewQuickTab() };
+    for (int i = 0; i < posts.size(); ++i) {
+        QFile file(root + QString("/kept-%1.bin").arg(i));
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        file.write(QByteArray(i == 0 ? 20 * 1024 * 1024 : 64000, char('a' + i)));
+        file.close();
+        posts[i]->addPath(file.fileName(), 0);
+        posts[i]->postFiles(true);
+    }
+    QTRY_VERIFY_WITH_TIMEOUT(mock.receivedArticles().size() > 1, 20000);
+    QVERIFY(ngPost.postQueue());
+    const QList<qint64> order = ngPost.postQueue()->order();
+    QCOMPARE(order.size(), 2);
+
+    bool confirmed = false;
+    QTimer confirm;
+    connect(&confirm, &QTimer::timeout, window, [&] {
+        for (auto *widget : QApplication::topLevelWidgets()) {
+            auto *box = qobject_cast<QMessageBox *>(widget);
+            if (box && box->objectName() == QLatin1String("queueCloseBox"))
+                for (QAbstractButton *button : box->buttons())
+                    if (button->text() == QLatin1String("Keep the queue and quit")) {
+                        confirmed = true;
+                        button->click();
+                    }
+        }
+    });
+    confirm.start(5);
+    QVERIFY(!window->close()); // not yet: the queue is being kept
+    confirm.stop();
+    QVERIFY(confirmed);
+    QVERIFY(window->isVisible());
+    QVERIFY(!window->close()); // asked again meanwhile: no second question
+    QTRY_VERIFY_WITH_TIMEOUT(!window->isVisible(), 20000);
+
+    QCOMPARE(ngPost.postQueue()->order(), order);
+    const queue::QueueEntry *first = ngPost.postQueue()->find(order.first());
+    QCOMPARE(first->lifecycle, queue::Lifecycle::Queued);
+    QVERIFY(first->transferManifestEngaged);
+    const int received = mock.receivedArticles().size();
+    QTest::qWait(300);
+    QCOMPARE(mock.receivedArticles().size(), received);
+}
+
+// The drawer is the queue engine's own (lot C7a.1): it appears with the queue,
+// folded while empty, counts its posts in the bottom bar and follows the
+// transfer; its commands act on that queue.
+void TestMainWindow::the_queue_drawer_shows_the_queue_that_posts()
+{
+    if (qEnvironmentVariable("NGPOST_QUEUE_ENGINE") != QLatin1String("1"))
+        QSKIP("the drawer shows the queue engine's queue");
+    HomeSandbox sandbox;
+    ngpost::tests::MockNntpServer mock;
+    QVERIFY(mock.start({ "--slow-mode-ms", "150" }));
+    int argc = 1;
+    QByteArray arg0("tst_MainWindow");
+    char *argv[] = { arg0.data(), nullptr };
+    NgPost ngPost(argc, argv);
+    const auto root = sandbox.rootPath();
+    QString error;
+    auto *window = bootWindow(ngPost,
+                              QString("GROUPS = alt.binaries.test\nthread = 1\nnzbPath = %1\n"
+                                      "[server]\nhost = 127.0.0.1\nport = %2\nssl = false\n"
+                                      "connection = 1\n")
+                                  .arg(root)
+                                  .arg(mock.port()),
+                              &error);
+    QVERIFY2(window, qPrintable(error));
+    window->show();
+    auto *tabs = window->findChild<QTabWidget *>("postTabWidget");
+    QList<QPointer<PostingWidget>> posts{ qobject_cast<PostingWidget *>(tabs->widget(quickAt())),
+                                          window->addNewQuickTab() };
+    for (int i = 0; i < posts.size(); ++i) {
+        QFile file(root + QString("/drawn-%1.bin").arg(i));
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        file.write(QByteArray(i == 0 ? 20 * 1024 * 1024 : 64000, char('a' + i)));
+        file.close();
+        posts[i]->addPath(file.fileName(), 0);
+        posts[i]->postFiles(true);
+    }
+    QTRY_VERIFY_WITH_TIMEOUT(window->queuePanel() != nullptr, 10000);
+    QueuePanel *panel = window->queuePanel();
+    auto *toggle = window->findChild<QToolButton *>("queueToggle");
+    QVERIFY(toggle && toggle->isVisible());
+    QTRY_COMPARE_WITH_TIMEOUT(panel->model()->rowCount(), 2, 10000);
+    QTRY_VERIFY_WITH_TIMEOUT(toggle->text().contains("2"), 5000);
+    // Posts made from files dropped on it (lot C7a.7b), and "Open".
+    QVERIFY(panel->action(QueuePanel::Command::AddFiles)->isVisible());
+    QVERIFY(panel->action(QueuePanel::Command::Edit)->isVisible());
+    // The queue is a tab, first in the bar (D1, lot C7a.6, design 154).
+    QVERIFY(window->queueTab());
+    QCOMPARE(tabs->indexOf(window->queueTab()), 0);
+    tabs->setCurrentIndex(historyAt());
+    toggle->click();
+    QCOMPARE(tabs->currentWidget(), window->queueTab());
+    QVERIFY(panel->isVisible());
+    // The transfer, as it goes.
+    const QModelIndex first = panel->model()->index(0, 0);
+    QTRY_VERIFY_WITH_TIMEOUT(panel->model()->data(first, QueueTableModel::PercentRole).toInt() >= 0,
+                             20000);
+    // Its commands act on that queue: the second one held.
+    const qint64 second = ngPost.postQueue()->order().value(1);
+    panel->selectPosts({ second });
+    panel->trigger(QueuePanel::Command::Hold);
+    QTRY_VERIFY_WITH_TIMEOUT(ngPost.postQueue()->find(second)->held, 5000);
+    ngPost.postQueue()->setPaused(true); // nothing more is sent before the end
+}
+
+// The time left (lot C7b.7): the queue's by its button, the same as in its
+// footer, and the transfer's after its counters, about that transfer only:
+// gone as soon as it sends no more, its post still "posting" while the history
+// refuses its confirmations; the next one's waits for its own counters
+// (reviews 193, 194).
+void TestMainWindow::the_time_left_goes_with_the_transfer_it_is_about()
+{
+    if (qEnvironmentVariable("NGPOST_QUEUE_ENGINE") != QLatin1String("1"))
+        QSKIP("the time left is the queue engine's");
+    qputenv("NGPOST_TEST_FLUSH_WAIT_MS", "300");
+    const auto unset = qScopeGuard([] { qunsetenv("NGPOST_TEST_FLUSH_WAIT_MS"); });
+    HomeSandbox sandbox;
+    ngpost::tests::MockNntpServer mock;
+    QVERIFY(mock.start({ "--slow-mode-ms", "150" }));
+    int argc = 1;
+    QByteArray arg0("tst_MainWindow");
+    char *argv[] = { arg0.data(), nullptr };
+    NgPost ngPost(argc, argv);
+    const auto root = sandbox.rootPath();
+    QString error;
+    auto *window = bootWindow(ngPost,
+                              QString("GROUPS = alt.binaries.test\nthread = 1\nnzbPath = %1\n"
+                                      "POST_DB = %1/history.sqlite\n"
+                                      "[server]\nhost = 127.0.0.1\nport = %2\nssl = false\n"
+                                      "connection = 1\n")
+                                  .arg(root)
+                                  .arg(mock.port()),
+                              &error);
+    QVERIFY2(window, qPrintable(error));
+    QVERIFY(ngPost.ensureHistoryStoreForTest()); // on POST_DB
+    window->show();
+    auto sql = [&root](const QString &statement) {
+        const QString name = QUuid::createUuid().toString();
+        bool ok = false;
+        {
+            QSqlDatabase db = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), name);
+            db.setDatabaseName(root + "/history.sqlite");
+            ok = db.open() && QSqlQuery(db).exec(statement);
+        }
+        QSqlDatabase::removeDatabase(name);
+        return ok;
+    };
+    auto *tabs = window->findChild<QTabWidget *>("postTabWidget");
+    const QList<QPointer<PostingWidget>> posts{ qobject_cast<PostingWidget *>(
+                                                    tabs->widget(quickAt())),
+                                                window->addNewQuickTab() };
+    for (int i = 0; i < posts.size(); ++i) {
+        QFile file(root + QString("/timed-%1.bin").arg(i));
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        file.write(QByteArray(i == 0 ? 32 * 1024 * 1024 : 2 * 1024 * 1024, char('t' + i)));
+        file.close();
+        posts[i]->addPath(file.fileName(), 0);
+        posts[i]->postFiles(true);
+    }
+    QTRY_VERIFY_WITH_TIMEOUT(window->queuePanel() != nullptr, 10000);
+    QueuePanel *panel = window->queuePanel();
+    auto *executor = qobject_cast<PostingJobExecutor *>(ngPost.queueExecutor());
+    auto *total = window->findChild<QLabel *>("queueEtaLabel");
+    auto *active = window->findChild<QLabel *>("queueActiveEtaLabel");
+    QVERIFY(executor && total && active);
+    QTRY_COMPARE_WITH_TIMEOUT(ngPost.postQueue()->order().size(), 2, 10000);
+    const qint64 first = ngPost.postQueue()->order().value(0);
+    const QString time = QStringLiteral("(\\d\\d+:\\d\\d:\\d\\d|--:--:--)");
+    QTRY_VERIFY_WITH_TIMEOUT(active->isVisible(), 20000);
+    QVERIFY2(QRegularExpression("^· " + time + " left$").match(active->text()).hasMatch(),
+             qPrintable(active->text()));
+    QVERIFY(total->isVisible());
+    const QRegularExpressionMatch queueLeft = QRegularExpression("^" + time + " left$")
+                                                  .match(total->text());
+    QVERIFY2(queueLeft.hasMatch(), qPrintable(total->text()));
+    const QString footer = panel->findChild<QLabel *>("queueFooter")->text();
+    QVERIFY2(footer.endsWith(" · time left: " + queueLeft.captured(1)), qPrintable(footer));
+
+    // Told of a job other than the one the counters show, the bar says no time
+    // left at their next refresh, then follows the job sending again.
+    QPointer<PostingJob> sending = executor->runtime(first);
+    QVERIFY(sending);
+    // A runtime's: it writes nothing to the history (review 196.1).
+    QPointer<PostingJob> stranger = new PostingJob(&ngPost,
+                                                   PostingJobOptions(),
+                                                   JobExecutionContext());
+    const auto dropStranger = qScopeGuard([&stranger] { delete stranger; });
+    auto *counters = window->findChild<QLabel *>("uploadLbl");
+    QVERIFY(counters);
+    window->showQueueTransfer(first, stranger);
+    const QString counted = counters->text();
+    QTRY_VERIFY_WITH_TIMEOUT(counters->text() != counted, 5000);
+    QVERIFY(!active->isVisible());
+    window->showQueueTransfer(first, sending);
+    QTRY_VERIFY_WITH_TIMEOUT(active->isVisible(), 5000);
+
+    // From now on the history refuses what is confirmed: the transfer ends
+    // holding its confirmations, its post still "posting".
+    QSignalSpy refused(executor, &queue::QueueExecutor::historyRefused);
+    for (const char *when : { "INSERT", "UPDATE" })
+        QVERIFY(sql(QStringLiteral("CREATE TRIGGER refuse_posted_%1 BEFORE %1 ON post_articles "
+                                   "WHEN NEW.status='posted' BEGIN SELECT RAISE(ABORT, "
+                                   "'injected'); END")
+                        .arg(QLatin1String(when))));
+    QTRY_VERIFY_WITH_TIMEOUT(!refused.isEmpty(), 60000);
+    QCOMPARE(ngPost.postQueue()->find(first)->lifecycle, queue::Lifecycle::Posting);
+    QVERIFY(!active->isVisible());
+    const QString row = panel->model()
+                            ->index(panel->model()->rowOf(first), QueueTableModel::ProgressColumn)
+                            .data()
+                            .toString();
+    QVERIFY2(!row.contains(" left"), qPrintable(row));
+
+    // The history takes them again: the next post's time left waits for its
+    // own counters.
+    int activated = 0;
+    bool shownAhead = false;
+    connect(executor, &PostingJobExecutor::runtimeActivated, window, [&](qint64 postId) {
+        if (postId == first)
+            return;
+        ++activated;
+        shownAhead = active->isVisible();
+    });
+    for (const char *when : { "INSERT", "UPDATE" })
+        QVERIFY(sql(QStringLiteral("DROP TRIGGER refuse_posted_%1").arg(QLatin1String(when))));
+    QTRY_COMPARE_WITH_TIMEOUT(activated, 1, 60000);
+    QVERIFY(!shownAhead);
+    // All sent: neither is said any more.
+    QTRY_VERIFY_WITH_TIMEOUT(!ngPost.hasPostingJobs(), 60000);
+    QTRY_VERIFY_WITH_TIMEOUT(!active->isVisible(), 5000);
+    QTRY_VERIFY_WITH_TIMEOUT(!total->isVisible(), 5000);
+}
+
+// A blocked post says why in the drawer, the bottom bar counts it, and
+// "Resolve…" says why again and tries it once more (lot C7a.2).
+void TestMainWindow::a_blocked_post_says_why_and_is_tried_again()
+{
+    if (qEnvironmentVariable("NGPOST_QUEUE_ENGINE") != QLatin1String("1"))
+        QSKIP("the queue engine blocks a post short of temporary space");
+    HomeSandbox sandbox;
+    ngpost::tests::MockNntpServer mock;
+    QVERIFY(mock.start());
+    int argc = 1;
+    QByteArray arg0("tst_MainWindow");
+    char *argv[] = { arg0.data(), nullptr };
+    NgPost ngPost(argc, argv);
+    const auto root = sandbox.rootPath();
+    QString error;
+    // A margin no disk has: every compression waits for room.
+    auto *window = bootWindow(ngPost,
+                              QString("GROUPS = alt.binaries.test\nthread = 1\nnzbPath = %1\n"
+                                      "TMP_DIR = %1\nQUEUE_TMP_MARGIN = 1000000000\n"
+                                      "[server]\nhost = 127.0.0.1\nport = %2\nssl = false\n"
+                                      "connection = 1\n")
+                                  .arg(root)
+                                  .arg(mock.port()),
+                              &error);
+    QVERIFY2(window, qPrintable(error));
+    window->show();
+    auto *tabs = window->findChild<QTabWidget *>("postTabWidget");
+    auto *post = qobject_cast<PostingWidget *>(tabs->widget(quickAt()));
+    QVERIFY(post);
+    QFile file(root + "/blocked.bin");
+    QVERIFY(file.open(QIODevice::WriteOnly));
+    file.write(QByteArray(64000, 'b'));
+    file.close();
+    post->addPath(file.fileName(), 0);
+    post->findChild<QCheckBox *>(QStringLiteral("compressCB"))->setChecked(true);
+    post->postFiles(true);
+    QTRY_VERIFY_WITH_TIMEOUT(window->queuePanel() != nullptr, 10000);
+    QTRY_VERIFY_WITH_TIMEOUT(
+        ngPost.postQueue()->order().size() == 1
+            && ngPost.postQueue()->find(ngPost.postQueue()->order().first())->blocked.code
+                == QLatin1String("resources"),
+        20000);
+    const qint64 id = ngPost.postQueue()->order().first();
+    QueuePanel *panel = window->queuePanel();
+    // The table follows the queue a moment later.
+    QTRY_VERIFY_WITH_TIMEOUT(panel->model()
+                                 ->index(0, QueueTableModel::StateColumn)
+                                 .data(Qt::ToolTipRole)
+                                 .toString()
+                                 .contains("QUEUE_TMP_MARGIN"),
+                             5000);
+    auto *badge = window->findChild<QToolButton *>("queueBlockedBadge");
+    QTRY_VERIFY_WITH_TIMEOUT(badge && badge->isVisible() && badge->text() == "1", 5000);
+
+    // "Resolve…": the reason, then "Try again".
+    const quint64 revision = ngPost.postQueue()->find(id)->recipeRevision;
+    bool asked = false, stillBlocked = false;
+    QTimer answer;
+    connect(&answer, &QTimer::timeout, window, [&] {
+        for (auto *widget : QApplication::topLevelWidgets()) {
+            auto *box = qobject_cast<QMessageBox *>(widget);
+            if (!box || box->objectName() != QLatin1String("queueResolveBox"))
+                continue;
+            asked = asked || box->informativeText().contains("QUEUE_TMP_MARGIN");
+            for (QAbstractButton *button : box->buttons())
+                if (button->text() == QLatin1String("Try again"))
+                    button->click();
+        }
+        // Still no room: said at once, not lifted for nothing (review 66d.7).
+        for (auto *widget : QApplication::topLevelWidgets())
+            if (auto *box = qobject_cast<QMessageBox *>(widget);
+                box && box->isVisible() && box->text().contains("is still blocked")) {
+                stillBlocked = true;
+                box->button(QMessageBox::Ok)->click();
+            }
+    });
+    answer.start(5);
+    panel->selectPosts({ id });
+    panel->trigger(QueuePanel::Command::Resolve);
+    answer.stop();
+    QVERIFY(asked);
+    QVERIFY(stillBlocked);
+    // Tried again, still without room: blocked as it was, never failed.
+    QTRY_VERIFY_WITH_TIMEOUT(ngPost.postQueue()->find(id)
+                                 && ngPost.postQueue()->find(id)->blocked.code
+                                     == QLatin1String("resources")
+                                 && ngPost.postQueue()->find(id)->recipeRevision > revision,
+                             20000);
+    QCOMPARE(mock.receivedArticles().size(), 0);
+
+    // Asked from a view older than the post (a menu left open while it was
+    // blocked again): said so, and no "Try again" offered (reviews 101.3, 102.3).
+    queue::QueueView stale = panel->model()->shownView();
+    stale.recipeRevisions.insert(id, revision);
+    bool refused = false, retryOffered = false;
+    QTimer told;
+    connect(&told, &QTimer::timeout, window, [&] {
+        for (auto *widget : QApplication::topLevelWidgets()) {
+            auto *box = qobject_cast<QMessageBox *>(widget);
+            if (!box || !box->isVisible())
+                continue;
+            if (box->objectName() == QLatin1String("queueResolveBox")) {
+                retryOffered = true;
+                box->reject();
+            } else if (box->text().contains("changed while this was open")) {
+                refused = true;
+                box->button(QMessageBox::Ok)->click();
+            }
+        }
+    });
+    told.start(5);
+    emit panel->resolveRequested(id, stale);
+    told.stop();
+    QVERIFY(refused);
+    QVERIFY(!retryOffered);
+}
+
+namespace
+{
+//! An earlier session: two posts queued, the queue paused before anything
+//! starts, then gone without closing anything. Empty when it went so.
+QString leaveTwoPausedPosts(const QString &root, const QString &conf)
+{
+    QFile file(PathHelper::configFilePath());
+    if (!file.open(QIODevice::WriteOnly | QIODevice::Text))
+        return QStringLiteral("could not write %1").arg(file.fileName());
+    file.write(conf.toUtf8());
+    file.close();
+    int argc = 1;
+    QByteArray arg0("tst_MainWindow");
+    char *argv[] = { arg0.data(), nullptr };
+    auto earlier = std::make_unique<NgPost>(argc, argv);
+    if (const QString error = earlier->parseDefaultConfig(); !error.isEmpty())
+        return error;
+    for (int i = 0; i < 2; ++i) {
+        const QString path = root + QString("/restored-%1.bin").arg(i);
+        QFile source(path);
+        if (!source.open(QIODevice::WriteOnly))
+            return QStringLiteral("could not write %1").arg(path);
+        source.write(QByteArray(64000, char('r' + i)));
+        source.close();
+        PostingJobOptions options;
+        options.files = { QFileInfo(path) };
+        options.inputPaths = { path };
+        options.nzbFilePath = root + QString("/restored-%1.nzb").arg(i);
+        options.grpList = { "alt.binaries.test" };
+        options.from = "poster@example.invalid";
+        options.articleSizeBytes = 16384;
+        if (!earlier->admitPost(options, queue::Origin::Cli).accepted)
+            return QStringLiteral("%1 was not queued").arg(path);
+        earlier->postQueue()->setPaused(true); // before anything starts
+    }
+    return QString();
+}
+} // namespace
+
+void TestMainWindow::a_restored_queue_asks_in_the_drawer_data()
+{
+    QTest::addColumn<QString>("answer");
+    QTest::newRow("resume") << QString("restoreResume");
+    QTest::newRow("defer") << QString("restoreDefer");
+    QTest::newRow("clear") << QString("restoreClear");
+    QTest::newRow("hide") << QString("restoreClose");
+}
+
+// What an earlier session left comes back paused, and the drawer asks (lot
+// C7a.3): resume the queue, set the lot aside, take it out, or hide the
+// question and keep the queue paused.
+void TestMainWindow::a_restored_queue_asks_in_the_drawer()
+{
+    if (qEnvironmentVariable("NGPOST_QUEUE_ENGINE") != QLatin1String("1"))
+        QSKIP("only the queue engine restores what an earlier session left");
+    QFETCH(QString, answer);
+    HomeSandbox sandbox;
+    ngpost::tests::MockNntpServer mock;
+    QVERIFY(mock.start({ "--slow-mode-ms", "150" }));
+    const auto root = sandbox.rootPath();
+    const QString conf = QString("GROUPS = alt.binaries.test\nthread = 1\nnzbPath = %1\n"
+                                 "[server]\nhost = 127.0.0.1\nport = %2\nssl = false\n"
+                                 "connection = 1\n")
+                             .arg(root)
+                             .arg(mock.port());
+    int argc = 1;
+    QByteArray arg0("tst_MainWindow");
+    char *argv[] = { arg0.data(), nullptr };
+    const QString left = leaveTwoPausedPosts(root, conf);
+    QVERIFY2(left.isEmpty(), qPrintable(left));
+    NgPost ngPost(argc, argv);
+    QString error;
+    auto *window = bootWindow(ngPost, conf, &error);
+    QVERIFY2(window, qPrintable(error));
+    window->show();
+    ngPost.restorePersistedQueueForTest(true);
+    QTRY_VERIFY_WITH_TIMEOUT(window->queuePanel() != nullptr, 10000);
+    QueuePanel *panel = window->queuePanel();
+    QTRY_VERIFY_WITH_TIMEOUT(panel->restoreBanner()->isVisible(), 5000);
+    QVERIFY(panel->isVisible()); // opened for the question
+    bool said = false;
+    for (QLabel *label : panel->restoreBanner()->findChildren<QLabel *>())
+        said = said || label->text().contains("2 posts restored");
+    QVERIFY(said);
+    QVERIFY(ngPost.postQueue()->isPaused());
+    QCOMPARE(ngPost.restoredLot().size(), 2);
+
+    QTimer confirm;
+    QString refused; // any warning instead of the answer
+    connect(&confirm, &QTimer::timeout, window, [&] {
+        for (auto *widget : QApplication::topLevelWidgets()) {
+            auto *box = qobject_cast<QMessageBox *>(widget);
+            if (!box || !box->isVisible())
+                continue;
+            if (box->objectName() == QLatin1String("queueClearRestoredBox")) {
+                for (QAbstractButton *button : box->buttons())
+                    if (button->text() == QLatin1String("Clear"))
+                        button->click();
+            } else {
+                refused = box->text();
+                box->done(QMessageBox::Ok);
+            }
+        }
+    });
+    confirm.start(5);
+    auto *button = panel->restoreBanner()->findChild<QAbstractButton *>(answer);
+    QVERIFY(button);
+    button->click();
+    confirm.stop();
+    QVERIFY2(refused.isEmpty(), qPrintable(refused));
+    QTRY_VERIFY_WITH_TIMEOUT(!panel->restoreBanner()->isVisible(), 5000);
+    queue::PostQueue *queue = ngPost.postQueue();
+    if (answer == QLatin1String("restoreClose")) {
+        QVERIFY(queue->isPaused()); // hidden, still paused
+        QCOMPARE(queue->order().size(), 2);
+    } else {
+        QVERIFY(!queue->isPaused());
+        if (answer == QLatin1String("restoreDefer")) {
+            QVERIFY(queue->order().isEmpty());
+            QCOMPARE(queue->order(queue::Domain::Deferred).size(), 2);
+        } else if (answer == QLatin1String("restoreClear")) {
+            QVERIFY(queue->order().isEmpty());
+            QVERIFY(queue->order(queue::Domain::Deferred).isEmpty());
+        }
+    }
+    queue->setPaused(true); // nothing more is sent before the end
+}
+
+void TestMainWindow::a_restored_queue_comes_before_the_pinned_tab_data()
+{
+    QTest::addColumn<int>("savedId");
+    QTest::newRow("auto") << 1;
+    QTest::newRow("history") << 2;
+}
+
+// Posts restored from an earlier session wait for a decision: the Queue tab is
+// in front at startup, whichever tab is pinned, and the pin stays (design 154).
+void TestMainWindow::a_restored_queue_comes_before_the_pinned_tab()
+{
+    if (qEnvironmentVariable("NGPOST_QUEUE_ENGINE") != QLatin1String("1"))
+        QSKIP("only the queue engine restores what an earlier session left");
+    QFETCH(int, savedId);
+    HomeSandbox sandbox;
+    ngpost::tests::MockNntpServer mock;
+    QVERIFY(mock.start({ "--slow-mode-ms", "150" }));
+    const auto root = sandbox.rootPath();
+    const QString conf = QString("GROUPS = alt.binaries.test\nthread = 1\nnzbPath = %1\n"
+                                 "[server]\nhost = 127.0.0.1\nport = %2\nssl = false\n"
+                                 "connection = 1\n")
+                             .arg(root)
+                             .arg(mock.port());
+    const QString left = leaveTwoPausedPosts(root, conf);
+    QVERIFY2(left.isEmpty(), qPrintable(left));
+    {
+        QSettings guiSettings(guiSettingsPath(), QSettings::IniFormat);
+        guiSettings.setValue(QStringLiteral("MainWindow/startupTab"), savedId);
+    }
+    int argc = 1;
+    QByteArray arg0("tst_MainWindow");
+    char *argv[] = { arg0.data(), nullptr };
+    NgPost ngPost(argc, argv);
+    const QString parseError = ngPost.parseDefaultConfig();
+    QVERIFY2(parseError.isEmpty(), qPrintable(parseError));
+    // Restored before the window is built, as at a real start.
+    ngPost.restorePersistedQueueForTest(true);
+    MainWindow *window = ngPost.mainWindowForTest();
+    QVERIFY(window);
+    window->init(&ngPost);
+    window->show();
+
+    auto *tabs = window->findChild<QTabWidget *>(QStringLiteral("postTabWidget"));
+    QVERIFY(tabs);
+    auto *tabBar = qobject_cast<StartupTabBar *>(tabs->tabBar());
+    QVERIFY(tabBar);
+    QVERIFY(window->queuePanel());
+    QCOMPARE(tabs->currentWidget(), window->queueTab());
+    QTRY_VERIFY_WITH_TIMEOUT(window->queuePanel()->restoreBanner()->isVisible(), 5000);
+    const int pinned = savedId == 1 ? autoAt() : historyAt();
+    QCOMPARE(tabBar->startupTab(), pinned); // still in bold
+    QVERIFY(startupEntryIsTicked(window, pinned));
+    QVERIFY(!startupEntryIsTicked(window, 0));
+    QSettings guiSettings(guiSettingsPath(), QSettings::IniFormat);
+    QCOMPARE(guiSettings.value(QStringLiteral("MainWindow/startupTab")).toInt(), savedId);
+    ngPost.postQueue()->setPaused(true); // nothing is sent before the end
+}
+
+void TestMainWindow::closing_follows_queue_keep_on_close_data()
+{
+    QTest::addColumn<QString>("policy");
+    QTest::addColumn<QString>("answer");
+    QTest::addColumn<bool>("started");
+    QTest::newRow("ask, cleared") << QString() << QString("Clear the queue and quit") << true;
+    QTest::newRow("ask, cancelled") << QString() << QString("Cancel") << true;
+    QTest::newRow("keep") << QString("keep") << QString() << true;
+    QTest::newRow("clear") << QString("clear") << QString() << true;
+    // Held as they are queued, the first one stopping to be kept: cleared all
+    // the same, the window going with that one close (66d.3, 66d.4).
+    QTest::newRow("clear, held as they start") << QString("clear") << QString() << false;
+}
+
+// Closing with posts queued: QUEUE_KEEP_ON_CLOSE keeps or clears them without
+// a question; "ask" offers both, or staying open (lot C7a.4).
+void TestMainWindow::closing_follows_queue_keep_on_close()
+{
+    if (qEnvironmentVariable("NGPOST_QUEUE_ENGINE") != QLatin1String("1"))
+        QSKIP("only the queue engine keeps or clears posts when the window closes");
+    QFETCH(QString, policy);
+    QFETCH(QString, answer);
+    QFETCH(bool, started);
+    HomeSandbox sandbox;
+    ngpost::tests::MockNntpServer mock;
+    QVERIFY(mock.start({ "--slow-mode-ms", "150" }));
+    int argc = 1;
+    QByteArray arg0("tst_MainWindow");
+    char *argv[] = { arg0.data(), nullptr };
+    NgPost ngPost(argc, argv);
+    const auto root = sandbox.rootPath();
+    QString error;
+    auto *window = bootWindow(ngPost,
+                              QString("GROUPS = alt.binaries.test\nthread = 1\nnzbPath = %1\n"
+                                      "%3"
+                                      "[server]\nhost = 127.0.0.1\nport = %2\nssl = false\n"
+                                      "connection = 1\n")
+                                  .arg(root)
+                                  .arg(mock.port())
+                                  .arg(policy.isEmpty()
+                                           ? QString()
+                                           : QString("QUEUE_KEEP_ON_CLOSE = %1\n").arg(policy)),
+                              &error);
+    QVERIFY2(window, qPrintable(error));
+    window->show();
+    auto *tabs = window->findChild<QTabWidget *>("postTabWidget");
+    QList<QPointer<PostingWidget>> posts{ qobject_cast<PostingWidget *>(tabs->widget(quickAt())),
+                                          window->addNewQuickTab() };
+    for (int i = 0; i < posts.size(); ++i) {
+        QFile file(root + QString("/closing-%1.bin").arg(i));
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        file.write(QByteArray(i == 0 ? 20 * 1024 * 1024 : 64000, char('c' + i)));
+        file.close();
+        posts[i]->addPath(file.fileName(), 0);
+        posts[i]->postFiles(true);
+    }
+    if (started) {
+        QTRY_VERIFY_WITH_TIMEOUT(mock.receivedArticles().size() > 1, 20000);
+    } else {
+        // Held at once: the first one, already started, stops to be kept.
+        queue::PostQueue *queue = ngPost.postQueue();
+        QVERIFY(queue->setHeld(queue->order(), true, queue->view()).ok());
+    }
+    const QList<qint64> order = ngPost.postQueue()->order();
+    QCOMPARE(order.size(), 2);
+
+    bool asked = false;
+    QTimer reply;
+    connect(&reply, &QTimer::timeout, window, [&] {
+        for (auto *widget : QApplication::topLevelWidgets()) {
+            auto *box = qobject_cast<QMessageBox *>(widget);
+            if (!box || box->objectName() != QLatin1String("queueCloseBox"))
+                continue;
+            asked = true;
+            for (QAbstractButton *button : box->buttons())
+                if (button->text() == answer)
+                    button->click();
+        }
+    });
+    reply.start(5);
+    QVERIFY(!window->close()); // never at once: a question, or the queue settled first
+    reply.stop();
+    QCOMPARE(asked, policy.isEmpty());
+    if (answer == QLatin1String("Cancel")) {
+        QTest::qWait(300);
+        QVERIFY(window->isVisible());
+        QCOMPARE(ngPost.postQueue()->order(), order);
+        ngPost.postQueue()->setPaused(true);
+        return;
+    }
+    QTRY_VERIFY_WITH_TIMEOUT(!window->isVisible(), 20000);
+    if (policy == QLatin1String("keep")) {
+        QCOMPARE(ngPost.postQueue()->order(), order);
+        QVERIFY(ngPost.postQueue()->find(order.first())->transferManifestEngaged);
+    } else {
+        QVERIFY(ngPost.postQueue()->order().isEmpty());
+    }
+}
+
+void TestMainWindow::the_stop_button_says_what_stops_data()
+{
+    QTest::addColumn<QString>("answer");
+    QTest::newRow("pause") << QString("pause");
+    QTest::newRow("stop the post being sent") << QString("stopActive");
+    QTest::newRow("clear") << QString("clear");
+    QTest::newRow("cancel") << QString();
+}
+
+// With the queue engine, the stop of every post says what it stops (D11, lot
+// C7a.5): pausing first, the post being sent alone, or the whole queue.
+void TestMainWindow::the_stop_button_says_what_stops()
+{
+    if (qEnvironmentVariable("NGPOST_QUEUE_ENGINE") != QLatin1String("1"))
+        QSKIP("the historical engine cancels every post at once");
+    QFETCH(QString, answer);
+    HomeSandbox sandbox;
+    ngpost::tests::MockNntpServer mock;
+    QVERIFY(mock.start({ "--slow-mode-ms", "150" }));
+    int argc = 1;
+    QByteArray arg0("tst_MainWindow");
+    char *argv[] = { arg0.data(), nullptr };
+    NgPost ngPost(argc, argv);
+    const auto root = sandbox.rootPath();
+    QString error;
+    auto *window = bootWindow(ngPost,
+                              QString("GROUPS = alt.binaries.test\nthread = 1\nnzbPath = %1\n"
+                                      "[server]\nhost = 127.0.0.1\nport = %2\nssl = false\n"
+                                      "connection = 1\n")
+                                  .arg(root)
+                                  .arg(mock.port()),
+                              &error);
+    QVERIFY2(window, qPrintable(error));
+    window->show();
+    auto *tabs = window->findChild<QTabWidget *>("postTabWidget");
+    QList<QPointer<PostingWidget>> posts{ qobject_cast<PostingWidget *>(tabs->widget(quickAt())),
+                                          window->addNewQuickTab() };
+    for (int i = 0; i < posts.size(); ++i) {
+        QFile file(root + QString("/stopped-%1.bin").arg(i));
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        file.write(QByteArray(i == 0 ? 20 * 1024 * 1024 : 64000, char('s' + i)));
+        file.close();
+        posts[i]->addPath(file.fileName(), 0);
+        posts[i]->postFiles(true);
+    }
+    QTRY_VERIFY_WITH_TIMEOUT(mock.receivedArticles().size() > 1, 20000);
+    queue::PostQueue *queue = ngPost.postQueue();
+    const QList<qint64> order = queue->order();
+    QCOMPARE(order.size(), 2);
+
+    bool asked = false;
+    QTimer reply;
+    connect(&reply, &QTimer::timeout, window, [&] {
+        for (auto *widget : QApplication::topLevelWidgets()) {
+            auto *box = qobject_cast<QMessageBox *>(widget);
+            if (!box || !box->isVisible())
+                continue;
+            if (box->objectName() == QLatin1String("queueStopBox")) {
+                asked = true;
+                if (answer.isEmpty()) {
+                    box->button(QMessageBox::Cancel)->click();
+                    return;
+                }
+                for (QAbstractButton *button : box->buttons())
+                    if (button->objectName() == answer) {
+                        button->click();
+                        return;
+                    }
+            } else if (box->objectName() == QLatin1String("queueStopClearBox")) {
+                for (QAbstractButton *button : box->buttons())
+                    if (button->objectName() == QLatin1String("clear")) {
+                        button->click();
+                        return;
+                    }
+            }
+        }
+    });
+    reply.start(5);
+    window->findChild<QPushButton *>("stopAllTabsButton")->click();
+    reply.stop();
+    QVERIFY(asked);
+    if (answer == QLatin1String("pause")) {
+        QVERIFY(ngPost.isPaused());
+        QCOMPARE(queue->order(), order); // every post where it is
+    } else if (answer == QLatin1String("stopActive")) {
+        QTRY_VERIFY_WITH_TIMEOUT(!queue->find(order.first()), 20000);
+        QVERIFY(queue->find(order.last())); // the next one stays
+    } else if (answer == QLatin1String("clear")) {
+        QTRY_VERIFY_WITH_TIMEOUT(queue->order().isEmpty(), 20000);
+    } else {
+        QVERIFY(!ngPost.isPaused());
+        QCOMPARE(queue->order(), order);
+    }
+    queue->setPaused(true); // nothing more is sent before the end
+}
+
+void TestMainWindow::the_stop_dialogs_act_on_what_they_showed_data()
+{
+    QTest::addColumn<QString>("change");
+    QTest::newRow("the post named ended") << QString("ended");
+    QTest::newRow("a post queued meanwhile") << QString("queued");
+}
+
+// The stop dialogs run an event loop: the post being sent may end, another be
+// queued, while they are open. What they do is what they showed (66d.1, 66d.2).
+void TestMainWindow::the_stop_dialogs_act_on_what_they_showed()
+{
+    if (qEnvironmentVariable("NGPOST_QUEUE_ENGINE") != QLatin1String("1"))
+        QSKIP("the historical engine cancels every post at once");
+    QFETCH(QString, change);
+    HomeSandbox sandbox;
+    ngpost::tests::MockNntpServer mock;
+    QVERIFY(mock.start({ "--slow-mode-ms", "150" }));
+    int argc = 1;
+    QByteArray arg0("tst_MainWindow");
+    char *argv[] = { arg0.data(), nullptr };
+    NgPost ngPost(argc, argv);
+    const auto root = sandbox.rootPath();
+    QString error;
+    auto *window = bootWindow(ngPost,
+                              QString("GROUPS = alt.binaries.test\nthread = 1\nnzbPath = %1\n"
+                                      "[server]\nhost = 127.0.0.1\nport = %2\nssl = false\n"
+                                      "connection = 1\n")
+                                  .arg(root)
+                                  .arg(mock.port()),
+                              &error);
+    QVERIFY2(window, qPrintable(error));
+    window->show();
+    auto *tabs = window->findChild<QTabWidget *>("postTabWidget");
+    QList<QPointer<PostingWidget>> posts{ qobject_cast<PostingWidget *>(tabs->widget(quickAt())),
+                                          window->addNewQuickTab() };
+    for (int i = 0; i < posts.size(); ++i) {
+        QFile file(root + QString("/shown-%1.bin").arg(i));
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        file.write(QByteArray(20 * 1024 * 1024, char('s' + i)));
+        file.close();
+        posts[i]->addPath(file.fileName(), 0);
+        posts[i]->postFiles(true);
+    }
+    QTRY_VERIFY_WITH_TIMEOUT(mock.receivedArticles().size() > 1, 20000);
+    queue::PostQueue *queue = ngPost.postQueue();
+    const QList<qint64> order = queue->order();
+    QCOMPARE(order.size(), 2);
+    const auto clickNamed = [](QMessageBox *box, const QString &name) {
+        for (QAbstractButton *button : box->buttons())
+            if (button->objectName() == name) {
+                button->click();
+                return;
+            }
+    };
+
+    bool removing = false, toldNothingStopped = false;
+    int clearAsked = 0;
+    qint64 added = 0;
+    QTimer reply;
+    connect(&reply, &QTimer::timeout, window, [&] {
+        for (auto *widget : QApplication::topLevelWidgets()) {
+            auto *box = qobject_cast<QMessageBox *>(widget);
+            if (!box || !box->isVisible())
+                continue;
+            if (box->objectName() == QLatin1String("queueStopBox")) {
+                if (change == QLatin1String("queued")) {
+                    clickNamed(box, QStringLiteral("clear"));
+                } else if (queue->find(order.first())) {
+                    // The post the box names ends while it is open.
+                    if (!removing)
+                        removing = queue
+                                       ->remove({ order.first() },
+                                                queue::RemovePolicy::Default,
+                                                queue->view())
+                                       .status
+                            != queue::QueueCommandResult::Status::Rejected;
+                } else {
+                    clickNamed(box, QStringLiteral("stopActive"));
+                }
+                return;
+            }
+            if (box->objectName() == QLatin1String("queueStopClearBox")) {
+                if (++clearAsked == 1) {
+                    // A post queued while the box is open: asked about again.
+                    QFile file(root + "/meanwhile.bin");
+                    if (file.open(QIODevice::WriteOnly)) {
+                        file.write(QByteArray(64000, 'm'));
+                        file.close();
+                    }
+                    PostingJobOptions options;
+                    options.files = { QFileInfo(file.fileName()) };
+                    options.inputPaths = { file.fileName() };
+                    options.nzbFilePath = root + "/meanwhile.nzb";
+                    options.grpList = { "alt.binaries.test" };
+                    options.from = "poster@example.invalid";
+                    options.articleSizeBytes = 16384;
+                    added = ngPost.admitPost(options, queue::Origin::Cli).postId;
+                    clickNamed(box, QStringLiteral("clear"));
+                } else {
+                    QVERIFY(box->text().contains(QString::number(3)));
+                    box->button(QMessageBox::Cancel)->click();
+                }
+                return;
+            }
+            if (box->text().contains(QLatin1String("nothing was stopped"))) {
+                toldNothingStopped = true;
+                box->button(QMessageBox::Ok)->click();
+                return;
+            }
+        }
+    });
+    reply.start(5);
+    window->findChild<QPushButton *>("stopAllTabsButton")->click();
+    reply.stop();
+    if (change == QLatin1String("ended")) {
+        QVERIFY(toldNothingStopped);
+        QTest::qWait(300);
+        QVERIFY(queue->find(order.last())); // the post now sent is left alone
+    } else {
+        QCOMPARE(clearAsked, 2);
+        QVERIFY(added > 0);
+        QCOMPARE(queue->order().size(), 3); // nothing cleared: the second box said no
+    }
+    queue->setPaused(true); // nothing more is sent before the end
+}
+
+// "Post now" names the post it sets aside; confirmed once another is being
+// sent, it asks about that one instead of interrupting it unasked (66d.8).
+void TestMainWindow::post_now_asks_again_when_the_post_sent_changed()
+{
+    if (qEnvironmentVariable("NGPOST_QUEUE_ENGINE") != QLatin1String("1"))
+        QSKIP("only the queue engine posts a queued post now");
+    HomeSandbox sandbox;
+    ngpost::tests::MockNntpServer mock;
+    QVERIFY(mock.start({ "--slow-mode-ms", "150" }));
+    int argc = 1;
+    QByteArray arg0("tst_MainWindow");
+    char *argv[] = { arg0.data(), nullptr };
+    NgPost ngPost(argc, argv);
+    const auto root = sandbox.rootPath();
+    QString error;
+    auto *window = bootWindow(ngPost,
+                              QString("GROUPS = alt.binaries.test\nthread = 1\nnzbPath = %1\n"
+                                      "[server]\nhost = 127.0.0.1\nport = %2\nssl = false\n"
+                                      "connection = 1\n")
+                                  .arg(root)
+                                  .arg(mock.port()),
+                              &error);
+    QVERIFY2(window, qPrintable(error));
+    window->show();
+    auto *tabs = window->findChild<QTabWidget *>("postTabWidget");
+    QList<QPointer<PostingWidget>> posts{ qobject_cast<PostingWidget *>(tabs->widget(quickAt())),
+                                          window->addNewQuickTab(),
+                                          window->addNewQuickTab() };
+    for (int i = 0; i < posts.size(); ++i) {
+        QFile file(root + QString("/now-%1.bin").arg(i));
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        file.write(QByteArray(20 * 1024 * 1024, char('n' + i)));
+        file.close();
+        posts[i]->addPath(file.fileName(), 0);
+        posts[i]->postFiles(true);
+    }
+    QTRY_VERIFY_WITH_TIMEOUT(mock.receivedArticles().size() > 1, 20000);
+    queue::PostQueue *queue = ngPost.postQueue();
+    const QList<qint64> order = queue->order();
+    QCOMPARE(order.size(), 3);
+    const QString secondName = queue->find(order.at(1))->name;
+    QueuePanel *panel = window->queuePanel();
+    QTRY_VERIFY_WITH_TIMEOUT((panel->selectPosts({ order.last() }),
+                              panel->selectedPostIds() == QList<qint64>{ order.last() }),
+                             5000);
+
+    int asked = 0;
+    bool removing = false, secondNamed = false;
+    QTimer reply;
+    connect(&reply, &QTimer::timeout, window, [&] {
+        for (auto *widget : QApplication::topLevelWidgets()) {
+            auto *box = qobject_cast<QMessageBox *>(widget);
+            if (!box || !box->isVisible() || box->windowTitle() != QLatin1String("Post now?"))
+                continue;
+            const queue::QueueEntry *active = queue->activeEntry();
+            if (asked == 0) {
+                // The first box: the post it names ends, the next one starts.
+                if (!removing)
+                    removing = queue
+                                   ->remove({ order.first() },
+                                            queue::RemovePolicy::Default,
+                                            queue->view())
+                                   .status
+                        != queue::QueueCommandResult::Status::Rejected;
+                if (!active || active->postId != order.at(1)
+                    || active->lifecycle != queue::Lifecycle::Posting)
+                    return;
+                ++asked;
+                box->button(QMessageBox::Yes)->click();
+            } else {
+                ++asked;
+                secondNamed = box->text().contains(secondName);
+                box->button(QMessageBox::Cancel)->click();
+            }
+            return;
+        }
+    });
+    reply.start(5);
+    panel->trigger(QueuePanel::Command::PostNow);
+    reply.stop();
+    QCOMPARE(asked, 2);
+    QVERIFY(secondNamed);
+    QCOMPARE(queue->activeEntry()->postId, order.at(1)); // never interrupted unasked
+    QCOMPARE(queue->order(), (QList<qint64>{ order.at(1), order.at(2) }));
+    queue->setPaused(true); // nothing more is sent before the end
+}
+
+// The tabs prepare, the queue runs (D12, lot C7a.6): a post the queue takes
+// leaves the bar, a new draft taking the default place; "Open" brings its tab
+// back, following its progress, and closing it again leaves the post alone;
+// a post with no tab gets one; sent, its tab goes; stopped, it comes back.
+void TestMainWindow::a_queued_post_leaves_its_tab_and_opens_again()
+{
+    if (qEnvironmentVariable("NGPOST_QUEUE_ENGINE") != QLatin1String("1"))
+        QSKIP("the historical engine keeps a tab for every post");
+    HomeSandbox sandbox;
+    ngpost::tests::MockNntpServer mock;
+    QVERIFY(mock.start({ "--slow-mode-ms", "150" }));
+    int argc = 1;
+    QByteArray arg0("tst_MainWindow");
+    char *argv[] = { arg0.data(), nullptr };
+    NgPost ngPost(argc, argv);
+    const auto root = sandbox.rootPath();
+    QString error;
+    auto *window = bootWindow(ngPost,
+                              QString("GROUPS = alt.binaries.test\nthread = 1\nnzbPath = %1\n"
+                                      "[server]\nhost = 127.0.0.1\nport = %2\nssl = false\n"
+                                      "connection = 1\n")
+                                  .arg(root)
+                                  .arg(mock.port()),
+                              &error);
+    QVERIFY2(window, qPrintable(error));
+    window->show();
+    auto *tabs = window->findChild<QTabWidget *>("postTabWidget");
+    QVERIFY(window->queueTab());
+    QPointer<PostingWidget> first = qobject_cast<PostingWidget *>(tabs->widget(quickAt()));
+    QPointer<PostingWidget> second = window->addNewQuickTab();
+    QCOMPARE(tabs->indexOf(window->queueTab()), 0);
+    QCOMPARE(tabs->indexOf(second), tabs->count() - 1); // new tabs at the end
+    for (int i = 0; i < 2; ++i) {
+        QFile file(root + QString("/tabbed-%1.bin").arg(i));
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        file.write(QByteArray(i == 0 ? 20 * 1024 * 1024 : 64000, char('t' + i)));
+        file.close();
+        (i == 0 ? first : second)->addPath(file.fileName(), 0);
+    }
+    first->postFiles(true);
+    // Out of the bar, its post queued; a new draft in the default place.
+    QCOMPARE(tabs->indexOf(first), -1);
+    QCOMPARE(tabs->currentWidget(), window->queueTab());
+    auto *draft = qobject_cast<PostingWidget *>(tabs->widget(quickAt()));
+    QVERIFY(draft && draft != first);
+    QVERIFY(draft->jobNumber() > second->jobNumber());
+    second->postFiles(true);
+    QCOMPARE(tabs->indexOf(second), -1);
+    const QList<qint64> order = ngPost.postQueue()->order();
+    QCOMPARE(order.size(), 2);
+    QTRY_VERIFY_WITH_TIMEOUT(mock.receivedArticles().size() > 1, 20000);
+
+    // "Open": its own tab back, following its transfer, at the end of the
+    // bar, after the Quick Post tabs already there (design 154).
+    QPointer<PostingWidget> extra = window->addNewQuickTab();
+    QCOMPARE(tabs->indexOf(extra), tabs->count() - 1);
+    QueuePanel *panel = window->queuePanel();
+    QAction *open = panel->action(QueuePanel::Command::Edit);
+    panel->selectPosts({ order.first() });
+    QCOMPARE(open->text(), QStringLiteral("Open"));
+    panel->trigger(QueuePanel::Command::Edit);
+    QCOMPARE(tabs->indexOf(first), tabs->count() - 1);
+    QVERIFY(tabs->indexOf(extra) >= 0 && tabs->indexOf(extra) < tabs->indexOf(first));
+    QCOMPARE(tabs->currentWidget(), first.data());
+    QVERIFY(first->isPosting());
+    // Its tab in the bar: "Go to tab", which shows it (sequence 100.6).
+    QCOMPARE(open->text(), QStringLiteral("Go to tab"));
+    tabs->setCurrentWidget(window->queueTab());
+    panel->trigger(QueuePanel::Command::Edit);
+    QCOMPARE(tabs->currentWidget(), first.data());
+    QCOMPARE(tabs->indexOf(first), tabs->count() - 1);
+    // Closed again: out of the bar, the post goes on, no question.
+    emit tabs->tabBar()->tabCloseRequested(tabs->indexOf(first)); // its cross
+    QCOMPARE(tabs->indexOf(first), -1);
+    QVERIFY(ngPost.postQueue()->find(order.first()));
+    QCOMPARE(open->text(), QStringLiteral("Open"));
+
+    // A post with no tab (command line) gets one when opened.
+    const QString path = root + "/cli.bin";
+    QFile cli(path);
+    QVERIFY(cli.open(QIODevice::WriteOnly));
+    cli.write(QByteArray(32000, 'c'));
+    cli.close();
+    PostingJobOptions options;
+    options.files = { QFileInfo(path) };
+    options.inputPaths = { path };
+    options.nzbFilePath = root + "/cli.nzb";
+    options.grpList = { "alt.binaries.test" };
+    options.from = "poster@example.invalid";
+    options.articleSizeBytes = 16384;
+    const NgPost::QueueAdmission admitted = ngPost.admitPost(options, queue::Origin::Cli);
+    QVERIFY(admitted.accepted);
+    const int before = tabs->count();
+    QTRY_COMPARE_WITH_TIMEOUT(panel->model()->rowCount(), 3, 5000); // its line, a moment later
+    panel->selectPosts({ admitted.postId });
+    panel->trigger(QueuePanel::Command::Edit);
+    QCOMPARE(tabs->count(), before + 1);
+    auto *opened = qobject_cast<PostingWidget *>(tabs->currentWidget());
+    QVERIFY(opened && opened->queuedPostId() == admitted.postId);
+    QCOMPARE(open->text(), QStringLiteral("Go to tab")); // its new tab follows it (161.1)
+    QCOMPARE(tabs->indexOf(window->queueTab()), 0);
+    QCOMPARE(tabs->indexOf(opened), tabs->count() - 1); // back at the end of the bar
+
+    // Stopped: the first one's tab comes back, a draft to post again; the
+    // second, sent, has no tab left.
+    QTRY_VERIFY_WITH_TIMEOUT(ngPost.postQueue()->activeEntry()
+                                 && ngPost.postQueue()->activeEntry()->postId == order.first(),
+                             10000);
+    QVERIFY(
+        ngPost.postQueue()
+            ->remove({ order.first() }, queue::RemovePolicy::Default, ngPost.postQueue()->view())
+            .ok());
+    QTRY_VERIFY_WITH_TIMEOUT(first && tabs->indexOf(first) >= 0 && first->canSubmit(), 20000);
+    QCOMPARE(tabs->indexOf(first), tabs->count() - 1); // at the end again
+    QVERIFY(tabs->indexOf(extra) >= 0);
+    QTRY_VERIFY_WITH_TIMEOUT(!ngPost.postQueue()->find(order.last()), 30000);
+    QTRY_VERIFY_WITH_TIMEOUT(second.isNull(), 5000);
+    ngPost.postQueue()->setPaused(true); // nothing more is sent before the end
+}
+
+// A waiting post opened from the queue (lot C7a.7a): its recipe, to change and
+// save; closing it with changes asks; dropped, the queue keeps what was saved;
+// started meanwhile, what was typed is not applied.
+void TestMainWindow::a_waiting_queued_post_is_edited_from_its_tab()
+{
+    if (qEnvironmentVariable("NGPOST_QUEUE_ENGINE") != QLatin1String("1"))
+        QSKIP("editing a queued post is the queue engine's");
+    HomeSandbox sandbox;
+    ngpost::tests::MockNntpServer mock;
+    QVERIFY(mock.start({ "--slow-mode-ms", "150" }));
+    int argc = 1;
+    QByteArray arg0("tst_MainWindow");
+    char *argv[] = { arg0.data(), nullptr };
+    NgPost ngPost(argc, argv);
+    const auto root = sandbox.rootPath();
+    QString error;
+    auto *window = bootWindow(ngPost,
+                              QString("GROUPS = alt.binaries.test\nthread = 1\nnzbPath = %1\n"
+                                      "[server]\nhost = 127.0.0.1\nport = %2\nssl = false\n"
+                                      "connection = 1\n")
+                                  .arg(root)
+                                  .arg(mock.port()),
+                              &error);
+    QVERIFY2(window, qPrintable(error));
+    window->show();
+    auto *tabs = window->findChild<QTabWidget *>("postTabWidget");
+    QPointer<PostingWidget> first = qobject_cast<PostingWidget *>(tabs->widget(quickAt()));
+    QPointer<PostingWidget> second = window->addNewQuickTab();
+    for (int i = 0; i < 2; ++i) {
+        QFile file(root + QString("/edited-%1.bin").arg(i));
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        file.write(QByteArray(i == 0 ? 20 * 1024 * 1024 : 64000, char('e' + i)));
+        file.close();
+        (i == 0 ? first : second)->addPath(file.fileName(), 0);
+    }
+    first->postFiles(true);
+    second->postFiles(true);
+    queue::PostQueue *queue = ngPost.postQueue();
+    const QList<qint64> order = queue->order();
+    QCOMPARE(order.size(), 2);
+    QTRY_VERIFY_WITH_TIMEOUT(queue->activeEntry() && queue->activeEntry()->postId == order.first(),
+                             10000);
+    const qint64 waiting = order.last();
+    auto nzbName = [&] {
+        return QFileInfo(queue->find(waiting)->options.job.nzbFilePath).fileName();
+    };
+
+    // Opened while it waits: editable, nothing to save yet.
+    QVERIFY(openQueuedTab(window, second));
+    QVERIFY(second->isEditingQueuedPost());
+    auto *save = second->findChild<QPushButton *>("saveQueuedPostButton");
+    QVERIFY(save && save->isVisible() && !save->isEnabled());
+    // Without PAR2, its redundancy is the configured one, as in a new tab.
+    QCOMPARE(second->findChild<QSpinBox *>("redundancySB")->value(), -1);
+    // Its NFO copy was frozen when it was queued: shown, not editable (82.5).
+    QVERIFY(!second->findChild<QCheckBox *>("copyNfoWithNzbCB")->isEnabled());
+    auto *nzb = second->findChild<QLineEdit *>("nzbFileEdit");
+    nzb->setText(root + "/renamed.nzb");
+    QVERIFY(save->isEnabled());
+    const auto directory = qEnvironmentVariable("NGPOST_TEST_SCREENSHOT_DIR");
+    if (!directory.isEmpty()) {
+        QVERIFY(QDir().mkpath(directory));
+        QVERIFY(window->grab().save(directory + "/queued-post-edit.png"));
+    }
+
+    // Closed with a change: asked; Cancel keeps the tab and what was typed.
+    QStringList asked;
+    QMessageBox::StandardButton answer = QMessageBox::Cancel;
+    QTimer modal;
+    connect(&modal, &QTimer::timeout, window, [&asked, &answer] {
+        if (auto *box = qobject_cast<QMessageBox *>(QApplication::activeModalWidget())) {
+            asked << box->text();
+            box->button(answer)->click();
+        }
+    });
+    modal.start(5);
+    emit tabs->tabBar()->tabCloseRequested(tabs->indexOf(second));
+    QCOMPARE(asked.size(), 1);
+    QVERIFY(tabs->indexOf(second) >= 0);
+    QVERIFY(second->hasUnsavedQueueEdits());
+
+    // Saved: the queue holds it, its line named after it; closing asks nothing.
+    save->click();
+    QVERIFY(!second->hasUnsavedQueueEdits());
+    QCOMPARE(nzbName(), QString("renamed.nzb"));
+    QCOMPARE(queue->find(waiting)->name, QString("renamed"));
+    // Free, nothing to replace: no right to replace one that would come (80.1).
+    QVERIFY(!queue->find(waiting)->options.job.overwriteNzb);
+    emit tabs->tabBar()->tabCloseRequested(tabs->indexOf(second));
+    QCOMPARE(asked.size(), 1);
+    QCOMPARE(tabs->indexOf(second), -1);
+
+    // Changed again, then dropped: the queue keeps what was saved, and the
+    // tab shows it when opened again.
+    QVERIFY(openQueuedTab(window, second));
+    nzb->setText(root + "/dropped.nzb");
+    answer = QMessageBox::Discard;
+    emit tabs->tabBar()->tabCloseRequested(tabs->indexOf(second));
+    QCOMPARE(asked.size(), 2);
+    QCOMPARE(tabs->indexOf(second), -1);
+    QCOMPARE(nzbName(), QString("renamed.nzb"));
+    QVERIFY(openQueuedTab(window, second));
+    QCOMPARE(QFileInfo(nzb->text()).fileName(), QString("renamed.nzb"));
+
+    // Another NZB already there: replaced only if asked, and agreed (80.1).
+    QFile taken(root + "/taken.nzb");
+    QVERIFY(taken.open(QIODevice::WriteOnly));
+    taken.write("<nzb/>");
+    taken.close();
+    nzb->setText(taken.fileName());
+    answer = QMessageBox::No;
+    save->click();
+    QCOMPARE(asked.size(), 3);
+    QVERIFY(second->hasUnsavedQueueEdits());
+    QCOMPARE(nzbName(), QString("renamed.nzb"));
+    answer = QMessageBox::Yes;
+    save->click();
+    QCOMPARE(asked.size(), 4);
+    QCOMPARE(nzbName(), QString("taken.nzb"));
+    QVERIFY(queue->find(waiting)->options.job.overwriteNzb);
+    modal.stop();
+
+    // Its tab loaded again while asked: the answer is for an edit that is no
+    // longer there, nothing saved (81.7).
+    QFile other(root + "/other-taken.nzb");
+    QVERIFY(other.open(QIODevice::WriteOnly));
+    other.write("<nzb/>");
+    other.close();
+    nzb->setText(other.fileName());
+    QTimer reload;
+    connect(&reload, &QTimer::timeout, window, [&second, nzb, &root] {
+        if (auto *box = qobject_cast<QMessageBox *>(QApplication::activeModalWidget())) {
+            second->discardQueueEdits();             // a new edit, then
+            nzb->setText(root + "/typed-after.nzb"); // changed again
+            box->button(QMessageBox::Yes)->click();
+        }
+    });
+    reload.start(5);
+    save->click();
+    reload.stop();
+    QCOMPARE(nzbName(), QString("taken.nzb")); // the answer was for the earlier edit
+    QVERIFY(second->hasUnsavedQueueEdits());   // the one typed after stays to save
+    QCOMPARE(QFileInfo(nzb->text()).fileName(), QString("typed-after.nzb"));
+    second->discardQueueEdits();
+
+    // Its post information confirmed after its tab loaded again: for the
+    // earlier edit, nothing changed (82.3).
+    second->findChild<QCheckBox *>("postInfoCB")->setChecked(true); // its dialog at hand
+    QPushButton *infoButton = nullptr;
+    for (auto *button : second->findChildren<QPushButton *>())
+        if (button->text().contains("Post information"))
+            infoButton = button;
+    QVERIFY(infoButton && infoButton->isEnabled());
+    QTimer infoDialog;
+    connect(&infoDialog, &QTimer::timeout, window, [&second] {
+        auto *dialog = qobject_cast<QDialog *>(QApplication::activeModalWidget());
+        if (!dialog || qobject_cast<QMessageBox *>(dialog))
+            return;
+        second->discardQueueEdits(); // loaded again while it is open
+        dialog->accept();
+    });
+    infoDialog.start(5);
+    infoButton->click();
+    infoDialog.stop();
+    QVERIFY(!second->hasUnsavedQueueEdits());
+
+    // Started while being changed: what was typed is not applied, and said;
+    // its recipe is the queue's from then on (80.6).
+    QVERIFY(nzb->isEnabled());
+    nzb->setText(root + "/late.nzb");
+    QVERIFY(queue->remove({ order.first() }, queue::RemovePolicy::Default, queue->view()).ok());
+    QTRY_VERIFY_WITH_TIMEOUT(!second->isEditingQueuedPost(), 20000);
+    QVERIFY(!save->isVisible());
+    QVERIFY(!nzb->isEnabled());
+    QVERIFY(!second->findChild<QCheckBox *>("compressCB")->isEnabled());
+    // Refreshed by a change of the PAR2 settings, PAR2 ticked: still the
+    // queue's (81.6, 82.6).
+    second->findChild<QCheckBox *>("par2CB")->setChecked(true);
+    QVERIFY(!second->findChild<QSpinBox *>("redundancySB")->isEnabled());
+    second->refreshPar2Default();
+    QVERIFY(!second->findChild<QSpinBox *>("redundancySB")->isEnabled());
+    QVERIFY(!second->findChild<QCheckBox *>("keepRarCB")->isEnabled());
+    QCOMPARE(QFileInfo(nzb->text()).fileName(), QString("taken.nzb"));
+    QVERIFY(window->findChild<QTextBrowser *>("logBrowser")
+                ->toPlainText()
+                .contains("were not applied"));
+    queue->setPaused(true); // nothing more is sent before the end
+}
+
+// Editing a waiting post (review 80): a file gone is never left out quietly;
+// Remove All is a change; saved sources are what comes back if it leaves the
+// queue; a tab gone while its question is open is left alone.
+void TestMainWindow::a_queued_post_edit_keeps_to_what_it_holds()
+{
+    if (qEnvironmentVariable("NGPOST_QUEUE_ENGINE") != QLatin1String("1"))
+        QSKIP("editing a queued post is the queue engine's");
+    HomeSandbox sandbox;
+    ngpost::tests::MockNntpServer mock;
+    QVERIFY(mock.start({ "--slow-mode-ms", "150" }));
+    int argc = 1;
+    QByteArray arg0("tst_MainWindow");
+    char *argv[] = { arg0.data(), nullptr };
+    NgPost ngPost(argc, argv);
+    const auto root = sandbox.rootPath();
+    QString error;
+    auto *window = bootWindow(ngPost,
+                              QString("GROUPS = alt.binaries.test\nthread = 1\nnzbPath = %1\n"
+                                      "[server]\nhost = 127.0.0.1\nport = %2\nssl = false\n"
+                                      "connection = 1\n")
+                                  .arg(root)
+                                  .arg(mock.port()),
+                              &error);
+    QVERIFY2(window, qPrintable(error));
+    window->show();
+    auto *tabs = window->findChild<QTabWidget *>("postTabWidget");
+    auto make = [&root](const QString &name, int bytes) {
+        QFile file(root + "/" + name);
+        if (file.open(QIODevice::WriteOnly))
+            file.write(QByteArray(bytes, 'h'));
+        return file.fileName();
+    };
+    QPointer<PostingWidget> first = qobject_cast<PostingWidget *>(tabs->widget(quickAt()));
+    QPointer<PostingWidget> second = window->addNewQuickTab();
+    first->addPath(make("held-big.bin", 20 * 1024 * 1024), 0);
+    const QString kept = make("held-a.bin", 32000);
+    const QString gone = make("held-b.bin", 32000);
+    second->addPath(kept, 0);
+    second->addPath(gone, 1);
+    first->postFiles(true);
+    second->postFiles(true);
+    queue::PostQueue *queue = ngPost.postQueue();
+    const QList<qint64> order = queue->order();
+    QTRY_VERIFY_WITH_TIMEOUT(queue->activeEntry() && queue->activeEntry()->postId == order.first(),
+                             10000);
+    const qint64 waiting = order.last();
+
+    // Its tab opened while it runs shows what its post holds, whatever the
+    // tab's fields say (84.4, 84.5).
+    first->findChild<QCheckBox *>("compressCB")->setChecked(true); // not its recipe's
+    QVERIFY(openQueuedTab(window, first));
+    QVERIFY(!first->isEditingQueuedPost());
+    QVERIFY(!first->findChild<QCheckBox *>("compressCB")->isChecked());
+
+    // Its own redundancy, above what a new tab offers, shown as it is (81.5).
+    PostingJobOptions par2;
+    par2.files = { QFileInfo(make("held-par2.bin", 32000)) };
+    par2.inputPaths = { par2.files.first().absoluteFilePath() };
+    par2.nzbFilePath = root + "/held-par2.nzb";
+    par2.grpList = { "alt.binaries.test" };
+    par2.from = "poster@example.invalid";
+    par2.articleSizeBytes = 16384;
+    par2.doPar2 = true;
+    par2.par2Pct = 150;
+    par2.copyNfoWithNzb = true; // not what the configuration says
+    const NgPost::QueueAdmission withPar2 = ngPost.admitPost(par2, queue::Origin::Cli);
+    QVERIFY2(withPar2.accepted, qPrintable(withPar2.error));
+    QTRY_COMPARE_WITH_TIMEOUT(window->queuePanel()->model()->rowCount(), 3, 5000);
+    window->queuePanel()->selectPosts({ withPar2.postId });
+    window->queuePanel()->trigger(QueuePanel::Command::Edit);
+    auto *opened = qobject_cast<PostingWidget *>(tabs->currentWidget());
+    QVERIFY(opened && opened->isEditingQueuedPost());
+    QCOMPARE(opened->findChild<QSpinBox *>("redundancySB")->value(), 150);
+    QVERIFY(opened->findChild<QCheckBox *>("copyNfoWithNzbCB")->isChecked()); // its own (83.3)
+
+    // Picked for an edit no longer there (its tab loaded again meanwhile):
+    // nothing added (83.2).
+    const QString picked1 = make("held-picked.bin", 32000);
+    const int listed = opened->findChild<QListWidget *>("filesList")->count();
+    QTimer stalePick;
+    connect(&stalePick, &QTimer::timeout, window, [opened, &picked1] {
+        auto *dialog = qobject_cast<QFileDialog *>(QApplication::activeModalWidget());
+        if (!dialog)
+            return;
+        opened->discardQueueEdits(); // loaded again while it is open
+        // Typed in, as selectFile() leaves alone a name field that has the focus.
+        if (auto *name = dialog->findChild<QLineEdit *>("fileNameEdit"))
+            name->setText(picked1);
+        static_cast<QDialog *>(dialog)->accept(); // QFileDialog's own, protected there
+    });
+    stalePick.start(5);
+    opened->findChild<QPushButton *>("selectFilesButton")->click();
+    stalePick.stop();
+    QCOMPARE(opened->findChild<QListWidget *>("filesList")->count(), listed);
+    QVERIFY(!opened->hasUnsavedQueueEdits());
+    // A picker open when its post would close its tab (Auto Close Tabs): the
+    // tab waits for it, then goes (82.2).
+    QPointer<PostingWidget> picked = opened;
+    QTimer picker;
+    bool pickerSeen = false;
+    bool keptMeanwhile = false;
+    connect(&picker, &QTimer::timeout, window, [&picked, window, &pickerSeen, &keptMeanwhile] {
+        auto *dialog = qobject_cast<QFileDialog *>(QApplication::activeModalWidget());
+        if (!dialog)
+            return;
+        pickerSeen = true;
+        window->closeTab(picked);
+        keptMeanwhile = !picked.isNull(); // not under the picker's feet
+        dialog->reject();
+    });
+    picker.start(5);
+    opened->findChild<QPushButton *>("selectFilesButton")->click();
+    picker.stop();
+    QVERIFY(pickerSeen);
+    QVERIFY(keptMeanwhile);
+    QTRY_VERIFY_WITH_TIMEOUT(picked.isNull(), 5000); // closed once it was
+    QVERIFY(queue->remove({ withPar2.postId }, queue::RemovePolicy::Default, queue->view()).ok());
+
+    QVERIFY(openQueuedTab(window, second));
+    auto *log = window->findChild<QTextBrowser *>("logBrowser");
+
+    // A file listed and gone: refused, the queue keeps both (80.3).
+    QVERIFY(QFile::remove(gone));
+    second->findChild<QLineEdit *>("nzbFileEdit")->setText(root + "/held.nzb");
+    QVERIFY(!second->saveQueueEdits());
+    QVERIFY(log->toPlainText().contains("is no longer there"));
+    QCOMPARE(queue->find(waiting)->options.job.files.size(), 2);
+
+    // Remove All on a clean tab is a change (80.5); saved with another file,
+    // that one comes back if the post leaves the queue (80.7).
+    second->discardQueueEdits();
+    QVERIFY(!second->hasUnsavedQueueEdits());
+    second->findChild<QPushButton *>("clearFilesButton")->click();
+    QVERIFY(second->hasUnsavedQueueEdits());
+    const QString other = make("held-c.bin", 32000);
+    second->addPath(other, 0);
+    QVERIFY(second->saveQueueEdits());
+    QCOMPARE(queue->find(waiting)->options.job.files.size(), 1);
+    QCOMPARE(queue->find(waiting)->options.job.files.first().absoluteFilePath(),
+             QFileInfo(other).absoluteFilePath());
+
+    // Taken out from its own tab: the sources it was saved with come back,
+    // not those it was first posted with (80.7).
+    second->findChild<QPushButton *>("postButton")->click(); // Cancel Posting
+    QTRY_VERIFY_WITH_TIMEOUT(second->canSubmit(), 10000);
+    QVERIFY(second->findChild<QCheckBox *>("copyNfoWithNzbCB")->isEnabled()); // a draft's again
+    auto *list = second->findChild<QListWidget *>("filesList");
+    QCOMPARE(list->count(), 1);
+    QCOMPARE(list->item(0)->text(), QFileInfo(other).absoluteFilePath());
+
+    // Queued again and changed: a tab gone while a question is open, the one
+    // of its closing (80.2) or the one of its Save (81.2), is left alone.
+    second->postFiles(true);
+    const qint64 requeued = queue->order().last();
+    QVERIFY(requeued != waiting);
+    QVERIFY(openQueuedTab(window, second));
+    second->findChild<QLineEdit *>("nzbFileEdit")->setText(make("gone-tab.nzb", 10));
+    QTimer modal;
+    connect(&modal, &QTimer::timeout, window, [&second] {
+        auto *box = qobject_cast<QMessageBox *>(QApplication::activeModalWidget());
+        if (!box)
+            return;
+        if (box->button(QMessageBox::Save)) { // closing: save it
+            box->button(QMessageBox::Save)->click();
+            return;
+        }
+        delete second.data();                   // its post ended, its tab closed meanwhile
+        box->button(QMessageBox::Yes)->click(); // replace that NZB
+    });
+    modal.start(5);
+    emit tabs->tabBar()->tabCloseRequested(tabs->indexOf(second));
+    modal.stop();
+    QVERIFY(second.isNull());
+    QVERIFY(!QFileInfo(queue->find(requeued)->options.job.nzbFilePath)
+                 .fileName()
+                 .startsWith("gone-tab"));
+    queue->setPaused(true); // nothing more is sent before the end
+}
+
+// A queued post's frozen NFO choice, shown in its tab, is not the default of
+// the posts to come: saving the configuration with that tab in front, while
+// it waits or once it is sent, leaves NZB_COPY_NFO alone (reviews 84.3, 85.4).
+// Nothing is sent while the configuration is saved (review 85.2).
+void TestMainWindow::saving_the_config_keeps_the_nfo_default_of_a_queued_post()
+{
+    if (qEnvironmentVariable("NGPOST_QUEUE_ENGINE") != QLatin1String("1"))
+        QSKIP("a queued post's tab is the queue engine's");
+    HomeSandbox sandbox;
+    ngpost::tests::MockNntpServer mock;
+    QVERIFY(mock.start());
+    int argc = 1;
+    QByteArray arg0("tst_MainWindow");
+    char *argv[] = { arg0.data(), nullptr };
+    NgPost ngPost(argc, argv);
+    const auto root = sandbox.rootPath();
+    QString error;
+    auto *window = bootWindow(ngPost,
+                              QString("GROUPS = alt.binaries.test\nthread = 1\nnzbPath = %1\n"
+                                      "[server]\nhost = 127.0.0.1\nport = %2\nssl = false\n"
+                                      "connection = 1\n")
+                                  .arg(root)
+                                  .arg(mock.port()),
+                              &error);
+    QVERIFY2(window, qPrintable(error));
+    window->show();
+    auto *tabs = window->findChild<QTabWidget *>("postTabWidget");
+    auto admitted = [&ngPost, &root](const QString &name) {
+        QFile file(root + "/" + name + ".bin");
+        if (file.open(QIODevice::WriteOnly))
+            file.write(QByteArray(32000, 'n'));
+        file.close();
+        PostingJobOptions options;
+        options.files = { QFileInfo(file.fileName()) };
+        options.inputPaths = { file.fileName() };
+        options.nzbFilePath = root + "/" + name + ".nzb";
+        options.grpList = { "alt.binaries.test" };
+        options.from = "poster@example.invalid";
+        options.articleSizeBytes = 16384;
+        options.copyNfoWithNzb = true; // not what the configuration says
+        return ngPost.admitPost(options, queue::Origin::Cli);
+    };
+    const NgPost::QueueAdmission sent = admitted("nfo-sent");
+    QVERIFY2(sent.accepted, qPrintable(sent.error));
+    ngPost.postQueue()->setPaused(true); // before anything starts
+    const NgPost::QueueAdmission again = admitted("nfo-again");
+    QVERIFY2(again.accepted, qPrintable(again.error));
+    QTRY_COMPARE_WITH_TIMEOUT(window->queuePanel()->model()->rowCount(), 2, 5000);
+    auto open = [window, tabs](qint64 postId) {
+        window->queuePanel()->selectPosts({ postId });
+        window->queuePanel()->trigger(QueuePanel::Command::Edit);
+        return QPointer<PostingWidget>(qobject_cast<PostingWidget *>(tabs->currentWidget()));
+    };
+    auto defaultOfNewTabs = [window, tabs] {
+        PostingWidget *fresh = window->addNewQuickTab();
+        const bool ticked = fresh->findChild<QCheckBox *>("copyNfoWithNzbCB")->isChecked();
+        tabs->removeTab(tabs->indexOf(fresh));
+        delete fresh;
+        return ticked;
+    };
+    auto saveConfig = [window] {
+        return QMetaObject::invokeMethod(window, "onSaveConfig", Qt::DirectConnection);
+    };
+    // Waiting, its tab in front.
+    QPointer<PostingWidget> shown = open(sent.postId);
+    QVERIFY(shown && shown->queuedPostId() == sent.postId);
+    QVERIFY(shown->findChild<QCheckBox *>("copyNfoWithNzbCB")->isChecked());
+    QVERIFY(saveConfig());
+    QVERIFY(!defaultOfNewTabs());
+    // Taken out from its tab, a draft again: still its choice, not the
+    // default (85.4); posted again, that choice goes with it (86.2).
+    QPointer<PostingWidget> back = open(again.postId);
+    QVERIFY(back && back->queuedPostId() == again.postId);
+    back->findChild<QPushButton *>("postButton")->click(); // Cancel Posting
+    QTRY_VERIFY_WITH_TIMEOUT(back->canSubmit(), 10000);
+    QVERIFY(back->findChild<QCheckBox *>("copyNfoWithNzbCB")->isChecked());
+    QVERIFY(saveConfig());
+    QVERIFY(!defaultOfNewTabs());
+    back->postFiles(true);
+    const qint64 reposted = ngPost.postQueue()->order().last();
+    QVERIFY(reposted != again.postId && reposted != sent.postId);
+    QVERIFY(ngPost.postQueue()->find(reposted)->options.job.copyNfoWithNzb);
+    // Sent, its tab still in front: still its own choice (85.4, 87.4).
+    ngPost.postQueue()->setPaused(false);
+    QTRY_VERIFY_WITH_TIMEOUT(!ngPost.hasPostingJobs(), 20000);
+    QVERIFY(shown);
+    QVERIFY(shown->postSent()); // sent indeed, not failed
+    QVERIFY(shown->findChild<QCheckBox *>("copyNfoWithNzbCB")->isChecked()); // its choice still
+    tabs->setCurrentWidget(shown);
+    QVERIFY(saveConfig());
+    QVERIFY(!defaultOfNewTabs());
+}
+
+// The server list rebuilt while a post is sent (Save Config, Post, Post All,
+// a server removed): the parameters its connections read are kept until
+// nothing posts, then freed. One connection is dropped at its first post and
+// signs in again, reading them then (found 2026-12-02: a crash).
+void TestMainWindow::servers_replaced_while_posting_stay_until_nothing_posts()
+{
+    HomeSandbox sandbox;
+    ngpost::tests::MockNntpServer mock;
+    // Every connection dropped after about one article: it signs in again all
+    // along the transfer, after the rebuild too (review 86.3).
+    QVERIFY(mock.start({ "--slow-mode-ms",
+                         "100",
+                         "--drop-after-bytes",
+                         "800000",
+                         "--require-auth",
+                         "someone:secret" }));
+    int argc = 1;
+    QByteArray arg0("tst_MainWindow");
+    char *argv[] = { arg0.data(), nullptr };
+    NgPost ngPost(argc, argv);
+    const auto root = sandbox.rootPath();
+    QString error;
+    auto *window = bootWindow(ngPost,
+                              QString("GROUPS = alt.binaries.test\nthread = 1\nnzbPath = %1\n"
+                                      "[server]\nhost = 127.0.0.1\nport = %2\nssl = false\n"
+                                      "user = someone\npass = secret\nconnection = 1\n"
+                                      "nzbCheck = true\n")
+                                  .arg(root)
+                                  .arg(mock.port()),
+                              &error);
+    QVERIFY2(window, qPrintable(error));
+    QFile file(root + "/servers-kept.bin");
+    QVERIFY(file.open(QIODevice::WriteOnly));
+    file.write(QByteArray(3 * 1024 * 1024, 's'));
+    file.close();
+    auto *post = window->addNewQuickTab();
+    post->addPath(file.fileName(), 0);
+    post->postFiles(true);
+    // Its connection made, with the servers it read then.
+    QTRY_VERIFY_WITH_TIMEOUT(!mock.receivedArticles().isEmpty(), 20000);
+    QVERIFY(ngPost.hasPostingJobs());
+    const qint64 rebuiltAt = QFileInfo(mock.logFile()).size();
+    window->updateServers();                     // what Save Config, Post and Post All do
+    QVERIFY(ngPost.retiredServersForTest() > 0); // still read by its connection
+    // It ends, never on a server freed under it...
+    QTRY_VERIFY_WITH_TIMEOUT(!ngPost.hasPostingJobs(), 60000);
+    // ...after a session opened since signed in with it and posted (87.2).
+    QFile log(mock.logFile());
+    QVERIFY(log.open(QIODevice::ReadOnly | QIODevice::Text));
+    QVERIFY(log.seek(rebuiltAt));
+    const QString after = QString::fromUtf8(log.readAll());
+    bool signedInAndPosted = false;
+    const QRegularExpression connected(QStringLiteral("\\[([^\\]]+)\\] connect "));
+    for (auto found = connected.globalMatch(after); found.hasNext();) {
+        const QRegularExpressionMatch match = found.next();
+        signedInAndPosted = signedInAndPosted
+            || after.indexOf("[" + match.captured(1) + "] article dumped", match.capturedEnd())
+                >= 0;
+    }
+    QVERIFY2(signedInAndPosted, qPrintable(after));
+    window->updateServers(); // nothing posts: freed
+    QCOMPARE(ngPost.retiredServersForTest(), 0);
+
+    // What the table does not show stays with its server through rebuilds:
+    // another one added then removed, the first keeps checking NZBs (87.1).
+    QVERIFY(ngPost.nntpServerChecksNzbForTest(0));
+    auto *table = window->findChild<QTableWidget *>("serversTable");
+    QVERIFY(table);
+    // Its rows' widgets by place, their names numbered at creation only.
+    auto hostOf = [table](int row) { return qobject_cast<QLineEdit *>(table->cellWidget(row, 1)); };
+    auto removeOf = [table](int row) {
+        return qobject_cast<QPushButton *>(table->cellWidget(row, table->columnCount() - 1));
+    };
+    addServer(window);
+    QVERIFY(hostOf(1) && removeOf(1));
+    hostOf(1)->setText("127.0.0.2");
+    window->updateServers();
+    QCOMPARE(ngPost.nntpServerCountForTest(), 2);
+    removeOf(1)->click();
+    QCOMPARE(ngPost.nntpServerCountForTest(), 1);
+    QVERIFY(ngPost.nntpServerChecksNzbForTest(0));
+    // The server loaded at start removed after a rebuild replaced it: from
+    // the table, never through the server its button was made with (86.1,
+    // 87.3); the other one is what stays.
+    addServer(window);
+    QVERIFY(hostOf(1) && removeOf(0));
+    hostOf(1)->setText("127.0.0.3");
+    window->updateServers();
+    removeOf(0)->click();
+    QCOMPARE(ngPost.nntpServerCountForTest(), 1);
+    QCOMPARE(ngPost.nntpServerHostForTest(0), QString("127.0.0.3"));
+    window->updateServers();
+    QCOMPARE(ngPost.retiredServersForTest(), 0);
+}
+
+// Files dropped on the queue or picked by "Add files…" (lot C7a.7b, arbitrage
+// 79.5): one item is a post at once; several, as asked (one post each, one
+// with all, or nothing); each with a new tab's defaults, no tab, at the end of
+// the queue; a folder without compression, or a file replaced while asked, is
+// refused and said; an NZB already there is never replaced.
+void TestMainWindow::files_dropped_on_the_queue_become_posts()
+{
+    if (qEnvironmentVariable("NGPOST_QUEUE_ENGINE") != QLatin1String("1"))
+        QSKIP("posts made from files dropped on the queue are the queue engine's");
+    HomeSandbox sandbox;
+    ngpost::tests::MockNntpServer mock;
+    QVERIFY(mock.start());
+    int argc = 1;
+    QByteArray arg0("tst_MainWindow");
+    char *argv[] = { arg0.data(), nullptr };
+    NgPost ngPost(argc, argv);
+    const auto root = sandbox.rootPath();
+    QString error;
+    auto *window = bootWindow(ngPost,
+                              QString("GROUPS = alt.binaries.test\nthread = 1\nnzbPath = %1\n"
+                                      "[server]\nhost = 127.0.0.1\nport = %2\nssl = false\n"
+                                      "connection = 1\n")
+                                  .arg(root)
+                                  .arg(mock.port()),
+                              &error);
+    QVERIFY2(window, qPrintable(error));
+    auto *tabs = window->findChild<QTabWidget *>("postTabWidget");
+    auto make = [&root](const QString &name) {
+        QFile file(root + "/" + name);
+        if (file.open(QIODevice::WriteOnly))
+            file.write(QByteArray(32000, 'd'));
+        return file.fileName();
+    };
+    // The queue made and paused first: what is dropped stays in it.
+    PostingJobOptions first;
+    first.files = { QFileInfo(make("dropped-first.bin")) };
+    first.inputPaths = { first.files.first().absoluteFilePath() };
+    first.nzbFilePath = root + "/dropped-first.nzb";
+    first.grpList = { "alt.binaries.test" };
+    first.from = "poster@example.invalid";
+    first.articleSizeBytes = 16384;
+    QVERIFY(ngPost.admitPost(first, queue::Origin::Cli).accepted);
+    queue::PostQueue *queue = ngPost.postQueue();
+    queue->setPaused(true);
+    QTRY_VERIFY_WITH_TIMEOUT(window->queuePanel(), 5000);
+    QueuePanel *panel = window->queuePanel();
+    QVERIFY(panel->action(QueuePanel::Command::AddFiles)->isVisible());
+    const int tabsBefore = tabs->count();
+    auto *log = window->findChild<QTextBrowser *>("logBrowser");
+
+    // One item: a post at once, no question, no tab; never replacing an NZB.
+    emit panel->addFilesRequested({ make("dropped-one.bin") });
+    QCOMPARE(queue->order().size(), 2);
+    QCOMPARE(tabs->count(), tabsBefore);
+    const queue::QueueEntry *one = queue->find(queue->order().last());
+    QCOMPARE(one->origin, queue::Origin::Drop);
+    QCOMPARE(one->options.job.files.size(), 1);
+    QVERIFY(!one->options.job.overwriteNzb);
+
+    // Several: asked, and as answered.
+    QString answer;
+    QStringList asked;
+    std::function<void()> whileAsked;
+    QTimer modal;
+    connect(&modal, &QTimer::timeout, window, [&] {
+        auto *box = qobject_cast<QMessageBox *>(QApplication::activeModalWidget());
+        if (!box)
+            return;
+        asked << box->text();
+        const auto shots = qEnvironmentVariable("NGPOST_TEST_SCREENSHOT_DIR");
+        if (asked.size() == 1 && !shots.isEmpty() && QDir().mkpath(shots))
+            box->grab().save(shots + "/queue-drop-question.png");
+        if (whileAsked)
+            std::exchange(whileAsked, nullptr)();
+        for (QAbstractButton *button : box->buttons())
+            if (button->text() == answer
+                || (answer.isEmpty() && box->buttonRole(button) == QMessageBox::RejectRole))
+                return button->click();
+    });
+    modal.start(5);
+    answer = "One post per item";
+    emit panel->addFilesRequested({ make("dropped-a.bin"), make("dropped-b.bin") });
+    QCOMPARE(asked.size(), 1);
+    QCOMPARE(queue->order().size(), 4);
+    answer = "One post with all";
+    emit panel->addFilesRequested({ make("dropped-c.bin"), make("dropped-d.bin") });
+    QCOMPARE(queue->order().size(), 5);
+    QCOMPARE(queue->find(queue->order().last())->options.job.files.size(), 2);
+    answer.clear(); // Cancel
+    emit panel->addFilesRequested({ make("dropped-e.bin"), make("dropped-f.bin") });
+    QCOMPARE(asked.size(), 3);
+    QCOMPARE(queue->order().size(), 5);
+
+    // A file replaced while asked is another one: refused, the other added.
+    const QString kept = make("dropped-kept.bin");
+    const QString swapped = make("dropped-swapped.bin");
+    answer = "One post per item";
+    whileAsked = [&swapped] {
+        const QFileInfo before(swapped);
+        QFile other(swapped + ".other");
+        if (other.open(QIODevice::WriteOnly)) {
+            other.write(QByteArray(int(before.size()), 'x'));
+            other.flush();
+            other.setFileTime(before.lastModified(), QFileDevice::FileModificationTime);
+            other.close();
+        }
+        QFile::remove(swapped);
+        QFile::rename(swapped + ".other", swapped);
+    };
+    emit panel->addFilesRequested({ kept, swapped });
+    QCOMPARE(queue->order().size(), 6);
+    QVERIFY(log->toPlainText().contains("changed while"));
+
+    // All in one, one of them gone while asked: refused, and that one named (91.1).
+    const QString gone = make("dropped-gone.bin");
+    answer = "One post with all";
+    whileAsked = [&gone] { QFile::remove(gone); };
+    emit panel->addFilesRequested({ make("dropped-stays.bin"), gone });
+    QCOMPARE(queue->order().size(), 6);
+    QVERIFY(log->toPlainText().contains(gone + " is no longer there"));
+    modal.stop();
+
+    // A folder, without compression by default: refused, and said.
+    QVERIFY(QDir().mkpath(root + "/dropped-folder"));
+    make("dropped-folder/inside.bin");
+    emit panel->addFilesRequested({ root + "/dropped-folder" });
+    QCOMPARE(queue->order().size(), 6);
+    QVERIFY(log->toPlainText().contains("without using compression"));
+
+    // "Add files…": its picker, then the same as a drop (90.4).
+    const QString picked = make("dropped-picked.bin");
+    QTimer picker;
+    connect(&picker, &QTimer::timeout, window, [&picked] {
+        if (auto *dialog = qobject_cast<QFileDialog *>(QApplication::activeModalWidget())) {
+            // Typed in, as selectFile() leaves alone a name field that has the focus.
+            auto *name = dialog->findChild<QLineEdit *>("fileNameEdit");
+            QVERIFY(name);
+            name->setText(picked);
+            static_cast<QDialog *>(dialog)->accept();
+        }
+    });
+    picker.start(5);
+    panel->trigger(QueuePanel::Command::AddFiles);
+    picker.stop();
+    QCOMPARE(queue->order().size(), 7);
+    QCOMPARE(QFileInfo(queue->find(queue->order().last())->options.job.files.value(0)).fileName(),
+             QString("dropped-picked.bin"));
+
+    // Its NZB taken by a file already there: another name, nothing replaced.
+    QFile taken(root + "/dropped-named.nzb");
+    QVERIFY(taken.open(QIODevice::WriteOnly));
+    taken.write("<nzb>someone else's</nzb>");
+    taken.close();
+    emit panel->addFilesRequested({ make("dropped-named.bin") });
+    QCOMPARE(queue->order().size(), 8);
+    QCOMPARE(QFileInfo(queue->find(queue->order().last())->options.job.nzbFilePath).fileName(),
+             QString("dropped-named_1.nzb"));
+    QCOMPARE(tabs->count(), tabsBefore);
+    const auto shots = qEnvironmentVariable("NGPOST_TEST_SCREENSHOT_DIR");
+    if (!shots.isEmpty() && QDir().mkpath(shots)) {
+        window->show();
+        tabs->setCurrentWidget(window->queueTab());
+        QTRY_COMPARE_WITH_TIMEOUT(panel->model()->rowCount(), 8, 5000);
+        QVERIFY(window->grab().save(shots + "/queue-after-drops.png"));
+    }
+}
+
+// Files dropped on the window are read, never taken: a source proposing a move
+// is answered with a copy, a move alone is refused (review 90.1).
+void TestMainWindow::files_dropped_on_the_window_are_copied_never_moved()
+{
+    HomeSandbox sandbox;
+    int argc = 1;
+    QByteArray arg0("tst_MainWindow");
+    char *argv[] = { arg0.data(), nullptr };
+    NgPost ngPost(argc, argv);
+    QString error;
+    auto *window = bootWindow(ngPost, "GROUPS = alt.binaries.test\n", &error);
+    QVERIFY2(window, qPrintable(error));
+    QFile file(sandbox.rootPath() + "/moved.bin");
+    QVERIFY(file.open(QIODevice::WriteOnly));
+    file.write("moved");
+    file.close();
+    QMimeData mime;
+    mime.setUrls({ QUrl::fromLocalFile(file.fileName()) });
+    QDragEnterEvent enter(QPoint(10, 10),
+                          Qt::CopyAction | Qt::MoveAction,
+                          &mime,
+                          Qt::LeftButton,
+                          Qt::ShiftModifier);
+    enter.setDropAction(Qt::MoveAction); // what the source proposes
+    static_cast<QObject *>(window)->event(&enter);
+    QVERIFY(enter.isAccepted());
+    QCOMPARE(enter.dropAction(), Qt::CopyAction);
+    QDropEvent drop(QPointF(10, 10),
+                    Qt::CopyAction | Qt::MoveAction,
+                    &mime,
+                    Qt::LeftButton,
+                    Qt::ShiftModifier);
+    drop.setDropAction(Qt::MoveAction);
+    static_cast<QObject *>(window)->event(&drop);
+    QCOMPARE(drop.dropAction(), Qt::CopyAction);
+    QDragEnterEvent moveOnly(QPoint(10, 10), Qt::MoveAction, &mime, Qt::LeftButton, Qt::NoModifier);
+    static_cast<QObject *>(window)->event(&moveOnly);
+    QVERIFY(!moveOnly.isAccepted());
+    // On the History tab, nothing takes them: never confirmed (91.2).
+    window->findChild<QTabWidget *>("postTabWidget")->setCurrentIndex(historyAt());
+    QVERIFY(window->findChild<QTabWidget *>("postTabWidget")
+                ->currentWidget()
+                ->findChild<QTableWidget *>("historyTable"));
+    QDragEnterEvent history(QPoint(10, 10), Qt::CopyAction, &mime, Qt::LeftButton, Qt::NoModifier);
+    static_cast<QObject *>(window)->event(&history);
+    QVERIFY(!history.isAccepted());
+    // The Auto Posting tab takes them, but not while it monitors (92.2).
+    window->findChild<QTabWidget *>("postTabWidget")->setCurrentIndex(autoAt());
+    QVERIFY(qobject_cast<AutoPostWidget *>(
+        window->findChild<QTabWidget *>("postTabWidget")->currentWidget()));
+    auto dragged = [&] {
+        QDragEnterEvent onAuto(QPoint(10, 10), Qt::CopyAction, &mime, Qt::LeftButton, {});
+        static_cast<QObject *>(window)->event(&onAuto);
+        return onAuto.isAccepted();
+    };
+    QVERIFY(dragged());
+    AutoPostWidget *autoTab = window->autoWidget();
+    QVERIFY(QDir().mkpath(sandbox.rootPath() + "/watched"));
+    autoTab->findChild<QLineEdit *>("autoDirEdit")->setText(sandbox.rootPath() + "/watched");
+    autoTab->findChild<QCheckBox *>("compressCB")->setChecked(true);
+    auto *monitor = autoTab->findChild<QPushButton *>("monitorButton");
+    monitor->click();
+    QVERIFY(!autoTab->takesDrops());
+    QVERIFY(!dragged());
+    QDropEvent ignored(QPointF(10, 10), Qt::CopyAction, &mime, Qt::LeftButton, {});
+    static_cast<QObject *>(window)->event(&ignored);
+    QVERIFY(!ignored.isAccepted());
+    monitor->click(); // stopped: nothing posts
+    QVERIFY(dragged());
+}
+
+// Posts an earlier session left, kept "not restored" (QUEUE_RESTORE = never),
+// shown as a lot and taken up again (lot C7b.3): at the end of the session,
+// the queue's pause left as it is, and so written in the history.
+void TestMainWindow::posts_not_restored_come_back_as_a_lot()
+{
+    if (qEnvironmentVariable("NGPOST_QUEUE_ENGINE") != QLatin1String("1"))
+        QSKIP("posts not restored are the queue engine's");
+    HomeSandbox sandbox;
+    ngpost::tests::MockNntpServer mock;
+    QVERIFY(mock.start({ "--slow-mode-ms", "150" }));
+    const auto root = sandbox.rootPath();
+    const QString conf = QString("GROUPS = alt.binaries.test\nthread = 1\nnzbPath = %1\n"
+                                 "POST_DB = %1/history.sqlite\nQUEUE_RESTORE = never\n"
+                                 "[server]\nhost = 127.0.0.1\nport = %2\nssl = false\n"
+                                 "connection = 1\n")
+                             .arg(root)
+                             .arg(mock.port());
+    int argc = 1;
+    QByteArray arg0("tst_MainWindow");
+    char *argv[] = { arg0.data(), nullptr };
+    {
+        QFile file(PathHelper::configFilePath());
+        QVERIFY(file.open(QIODevice::WriteOnly | QIODevice::Text));
+        file.write(conf.toUtf8());
+        file.close();
+        auto earlier = std::make_unique<NgPost>(argc, argv);
+        QVERIFY(earlier->parseDefaultConfig().isEmpty());
+        for (int i = 0; i < 2; ++i) {
+            const QString path = root + QString("/kept-%1.bin").arg(i);
+            QFile source(path);
+            QVERIFY(source.open(QIODevice::WriteOnly));
+            source.write(QByteArray(64000, char('k' + i)));
+            source.close();
+            PostingJobOptions options;
+            options.files = { QFileInfo(path) };
+            options.inputPaths = { path };
+            options.nzbFilePath = root + QString("/kept-%1.nzb").arg(i);
+            options.grpList = { "alt.binaries.test" };
+            options.from = "poster@example.invalid";
+            options.articleSizeBytes = 16384;
+            QVERIFY(earlier->admitPost(options, queue::Origin::Cli).accepted);
+            earlier->postQueue()->setPaused(true);
+        }
+    }
+    NgPost ngPost(argc, argv);
+    QString error;
+    auto *window = bootWindow(ngPost, conf, &error);
+    QVERIFY2(window, qPrintable(error));
+    ngPost.restorePersistedQueueForTest(true);
+    QTRY_VERIFY_WITH_TIMEOUT(window->queuePanel() != nullptr, 10000);
+    queue::PostQueue *queue = ngPost.postQueue();
+    QTRY_COMPARE_WITH_TIMEOUT(queue->order(queue::Domain::Deferred).size(), 2, 5000);
+    QVERIFY(queue->order().isEmpty());
+    queue->setPaused(true); // taken up during a pause, they wait
+    QueuePanel *panel = window->queuePanel();
+    auto *deferred = panel->findChild<QToolButton *>("queueDomain_deferred");
+    QTRY_VERIFY_WITH_TIMEOUT(deferred && deferred->isVisibleTo(panel), 5000);
+    QCOMPARE(deferred->text(), QString("Not restored (2)"));
+    deferred->click();
+    panel->findChild<QPushButton *>("queueRestoreLot")->click();
+    QTRY_COMPARE_WITH_TIMEOUT(queue->order().size(), 2, 5000);
+    QVERIFY(queue->order(queue::Domain::Deferred).isEmpty());
+    QVERIFY(queue->isPaused());
+    // Written so: a later session finds them in its own queue, not apart.
+    const QString name = QUuid::createUuid().toString();
+    int deferredRows = -1;
+    {
+        QSqlDatabase db = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), name);
+        db.setDatabaseName(root + "/history.sqlite");
+        if (db.open()) {
+            QSqlQuery query(db);
+            if (query.exec(QStringLiteral("SELECT COUNT(*) FROM post_queue "
+                                          "WHERE restore_state='deferred'"))
+                && query.next())
+                deferredRows = query.value(0).toInt();
+        }
+    }
+    QSqlDatabase::removeDatabase(name);
+    QCOMPARE(deferredRows, 0);
+    QCOMPARE(mock.receivedArticles().size(), 0); // paused: nothing sent
+}
+
+// Abandoning a lot not restored (lot C7b.3, review 128.6): its post leaves the
+// queue, sends nothing more, and keeps in the history the articles already
+// confirmed, to be taken up again from there.
+void TestMainWindow::an_abandoned_lot_keeps_what_a_resume_needs()
+{
+    if (qEnvironmentVariable("NGPOST_QUEUE_ENGINE") != QLatin1String("1"))
+        QSKIP("posts not restored are the queue engine's");
+    HomeSandbox sandbox;
+    ngpost::tests::MockNntpServer mock;
+    QVERIFY(mock.start({ "--slow-mode-ms", "150" }));
+    const auto root = sandbox.rootPath();
+    const QString conf = QString("GROUPS = alt.binaries.test\nthread = 1\nnzbPath = %1\n"
+                                 "POST_DB = %1/history.sqlite\nQUEUE_RESTORE = never\n"
+                                 "[server]\nhost = 127.0.0.1\nport = %2\nssl = false\n"
+                                 "connection = 1\n")
+                             .arg(root)
+                             .arg(mock.port());
+    const auto count = [&root](const QString &sql) {
+        const QString name = QUuid::createUuid().toString();
+        int value = -1;
+        {
+            QSqlDatabase db = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), name);
+            db.setDatabaseName(root + "/history.sqlite");
+            if (db.open()) {
+                QSqlQuery query(db);
+                if (query.exec(sql) && query.next())
+                    value = query.value(0).toInt();
+            }
+        }
+        QSqlDatabase::removeDatabase(name);
+        return value;
+    };
+    const QString posted = QStringLiteral("SELECT COUNT(*) FROM post_articles "
+                                          "WHERE status='posted'");
+    int argc = 1;
+    QByteArray arg0("tst_MainWindow");
+    char *argv[] = { arg0.data(), nullptr };
+    qint64 postId = 0;
+    int sent = 0;
+    {
+        QFile file(PathHelper::configFilePath());
+        QVERIFY(file.open(QIODevice::WriteOnly | QIODevice::Text));
+        file.write(conf.toUtf8());
+        file.close();
+        auto earlier = std::make_unique<NgPost>(argc, argv);
+        QVERIFY(earlier->parseDefaultConfig().isEmpty());
+        QVERIFY(earlier->ensureHistoryStoreForTest());
+        const QString path = root + "/started.bin";
+        QFile source(path);
+        QVERIFY(source.open(QIODevice::WriteOnly));
+        source.write(QByteArray(2 * 1024 * 1024, 's'));
+        source.close();
+        PostingJobOptions options;
+        options.files = { QFileInfo(path) };
+        options.inputPaths = { path };
+        options.nzbFilePath = root + "/started.nzb";
+        options.grpList = { "alt.binaries.test" };
+        options.from = "poster@example.invalid";
+        options.articleSizeBytes = 16384;
+        const NgPost::QueueAdmission admission = earlier->admitPost(options, queue::Origin::Cli);
+        QVERIFY(admission.accepted);
+        postId = admission.postId;
+        QTRY_VERIFY_WITH_TIMEOUT(mock.receivedArticles().size() > 5, 20000);
+        QSignalSpy closed(earlier.get(), &NgPost::queueClosed);
+        earlier->closeQueueKeeping(); // the next session finds it started
+        QTRY_COMPARE_WITH_TIMEOUT(closed.count(), 1, 20000);
+        QVERIFY(closed.at(0).at(0).toBool());
+        QTest::qWait(500); // what was on its way has landed
+        sent = static_cast<int>(mock.receivedArticles().size());
+    }
+    const int confirmed = count(posted);
+    QVERIFY2(confirmed > 0, qPrintable(QString::number(confirmed)));
+    NgPost ngPost(argc, argv);
+    QString error;
+    auto *window = bootWindow(ngPost, conf, &error);
+    QVERIFY2(window, qPrintable(error));
+    ngPost.restorePersistedQueueForTest(true);
+    QTRY_VERIFY_WITH_TIMEOUT(window->queuePanel() != nullptr, 10000);
+    queue::PostQueue *queue = ngPost.postQueue();
+    QTRY_COMPARE_WITH_TIMEOUT(queue->order(queue::Domain::Deferred),
+                              (QList<qint64>{ postId }),
+                              5000);
+    QueuePanel *panel = window->queuePanel();
+    auto *deferred = panel->findChild<QToolButton *>("queueDomain_deferred");
+    QTRY_VERIFY_WITH_TIMEOUT(deferred && deferred->isVisibleTo(panel), 5000);
+    deferred->click();
+    // The history read before the abandon, the post not to resume there: the
+    // worker answers in turn, the read asked at start-up first.
+    QString before;
+    const auto earlierCandidates = ngPost.historyService()->resumeCandidates(&before);
+    QVERIFY2(before.isEmpty(), qPrintable(before));
+    QTest::qWait(200); // its answer delivered
+    const auto resumeShows = [window, postId] {
+        const QTableWidget *table = window->resumeTableForTest();
+        for (int row = 0; row < table->rowCount(); ++row)
+            if (table->item(row, 0) && table->item(row, 0)->data(Qt::UserRole) == postId)
+                return true;
+        return false;
+    };
+    QVERIFY(!resumeShows());
+    QVERIFY(std::none_of(earlierCandidates.cbegin(),
+                         earlierCandidates.cend(),
+                         [postId](const auto &post) { return post.id == postId; }));
+    auto *tabs = window->findChild<QTabWidget *>(QStringLiteral("postTabWidget"));
+    tabs->setCurrentIndex(quickAt()); // away from the history
+    QTimer answer;
+    connect(&answer, &QTimer::timeout, this, [] {
+        if (auto *box = qobject_cast<QMessageBox *>(QApplication::activeModalWidget()))
+            box->button(QMessageBox::Yes)->click();
+    });
+    answer.start(5);
+    panel->findChild<QPushButton *>("queueAbandonLot")->click();
+    answer.stop();
+    QTRY_VERIFY_WITH_TIMEOUT(queue->order(queue::Domain::Deferred).isEmpty(), 5000);
+    QVERIFY(!queue->find(postId));
+    QCOMPARE(count(QStringLiteral("SELECT COUNT(*) FROM post_queue")), 0);
+    QCOMPARE(count(QStringLiteral("SELECT COUNT(*) FROM posts WHERE id=%1").arg(postId)), 1);
+    QCOMPARE(count(posted), confirmed); // the articles confirmed are kept
+    QString why;
+    const auto candidates = ngPost.historyService()->resumeCandidates(&why);
+    QVERIFY2(why.isEmpty(), qPrintable(why));
+    QVERIFY(std::any_of(candidates.cbegin(), candidates.cend(), [postId](const auto &post) {
+        return post.id == postId;
+    })); // taken up again from the history
+    tabs->setCurrentIndex(historyAt()); // shown there as soon as opened, without Refresh (129.2)
+    QTRY_VERIFY_WITH_TIMEOUT(resumeShows(), 5000);
+    QTest::qWait(500);
+    QCOMPARE(static_cast<int>(mock.receivedArticles().size()), sent); // nothing more sent
+}
+
+// The resume actions act on the posts selected when asked (review 130.1): a
+// history read rebuilding the table during the question changes nothing.
+void TestMainWindow::resume_actions_act_on_the_posts_asked_about()
+{
+    HomeSandbox sandbox;
+    const auto root = sandbox.rootPath();
+    const QString conf = QString("GROUPS = alt.binaries.test\nnzbPath = %1\n"
+                                 "POST_DB = %1/history.sqlite\n"
+                                 "[server]\nhost = 127.0.0.1\nport = 9\nssl = false\n"
+                                 "connection = 1\n")
+                             .arg(root);
+    int argc = 1;
+    QByteArray arg0("tst_MainWindow");
+    char *argv[] = { arg0.data(), nullptr };
+    NgPost ngPost(argc, argv);
+    QString error;
+    auto *window = bootWindow(ngPost, conf, &error);
+    QVERIFY2(window, qPrintable(error));
+    QVERIFY(ngPost.ensureHistoryStoreForTest()); // on POST_DB
+    PostHistoryService *history = ngPost.historyService();
+    QVERIFY(history);
+    // The read asked at start-up answered first: the worker goes in turn.
+    history->listPosts({}, &error);
+    QVERIFY2(error.isEmpty(), qPrintable(error));
+    QTest::qWait(200);
+    qint64 asked = 0;
+    qint64 other = 0;
+    QString why;
+    const QString name = QUuid::createUuid().toString();
+    {
+        QSqlDatabase db = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), name);
+        db.setDatabaseName(root + "/history.sqlite");
+        if (!db.open())
+            why = db.lastError().text();
+        else {
+            QSqlQuery query(db);
+            for (qint64 *id : { &asked, &other }) {
+                if (query.exec(QStringLiteral("INSERT INTO posts(created_at, nzb_name, status) "
+                                              "VALUES(datetime('now'), 'p', 'resumable')")))
+                    *id = query.lastInsertId().toLongLong();
+                else
+                    why = query.lastError().text();
+            }
+        }
+    }
+    QSqlDatabase::removeDatabase(name);
+    QVERIFY2(asked > 0 && other > 0, qPrintable(why));
+    QTableWidget *table = window->resumeTableForTest();
+    const auto showOn = [table](qint64 postId) { // as a history read leaves it
+        const QSignalBlocker quiet(table);
+        table->setRowCount(1);
+        auto *item = new QTableWidgetItem(QString::number(postId));
+        item->setData(Qt::UserRole, postId);
+        table->setItem(0, 0, item);
+        table->selectRow(0);
+    };
+    showOn(asked);
+    bool rebuilt = false;
+    QTimer answer;
+    connect(&answer, &QTimer::timeout, this, [&] {
+        auto *box = qobject_cast<QMessageBox *>(QApplication::activeModalWidget());
+        if (!box)
+            return;
+        answer.stop();
+        showOn(other); // read again while asked: another post on that row
+        rebuilt = true;
+        box->button(QMessageBox::Yes)->click();
+    });
+    answer.start(5);
+    QVERIFY(QMetaObject::invokeMethod(window, "_onResumeDeleteEntries", Qt::DirectConnection));
+    answer.stop();
+    QVERIFY(rebuilt);
+    QList<qint64> left;
+    for (const auto &post : history->listPosts({}, &error))
+        left << post.id;
+    QVERIFY2(error.isEmpty(), qPrintable(error));
+    QVERIFY(!left.contains(asked)); // the post asked about
+    QVERIFY(left.contains(other));  // never the one shown since
+}
+
+// Regenerating an NZB from the history keeps the post it was asked for
+// (review 131.1): a history read during its file dialog changes nothing.
+void TestMainWindow::regenerating_an_nzb_keeps_the_post_asked_about()
+{
+    HomeSandbox sandbox;
+    const auto root = sandbox.rootPath();
+    const QString conf = QString("GROUPS = alt.binaries.test\nnzbPath = %1\n"
+                                 "POST_DB = %1/history.sqlite\n"
+                                 "[server]\nhost = 127.0.0.1\nport = 9\nssl = false\n"
+                                 "connection = 1\n")
+                             .arg(root);
+    int argc = 1;
+    QByteArray arg0("tst_MainWindow");
+    char *argv[] = { arg0.data(), nullptr };
+    NgPost ngPost(argc, argv);
+    QString error;
+    auto *window = bootWindow(ngPost, conf, &error);
+    QVERIFY2(window, qPrintable(error));
+    QVERIFY(ngPost.ensureHistoryStoreForTest()); // on POST_DB
+    // A post of the history everything was posted for.
+    qint64 id = 0;
+    {
+        PostHistoryStore store(root + "/history.sqlite", false);
+        QVERIFY2(store.initialize(&error), qPrintable(error));
+        PostHistoryStore::PostRecord post;
+        post.nzbName = QStringLiteral("asked");
+        post.nzbPath = root + "/asked.nzb";
+        post.from = QStringLiteral("poster@example.invalid");
+        post.groups = { QStringLiteral("alt.binaries.test") };
+        PostHistoryStore::PostInfo info;
+        info.articleSizeBytes = 16384;
+        id = store.createPost(post, info, {}, &error);
+        QVERIFY2(id > 0, qPrintable(error));
+        PostHistoryStore::FileRecord file;
+        file.postId = id;
+        file.ordinal = 1;
+        file.postedName = QStringLiteral("asked.bin");
+        file.sizeBytes = 20000;
+        file.totalArticles = 2;
+        file.groups = post.groups;
+        const qint64 fileId = store.upsertFile(file, &error);
+        QVERIFY2(fileId > 0, qPrintable(error));
+        for (int part = 1; part <= 2; ++part) {
+            PostHistoryStore::ArticleRecord article;
+            article.fileId = fileId;
+            article.part = part;
+            article.pos = (part - 1) * 16384;
+            article.bytes = part == 1 ? 16384 : 20000 - 16384;
+            QVERIFY2(store.upsertArticle(article, &error)
+                         && store.markArticlePosted(fileId,
+                                                    part,
+                                                    QStringLiteral("asked%1@x").arg(part),
+                                                    &error),
+                     qPrintable(error));
+        }
+        QVERIFY2(store.updatePostStatus(id, QStringLiteral("success"), 1, 2, 0, 20000, {}, &error),
+                 qPrintable(error));
+    }
+    QVERIFY(QMetaObject::invokeMethod(window, "_onHistoryRefresh", Qt::DirectConnection));
+    auto *table = window->findChild<QTableWidget *>(QStringLiteral("historyTable"));
+    QVERIFY(table);
+    QTRY_COMPARE_WITH_TIMEOUT(table->rowCount(), 1, 5000);
+    table->setCurrentCell(0, 0); // the post asked about
+    const QString out = root + "/regenerated.nzb";
+    bool reread = false;
+    QString said;
+    QTimer answer;
+    connect(&answer, &QTimer::timeout, window, [&] {
+        QWidget *modal = QApplication::activeModalWidget();
+        if (auto *dialog = qobject_cast<QFileDialog *>(modal)) {
+            table->setRowCount(0); // read again meanwhile: no row selected any more
+            reread = true;
+            // Typed in, as selectFile() leaves alone a name field that has the focus.
+            if (auto *name = dialog->findChild<QLineEdit *>("fileNameEdit"))
+                name->setText(out);
+            static_cast<QDialog *>(dialog)->accept(); // QFileDialog's own, protected there
+        } else if (auto *box = qobject_cast<QMessageBox *>(modal)) {
+            said = box->text();
+            box->accept();
+        }
+    });
+    answer.start(5);
+    QVERIFY(QMetaObject::invokeMethod(window, "_onHistoryRegenNzb", Qt::DirectConnection));
+    answer.stop();
+    QVERIFY(reread);
+    QVERIFY2(said.startsWith(QStringLiteral("NZB written to:")), qPrintable(said));
+    QFile nzb(out);
+    QVERIFY(nzb.open(QIODevice::ReadOnly));
+    const QByteArray written = nzb.readAll();
+    QVERIFY(written.contains("asked1@x") && written.contains("asked2@x"));
+}
+
+// Another instance's queue on the same history (lot C7b.4): offered and shown
+// read only in the queue tab, read again by Refresh, never claimed.
+void TestMainWindow::other_instances_queues_are_shown_read_only()
+{
+    if (qEnvironmentVariable("NGPOST_QUEUE_ENGINE") != QLatin1String("1"))
+        QSKIP("other instances' queues are the queue engine's");
+    HomeSandbox sandbox;
+    const auto root = sandbox.rootPath();
+    const QString conf = QString("GROUPS = alt.binaries.test\nnzbPath = %1\n"
+                                 "POST_DB = %1/history.sqlite\n"
+                                 "[server]\nhost = 127.0.0.1\nport = 9\nssl = false\n"
+                                 "connection = 1\n")
+                             .arg(root);
+    int argc = 1;
+    QByteArray arg0("tst_MainWindow");
+    char *argv[] = { arg0.data(), nullptr };
+    NgPost ngPost(argc, argv);
+    QString error;
+    auto *window = bootWindow(ngPost, conf, &error);
+    QVERIFY2(window, qPrintable(error));
+    ngPost.restorePersistedQueueForTest(true);
+    QTRY_VERIFY_WITH_TIMEOUT(window->queuePanel() != nullptr, 10000);
+    QueuePanel *panel = window->queuePanel();
+    // Another instance, running: its lock held, a post in its own queue.
+    const QString db = root + "/history.sqlite";
+    queue::OwnerLock live(db);
+    QVERIFY(live.acquire());
+    PostHistoryStore theirStore(db, true);
+    theirStore.setOwnerId(live.ownerId());
+    HistoryQueueStore theirAdapter(&theirStore);
+    const QString theirQueue = QStringLiteral("e7e7e7e7-their-queue");
+    queue::PostQueue theirs(&theirAdapter, theirQueue);
+    const qint64 post = theirs
+                            .submit(queuetest::makeOptions(QStringLiteral("theirs")),
+                                    queue::Origin::Auto,
+                                    0)
+                            .postIds.value(0);
+    QVERIFY(post > 0);
+    // Looked at: read, then offered.
+    window->show();
+    auto *tabs = window->findChild<QTabWidget *>(QStringLiteral("postTabWidget"));
+    tabs->setCurrentIndex(quickAt());
+    tabs->setCurrentWidget(window->queueTab());
+    auto *other = panel->findChild<QToolButton *>(QStringLiteral("queueDomain_foreign"));
+    QTRY_VERIFY_WITH_TIMEOUT(other->isVisibleTo(panel), 5000);
+    QCOMPARE(other->text(), QString("Other instances (1)"));
+    other->click();
+    auto *tree = panel->findChild<QTreeWidget *>(QStringLiteral("queueForeignTree"));
+    QVERIFY(tree && tree->isVisible());
+    QCOMPARE(tree->topLevelItemCount(), 1);
+    QVERIFY2(tree->topLevelItem(0)->text(0).startsWith(QString("Instance e7e7e7e7, running")),
+             qPrintable(tree->topLevelItem(0)->text(0)));
+    QCOMPARE(tree->topLevelItem(0)->child(0)->data(0, Qt::UserRole).toLongLong(), post);
+    // Never claimed: in no list of this session, its owner and queue as they were.
+    QVERIFY(!ngPost.postQueue()->find(post));
+    const auto stored = [&root, post](const QString &column) {
+        const QString name = QUuid::createUuid().toString();
+        QString value;
+        {
+            QSqlDatabase base = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), name);
+            base.setDatabaseName(root + "/history.sqlite");
+            if (base.open()) {
+                QSqlQuery query(base);
+                if (query.exec(QStringLiteral("SELECT %1 FROM posts p JOIN post_queue q ON "
+                                              "q.post_id=p.id WHERE p.id=%2")
+                                   .arg(column)
+                                   .arg(post))
+                    && query.next())
+                    value = query.value(0).toString();
+            }
+        }
+        QSqlDatabase::removeDatabase(name);
+        return value;
+    };
+    QCOMPARE(stored(QStringLiteral("p.owner_id")), live.ownerId());
+    QCOMPARE(stored(QStringLiteral("q.queue_id")), theirQueue);
+    // Emptied there: Refresh says so.
+    QVERIFY(theirs.remove({ post }, queue::RemovePolicy::Default, theirs.view()).ok());
+    panel->findChild<QPushButton *>(QStringLiteral("queueForeignRefresh"))->click();
+    QTRY_COMPARE_WITH_TIMEOUT(tree->topLevelItemCount(), 0, 5000);
+}
+
+// Post All while a restored queue is paused (lot C7a.7c, arbitrage 79.6-79.7):
+// one question for all the tabs, each admitted or refused on its own and said
+// in a summary; a stop during the admissions leaves the rest unhandled and the
+// queue not resumed; a single Post asks nothing and says the queue stays paused.
+void TestMainWindow::post_all_with_a_restored_paused_queue_asks_once_data()
+{
+    QTest::addColumn<QString>("answer");
+    QTest::newRow("resume") << "Resume and post all";
+    QTest::newRow("keep") << "Queue them, keeping the pause";
+    QTest::newRow("cancel") << QString();
+    // Every post stopped while the first tab asks to overwrite its NZB, or
+    // while the question for all of them is open (review 94).
+    QTest::newRow("stopped") << "Resume and post all";
+    QTest::newRow("stopped-asked") << "Resume and post all";
+    // A stop that cannot be written leaves the queue paused: still not resumed.
+    QTest::newRow("stop-refused") << "Resume and post all";
+}
+
+void TestMainWindow::post_all_with_a_restored_paused_queue_asks_once()
+{
+    if (qEnvironmentVariable("NGPOST_QUEUE_ENGINE") != QLatin1String("1"))
+        QSKIP("a restored queue is the queue engine's");
+    QFETCH(QString, answer);
+    const QByteArray row(QTest::currentDataTag());
+    HomeSandbox sandbox;
+    ngpost::tests::MockNntpServer mock;
+    QVERIFY(mock.start({ "--slow-mode-ms", "150" }));
+    const auto root = sandbox.rootPath();
+    const QString conf = QString("GROUPS = alt.binaries.test\nthread = 1\nnzbPath = %1\n"
+                                 "POST_DB = %1/history.sqlite\n"
+                                 "[server]\nhost = 127.0.0.1\nport = %2\nssl = false\n"
+                                 "connection = 1\n")
+                             .arg(root)
+                             .arg(mock.port());
+    auto sql = [&root](const QString &statement) {
+        const QString name = QUuid::createUuid().toString();
+        bool ok = false;
+        {
+            QSqlDatabase db = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), name);
+            db.setDatabaseName(root + "/history.sqlite");
+            ok = db.open() && QSqlQuery(db).exec(statement); // open before the query (97.1)
+        }
+        QSqlDatabase::removeDatabase(name);
+        return ok;
+    };
+    auto make = [&root](const QString &name) {
+        QFile file(root + "/" + name);
+        if (file.open(QIODevice::WriteOnly))
+            file.write(QByteArray(32000, 'p'));
+        return file.fileName();
+    };
+    int argc = 1;
+    QByteArray arg0("tst_MainWindow");
+    char *argv[] = { arg0.data(), nullptr };
+    {
+        // An earlier session left one post queued, paused before it started.
+        QFile file(PathHelper::configFilePath());
+        QVERIFY(file.open(QIODevice::WriteOnly | QIODevice::Text));
+        file.write(conf.toUtf8());
+        file.close();
+        auto earlier = std::make_unique<NgPost>(argc, argv);
+        QVERIFY(earlier->parseDefaultConfig().isEmpty());
+        PostingJobOptions options;
+        options.files = { QFileInfo(make("restored.bin")) };
+        options.inputPaths = { options.files.first().absoluteFilePath() };
+        options.nzbFilePath = root + "/restored.nzb";
+        options.grpList = { "alt.binaries.test" };
+        options.from = "poster@example.invalid";
+        options.articleSizeBytes = 16384;
+        QVERIFY(earlier->admitPost(options, queue::Origin::Cli).accepted);
+        earlier->postQueue()->setPaused(true);
+    }
+    NgPost ngPost(argc, argv);
+    QString error;
+    auto *window = bootWindow(ngPost, conf, &error);
+    QVERIFY2(window, qPrintable(error));
+    ngPost.restorePersistedQueueForTest(true);
+    QTRY_VERIFY_WITH_TIMEOUT(window->queuePanel() != nullptr, 10000);
+    QVERIFY(ngPost.queuePausedByRestoration());
+    queue::PostQueue *queue = ngPost.postQueue();
+    QCOMPARE(queue->order().size(), 1);
+    auto *log = window->findChild<QTextBrowser *>("logBrowser");
+
+    // Two posts ready, and a folder without compression, refused.
+    QPointer<PostingWidget> first = window->addNewQuickTab();
+    first->addPath(make("all-a.bin"), 0);
+    QPointer<PostingWidget> second = window->addNewQuickTab();
+    second->addPath(make("all-b.bin"), 0);
+    QVERIFY(QDir().mkpath(root + "/all-folder"));
+    make("all-folder/inside.bin");
+    QPointer<PostingWidget> folder = window->addNewQuickTab();
+    folder->findChild<QCheckBox *>("compressCB")->setChecked(false);
+    folder->addPath(root + "/all-folder", 0, true);
+    if (row == "stopped") { // the first tab asks to overwrite its NZB
+        QFile taken(root + "/all-a.nzb");
+        QVERIFY(taken.open(QIODevice::WriteOnly));
+        taken.write("<nzb/>");
+    }
+    // Already queued from its tab: not Post All's, even back and ready after
+    // the stop removed its post while the question was open (review 95.1).
+    QPointer<PostingWidget> queued;
+    if (row == "stopped-asked") {
+        queued = window->addNewQuickTab();
+        queued->addPath(make("queued.bin"), 0);
+        QVERIFY(queued->postFiles(true).admitted);
+        QVERIFY(!queued->canSubmit());
+    }
+    int asked = 0;
+    bool stopIssued = false;
+    int waited = 0;
+    int overwriteAsked = 0;
+    QString other; // any other question
+    QTimer modal;
+    connect(&modal, &QTimer::timeout, window, [&] {
+        auto *box = qobject_cast<QMessageBox *>(QApplication::activeModalWidget());
+        if (!box)
+            return;
+        if (box->objectName() != QLatin1String("postAllRestoredBox")) {
+            if (row == "stopped" && box->text().contains("already exists")) {
+                ++overwriteAsked;
+                ngPost.cancelAllPostingJobs(); // while it is open
+                return box->button(QMessageBox::Yes)->click();
+            }
+            other = box->text();
+            return box->reject();
+        }
+        if (row == "stopped-asked") { // stopped while it is open, its tab back first
+            if (!std::exchange(stopIssued, true))
+                ngPost.cancelAllPostingJobs();
+            if (!(queued && queued->canSubmit()) && ++waited < 400)
+                return;
+        }
+        if (row == "stop-refused" && !std::exchange(stopIssued, true)) {
+            // The history refuses to take the restored post out (as in
+            // tst_NgPostQueue::aCancelThatCannotBeWrittenStartsNothing).
+            if (!sql("CREATE TRIGGER refuse_removal BEFORE DELETE ON post_queue "
+                     "BEGIN SELECT RAISE(ABORT, 'injected'); END"))
+                other = "trigger not created";
+            ngPost.cancelAllPostingJobs();
+        }
+        ++asked;
+        const auto shots = qEnvironmentVariable("NGPOST_TEST_SCREENSHOT_DIR");
+        if (!shots.isEmpty() && QDir().mkpath(shots))
+            box->grab().save(shots + "/post-all-restored-question.png");
+        for (QAbstractButton *button : box->buttons())
+            if (button->text() == answer
+                || (answer.isEmpty() && box->buttonRole(button) == QMessageBox::RejectRole))
+                return button->click();
+    });
+    modal.start(5);
+    auto *postAll = window->findChild<QPushButton *>("postAllTabsButton");
+    QTRY_VERIFY_WITH_TIMEOUT(postAll->isEnabled(), 5000);
+    const qsizetype before = log->toPlainText().size();
+    postAll->click();
+    QCOMPARE(asked, 1);
+    QVERIFY2(other.isEmpty(), qPrintable(other));
+    const QString said = log->toPlainText().mid(before);
+    QVERIFY(!said.contains("which stays paused")); // each tab leaves it to the summary
+    if (row == "cancel") {
+        QCOMPARE(queue->order().size(), 1); // nothing posted, nothing resumed
+        QVERIFY(ngPost.queuePausedByRestoration());
+        QVERIFY(first->canSubmit() && second->canSubmit());
+        modal.stop();
+        return;
+    }
+    if (row.startsWith("stop")) {
+        // Nothing admitted after the stop, nothing resumed by Post All.
+        QCOMPARE(overwriteAsked, row == "stopped" ? 1 : 0);
+        QVERIFY2(said.contains("Post all tabs: 0 added to the queue, 0 refused, 3 not handled"),
+                 qPrintable(said));
+        QVERIFY(said.contains("every post was stopped"));
+        for (qint64 id : queue->order())
+            QVERIFY(!queue->find(id)->options.job.nzbFilePath.contains("/all-"));
+        QVERIFY(first->canSubmit() && second->canSubmit());
+        if (queued)
+            QVERIFY(queued->canSubmit()); // back, ready, and left alone
+        if (row == "stop-refused") {
+            // The restored post still held, the queue still paused (96.1).
+            QCOMPARE(queue->order().size(), 1);
+            QTest::qWait(200); // a resume would have let it start meanwhile
+            QVERIFY(queue->isPaused());
+            QCOMPARE(queue->find(queue->order().first())->lifecycle, queue::Lifecycle::Queued);
+            QVERIFY(sql("DROP TRIGGER refuse_removal"));
+        }
+        modal.stop();
+        return;
+    }
+    QVERIFY2(said.contains("Post all tabs: 2 added to the queue, 1 refused, 0 not handled"),
+             qPrintable(said));
+    QVERIFY(said.contains(QString("Not added to the queue (%1 #%2): You can't post folders")
+                              .arg(NgPost::quickJobName())
+                              .arg(folder->displayNumber())));
+    QCOMPARE(queue->order().size(), 3);
+    if (row == "resume") {
+        QVERIFY(!ngPost.queuePausedByRestoration());
+        QVERIFY(!queue->isPaused());
+        modal.stop();
+        queue->setPaused(true); // nothing more is sent before the end
+        return;
+    }
+    QVERIFY(ngPost.queuePausedByRestoration());
+    QVERIFY(said.contains("The queue stays paused"));
+    // Still paused: a single Post asks nothing, and says so.
+    QPointer<PostingWidget> single = window->addNewQuickTab();
+    single->addPath(make("single.bin"), 0);
+    single->findChild<QPushButton *>("postButton")->click();
+    modal.stop();
+    QCOMPARE(asked, 1);
+    QCOMPARE(queue->order().size(), 4);
+    QVERIFY(log->toPlainText().contains("Added to the queue, which stays paused"));
+    const auto shots = qEnvironmentVariable("NGPOST_TEST_SCREENSHOT_DIR");
+    if (!shots.isEmpty() && QDir().mkpath(shots)) {
+        window->resize(1100, 760);
+        window->show();
+        window->findChild<QTabWidget *>("postTabWidget")->setCurrentWidget(window->queueTab());
+        QTest::qWait(200);
+        QVERIFY(window->grab().save(shots + "/post-all-restored-after.png"));
+    }
+}
+
+// A tab closed while its post information is open (its post ended, Auto
+// Close Tabs on) leaves the dialog alone and changes nothing (review 81.3).
+void TestMainWindow::a_tab_closed_while_its_post_info_is_open_is_left_alone()
+{
+    HomeSandbox sandbox;
+    int argc = 1;
+    QByteArray arg0("tst_MainWindow");
+    char *argv[] = { arg0.data(), nullptr };
+    NgPost ngPost(argc, argv);
+    QString error;
+    auto *window = bootWindow(ngPost, "GROUPS = alt.binaries.test\n", &error);
+    QVERIFY2(window, qPrintable(error));
+    QPointer<PostingWidget> post = window->addNewQuickTab();
+    auto *info = post->findChild<QCheckBox *>("postInfoCB");
+    QVERIFY(info);
+    info->setChecked(true);
+    QPushButton *edit = nullptr;
+    for (auto *button : post->findChildren<QPushButton *>())
+        if (button->isEnabled() && button->text().contains("Post information"))
+            edit = button;
+    QVERIFY(edit);
+    bool seen = false;
+    QTimer modal;
+    connect(&modal, &QTimer::timeout, window, [&post, &seen] {
+        auto *dialog = qobject_cast<QDialog *>(QApplication::activeModalWidget());
+        if (!dialog || qobject_cast<QMessageBox *>(dialog))
+            return;
+        seen = true;
+        delete post.data();
+        dialog->accept();
+    });
+    modal.start(5);
+    edit->click();
+    modal.stop();
+    QVERIFY(seen);
+    QVERIFY(post.isNull());
+}
+
+void TestMainWindow::stop_request_closes_a_posting_window_without_asking()
+{
+    HomeSandbox sandbox;
+    ngpost::tests::MockNntpServer mock;
+    QVERIFY(mock.start({ "--slow-mode-ms", "20" }));
+    int argc = 1;
+    QByteArray arg0("tst_MainWindow");
+    char *argv[] = { arg0.data(), nullptr };
+    NgPost ngPost(argc, argv);
+    const auto root = sandbox.rootPath();
+    QString error;
+    auto *window = bootWindow(ngPost,
+                              QString("GROUPS = alt.binaries.test\nthread = 1\nnzbPath = %1\n"
+                                      "[server]\nhost = 127.0.0.1\nport = %2\nssl = false\n"
+                                      "connection = 1\n")
+                                  .arg(root)
+                                  .arg(mock.port()),
+                              &error);
+    QVERIFY2(window, qPrintable(error));
+    window->show();
+    auto *tabs = window->findChild<QTabWidget *>("postTabWidget");
+    auto *post = qobject_cast<PostingWidget *>(tabs->widget(quickAt()));
+    QFile source(root + "/source.bin");
+    QVERIFY(source.open(QIODevice::WriteOnly));
+    QVERIFY(source.resize(8 * 1024 * 1024));
+    source.close();
+    PostingJobOptions options;
+    options.files = { QFileInfo(source) };
+    options.inputPaths = { source.fileName() };
+    options.nzbFilePath = root + "/stopped.nzb";
+    options.grpList = { "alt.binaries.test" };
+    options.from = "poster@example.invalid";
+    options.articleSizeBytes = 4096;
+    // A post of the historical engine, being sent.
+    QPointer<PostingJob> job = new PostingJob(&ngPost, options, post);
+    post->attachResumeJob(job, options.files, true);
+    QVERIFY(ngPost.startPostingJob(job));
+    QTRY_VERIFY_WITH_TIMEOUT(job && job->nbArticlesUploaded() > 0, 15000);
+
+    bool asked = false;
+    QTimer watch;
+    connect(&watch, &QTimer::timeout, window, [&] {
+        for (auto *widget : QApplication::topLevelWidgets())
+            if (auto *box = qobject_cast<QMessageBox *>(widget)) {
+                asked = true;
+                box->done(QMessageBox::No);
+            }
+    });
+    watch.start(5);
+    ngPost.requestGracefulExit(); // what a stop signal does on the event loop
+    QVERIFY(ngPost.isExiting());
+    QVERIFY(window->close()); // what Qt does on quit() and at the end of a session
+    watch.stop();
+    QVERIFY(!asked);
+    QVERIFY(!window->isVisible());
+    QTRY_VERIFY_WITH_TIMEOUT(job.isNull(), 15000); // stopped as a "Yes" would have
+}
+
 void TestMainWindow::shutdown_waits_for_every_post()
 {
     QFETCH(bool, submitAll);
@@ -5500,7 +8396,7 @@ void TestMainWindow::shutdown_waits_for_every_post()
         &error);
     QVERIFY2(window, qPrintable(error));
     auto *tabs = window->findChild<QTabWidget *>("postTabWidget");
-    auto *first = qobject_cast<PostingWidget *>(tabs->widget(2));
+    auto *first = qobject_cast<PostingWidget *>(tabs->widget(quickAt()));
     QList<QPointer<PostingWidget>> posts{ first };
     for (int i = 1; i < 5; ++i)
         posts << window->addNewQuickTab();
@@ -5675,10 +8571,10 @@ void TestMainWindow::shutdown_requires_new_completed_post()
     auto *window = bootWindow(ngPost, shutdownTestConfig(root, mock.port()), &error);
     QVERIFY2(window, qPrintable(error));
     auto *tabs = window->findChild<QTabWidget *>("postTabWidget");
-    auto *defaultPost = qobject_cast<PostingWidget *>(tabs->widget(2));
+    QPointer<PostingWidget> defaultPost = qobject_cast<PostingWidget *>(tabs->widget(quickAt()));
     QPointer<PostingWidget> other = window->addNewQuickTab();
-    auto *completed = startDefault ? defaultPost : other.data();
-    auto *blocker = startDefault ? other.data() : defaultPost;
+    QPointer<PostingWidget> completed = startDefault ? defaultPost : other;
+    QPointer<PostingWidget> blocker = startDefault ? other : defaultPost;
     if (withHistory) {
         QVERIFY(addShutdownTestFile(completed, root + "/old.bin"));
         if (rearm) {
@@ -5686,7 +8582,8 @@ void TestMainWindow::shutdown_requires_new_completed_post()
             QVERIFY(armTestShutdown(window));
         }
         completed->postFiles(true);
-        QTRY_VERIFY_WITH_TIMEOUT(completed->isPostingFinished(), 15000);
+        // The queue engine: a post sent goes with its tab (lot C7a.6).
+        QTRY_VERIFY_WITH_TIMEOUT(completed.isNull() || completed->isPostingFinished(), 15000);
         QCOMPARE(mock.receivedArticles().size(), 1);
         if (rearm) {
             QTRY_VERIFY(window->findChild<QTextBrowser *>("logBrowser")
@@ -5696,9 +8593,12 @@ void TestMainWindow::shutdown_requires_new_completed_post()
         }
     }
     QVERIFY(armTestShutdown(window));
+    // The queue engine put a new draft in the place of a default tab sent.
+    defaultPost = qobject_cast<PostingWidget *>(tabs->widget(quickAt()));
     // Finish-check signals from old tabs must never grant shutdown eligibility.
     defaultPost->findChild<QPushButton *>("clearFilesButton")->click();
-    emit tabs->tabBar()->tabCloseRequested(tabs->indexOf(other));
+    if (other)
+        emit tabs->tabBar()->tabCloseRequested(tabs->indexOf(other));
     QVERIFY(other.isNull());
     QVERIFY(addShutdownTestFile(defaultPost, root + "/temporary.bin"));
     defaultPost->findChild<QPushButton *>("clearFilesButton")->click();
@@ -5737,7 +8637,7 @@ void TestMainWindow::shutdown_waits_during_vpn_confirmation()
     auto *window = bootWindow(ngPost, shutdownTestConfig(root, mock.port()), &error);
     QVERIFY2(window, qPrintable(error));
     auto *tabs = window->findChild<QTabWidget *>("postTabWidget");
-    auto *first = qobject_cast<PostingWidget *>(tabs->widget(2));
+    auto *first = qobject_cast<PostingWidget *>(tabs->widget(quickAt()));
     auto *last = window->addNewQuickTab();
     QVERIFY(addShutdownTestFile(first, root + "/first.bin"));
     QVERIFY(addShutdownTestFile(last, root + "/last.bin"));
@@ -5804,7 +8704,7 @@ void TestMainWindow::shutdown_waits_for_posts_added_after_completion()
     auto *window = bootWindow(ngPost, shutdownTestConfig(root, mock.port()), &error);
     QVERIFY2(window, qPrintable(error));
     auto *tabs = window->findChild<QTabWidget *>("postTabWidget");
-    auto *first = qobject_cast<PostingWidget *>(tabs->widget(2));
+    auto *first = qobject_cast<PostingWidget *>(tabs->widget(quickAt()));
     auto *second = window->addNewQuickTab();
     QVERIFY(addShutdownTestFile(first, root + "/first.bin"));
     QVERIFY(addShutdownTestFile(second, root + "/second.bin"));
@@ -5850,11 +8750,19 @@ void TestMainWindow::shutdown_requires_an_actual_transfer()
         &error);
     QVERIFY2(window, qPrintable(error));
     auto *post = qobject_cast<PostingWidget *>(
-        window->findChild<QTabWidget *>("postTabWidget")->widget(2));
+        window->findChild<QTabWidget *>("postTabWidget")->widget(quickAt()));
     QVERIFY(addShutdownTestFile(post, root + "/failed.bin"));
     QVERIFY(armTestShutdown(window));
     post->findChild<QCheckBox *>("compressCB")->setChecked(true);
     post->postFiles(true);
+    if (queueTabs()) {
+        // The queue engine keeps it blocked (lot F5); taken out, it is over.
+        queue::PostQueue *queue = nullptr;
+        QTRY_VERIFY_WITH_TIMEOUT((queue = ngPost.postQueue()) && queue->order().size() == 1
+                                     && queue->find(queue->order().first())->blocked.isBlocked(),
+                                 15000);
+        QVERIFY(queue->remove(queue->order(), queue::RemovePolicy::Default, queue->view()).ok());
+    }
     QTRY_VERIFY_WITH_TIMEOUT(post->isPostingFinished(), 15000);
     QCOMPARE(mock.receivedArticles().size(), 0);
     post->findChild<QPushButton *>("clearFilesButton")->click();
@@ -5903,7 +8811,7 @@ void TestMainWindow::shutdown_handles_terminal_connection_loss()
                               &error);
     QVERIFY2(window, qPrintable(error));
     auto *tabs = window->findChild<QTabWidget *>("postTabWidget");
-    auto *prepared = qobject_cast<PostingWidget *>(tabs->widget(2));
+    auto *prepared = qobject_cast<PostingWidget *>(tabs->widget(quickAt()));
     if (preparedPost)
         QVERIFY(addShutdownTestFile(prepared, root + "/later.bin"));
     QFile file(root + "/large.bin");
@@ -6041,7 +8949,7 @@ void TestMainWindow::shutdown_ignores_requested_cancellation()
     auto *window = bootWindow(ngPost, shutdownTestConfig(root, mock.port()), &error);
     QVERIFY2(window, qPrintable(error));
     auto *tabs = window->findChild<QTabWidget *>("postTabWidget");
-    auto *post = qobject_cast<PostingWidget *>(tabs->widget(2));
+    auto *post = qobject_cast<PostingWidget *>(tabs->widget(quickAt()));
     QFile source(root + "/source.bin");
     QVERIFY(source.open(QIODevice::WriteOnly));
     QVERIFY(source.resize(stopAction.endsWith("completion") ? 4096 : 8 * 1024 * 1024));
@@ -6202,7 +9110,7 @@ void TestMainWindow::shutdown_waits_during_input_dialogs()
     auto *window = bootWindow(ngPost, shutdownTestConfig(root, mock.port()), &error);
     QVERIFY2(window, qPrintable(error));
     auto *tabs = window->findChild<QTabWidget *>("postTabWidget");
-    auto *first = qobject_cast<PostingWidget *>(tabs->widget(2));
+    auto *first = qobject_cast<PostingWidget *>(tabs->widget(quickAt()));
     auto *empty = window->addNewQuickTab();
     QVERIFY(addShutdownTestFile(first, root + "/first.bin"));
     QVERIFY(QDir().mkpath(root + "/input"));
@@ -6318,7 +9226,7 @@ void TestMainWindow::shutdown_waits_during_post_all_overwrite()
     auto *window = bootWindow(ngPost, shutdownTestConfig(root, mock.port()), &error);
     QVERIFY2(window, qPrintable(error));
     auto *tabs = window->findChild<QTabWidget *>("postTabWidget");
-    auto *running = qobject_cast<PostingWidget *>(tabs->widget(2));
+    auto *running = qobject_cast<PostingWidget *>(tabs->widget(quickAt()));
     auto *prepared = window->addNewQuickTab();
     QVERIFY(addShutdownTestFile(running, root + "/running.bin"));
     QVERIFY(addShutdownTestFile(prepared, root + "/prepared.bin"));
@@ -6385,7 +9293,7 @@ void TestMainWindow::shutdown_rechecks_are_coalesced_and_only_when_armed()
     auto *window = bootWindow(ngPost, shutdownTestConfig(root, mock.port()), &error);
     QVERIFY2(window, qPrintable(error));
     auto *post = qobject_cast<PostingWidget *>(
-        window->findChild<QTabWidget *>("postTabWidget")->widget(2));
+        window->findChild<QTabWidget *>("postTabWidget")->widget(quickAt()));
     const auto addBurst = [&](const QString &prefix) {
         for (int i = 0; i < 50; ++i)
             if (!addShutdownTestFile(post, root + QString("/%1-%2.bin").arg(prefix).arg(i)))
@@ -6458,7 +9366,7 @@ void TestMainWindow::global_post_controls_pause_resume_and_cancel()
              PostingControlIcon::icon(PostingControlIcon::Glyph::Stop, dark)
                  .pixmap(stop->iconSize())
                  .toImage());
-    auto *first = qobject_cast<PostingWidget *>(tabs->widget(2));
+    auto *first = qobject_cast<PostingWidget *>(tabs->widget(quickAt()));
     auto *second = window->addNewQuickTab();
     auto *third = window->addNewQuickTab();
     auto *empty = window->addNewQuickTab();
@@ -6476,11 +9384,15 @@ void TestMainWindow::global_post_controls_pause_resume_and_cancel()
     all->click();
     QVERIFY(pause->isEnabled());
     QVERIFY(stop->isEnabled());
-    QCOMPARE(tabs->tabBar()->tabTextColor(2),
-             dark ? QColor(0x4c, 0xff, 0x4c) : QColor(Qt::darkGreen));
-    const auto textIsRendered = [tabs](QColor color) {
+    for (auto *post : posts)
+        QVERIFY(openQueuedTab(window, post)); // the queue engine: their tabs left the bar
+    tabs->setCurrentWidget(first);            // in sight in a fuller bar
+    // The queue engine starts the transfer at the next turn of the event loop.
+    QTRY_COMPARE(tabs->tabBar()->tabTextColor(tabs->indexOf(first)),
+                 dark ? QColor(0x4c, 0xff, 0x4c) : QColor(Qt::darkGreen));
+    const auto textIsRendered = [tabs, first](QColor color) {
         const QImage image = tabs->tabBar()->grab().toImage();
-        const QRect area = tabs->tabBar()->tabRect(2).intersected(image.rect());
+        const QRect area = tabs->tabBar()->tabRect(tabs->indexOf(first)).intersected(image.rect());
         for (int y = area.top(); y <= area.bottom(); ++y)
             for (int x = area.left(); x <= area.right(); ++x)
                 if (image.pixelColor(x, y) == color)
@@ -6521,7 +9433,7 @@ void TestMainWindow::global_post_controls_pause_resume_and_cancel()
     QTRY_VERIFY_WITH_TIMEOUT(!mock.receivedArticles().isEmpty(), 10000);
     pause->click();
     QVERIFY(ngPost.isPaused());
-    stop->click();
+    clickStopAll(stop);
     QVERIFY(!stop->isEnabled());
     QTRY_VERIFY_WITH_TIMEOUT(!ngPost.hasPostingJobs(), 10000);
     QTRY_VERIFY(second->isPostingFinished() && third->isPostingFinished());
@@ -6540,7 +9452,7 @@ void TestMainWindow::global_post_controls_pause_resume_and_cancel()
     empty->findChild<QLineEdit *>("nzbFileEdit")->setText(sandbox.rootPath() + "/again.nzb");
     empty->onPostFiles();
     QVERIFY(pause->isEnabled());
-    stop->click();
+    clickStopAll(stop);
     QTRY_VERIFY_WITH_TIMEOUT(!ngPost.hasPostingJobs() && empty->isPostingFinished(), 10000);
 }
 
@@ -6557,7 +9469,7 @@ void TestMainWindow::global_post_controls_translations()
     auto *window = bootWindow(ngPost, shutdownTestConfig(sandbox.rootPath(), mock.port()), &err);
     QVERIFY2(window, qPrintable(err));
     auto *tabs = window->findChild<QTabWidget *>("postTabWidget");
-    auto *first = qobject_cast<PostingWidget *>(tabs->widget(2));
+    auto *first = qobject_cast<PostingWidget *>(tabs->widget(quickAt()));
     auto *second = window->addNewQuickTab();
     auto *third = window->addNewQuickTab();
     for (auto *post : { first, second }) {
@@ -6619,7 +9531,7 @@ void TestMainWindow::stopped_post_tab_icon()
     auto *window = bootWindow(ngPost, shutdownTestConfig(sandbox.rootPath(), mock.port()), &err);
     QVERIFY2(window, qPrintable(err));
     auto *tabs = window->findChild<QTabWidget *>("postTabWidget");
-    auto *first = qobject_cast<PostingWidget *>(tabs->widget(2));
+    auto *first = qobject_cast<PostingWidget *>(tabs->widget(quickAt()));
     auto *second = withPending ? window->addNewQuickTab() : nullptr;
     for (auto *post : { first, second }) {
         if (!post)
@@ -6634,6 +9546,7 @@ void TestMainWindow::stopped_post_tab_icon()
     }
     QTRY_VERIFY_WITH_TIMEOUT(!mock.receivedArticles().isEmpty(), 10000);
     const auto iconImage = [](const QIcon &icon) { return icon.pixmap(16, 16).toImage(); };
+    QVERIFY(openQueuedTab(window, first)); // the queue engine: its tab left the bar
     const int idx = tabs->indexOf(first);
     QCOMPARE(iconImage(tabs->tabIcon(idx)), iconImage(QIcon(MainWindow::sPostingIcon)));
     first->findChild<QPushButton *>("postButton")->click();
@@ -6663,7 +9576,7 @@ void TestMainWindow::global_cancel_during_confirmation()
     auto *window = bootWindow(ngPost, shutdownTestConfig(sandbox.rootPath(), mock.port()), &error);
     QVERIFY2(window, qPrintable(error));
     auto *tabs = window->findChild<QTabWidget *>("postTabWidget");
-    auto *first = qobject_cast<PostingWidget *>(tabs->widget(2));
+    auto *first = qobject_cast<PostingWidget *>(tabs->widget(quickAt()));
     auto *second = window->addNewQuickTab();
     auto *third = window->addNewQuickTab();
     for (auto *post : { first, second, third })
@@ -6682,7 +9595,7 @@ void TestMainWindow::global_cancel_during_confirmation()
             if (!box || !box->text().contains("already exists"))
                 continue;
             if (!canceled) {
-                window->findChild<QPushButton *>("stopAllTabsButton")->click();
+                clickStopAll(window->findChild<QPushButton *>("stopAllTabsButton"));
                 canceled = true;
             }
             // The global stop has already finished before the user answers Yes.
@@ -6741,7 +9654,7 @@ void TestMainWindow::global_cancel_external_tool()
                               &error);
     QVERIFY2(window, qPrintable(error));
     auto *tabs = window->findChild<QTabWidget *>("postTabWidget");
-    auto *post = qobject_cast<PostingWidget *>(tabs->widget(2));
+    auto *post = qobject_cast<PostingWidget *>(tabs->widget(quickAt()));
     if (prepack) {
         QFile input(sandbox.rootPath() + "/active.bin");
         QVERIFY(input.open(QIODevice::WriteOnly));
@@ -6776,7 +9689,7 @@ void TestMainWindow::global_cancel_external_tool()
     }
     QElapsedTimer elapsed;
     elapsed.start();
-    window->findChild<QPushButton *>("stopAllTabsButton")->click();
+    clickStopAll(window->findChild<QPushButton *>("stopAllTabsButton"));
     int heartbeats = 0;
     QTimer heartbeat;
     connect(&heartbeat, &QTimer::timeout, window, [&] { ++heartbeats; });
@@ -6805,7 +9718,7 @@ void TestMainWindow::canceled_job_never_starts()
     auto *window = bootWindow(ngPost, shutdownTestConfig(sandbox.rootPath(), mock.port()), &error);
     QVERIFY2(window, qPrintable(error));
     auto *tabs = window->findChild<QTabWidget *>("postTabWidget");
-    auto *post = qobject_cast<PostingWidget *>(tabs->widget(2));
+    auto *post = qobject_cast<PostingWidget *>(tabs->widget(quickAt()));
     QVERIFY(addShutdownTestFile(post, sandbox.rootPath() + "/source.bin"));
     PostingJobOptions options;
     options.files = post->previewFiles();
@@ -6819,6 +9732,65 @@ void TestMainWindow::canceled_job_never_starts()
     QCOMPARE(started.count(), 0);
     QVERIFY(!QFile::exists(options.nzbFilePath));
     QCOMPARE(mock.receivedArticles().size(), 0);
+}
+
+void TestMainWindow::auto_post_failing_before_transfer_closes_its_line()
+{
+    HomeSandbox sandbox;
+    ngpost::tests::MockNntpServer mock;
+    QVERIFY(mock.start());
+    int argc = 1;
+    QByteArray arg0("tst_MainWindow");
+    char *argv[] = { arg0.data(), nullptr };
+    NgPost ngPost(argc, argv);
+    const QString root = sandbox.rootPath();
+    QString error;
+    auto *window = bootWindow(
+        ngPost,
+        QString(
+            "TMP_DIR = %1\nRAR_SOURCE = custom\nRAR_PATH = %1/missing-rar\nAUTO_PACK = COMPRESS\n")
+                .arg(root)
+            + shutdownTestConfig(root, mock.port()),
+        &error);
+    QVERIFY2(window, qPrintable(error));
+    QFile incoming(root + "/watched.bin");
+    QVERIFY(incoming.open(QIODevice::WriteOnly));
+    incoming.write(QByteArray(20000, 'w'));
+    incoming.close();
+    const QFileInfo file(incoming.fileName());
+    auto *list = window->autoWidget()->findChild<QListWidget *>("filesList");
+    QVERIFY(list);
+    // What the tab shows while it monitors: its folder first, then the files.
+    list->addItem(QString("Monitoring %1").arg(root));
+    QVERIFY(QMetaObject::invokeMethod(&ngPost,
+                                      "onNewFileToProcess",
+                                      Qt::DirectConnection,
+                                      Q_ARG(QFileInfo, file)));
+    if (queueTabs()) {
+        // The queue engine keeps it, blocked, its line saying why (lot F5),
+        // until it is taken out: then its line closes as before.
+        queue::PostQueue *queue = nullptr;
+        QTRY_VERIFY_WITH_TIMEOUT((queue = ngPost.postQueue()) && queue->order().size() == 1
+                                     && queue->find(queue->order().first())->blocked.code
+                                         == QLatin1String("tool_missing"),
+                                 15000);
+        QTRY_VERIFY_WITH_TIMEOUT(!list->findItems("[Its archiver or PAR2 engine is missing]",
+                                                  Qt::MatchEndsWith)
+                                      .isEmpty(),
+                                 5000);
+        QVERIFY(queue->remove(queue->order(), queue::RemovePolicy::Default, queue->view()).ok());
+    }
+    QTRY_VERIFY_WITH_TIMEOUT(!ngPost.hasPostingJobs(), 15000);
+    QListWidgetItem *line = nullptr;
+    for (int i = 0; i < list->count(); ++i)
+        if (list->item(i)->text().startsWith("- " + file.absoluteFilePath()))
+            line = list->item(i);
+    QVERIFY(line);
+    QTRY_VERIFY2(!line->data(Qt::UserRole).toBool(), // no longer shown as waiting
+                 qPrintable(line->text()));
+    QVERIFY2(line->text().endsWith("[0 err / 0]"), qPrintable(line->text()));
+    QCOMPARE(mock.receivedArticles().size(), 0);
+    QVERIFY(file.exists()); // the source is left as it was
 }
 
 void TestMainWindow::global_pause_holds_pending_and_new_posts_data()
@@ -6849,7 +9821,7 @@ void TestMainWindow::global_pause_holds_pending_and_new_posts()
                               &error);
     QVERIFY2(window, qPrintable(error));
     auto *tabs = window->findChild<QTabWidget *>("postTabWidget");
-    auto *first = qobject_cast<PostingWidget *>(tabs->widget(2));
+    auto *first = qobject_cast<PostingWidget *>(tabs->widget(quickAt()));
     auto *second = window->addNewQuickTab();
     auto *third = window->addNewQuickTab();
     for (auto *post : { first, second, third })
@@ -6870,7 +9842,7 @@ void TestMainWindow::global_pause_holds_pending_and_new_posts()
     QVERIFY(!ngPost.isPosting());
     QVERIFY(pause->isEnabled() && stop->isEnabled());
     if (cancelPending)
-        stop->click();
+        clickStopAll(stop);
     else
         pause->click();
     QTRY_VERIFY_WITH_TIMEOUT(second->isPostingFinished() && third->isPostingFinished(), 10000);
@@ -6914,7 +9886,7 @@ void TestMainWindow::resumed_queue_packs_one_post_at_a_time()
     QVERIFY2(window, qPrintable(error));
     auto *tabs = window->findChild<QTabWidget *>("postTabWidget");
     auto *pause = window->findChild<QPushButton *>("pauseButton");
-    auto *blocker = qobject_cast<PostingWidget *>(tabs->widget(2));
+    auto *blocker = qobject_cast<PostingWidget *>(tabs->widget(quickAt()));
     QVERIFY(addShutdownTestFile(blocker, sandbox.rootPath() + "/blocker.bin"));
     blocker->onPostFiles();
     pause->click();
@@ -6990,7 +9962,7 @@ void TestMainWindow::quick_post_numbers_icons_and_palette()
                  QString("Start Quick Post #%1").arg(post->displayNumber()));
     }
     QCOMPARE(fourth->displayNumber(), 4u);
-    const QImage icon = tabs->tabIcon(2).pixmap(24, 24).toImage();
+    const QImage icon = tabs->tabIcon(quickAt()).pixmap(24, 24).toImage();
     QVERIFY(!icon.isNull());
     bool yellow = false;
     for (int y = 0; y < icon.height(); ++y)
@@ -7008,7 +9980,8 @@ void TestMainWindow::quick_post_numbers_icons_and_palette()
         palette.setColor(QPalette::WindowText, dark ? QColor(Qt::white) : QColor(Qt::black));
         qApp->setPalette(palette);
         QCoreApplication::processEvents();
-        QCOMPARE(tabs->tabBar()->tabTextColor(2), dark ? QColor(Qt::white) : QColor(Qt::black));
+        QCOMPARE(tabs->tabBar()->tabTextColor(quickAt()),
+                 dark ? QColor(Qt::white) : QColor(Qt::black));
     }
 }
 
@@ -7023,11 +9996,11 @@ void TestMainWindow::quick_post_numbering_lifecycle_and_reset()
     auto *window = bootWindow(ngPost, "GROUPS = alt.binaries.test\n", &error);
     QVERIFY2(window, qPrintable(error));
     auto *tabs = window->findChild<QTabWidget *>("postTabWidget");
-    auto *first = qobject_cast<PostingWidget *>(tabs->widget(2));
+    auto *first = qobject_cast<PostingWidget *>(tabs->widget(quickAt()));
     QVERIFY(first);
     QCOMPARE(first->jobNumber(), 1u);
     QCOMPARE(first->displayNumber(), 1u);
-    QVERIFY(tabs->tabText(2).endsWith("#1"));
+    QVERIFY(tabs->tabText(quickAt()).endsWith("#1"));
 
     // 1. Sequential additions when idle
     auto *second = window->addNewQuickTab();
@@ -7065,7 +10038,7 @@ void TestMainWindow::quick_post_numbering_lifecycle_and_reset()
     window->closeTab(third);
     window->closeTab(fourth);
     window->closeTab(sixth);
-    QCOMPARE(window->findChild<QTabWidget *>("postTabWidget")->count(), 3);
+    QCOMPARE(window->findChild<QTabWidget *>("postTabWidget")->count(), 3 + queueTabs());
 
     // Adding a tab while the queue is running must NOT go backwards or reset to 2
     auto *seventh = window->addNewQuickTab();
@@ -7082,7 +10055,7 @@ void TestMainWindow::quick_post_numbering_lifecycle_and_reset()
     // 6. Close all extra tabs now that everything is idle: reset occurs
     window->closeTab(seventh);
     window->closeTab(eighth);
-    QCOMPARE(window->findChild<QTabWidget *>("postTabWidget")->count(), 3);
+    QCOMPARE(window->findChild<QTabWidget *>("postTabWidget")->count(), 3 + queueTabs());
 
     // Now tout est terminé ET fermé: next tab resets cleanly to #2
     auto *resetTab = window->addNewQuickTab();
@@ -7121,7 +10094,7 @@ void TestMainWindow::quick_post_numbering_with_backend_queue()
     auto *extra = window->addNewQuickTab();
     QCOMPARE(extra->jobNumber(), 2u);
     auto *first = qobject_cast<PostingWidget *>(
-        window->findChild<QTabWidget *>("postTabWidget")->widget(2));
+        window->findChild<QTabWidget *>("postTabWidget")->widget(quickAt()));
     QVERIFY(addShutdownTestFile(first, sandbox.rootPath() + "/source.bin"));
     PostingJobOptions options;
     options.files = first->previewFiles();
@@ -7165,7 +10138,7 @@ void TestMainWindow::quick_post_numbering_from_new_and_auto_tabs()
     auto *add = window->findChild<QToolButton *>("newQuickTabButton");
     QVERIFY(add);
     add->click();
-    auto *second = qobject_cast<PostingWidget *>(tabs->widget(3));
+    auto *second = qobject_cast<PostingWidget *>(tabs->widget(quickAt() + 1));
     QVERIFY(second);
     QCOMPARE(second->jobNumber(), 2u);
     QCOMPARE(tabs->currentWidget(), second);
@@ -7183,16 +10156,17 @@ void TestMainWindow::quick_post_numbering_from_new_and_auto_tabs()
         files->addItem(file.fileName());
     }
     QVERIFY(QMetaObject::invokeMethod(automatic, "onGenQuickPosts"));
-    QCOMPARE(tabs->count(), 6);
-    for (int index = 4; index <= 5; ++index) {
+    QCOMPARE(tabs->count(), 6 + queueTabs());
+    for (int index = quickAt() + 2; index <= quickAt() + 3; ++index) {
         auto *post = qobject_cast<PostingWidget *>(tabs->widget(index));
         QVERIFY(post);
-        QCOMPARE(post->jobNumber(), uint(index - 1));
+        QCOMPARE(post->jobNumber(), uint(index - quickAt() + 1));
         QCOMPARE(post->previewFiles().size(), 1);
         QVERIFY(tabs->tabText(index).endsWith(QString("#%1").arg(post->jobNumber())));
     }
     // The UI close path also preserves the high-water mark.
-    QVERIFY(QMetaObject::invokeMethod(tabs->tabBar(), "tabCloseRequested", Q_ARG(int, 5)));
+    QVERIFY(
+        QMetaObject::invokeMethod(tabs->tabBar(), "tabCloseRequested", Q_ARG(int, quickAt() + 3)));
     QCOMPARE(window->addNewQuickTab()->jobNumber(), 5u);
     QVERIFY(!ngPost.hasPostingJobs());
 }
@@ -7222,7 +10196,7 @@ void TestMainWindow::progress_label_tracks_the_running_post()
     auto *label = window->findChild<QLabel *>("jobLabel");
     QVERIFY(label);
     QCOMPARE(label->text(), QString("<b><u>Post #1</u></b>"));
-    auto *post = qobject_cast<PostingWidget *>(tabs->widget(2));
+    auto *post = qobject_cast<PostingWidget *>(tabs->widget(quickAt()));
     if (number == 3) {
         auto *second = window->addNewQuickTab();
         post = window->addNewQuickTab();
@@ -7259,7 +10233,7 @@ void TestMainWindow::progress_label_tracks_the_running_post()
         QCOMPARE(label->text(), expected);
     }
     // Select History, whose index is unrelated to the running post's number.
-    tabs->setCurrentIndex(0);
+    tabs->setCurrentIndex(historyAt());
     for (const QString &language : ngPost.languages()) {
         ngPost.changeLanguage(language);
         QCoreApplication::processEvents();
@@ -7296,7 +10270,7 @@ void TestMainWindow::global_cancel_preserves_history_and_resume()
     auto *history = ngPost.historyService();
     QVERIFY(history);
     auto *tabs = window->findChild<QTabWidget *>("postTabWidget");
-    auto *first = qobject_cast<PostingWidget *>(tabs->widget(2));
+    auto *first = qobject_cast<PostingWidget *>(tabs->widget(quickAt()));
     auto *queued = window->addNewQuickTab();
     const QString source = sandbox.rootPath() + "/source.bin";
     QFile file(source);
@@ -7405,13 +10379,22 @@ void TestMainWindow::global_cancel_preserves_history_and_resume()
             question->done(QMessageBox::Yes);
     });
     QVERIFY(window->resumePostForTest(activeId));
-    auto *resumed = qobject_cast<PostingWidget *>(tabs->currentWidget());
-    QVERIFY(resumed);
-    QCOMPARE(resumed->jobNumber(), retry->jobNumber() + 1);
-    QVERIFY(
-        tabs->tabText(tabs->indexOf(resumed)).endsWith(QString("#%1").arg(resumed->jobNumber())));
-    // A real retry completes the same historical post and consolidates its NZB.
-    QTRY_VERIFY_WITH_TIMEOUT(resumed->isPostingFinished() && !ngPost.hasPostingJobs(), 15000);
+    if (ngPost.queueEngineEnabled()) {
+        // D12 (lot C7a.6): its tab left the bar for the queue, shown instead.
+        QCOMPARE(tabs->currentWidget(), window->queueTab());
+        PostingWidget *view = ngPost.queueViewOf(activeId);
+        QVERIFY(view && tabs->indexOf(view) < 0);
+        QCOMPARE(view->jobNumber(), retry->jobNumber() + 1);
+        QTRY_VERIFY_WITH_TIMEOUT(!ngPost.hasPostingJobs(), 15000);
+    } else {
+        auto *resumed = qobject_cast<PostingWidget *>(tabs->currentWidget());
+        QVERIFY(resumed);
+        QCOMPARE(resumed->jobNumber(), retry->jobNumber() + 1);
+        QVERIFY(tabs->tabText(tabs->indexOf(resumed))
+                    .endsWith(QString("#%1").arg(resumed->jobNumber())));
+        // A real retry completes the same historical post and consolidates its NZB.
+        QTRY_VERIFY_WITH_TIMEOUT(resumed->isPostingFinished() && !ngPost.hasPostingJobs(), 15000);
+    }
     PostHistoryStore::PostDetails done;
     QVERIFY(history->loadPostDetails(activeId, &done, &error));
     QCOMPARE(done.post.status, QString("success"));
@@ -7484,7 +10467,7 @@ void TestMainWindow::stop_then_post_all_restarts_stopped_tabs()
     auto *stop = window->findChild<QPushButton *>("stopAllTabsButton");
     auto *close = window->findChild<QPushButton *>("closeAllTabsButton");
     QVERIFY(all && stop && close);
-    const QList<PostingWidget *> posts{ qobject_cast<PostingWidget *>(tabs->widget(2)),
+    const QList<PostingWidget *> posts{ qobject_cast<PostingWidget *>(tabs->widget(quickAt())),
                                         window->addNewQuickTab() };
     QList<QFileInfoList> sources;
     for (auto *post : posts) {
@@ -7503,7 +10486,7 @@ void TestMainWindow::stop_then_post_all_restarts_stopped_tabs()
     all->click();
     QVERIFY(!stop->isHidden() && close->isHidden());
     QTRY_VERIFY_WITH_TIMEOUT(!mock.receivedArticles().isEmpty(), 10000);
-    stop->click();
+    clickStopAll(stop);
     QTRY_VERIFY_WITH_TIMEOUT(!ngPost.hasPostingJobs(), 10000);
     QVERIFY(stop->isHidden() && !close->isHidden() && close->isEnabled());
     QVERIFY(all->isEnabled());
@@ -7516,8 +10499,13 @@ void TestMainWindow::stop_then_post_all_restarts_stopped_tabs()
     }
     QVERIFY(ngPost.historyService()->flush(&error));
     QCOMPARE(ngPost.historyService()->listPosts({}, &error).size(), 2);
-    if (compressed) // kept for a resume until the tab posts again
-        QVERIFY(QFileInfo::exists(root + "/restart-1"));
+    if (compressed) { // kept for a resume until the tab posts again
+        // The queue engine prepares in one folder per set (lot C5.8).
+        if (qEnvironmentVariable("NGPOST_QUEUE_ENGINE") == QLatin1String("1"))
+            QVERIFY(!QDir(root).entryList({ QStringLiteral("ngpost-*-g*") }, QDir::Dirs).isEmpty());
+        else
+            QVERIFY(QFileInfo::exists(root + "/restart-1"));
+    }
     QVERIFY(QFileInfo::exists(posts.first()->findChild<QLineEdit *>("nzbFileEdit")->text()));
 
     // The NZB the stop left is the tab's own: posting again asks nothing.
@@ -7552,6 +10540,56 @@ void TestMainWindow::stop_then_post_all_restarts_stopped_tabs()
         QVERIFY(source.first().exists());
 }
 
+void TestMainWindow::queue_engine_posts_a_par2_only_tab()
+{
+    if (qEnvironmentVariable("NGPOST_QUEUE_ENGINE") != QLatin1String("1"))
+        QSKIP("only the queue engine records what a PAR2 alone posts");
+    HomeSandbox sandbox;
+    ngpost::tests::MockNntpServer mock;
+    QVERIFY(mock.start());
+    const QString root = sandbox.rootPath();
+    const QString par2 = root + "/ngpost-recording-par2"
+#ifdef Q_OS_WIN
+        + ".exe"
+#endif
+        ;
+    QVERIFY(QFile::copy(QCoreApplication::applicationFilePath(), par2));
+    int argc = 1;
+    QByteArray arg0("tst_MainWindow");
+    char *argv[] = { arg0.data(), nullptr };
+    NgPost ngPost(argc, argv);
+    QString error;
+    auto *window = bootWindow(ngPost,
+                              QString("GROUPS = alt.binaries.test\nthread = 1\nnzbPath = %1\n"
+                                      "TMP_DIR = %1\nPAR2_TOOL = par2cmdline\nPAR2_PATH = %2\n"
+                                      "[server]\nhost = 127.0.0.1\nport = %3\nssl = false\n"
+                                      "connection = 1\n")
+                                  .arg(root, par2)
+                                  .arg(mock.port()),
+                              &error);
+    QVERIFY2(window, qPrintable(error));
+    auto *tabs = window->findChild<QTabWidget *>("postTabWidget");
+    auto *post = qobject_cast<PostingWidget *>(tabs->widget(quickAt()));
+    QFile source(root + "/parity-only.bin");
+    QVERIFY(source.open(QIODevice::WriteOnly));
+    source.write(QByteArray(64000, 'p'));
+    source.close();
+    post->addPath(source.fileName(), 0);
+    post->findChild<QCheckBox *>("compressCB")->setChecked(false);
+    post->findChild<QCheckBox *>("par2CB")->setChecked(true);
+    post->findChild<QPushButton *>("postButton")->click();
+    QTRY_VERIFY_WITH_TIMEOUT(!ngPost.hasPostingJobs() && !mock.receivedArticles().isEmpty(), 20000);
+    QVERIFY(ngPost.historyService()->flush(&error));
+    const auto history = ngPost.historyService()->listPosts({}, &error);
+    QCOMPARE(history.size(), 1);
+    QCOMPARE(history.first().status, QStringLiteral("success"));
+    // Read from the history: with the queue engine, the tab went with its post.
+    QFile nzb(history.first().nzbPath);
+    QVERIFY(nzb.open(QIODevice::ReadOnly));
+    const QByteArray content = nzb.readAll();
+    QVERIFY2(content.contains("parity-only.bin") && content.contains(".par2"), content.constData());
+}
+
 void TestMainWindow::nzb_path_change_offers_to_move_prepared_tabs_data()
 {
     QTest::addColumn<bool>("accept");
@@ -7575,7 +10613,7 @@ void TestMainWindow::nzb_path_change_offers_to_move_prepared_tabs()
     auto *window = bootWindow(ngPost, shutdownTestConfig(root, mock.port()), &error);
     QVERIFY2(window, qPrintable(error));
     auto *tabs = window->findChild<QTabWidget *>("postTabWidget");
-    const QList<PostingWidget *> posts{ qobject_cast<PostingWidget *>(tabs->widget(2)),
+    const QList<PostingWidget *> posts{ qobject_cast<PostingWidget *>(tabs->widget(quickAt())),
                                         window->addNewQuickTab() };
     auto *blank = window->addNewQuickTab();
     for (auto *post : posts)
@@ -7644,7 +10682,7 @@ void TestMainWindow::close_all_tabs_resets_to_quick_post_one()
     auto *stop = window->findChild<QPushButton *>("stopAllTabsButton");
     auto *close = window->findChild<QPushButton *>("closeAllTabsButton");
     QVERIFY(stop && close);
-    auto *first = qobject_cast<PostingWidget *>(tabs->widget(2));
+    auto *first = qobject_cast<PostingWidget *>(tabs->widget(quickAt()));
     // Nothing to close yet: the cross holds Stop's place, greyed.
     QVERIFY(stop->isHidden() && !close->isHidden() && !close->isEnabled());
     QCOMPARE(close->size(), stop->size());
@@ -7652,13 +10690,16 @@ void TestMainWindow::close_all_tabs_resets_to_quick_post_one()
     QCOMPARE(close->accessibleName(), QString("Close all tabs"));
     QVERIFY(addShutdownTestFile(first, sandbox.rootPath() + "/1.bin"));
     QVERIFY(close->isEnabled());
-    auto *second = window->addNewQuickTab();
+    QPointer<PostingWidget> second = window->addNewQuickTab();
     window->addNewQuickTab();
     QVERIFY(addShutdownTestFile(second, sandbox.rootPath() + "/2.bin"));
     // While a post is in progress, Stop is back and the cross is gone.
     second->onPostFiles();
     QVERIFY(!stop->isHidden() && stop->isEnabled() && close->isHidden());
-    QTRY_VERIFY_WITH_TIMEOUT(!ngPost.hasPostingJobs() && second->isPostingFinished(), 10000);
+    // The queue engine: sent, its tab goes with it (lot C7a.6).
+    QTRY_VERIFY_WITH_TIMEOUT(!ngPost.hasPostingJobs()
+                                 && (second.isNull() || second->isPostingFinished()),
+                             10000);
     QVERIFY(stop->isHidden() && !close->isHidden() && close->isEnabled());
 
     QString asked;
@@ -7678,7 +10719,7 @@ void TestMainWindow::close_all_tabs_resets_to_quick_post_one()
 
     answerWith(QMessageBox::Yes);
     close->click();
-    QCOMPARE(tabs->count(), 3); // History, Auto and Quick Post #1
+    QCOMPARE(tabs->count(), 3 + queueTabs()); // History, Auto and Quick Post #1
     QCOMPARE(tabs->currentWidget(), first);
     QVERIFY(first->isBlank());
     QVERIFY(!close->isEnabled());
@@ -7742,9 +10783,55 @@ void TestMainWindow::auto_posts_can_retry_preparation_failures()
     }
     QVERIFY(QMetaObject::invokeMethod(automatic, "onGenQuickPosts"));
     auto *tabs = window->findChild<QTabWidget *>("postTabWidget");
-    QCOMPARE(tabs->count(), 5);
-    auto *first = qobject_cast<PostingWidget *>(tabs->widget(3));
-    auto *second = qobject_cast<PostingWidget *>(tabs->widget(4));
+    const auto fixTheTool = [&] {
+        if (compress) {
+            CompressionSettingsDialog dialog(&ngPost, window);
+            dialog.findChild<QLineEdit *>("rarEdit")->setText(working);
+            dialog.accept();
+            QCOMPARE(dialog.result(), int(QDialog::Accepted));
+        } else {
+            Par2SettingsDialog dialog(&ngPost, {}, false, false, window);
+            dialog.findChild<QLineEdit *>("par2Path")->setText(working);
+            dialog.accept();
+            QCOMPARE(dialog.result(), int(QDialog::Accepted));
+        }
+    };
+    if (queueTabs()) {
+        // The queue engine keeps a failed preparation in the queue, blocked,
+        // for "Resolve…" (lot F5): tried again unchanged, blocked again; once
+        // the tool is fixed, sent.
+        queue::PostQueue *queue = nullptr;
+        const QString why = missing ? QStringLiteral("tool_missing")
+                                    : QStringLiteral("preparation_failed");
+        const auto allBlocked = [&] {
+            if (!queue || queue->order().size() != 2)
+                return false;
+            for (qint64 id : queue->order())
+                if (queue->find(id)->blocked.code != why)
+                    return false;
+            return true;
+        };
+        QTRY_VERIFY_WITH_TIMEOUT((queue = ngPost.postQueue()) && allBlocked(), 20000);
+        QCOMPARE(mock.receivedArticles().size(), 0);
+        const QList<qint64> ids = queue->order();
+        for (qint64 id : ids)
+            queue->revalidate(id, queue->view());
+        QTRY_VERIFY_WITH_TIMEOUT(allBlocked(), 20000);
+        fixTheTool();
+        for (qint64 id : ids)
+            QVERIFY(queue->revalidate(id, queue->view()).ok());
+        QTRY_VERIFY_WITH_TIMEOUT(queue->order().isEmpty() && !ngPost.hasPostingJobs(), 20000);
+        QVERIFY(!mock.receivedArticles().isEmpty());
+        QVERIFY(ngPost.historyService()->flush(&error));
+        const auto history = ngPost.historyService()->listPosts({}, &error);
+        QCOMPARE(history.size(), 2); // the same two posts, tried again
+        for (const auto &post : history)
+            QCOMPARE(post.status, QStringLiteral("success"));
+        return;
+    }
+    QTRY_COMPARE(tabs->count(), 5);
+    QPointer<PostingWidget> first = qobject_cast<PostingWidget *>(tabs->widget(3));
+    QPointer<PostingWidget> second = qobject_cast<PostingWidget *>(tabs->widget(4));
     QVERIFY(first && second);
     QTRY_VERIFY(!ngPost.hasPostingJobs() && first->isPostingFinished()
                 && second->isPostingFinished());
@@ -7763,26 +10850,19 @@ void TestMainWindow::auto_posts_can_retry_preparation_failures()
     QCOMPARE(first->previewFiles(), sources);
     QCOMPARE(first->findChild<QLineEdit *>("nzbFileEdit")->text(), nzb);
     QCOMPARE(first->findChild<QLineEdit *>("nzbPassEdit")->text(), password);
-    if (compress) {
-        CompressionSettingsDialog dialog(&ngPost, window);
-        dialog.findChild<QLineEdit *>("rarEdit")->setText(working);
-        dialog.accept();
-        QCOMPARE(dialog.result(), int(QDialog::Accepted));
-    } else {
-        Par2SettingsDialog dialog(&ngPost, {}, false, false, window);
-        dialog.findChild<QLineEdit *>("par2Path")->setText(working);
-        dialog.accept();
-        QCOMPARE(dialog.result(), int(QDialog::Accepted));
-    }
+    fixTheTool();
     all->click();
     QVERIFY(stop->isEnabled());
-    QTRY_VERIFY_WITH_TIMEOUT(!ngPost.hasPostingJobs() && first->isPostingFinished()
-                                 && second->isPostingFinished(),
+    // Sent, with the queue engine their tabs go with them.
+    const auto finished = [](const QPointer<PostingWidget> &post) {
+        return queueTabs() ? post.isNull() : post->isPostingFinished();
+    };
+    QTRY_VERIFY_WITH_TIMEOUT(!ngPost.hasPostingJobs() && finished(first) && finished(second),
                              10000);
     QVERIFY(!mock.receivedArticles().isEmpty());
-    QVERIFY(!first->canSubmit() && !second->canSubmit());
+    QVERIFY(queueTabs() || (!first->canSubmit() && !second->canSubmit()));
     QVERIFY(!all->isEnabled() && !stop->isEnabled());
-    QCOMPARE(tabs->count(), 5);
+    QCOMPARE(tabs->count(), queueTabs() ? 4 : 5);
     QVERIFY(ngPost.historyService()->flush(&error));
     const auto history = ngPost.historyService()->listPosts({}, &error);
     QCOMPARE(history.size(), 6);
@@ -7917,16 +10997,16 @@ void TestMainWindow::new_quick_tab_button_stays_visible_and_answers_ctrl_t()
 
     tabs->setCurrentIndex(0);
     add->click();
-    QCOMPARE(tabs->count(), 24);
+    QCOMPARE(tabs->count(), 24 + queueTabs());
     auto *clicked = qobject_cast<PostingWidget *>(tabs->currentWidget());
     QVERIFY(clicked);
-    QCOMPARE(tabs->currentIndex(), tabs->count() - 1);
+    QCOMPARE(tabs->currentIndex(), tabs->count() - 1); // at the end of the bar
     QCOMPARE(clicked->jobNumber(), 22u);
     QTRY_VERIFY(bar->rect().contains(bar->tabRect(bar->currentIndex())));
 
     tabs->setCurrentIndex(0);
     QTest::keySequence(window, ctrlT);
-    QCOMPARE(tabs->count(), 25);
+    QCOMPARE(tabs->count(), 25 + queueTabs());
     auto *typed = qobject_cast<PostingWidget *>(tabs->currentWidget());
     QVERIFY(typed && typed != clicked);
     QCOMPARE(typed->jobNumber(), 23u);
@@ -7945,25 +11025,31 @@ void TestMainWindow::full_tab_bar_shrinks_quick_posts_but_keeps_their_number()
     auto *tabs = window->findChild<QTabWidget *>("postTabWidget");
     QTabBar *bar = tabs->tabBar();
     window->addNewQuickTab();
+    if (queueTabs()) // a count of several digits (design 154)
+        tabs->setTabText(0, QStringLiteral("Queue (1284)"));
     window->resize(1600, 800);
     window->show();
+    tabs->setCurrentIndex(quickAt()); // the same tab in front for both measures
     QCoreApplication::processEvents();
-    const int historyWidth = bar->tabRect(0).width();
-    const int autoWidth = bar->tabRect(1).width();
-    const int quickWidth = bar->tabRect(3).width();
+    const int queueWidth = bar->tabRect(0).width();
+    const int historyWidth = bar->tabRect(historyAt()).width();
+    const int autoWidth = bar->tabRect(autoAt()).width();
+    const int quickWidth = bar->tabRect(quickAt() + 1).width();
 
     for (int i = 0; i < 20; ++i)
         window->addNewQuickTab();
     window->resize(900, 800);
+    tabs->setCurrentIndex(quickAt());
     QCoreApplication::processEvents();
-    QCOMPARE(bar->tabRect(0).width(), historyWidth);
-    QCOMPARE(bar->tabRect(1).width(), autoWidth);
-    QVERIFY(bar->tabRect(3).width() < quickWidth);
+    QCOMPARE(bar->tabRect(0).width(), queueWidth);
+    QCOMPARE(bar->tabRect(historyAt()).width(), historyWidth);
+    QCOMPARE(bar->tabRect(autoAt()).width(), autoWidth);
+    QVERIFY(bar->tabRect(quickAt() + 1).width() < quickWidth);
 
     QFont bold = bar->font();
     bold.setBold(true);
     const QFontMetrics metrics(bold);
-    for (int index = 2; index < tabs->count(); ++index) {
+    for (int index = quickAt(); index < tabs->count(); ++index) {
         const QString text = tabs->tabText(index);
         const QString number = text.mid(text.lastIndexOf('#'));
         const int least = metrics.horizontalAdvance(QChar(0x2026) + number)
@@ -8106,6 +11192,8 @@ void TestMainWindow::tab_scroll_arrows_ctrl_click_run_to_either_end()
     QTest::mouseClick(left, Qt::LeftButton, Qt::ControlModifier);
     QVERIFY(!left->isEnabled());
     QVERIFY(bar->tabRect(0).left() >= 0);
+    if (queueTabs())
+        QCOMPARE(tabs->widget(0), window->queueTab());
     QCOMPARE(tabs->currentIndex(), 12);
 
     // A plain click still scrolls one step at a time.
@@ -8134,7 +11222,7 @@ void TestMainWindow::double_click_on_the_empty_tab_strip_opens_a_tab()
 
     // On a tab: nothing new, and that tab is not closed or changed either.
     QTest::mouseDClick(bar, Qt::LeftButton, {}, bar->tabRect(1).center());
-    QCOMPARE(tabs->count(), 3);
+    QCOMPARE(tabs->count(), 3 + queueTabs());
 
     // Beside the three tabs, before the corner widget: the tab widget itself.
     const QRect strip = bar->geometry();
@@ -8142,7 +11230,7 @@ void TestMainWindow::double_click_on_the_empty_tab_strip_opens_a_tab()
     QVERIFY(empty.x() < tabs->cornerWidget(Qt::TopRightCorner)->geometry().left());
     QCOMPARE(tabs->childAt(empty), nullptr);
     QTest::mouseDClick(tabs, Qt::LeftButton, {}, empty);
-    QCOMPARE(tabs->count(), 4);
+    QCOMPARE(tabs->count(), 4 + queueTabs());
     auto *added = qobject_cast<PostingWidget *>(tabs->currentWidget());
     QVERIFY(added);
     QCOMPARE(added->jobNumber(), 2u);
@@ -8150,7 +11238,7 @@ void TestMainWindow::double_click_on_the_empty_tab_strip_opens_a_tab()
     // Not with the right button, and not below the strip.
     QTest::mouseDClick(tabs, Qt::RightButton, {}, empty);
     QTest::mouseDClick(tabs, Qt::LeftButton, {}, QPoint(empty.x(), strip.bottom() + 3));
-    QCOMPARE(tabs->count(), 4);
+    QCOMPARE(tabs->count(), 4 + queueTabs());
 }
 
 void TestMainWindow::startup_tab_bar_reports_double_clicks_off_its_tabs()
@@ -8248,7 +11336,7 @@ void TestMainWindow::posting_widget_copy_actions_integrate_inside_textboxes()
 
     auto *tabs = window->findChild<QTabWidget *>("postTabWidget");
     QVERIFY(tabs);
-    auto *post = qobject_cast<PostingWidget *>(tabs->widget(2));
+    auto *post = qobject_cast<PostingWidget *>(tabs->widget(quickAt()));
     QVERIFY(post);
 
     auto *compressEdit = post->findChild<QLineEdit *>("compressNameEdit");
@@ -8356,7 +11444,7 @@ void TestMainWindow::pending_clock_icon_adapts_to_dark_mode()
 
     auto *tabs = window->findChild<QTabWidget *>("postTabWidget");
     QVERIFY(tabs);
-    auto *first = qobject_cast<PostingWidget *>(tabs->widget(2));
+    auto *first = qobject_cast<PostingWidget *>(tabs->widget(quickAt()));
     QVERIFY(first);
 
     const auto original = qApp->palette();
@@ -8393,6 +11481,7 @@ void TestMainWindow::pending_clock_icon_adapts_to_dark_mode()
     first->postFiles(true);
     ngPost.pause(); // Hold the queue before the first queued start is processed.
     second->postFiles(true);
+    QVERIFY(openQueuedTab(window, second)); // the queue engine: its tab left the bar
 
     const int secondIdx = tabs->indexOf(second);
     QCOMPARE(second->findChild<QPushButton *>("postButton")->text(),
@@ -8512,7 +11601,7 @@ void TestMainWindow::canceled_job_ignores_queued_file_notifications()
     auto *window = bootWindow(ngPost, shutdownTestConfig(sandbox.rootPath(), mock.port()), &error);
     QVERIFY2(window, qPrintable(error));
     auto *tabs = window->findChild<QTabWidget *>("postTabWidget");
-    auto *post = qobject_cast<PostingWidget *>(tabs->widget(2));
+    auto *post = qobject_cast<PostingWidget *>(tabs->widget(quickAt()));
     QVERIFY(addShutdownTestFile(post, sandbox.rootPath() + "/late.bin"));
     PostingJobOptions options;
     options.files = post->previewFiles();
@@ -8895,7 +11984,7 @@ void TestMainWindow::posting_widget_and_auto_post_auto_scroll_to_active_files()
 
     auto *tabs = window->findChild<QTabWidget *>("postTabWidget");
     QVERIFY(tabs);
-    auto *quick = qobject_cast<PostingWidget *>(tabs->widget(2));
+    auto *quick = qobject_cast<PostingWidget *>(tabs->widget(quickAt()));
     QVERIFY(quick);
     auto *filesList = quick->findChild<QListWidget *>("filesList");
     QVERIFY(filesList);
@@ -8969,7 +12058,7 @@ bool rowCentred(QListWidget *list, int row)
 QListWidget *showQuickPostWithManyFiles(MainWindow *window, PostingWidget **quick)
 {
     auto *tabs = window->findChild<QTabWidget *>("postTabWidget");
-    *quick = tabs ? qobject_cast<PostingWidget *>(tabs->widget(2)) : nullptr;
+    *quick = tabs ? qobject_cast<PostingWidget *>(tabs->widget(quickAt())) : nullptr;
     if (!*quick)
         return nullptr;
     tabs->setCurrentWidget(*quick);
@@ -9109,6 +12198,7 @@ void verifyFilesLocked(MainWindow *window,
                        const QString &extra,
                        bool clearable)
 {
+    QVERIFY(openQueuedTab(window, post)); // the queue engine: its tab left the bar
     window->findChild<QTabWidget *>("postTabWidget")->setCurrentWidget(post);
     auto *list = post->findChild<QListWidget *>("filesList");
     const int rows = list->count();
@@ -9146,7 +12236,7 @@ void TestMainWindow::quick_post_files_are_locked_until_the_post_is_stopped()
     auto *window = bootWindow(ngPost, shutdownTestConfig(sandbox.rootPath(), mock.port()), &err);
     QVERIFY2(window, qPrintable(err));
     auto *tabs = window->findChild<QTabWidget *>("postTabWidget");
-    auto *active = qobject_cast<PostingWidget *>(tabs->widget(2));
+    auto *active = qobject_cast<PostingWidget *>(tabs->widget(quickAt()));
     auto *queued = window->addNewQuickTab();
     const QString extra = sandbox.rootPath() + "/extra.bin";
     QFile extraFile(extra);
@@ -9165,7 +12255,22 @@ void TestMainWindow::quick_post_files_are_locked_until_the_post_is_stopped()
     QTRY_VERIFY_WITH_TIMEOUT(!mock.receivedArticles().isEmpty(), 10000);
     // The job took its list when submitted: queued, running or paused alike.
     verifyFilesLocked(window, active, extra, false);
-    verifyFilesLocked(window, queued, extra, false);
+    if (queueTabs()) {
+        // The queue engine: a post that waits, opened, is edited instead; the
+        // queue knows nothing of it until it is saved (lot C7a.7a).
+        QVERIFY(openQueuedTab(window, queued));
+        QVERIFY(queued->isEditingQueuedPost());
+        QVERIFY(!queued->acceptsFiles()); // never submitted again from here
+        QVERIFY(queued->findChild<QPushButton *>("selectFilesButton")->isEnabled());
+        auto *list = queued->findChild<QListWidget *>("filesList");
+        const int rows = list->count();
+        queued->addPath(extra, rows);
+        QCOMPARE(list->count(), rows + 1);
+        QCOMPARE(ngPost.postQueue()->find(queued->queuedPostId())->options.job.files.size(), rows);
+        queued->discardQueueEdits();
+        QCOMPARE(list->count(), rows);
+    } else
+        verifyFilesLocked(window, queued, extra, false);
     ngPost.pause();
     QVERIFY(ngPost.isPaused());
     verifyFilesLocked(window, active, extra, false);
@@ -9195,6 +12300,8 @@ void TestMainWindow::quick_post_files_are_locked_until_the_post_is_stopped()
 
 void TestMainWindow::quick_post_files_stay_locked_once_posted()
 {
+    if (queueTabs())
+        QSKIP("with the queue engine, a post sent goes with its tab (lot C7a.6)");
     HomeSandbox sandbox;
     ngpost::tests::MockNntpServer mock;
     QVERIFY(mock.start());
@@ -9207,7 +12314,7 @@ void TestMainWindow::quick_post_files_stay_locked_once_posted()
     auto *window = bootWindow(ngPost, shutdownTestConfig(root, mock.port()), &err);
     QVERIFY2(window, qPrintable(err));
     auto *post = qobject_cast<PostingWidget *>(
-        window->findChild<QTabWidget *>("postTabWidget")->widget(2));
+        window->findChild<QTabWidget *>("postTabWidget")->widget(quickAt()));
     QVERIFY(addShutdownTestFile(post, root + "/posted.bin"));
     QFile extra(root + "/extra.bin");
     QVERIFY(extra.open(QIODevice::WriteOnly));
@@ -9274,7 +12381,7 @@ void TestMainWindow::auto_post_list_follows_the_started_job()
     QCOMPARE(bar->value(), startedValue);
 
     // Nothing scrolls while the Auto tab is in the background.
-    tabs->setCurrentIndex(2);
+    tabs->setCurrentIndex(quickAt());
     QVERIFY(!autoList->isVisible());
     autoWidget->updateStartedJob(QStringLiteral("/test/folder_160"));
     QCOMPARE(autoList->item(161)->foreground().color(), window->sPostingColor);
@@ -9328,7 +12435,7 @@ void TestMainWindow::auto_posting_tab_never_changes_new_quick_posts()
                                     &err);
     QVERIFY2(window, qPrintable(err));
     auto *tabs = window->findChild<QTabWidget *>(QStringLiteral("postTabWidget"));
-    auto *quick = qobject_cast<PostingWidget *>(tabs->widget(2));
+    auto *quick = qobject_cast<PostingWidget *>(tabs->widget(quickAt()));
     AutoPostWidget *automatic = window->autoWidget();
     QVERIFY(quick && automatic);
 
@@ -9376,7 +12483,7 @@ void TestMainWindow::quick_post_choices_never_rewrite_the_defaults()
                                     &err);
     QVERIFY2(window, qPrintable(err));
     auto *tabs = window->findChild<QTabWidget *>(QStringLiteral("postTabWidget"));
-    auto *quick = qobject_cast<PostingWidget *>(tabs->widget(2));
+    auto *quick = qobject_cast<PostingWidget *>(tabs->widget(quickAt()));
     QVERIFY(quick);
     tabs->setCurrentWidget(quick);
     quick->findChild<QCheckBox *>(QStringLiteral("compressCB"))->setChecked(false);
@@ -9437,7 +12544,8 @@ void TestMainWindow::auto_posting_settings_survive_a_restart()
         redundancy->setValue(12);
         pass->setCurrentIndex(0);
         // Saved with a Quick Post in front.
-        window->findChild<QTabWidget *>(QStringLiteral("postTabWidget"))->setCurrentIndex(2);
+        window->findChild<QTabWidget *>(QStringLiteral("postTabWidget"))
+            ->setCurrentIndex(quickAt());
         ngPost.saveConfig();
         saved = savedConfiguration();
     }
@@ -9543,7 +12651,7 @@ void TestMainWindow::monitored_posts_use_the_auto_posting_settings()
     // The post in front, with choices of its own, is saved first: that used to
     // write them where a monitored file read its packing.
     auto *tabs = window->findChild<QTabWidget *>(QStringLiteral("postTabWidget"));
-    auto *quick = qobject_cast<PostingWidget *>(tabs->widget(2));
+    auto *quick = qobject_cast<PostingWidget *>(tabs->widget(quickAt()));
     tabs->setCurrentWidget(quick);
     quick->findChild<QSpinBox *>(QStringLiteral("nameLengthSB"))->setValue(12);
     quick->findChild<QCheckBox *>(QStringLiteral("keepRarCB"))->setChecked(false);

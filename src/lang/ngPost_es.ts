@@ -2246,6 +2246,268 @@ Write their NZB file to %2 instead of their current folder?</source>
         <translation>Pestañas pendientes de publicar: %1.
 ¿Escribir su archivo NZB en %2 en lugar de su carpeta actual?</translation>
     </message>
+    <message>
+        <source>Add files to the queue</source>
+        <translation>Añadir ficheros a la cola</translation>
+    </message>
+    <message>
+        <source>Blocked posts: show the queue</source>
+        <translation>Posts bloqueados: mostrar la cola</translation>
+    </message>
+    <message>
+        <source>Queue (%1)</source>
+        <translation>Cola (%1)</translation>
+    </message>
+    <message>
+        <source>Show or fold the queue (Ctrl+Shift+Q)</source>
+        <translation>Mostrar u ocultar la cola (Ctrl+Mayús+Q)</translation>
+    </message>
+    <message>
+        <source>ngPost queue</source>
+        <translation>Cola de ngPost</translation>
+    </message>
+    <message>
+        <source>Saving the queue before closing...</source>
+        <translation>Guardando la cola antes de cerrar...</translation>
+    </message>
+    <message>
+        <source>Queue not saved</source>
+        <translation>Cola no guardada</translation>
+    </message>
+    <message>
+        <source>The queue could not be saved, so ngPost stays open.
+The log tells why; resuming the posts tries again.</source>
+        <translation>No se pudo guardar la cola, así que ngPost sigue abierto.
+El registro indica el motivo; reanudar los envíos lo vuelve a intentar.</translation>
+    </message>
+    <message>
+        <source>&lt;span style=&apos;color:darkblue&apos;&gt;Finalization only&lt;/span&gt;</source>
+        <translation>&lt;span style=&apos;color:darkblue&apos;&gt;Solo finalización&lt;/span&gt;</translation>
+    </message>
+    <message>
+        <source>Blocked post</source>
+        <translation>Publicación bloqueada</translation>
+    </message>
+    <message>
+        <source>%1 is blocked: %2</source>
+        <translation>%1 está bloqueada: %2</translation>
+    </message>
+    <message>
+        <source>Fix the cause, then try again: the post goes back in its place.</source>
+        <translation>Corrija la causa y vuelva a intentarlo: la publicación vuelve a su lugar.</translation>
+    </message>
+    <message>
+        <source>Try again</source>
+        <translation>Reintentar</translation>
+    </message>
+    <message>
+        <source>%1 is still blocked: %2</source>
+        <translation>%1 sigue bloqueada: %2</translation>
+    </message>
+    <message>
+        <source>%1 could not be tried again (%2).</source>
+        <translation>No se pudo reintentar %1 (%2).</translation>
+    </message>
+    <message>
+        <source>Restored posts</source>
+        <translation>Publicaciones restauradas</translation>
+    </message>
+    <message>
+        <source>The restored posts could not be set aside (%1).</source>
+        <translation>No se pudieron apartar las publicaciones restauradas (%1).</translation>
+    </message>
+    <message>
+        <source>Take the %1 restored posts out of the queue?</source>
+        <translation>¿Quitar de la cola las %1 publicaciones restauradas?</translation>
+    </message>
+    <message>
+        <source>Their source files are never touched; what they already sent stays in the history.</source>
+        <translation>Sus archivos de origen nunca se tocan; lo que ya enviaron permanece en el historial.</translation>
+    </message>
+    <message>
+        <source>Also delete their prepared archives</source>
+        <translation>Eliminar también sus archivos preparados</translation>
+    </message>
+    <message>
+        <source>The restored posts could not be taken out (%1).</source>
+        <translation>No se pudieron quitar las publicaciones restauradas (%1).</translation>
+    </message>
+    <message>
+        <source>Quit ngPost?</source>
+        <translation>¿Salir de ngPost?</translation>
+    </message>
+    <message>
+        <source>1 post is being sent and %1 others are queued.</source>
+        <translation>Se está enviando 1 publicación y hay otras %1 en cola.</translation>
+    </message>
+    <message>
+        <source>%1 posts are queued.</source>
+        <translation>Hay %1 publicaciones en cola.</translation>
+    </message>
+    <message>
+        <source>Keep the queue and quit</source>
+        <translation>Conservar la cola y salir</translation>
+    </message>
+    <message>
+        <source>Clear the queue and quit</source>
+        <translation>Vaciar la cola y salir</translation>
+    </message>
+    <message>
+        <source>Clearing the queue before closing...</source>
+        <translation>Vaciando la cola antes de cerrar...</translation>
+    </message>
+    <message>
+        <source>Queue not cleared</source>
+        <translation>Cola no vaciada</translation>
+    </message>
+    <message>
+        <source>The queue could not be cleared, so ngPost stays open.
+The log tells why; resuming the posts tries again.</source>
+        <translation>No se pudo vaciar la cola, así que ngPost sigue abierto.
+El registro indica el motivo; reanudar las publicaciones lo reintenta.</translation>
+    </message>
+    <message>
+        <source>Stop</source>
+        <translation>Detener</translation>
+    </message>
+    <message>
+        <source>What should stop?</source>
+        <translation>¿Qué hay que detener?</translation>
+    </message>
+    <message>
+        <source>Pausing keeps every post where it is; the queue goes on when resumed.</source>
+        <translation>La pausa deja cada publicación en su sitio; la cola continúa al reanudar.</translation>
+    </message>
+    <message>
+        <source>Pause the queue</source>
+        <translation>Pausar la cola</translation>
+    </message>
+    <message>
+        <source>Stop the post being sent</source>
+        <translation>Detener la publicación en curso</translation>
+    </message>
+    <message>
+        <source>%1 stops; it stays resumable from the history.</source>
+        <translation>%1 se detiene; sigue pudiéndose reanudar desde el historial.</translation>
+    </message>
+    <message>
+        <source>Clear the queue…</source>
+        <translation>Vaciar la cola…</translation>
+    </message>
+    <message>
+        <source>The post being sent could not be stopped (%1).</source>
+        <translation>No se pudo detener la publicación en curso (%1).</translation>
+    </message>
+    <message>
+        <source>Clear the queue</source>
+        <translation>Vaciar la cola</translation>
+    </message>
+    <message>
+        <source>Take the %1 posts out of the queue?</source>
+        <translation>¿Quitar las %1 publicaciones de la cola?</translation>
+    </message>
+    <message>
+        <source>The post being sent stops; whatever was already sent stays resumable from the history. Prepared archives go as each post&apos;s &quot;Keep Archives&quot; says.</source>
+        <translation>La publicación en curso se detiene; lo ya enviado sigue pudiéndose reanudar desde el historial. Los archivos preparados siguen el ajuste «Conservar archivos» de cada publicación.</translation>
+    </message>
+    <message>
+        <source>The queue starts with the first post.</source>
+        <translation>La cola empieza con la primera publicación.</translation>
+    </message>
+    <message>
+        <source>The queue: every post sent, and in which order</source>
+        <translation>La cola: cada publicación enviada y en qué orden</translation>
+    </message>
+    <message>
+        <source>Show the queue (Ctrl+Shift+Q)</source>
+        <translation>Mostrar la cola (Ctrl+Mayús+Q)</translation>
+    </message>
+    <message>
+        <source>%1 is no longer the post being sent: nothing was stopped.</source>
+        <translation>%1 ya no es la publicación que se está enviando: no se detuvo nada.</translation>
+    </message>
+    <message>
+        <source>Changes not saved</source>
+        <translation>Cambios no guardados</translation>
+    </message>
+    <message>
+        <source>The changes made to the queued post %1 are not saved yet.</source>
+        <translation>Los cambios del post en cola %1 aún no se han guardado.</translation>
+    </message>
+    <message>
+        <source>Add to the queue</source>
+        <translation>Añadir a la cola</translation>
+    </message>
+    <message>
+        <source>One post with all</source>
+        <translation>Un post con todo</translation>
+    </message>
+    <message>
+        <source>One post per item</source>
+        <translation>Un post por elemento</translation>
+    </message>
+    <message>
+        <source>Not added to the queue (%1): %2</source>
+        <translation>No añadido a la cola (%1): %2</translation>
+    </message>
+    <message>
+        <source>%1 items were dropped on the queue: how should they be posted?</source>
+        <translation>Se soltaron %1 elementos en la cola: ¿cómo publicarlos?</translation>
+    </message>
+    <message>
+        <source>Posts added to the queue: %1</source>
+        <translation>Posts añadidos a la cola: %1</translation>
+    </message>
+    <message>
+        <source>Not added to the queue: %1</source>
+        <translation>No añadido a la cola: %1</translation>
+    </message>
+    <message>
+        <source>The restored queue is paused</source>
+        <translation>La cola restaurada está en pausa</translation>
+    </message>
+    <message>
+        <source>Posts left by an earlier session wait in the queue, which is paused.
+Resume it and post all the tabs, or add them to the queue while it stays paused?</source>
+        <translation>Publicaciones dejadas por una sesión anterior esperan en la cola, que está en pausa.
+¿Reanudarla y publicar todas las pestañas, o añadirlas a la cola mientras sigue en pausa?</translation>
+    </message>
+    <message>
+        <source>Resume and post all</source>
+        <translation>Reanudar y publicar todo</translation>
+    </message>
+    <message>
+        <source>Queue them, keeping the pause</source>
+        <translation>Ponerlas en cola, manteniendo la pausa</translation>
+    </message>
+    <message>
+        <source>every post was stopped</source>
+        <translation>se detuvieron todas las publicaciones</translation>
+    </message>
+    <message>
+        <source>its tab changed meanwhile</source>
+        <translation>su pestaña cambió mientras tanto</translation>
+    </message>
+    <message>
+        <source>Post all tabs: %1 added to the queue, %2 refused, %3 not handled</source>
+        <translation>Publicar todas las pestañas: %1 añadidas a la cola, %2 rechazadas, %3 sin tratar</translation>
+    </message>
+    <message>
+        <source>see the messages above</source>
+        <translation>vea los mensajes anteriores</translation>
+    </message>
+    <message>
+        <source>Not handled (%1): %2</source>
+        <translation>Sin tratar (%1): %2</translation>
+    </message>
+    <message>
+        <source>The queue stays paused: resume it to send them.</source>
+        <translation>La cola sigue en pausa: reanúdela para enviarlas.</translation>
+    </message>
+    <message>
+        <source>%1 changed while this was open: look at it again before trying again.</source>
+        <translation>%1 cambió mientras esto estaba abierto: revíselo de nuevo antes de volver a intentarlo.</translation>
+    </message>
 </context>
 <context>
     <name>NgPost</name>
@@ -4403,8 +4665,8 @@ Su archivo de configuración activo es:
     </message>
     <message>
         <location line="+16"/>
-        <source>## RAR EXTRA options (the first &apos;a&apos; and &apos;-idp&apos; will be added automatically)</source>
-        <translation>## RAR opciones EXTRA (la primera &apos;a&apos; y &apos;-idp&apos; se añadirán automáticamente)</translation>
+        <source>## RAR EXTRA options (the first &apos;a&apos; will be added automatically)</source>
+        <translation>## RAR opciones EXTRA (la primera &apos;a&apos; se añadirá automáticamente)</translation>
     </message>
     <message>
         <location line="+1"/>
@@ -4672,6 +4934,178 @@ Su archivo de configuración activo es:
     <message>
         <source>Wrong keywords for AUTO_PACK: %1. It should be a subset of (COMPRESS, GEN_NAME, GEN_PAR2); the password of the Auto Posting is AUTO_PASS.</source>
         <translation>Palabras clave incorrectas para AUTO_PACK: %1. Debe ser un subconjunto de (COMPRESS, GEN_NAME, GEN_PAR2); la contraseña de la Publicación Automática es AUTO_PASS.</translation>
+    </message>
+    <message>
+        <source>Some posts could not be sent and remain in the queue.</source>
+        <translation>Algunas publicaciones no se pudieron enviar y permanecen en la cola.</translation>
+    </message>
+    <message>
+        <source>ngPost is closing: nothing new is posted.</source>
+        <translation>ngPost se está cerrando: no se publica nada nuevo.</translation>
+    </message>
+    <message>
+        <source>Exiting without the queue saved: the interrupted posts can be resumed from the history.</source>
+        <translation>Saliendo sin guardar la cola: los envíos interrumpidos se pueden reanudar desde el historial.</translation>
+    </message>
+    <message>
+        <source>The queue waits: ngPost could not make sure that a post stopped (%1). Its files are left as they are until ngPost restarts.</source>
+        <translation>La cola espera: ngPost no pudo asegurarse de que una publicación se detuviera (%1). Sus archivos se dejan tal cual hasta que ngPost se reinicie.</translation>
+    </message>
+    <message>
+        <source>The queue waits: some source files are still under their obfuscated name. They are left as they are until ngPost restarts.</source>
+        <translation>La cola espera: algunos archivos de origen siguen con su nombre ofuscado. Se dejan tal cual hasta que ngPost se reinicie.</translation>
+    </message>
+    <message>
+        <source>%1 is already being posted: not queued again</source>
+        <translation>%1 ya se está publicando: no se vuelve a poner en cola</translation>
+    </message>
+    <message>
+        <source>%1 could not be queued after %2 attempts: drop it again to post it</source>
+        <translation>%1 no pudo ponerse en cola tras %2 intentos: vuelva a dejarlo para publicarlo</translation>
+    </message>
+    <message>
+        <source>the history no longer holds every file of post %1</source>
+        <translation>el historial ya no contiene todos los archivos de la publicación %1</translation>
+    </message>
+    <message>
+        <source>The queue waits: the history cannot record what was just sent yet. ngPost tries again.</source>
+        <translation>La cola espera: el historial todavía no puede registrar lo que se acaba de enviar. ngPost lo vuelve a intentar.</translation>
+    </message>
+    <message>
+        <source>the password of post %1 cannot be found: its NZB is left as it is</source>
+        <translation>no se encuentra la contraseña del post %1: su NZB se deja como está</translation>
+    </message>
+    <message>
+        <source>%1 is already there: post %2 is not finalized over it</source>
+        <translation>%1 ya existe: el post %2 no se finaliza encima</translation>
+    </message>
+    <message>
+        <source>nothing remains to resume</source>
+        <translation>no queda nada por reanudar</translation>
+    </message>
+    <message>
+        <source>This post can no longer be finalized on its own: it was finalized, or something is left to send, since it was checked.</source>
+        <translation>Esta publicación ya no puede finalizarse sola: se finalizó, o le queda algo por enviar, desde que se comprobó.</translation>
+    </message>
+    <message>
+        <source>Post %1 could not be restored: %2</source>
+        <translation>No se pudo restaurar la publicación %1: %2</translation>
+    </message>
+    <message>
+        <source>Post %1 waits for its recovery (%2).</source>
+        <translation>La publicación %1 espera su recuperación (%2).</translation>
+    </message>
+    <message>
+        <source>Posts left by an earlier session are back in the queue (%1), paused: resume the queue to send them.</source>
+        <translation>Las publicaciones que dejó una sesión anterior vuelven a estar en la cola (%1), en pausa: reanude la cola para enviarlas.</translation>
+    </message>
+    <message>
+        <source>QUEUE_RESTORE = %1 needs a window: without it, the posts an earlier session left queued are kept apart, not run.</source>
+        <translation>QUEUE_RESTORE = %1 requiere una ventana: sin ella, las publicaciones que una sesión anterior dejó en cola se apartan, no se ejecutan.</translation>
+    </message>
+    <message>
+        <source>QUEUE_RESTORE must be ask, paused, auto or never.</source>
+        <translation>QUEUE_RESTORE debe ser ask, paused, auto o never.</translation>
+    </message>
+    <message>
+        <source>The posts an earlier session left could not all be taken over: %1</source>
+        <translation>No se pudieron recuperar todas las publicaciones que dejó una sesión anterior: %1</translation>
+    </message>
+    <message>
+        <source>The queue of another ngPost session (%1) is left as it is: whether that session still runs cannot be told.</source>
+        <translation>La cola de otra sesión de ngPost (%1) se deja como está: no se puede saber si esa sesión sigue en marcha.</translation>
+    </message>
+    <message>
+        <source>The queue stays paused: what an earlier session left could not all be restored yet.</source>
+        <translation>La cola sigue en pausa: aún no se ha podido restaurar todo lo que dejó una sesión anterior.</translation>
+    </message>
+    <message>
+        <source>## What a start does with the posts an earlier session left queued: ask, paused, auto or never</source>
+        <translation>## Qué hace un inicio con las publicaciones que una sesión anterior dejó en cola: ask, paused, auto o never</translation>
+    </message>
+    <message>
+        <source>## (with a window: ask by default, restored and paused; without one: never, kept apart and not run)</source>
+        <translation>## (con ventana: ask por defecto, restauradas y en pausa; sin ventana: never, apartadas y no ejecutadas)</translation>
+    </message>
+    <message>
+        <source>%1 waits: the free space of %2 cannot be read. It goes on by itself once it can.</source>
+        <translation>%1 espera: no se puede leer el espacio libre de %2. Continúa por sí mismo en cuanto se pueda.</translation>
+    </message>
+    <message>
+        <source>%1 waits for room in %2: %3 needed with the margin of QUEUE_TMP_MARGIN, %4 free. It goes on by itself once there is room.</source>
+        <translation>%1 espera espacio en %2: se necesitan %3 con el margen de QUEUE_TMP_MARGIN, %4 libres. Continúa por sí mismo en cuanto haya espacio.</translation>
+    </message>
+    <message>
+        <source>QUEUE_PREPARED_MAX must be a whole number, 0 or more.</source>
+        <translation>QUEUE_PREPARED_MAX debe ser un número entero, 0 o más.</translation>
+    </message>
+    <message>
+        <source>QUEUE_TMP_MARGIN must be a number of MB, 0 or more.</source>
+        <translation>QUEUE_TMP_MARGIN debe ser un número de MB, 0 o más.</translation>
+    </message>
+    <message>
+        <source>## Queue: with PREPARE_PACKING, how many posts are prepared ahead while another one is posted (default: 2)</source>
+        <translation>## Cola: con PREPARE_PACKING, cuántas publicaciones se preparan por adelantado mientras se envía otra (por defecto: 2)</translation>
+    </message>
+    <message>
+        <source>## Queue: free space (MB) kept on the temporary folder; a post that would take it waits</source>
+        <translation>## Cola: espacio libre (MB) que se reserva en la carpeta temporal; una publicación que lo ocuparía espera</translation>
+    </message>
+    <message>
+        <source>The post being sent is interrupted for %1, then the VPN it needs is started.</source>
+        <translation>La publicación en curso se interrumpe para %1 y luego se inicia la VPN que necesita.</translation>
+    </message>
+    <message>
+        <source>The %1 restored posts are set aside: kept, they run only once taken up again.</source>
+        <translation>Las %1 publicaciones restauradas quedan apartadas: se conservan y solo se ejecutan cuando se retoman.</translation>
+    </message>
+    <message>
+        <source>QUEUE_KEEP_ON_CLOSE must be ask, keep or clear.</source>
+        <translation>QUEUE_KEEP_ON_CLOSE debe ser ask, keep o clear.</translation>
+    </message>
+    <message>
+        <source>## Queue: closing the window with posts queued: ask, keep them for the next start, or clear them</source>
+        <translation>## Cola: cerrar la ventana con publicaciones en cola: preguntar (ask), conservarlas para el próximo inicio (keep) o quitarlas (clear)</translation>
+    </message>
+    <message>
+        <source>%1 of them have settings that cannot be read: clear them first</source>
+        <translation>%1 de ellas tienen ajustes que no se pueden leer: quítelas primero</translation>
+    </message>
+    <message>
+        <source>Post %1 could not be checked: %2</source>
+        <translation>No se pudo comprobar la publicación %1: %2</translation>
+    </message>
+    <message>
+        <source>A &quot;post now&quot; asked before ngPost stopped is not replayed: the posts it concerned keep their place.</source>
+        <translation>Un «Publicar ahora» pedido antes de que ngPost se detuviera no se repite: las publicaciones afectadas conservan su lugar.</translation>
+    </message>
+    <message>
+        <source>%1 changed while ngPost was asking: it is not queued</source>
+        <translation>%1 cambió mientras ngPost preguntaba: no se pone en cola</translation>
+    </message>
+    <message>
+        <source>%1 changed while it waited to be queued: drop it again to post it</source>
+        <translation>%1 cambió mientras esperaba entrar en la cola: vuelva a dejarlo para publicarlo</translation>
+    </message>
+    <message>
+        <source>%1 changed while ngPost was queuing it: it is not queued</source>
+        <translation>%1 cambió mientras ngPost lo ponía en cola: no se pone en cola</translation>
+    </message>
+    <message>
+        <source>%1 left before it was queued: nothing to post</source>
+        <translation>%1 desapareció antes de ponerse en cola: nada que publicar</translation>
+    </message>
+    <message>
+        <source>This post is no longer in the queue.</source>
+        <translation>Este post ya no está en la cola.</translation>
+    </message>
+    <message>
+        <source>%1 is no longer there: the changes are not saved</source>
+        <translation>%1 ya no está: los cambios no se guardan</translation>
+    </message>
+    <message>
+        <source>%1 is not posted now, the post being sent keeps its place: %2</source>
+        <translation>%1 no se publica ahora, la publicación en curso conserva su lugar: %2</translation>
     </message>
 </context>
 <context>
@@ -6372,6 +6806,10 @@ La publicación usa el archivo, así que estos cambios se perderían.
         <source>on Windows the post info file inherits the permissions of its folder; it holds the archive password, so keep it in a restricted folder</source>
         <translation>en Windows la ficha hereda los permisos de su carpeta; contiene la contraseña del archivo, así que manténgala en una carpeta restringida</translation>
     </message>
+    <message>
+        <source>cannot tell where %1 leads (%2)</source>
+        <translation>no se puede saber adónde lleva %1 (%2)</translation>
+    </message>
 </context>
 <context>
     <name>PostingJob</name>
@@ -6890,6 +7328,186 @@ Establezca PAR2_SOURCE = custom y corrija PAR2_PATH en la configuración (Ajuste
         <source>Not deleting the posted files: %1 article(s) failed or are unconfirmed. Resume the post from the history once the problem is solved.</source>
         <translation>No se eliminan los archivos publicados: %1 artículo(s) fallaron o no están confirmados. Reanude la publicación desde el historial una vez resuelto el problema.</translation>
     </message>
+    <message>
+        <source>The prepared files of %1 are missing: nothing is posted.</source>
+        <translation>Faltan los archivos preparados de %1: no se publica nada.</translation>
+    </message>
+    <message>
+        <source>History database error: %1</source>
+        <translation>Error de la base de datos del historial: %1</translation>
+    </message>
+    <message>
+        <source>The temporary files of %1 are kept: their tool may still write in them.</source>
+        <translation>Se conservan los archivos temporales de %1: su herramienta aún puede escribir en ellos.</translation>
+    </message>
+    <message>
+        <source>its supervision cannot be recorded in the history</source>
+        <translation>su supervisión no puede registrarse en el historial</translation>
+    </message>
+    <message>
+        <source>the folder %1 cannot be created</source>
+        <translation>no se puede crear la carpeta %1</translation>
+    </message>
+    <message>
+        <source>its supervisor did not start</source>
+        <translation>su supervisor no se inició</translation>
+    </message>
+    <message>
+        <source>ngPost could not make sure that %1 and everything it started stopped: its files and the source names are left as they are.</source>
+        <translation>ngPost no pudo asegurarse de que %1 y todo lo que inició se detuvieran: sus archivos y los nombres de las fuentes se dejan tal cual.</translation>
+    </message>
+    <message>
+        <source>the supervision of %1 could not be recorded</source>
+        <translation>no se pudo registrar la supervisión de %1</translation>
+    </message>
+    <message>
+        <source>Not deleting the posted files: nothing proves that their archive or PAR2 tool, and everything it started, stopped using them.</source>
+        <translation>No se eliminan los archivos publicados: nada demuestra que su herramienta de archivo o PAR2, y todo lo que inició, haya dejado de usarlos.</translation>
+    </message>
+    <message>
+        <source>Couldn&apos;t rename %1 without copying it or replacing another file: nothing is posted, so that it never goes out under its real name.</source>
+        <translation>No se puede renombrar %1 sin copiarlo ni reemplazar otro archivo: no se publica nada, para que nunca salga con su nombre real.</translation>
+    </message>
+    <message>
+        <source>Some source files are still under their obfuscated name: nothing is posted before they are back.</source>
+        <translation>Algunos archivos de origen siguen con su nombre ofuscado: no se publica nada hasta que vuelvan.</translation>
+    </message>
+    <message>
+        <source>No temporary folder can be used for %1: %2</source>
+        <translation>No se puede usar ninguna carpeta temporal para %1: %2</translation>
+    </message>
+    <message>
+        <source>Couldn&apos;t create the temporary folder &apos;%1&apos;: %2</source>
+        <translation>No se pudo crear la carpeta temporal «%1»: %2</translation>
+    </message>
+    <message>
+        <source>The temporary files of %1 are kept: %2</source>
+        <translation>Se conservan los archivos temporales de %1: %2</translation>
+    </message>
+    <message>
+        <source>The prepared file %1 is missing or is not a regular file: nothing is posted.</source>
+        <translation>El archivo preparado %1 falta o no es un archivo normal: no se publica nada.</translation>
+    </message>
+    <message>
+        <source>%1 is not one of the files this preparation made: nothing is posted.</source>
+        <translation>%1 no es uno de los archivos de esta preparación: no se publica nada.</translation>
+    </message>
+    <message>
+        <source>The preparation of %1 did not make every file it should have (archives, PAR2 or NFO): nothing is posted.</source>
+        <translation>La preparación de %1 no generó todos los archivos esperados (archivos, PAR2 o NFO): no se publica nada.</translation>
+    </message>
+    <message>
+        <source>The prepared files of %1 are not the ones recorded (%2): nothing is posted.</source>
+        <translation>Los archivos preparados de %1 ya no son los registrados (%2): no se publica nada.</translation>
+    </message>
+    <message>
+        <source>Did not copy the nfo next to the nzb: %1 is already there</source>
+        <translation>No se copió el nfo junto al nzb: %1 ya existe</translation>
+    </message>
+    <message>
+        <source>The nfo was copied to %1, but its folder could not be made durable</source>
+        <translation>El nfo se copió en %1, pero su carpeta no pudo hacerse duradera</translation>
+    </message>
+    <message>
+        <source>A temporary file was left next to the nzb: %1</source>
+        <translation>Quedó un archivo temporal junto al nzb: %1</translation>
+    </message>
+    <message>
+        <source>Post info: %1 is not written: %2</source>
+        <translation>Ficha: %1 no se escribe: %2</translation>
+    </message>
+    <message>
+        <source>Post info: %1 is already there; it was not replaced</source>
+        <translation>Ficha: %1 ya existe; no se ha reemplazado</translation>
+    </message>
+    <message>
+        <source>Post info: %1 was written, but its folder could not be made durable</source>
+        <translation>Ficha: %1 se escribió, pero su carpeta no pudo hacerse duradera</translation>
+    </message>
+    <message>
+        <source>its folder cannot be created</source>
+        <translation>no se puede crear su carpeta</translation>
+    </message>
+    <message>
+        <source>it would hold the archive password and its permissions cannot be restricted</source>
+        <translation>contendría la contraseña del archivo y sus permisos no pueden restringirse</translation>
+    </message>
+    <message>
+        <source>Post info: a temporary file could not be removed: %1</source>
+        <translation>Ficha: no se pudo eliminar un archivo temporal: %1</translation>
+    </message>
+    <message>
+        <source>its folder changed</source>
+        <translation>su carpeta ha cambiado</translation>
+    </message>
+    <message>
+        <source>its temporary file cannot be identified</source>
+        <translation>no se puede identificar su archivo temporal</translation>
+    </message>
+    <message>
+        <source>The temporary files of %1 are gone, but the history still holds their folder: %2</source>
+        <translation>Los archivos temporales de %1 ya no están, pero el historial aún retiene su carpeta: %2</translation>
+    </message>
+    <message>
+        <source>the NZB being written cannot be made durable</source>
+        <translation>el NZB que se está escribiendo no puede hacerse duradero</translation>
+    </message>
+    <message>
+        <source>the NZB header cannot be kept aside: %1</source>
+        <translation>no se puede apartar la cabecera del NZB: %1</translation>
+    </message>
+    <message>
+        <source>%1 is not published: the history could not record it (%2)</source>
+        <translation>%1 no se publica: el historial no pudo registrarlo (%2)</translation>
+    </message>
+    <message>
+        <source>Not deleting the posted files: an archive or PAR2 tool, or a rename, may still be using them %1</source>
+        <translation>No se eliminan los archivos publicados: una herramienta de archivo o PAR2, o un cambio de nombre, puede seguir usándolos %1</translation>
+    </message>
+    <message>
+        <source>Not deleting the posted files: nothing recorded when the post was queued tells what they were</source>
+        <translation>No se eliminan los archivos publicados: nada de lo registrado al poner la publicación en cola indica qué eran</translation>
+    </message>
+    <message>
+        <source>Not deleting the posted files: %1</source>
+        <translation>No se eliminan los archivos publicados: %1</translation>
+    </message>
+    <message>
+        <source>Deleted %1 posted source entries</source>
+        <translation>%1 entradas de origen publicadas eliminadas</translation>
+    </message>
+    <message>
+        <source>Not deleted, changed or holding something else since the post was queued: %1</source>
+        <translation>No eliminados, modificados o con otro contenido desde que la publicación se puso en cola: %1</translation>
+    </message>
+    <message>
+        <source>The prepared files of %1 could not be made durable: nothing is posted.</source>
+        <translation>Los archivos preparados de %1 no se pudieron escribir de forma duradera: no se publica nada.</translation>
+    </message>
+    <message>
+        <source>Compression with obfuscated file names is not available on this system: ngPost cannot prove here that the archive tool has stopped, so it could never give the source files their names back. Post without obfuscating the names, or without compression.</source>
+        <translation>La compresión con nombres de archivo ofuscados no está disponible en este sistema: ngPost no puede demostrar aquí que la herramienta de archivo se ha detenido, por lo que nunca podría devolver sus nombres a los archivos de origen. Publique sin ofuscar los nombres o sin compresión.</translation>
+    </message>
+    <message>
+        <source>The temporary files of %1 are kept in %2: this system cannot prove that the tool that wrote them has stopped. Delete that folder once you are sure it has.</source>
+        <translation>Los archivos temporales de %1 se conservan en %2: este sistema no puede demostrar que la herramienta que los escribió se ha detenido. Elimine esa carpeta cuando esté seguro de ello.</translation>
+    </message>
+    <message>
+        <source>The history no longer holds every file of %1: nothing is posted.</source>
+        <translation>El historial ya no contiene todos los archivos de %1: no se publica nada.</translation>
+    </message>
+    <message>
+        <source>The post commands and the NZB upload of %1 are not run for a post finished from its history; run them by hand if they are needed.</source>
+        <translation>Los comandos posteriores y la subida del NZB de %1 no se ejecutan para un post terminado desde su historial; ejecútelos a mano si hacen falta.</translation>
+    </message>
+    <message>
+        <source>The sources of %1 are not deleted for a post finished from its history; delete them by hand if they are no longer needed.</source>
+        <translation>Las fuentes de %1 no se eliminan para un post terminado desde su historial; elimínelas a mano si ya no hacen falta.</translation>
+    </message>
+    <message>
+        <source>The temporary files of %1 could not all be found again in the history; some may be left in its work folder (%2).</source>
+        <translation>No se han podido encontrar en el historial todos los archivos temporales de %1; algunos pueden quedar en su carpeta de trabajo (%2).</translation>
+    </message>
 </context>
 <context>
     <name>PostingWidget</name>
@@ -7213,6 +7831,82 @@ Algunos índices de Usenet lo piden.</translation>
         <source>requires: %1 or %2</source>
         <translation>requiere: %1 o %2</translation>
     </message>
+    <message>
+        <source>Waiting in the queue</source>
+        <translation>En espera en la cola</translation>
+    </message>
+    <message>
+        <source>Blocked in the queue: %1</source>
+        <translation>Bloqueada en la cola: %1</translation>
+    </message>
+    <message>
+        <source>Save</source>
+        <translation>Guardar</translation>
+    </message>
+    <message>
+        <source>Save these changes to the queued post</source>
+        <translation>Guardar estos cambios en el post en cola</translation>
+    </message>
+    <message>
+        <source>%1 left the queue&apos;s waiting line before its changes were saved: they were not applied</source>
+        <translation>%1 salió de la espera de la cola antes de guardar sus cambios: no se aplicaron</translation>
+    </message>
+    <message>
+        <source>it changed in the queue meanwhile; open it again</source>
+        <translation>cambió en la cola mientras tanto; ábralo de nuevo</translation>
+    </message>
+    <message>
+        <source>one of its files changed while they were being saved</source>
+        <translation>uno de sus archivos cambió mientras se guardaban</translation>
+    </message>
+    <message>
+        <source>another post holds one of its files or its NZB</source>
+        <translation>otro post ocupa uno de sus archivos o su NZB</translation>
+    </message>
+    <message>
+        <source>part of it was sent already</source>
+        <translation>una parte ya se envió</translation>
+    </message>
+    <message>
+        <source>Give this post the name of its NZB file.</source>
+        <translation>Dé a este post el nombre de su archivo NZB.</translation>
+    </message>
+    <message>
+        <source>Prepare it again?</source>
+        <translation>¿Prepararlo de nuevo?</translation>
+    </message>
+    <message>
+        <source>This post is prepared already: with these changes its archives will be made again. Save them?</source>
+        <translation>Este post ya está preparado: con estos cambios sus archivos comprimidos se harán de nuevo. ¿Guardarlos?</translation>
+    </message>
+    <message>
+        <source>The changes to %1 were not saved: %2</source>
+        <translation>Los cambios de %1 no se guardaron: %2</translation>
+    </message>
+    <message>
+        <source>%1 is no longer there: put it back, or remove it from the list, before saving</source>
+        <translation>%1 ya no está: vuelva a ponerlo, o quítelo de la lista, antes de guardar</translation>
+    </message>
+    <message>
+        <source>%1 is no longer there</source>
+        <translation>%1 ya no está</translation>
+    </message>
+    <message>
+        <source>its post has already been sent</source>
+        <translation>su publicación ya se envió</translation>
+    </message>
+    <message>
+        <source>its NZB file is kept: nothing was posted</source>
+        <translation>se conserva su archivo NZB: no se publicó nada</translation>
+    </message>
+    <message>
+        <source>posting canceled</source>
+        <translation>publicación cancelada</translation>
+    </message>
+    <message>
+        <source>Added to the queue, which stays paused: resume the queue to send it.</source>
+        <translation>Añadido a la cola, que sigue en pausa: reanude la cola para enviarlo.</translation>
+    </message>
 </context>
 <context>
     <name>QObject</name>
@@ -7248,6 +7942,50 @@ Algunos índices de Usenet lo piden.</translation>
         <location line="+279"/>
         <source>History service flush failed: %1</source>
         <translation>Falló el volcado del servicio de historial: %1</translation>
+    </message>
+    <message>
+        <source>Could not record the NZB about to be published: %1</source>
+        <translation>No se pudo registrar el NZB que se va a publicar: %1</translation>
+    </message>
+    <message>
+        <source>A temporary file was left next to the NZB: %1</source>
+        <translation>Quedó un archivo temporal junto al NZB: %1</translation>
+    </message>
+    <message>
+        <source>The NZB was published to %1, but the history could not record it: retry to confirm it (%2)</source>
+        <translation>El NZB se publicó en %1, pero el historial no pudo registrarlo: reintente para confirmarlo (%2)</translation>
+    </message>
+    <message>
+        <source>The NZB was published to %1, but its folder could not be made durable: retry to confirm it</source>
+        <translation>El NZB se publicó en %1, pero su carpeta no pudo hacerse duradera: reintente para confirmarlo</translation>
+    </message>
+    <message>
+        <source>The NZB destination %1 is taken by a file this post did not write: move it away or allow overwriting, then retry</source>
+        <translation>El destino del NZB %1 está ocupado por un archivo que esta publicación no escribió: muévalo o permita sobrescribir y vuelva a intentarlo</translation>
+    </message>
+    <message>
+        <source>The NZB cannot be published to %1 without risking to replace a file there: allow overwriting or choose another folder</source>
+        <translation>El NZB no puede publicarse en %1 sin arriesgarse a reemplazar un archivo allí: permita sobrescribir o elija otra carpeta</translation>
+    </message>
+    <message>
+        <source>Could not publish the NZB to %1: %2</source>
+        <translation>No se pudo publicar el NZB en %1: %2</translation>
+    </message>
+    <message>
+        <source>%1 is no longer the place reserved for this post: nothing was written there (%2)</source>
+        <translation>%1 ya no es el lugar reservado para esta publicación: no se escribió nada allí (%2)</translation>
+    </message>
+    <message>
+        <source>The NZB rebuilt from the history lacks segments of the one published at %1, which is left as it is</source>
+        <translation>Al NZB reconstruido desde el historial le faltan segmentos del publicado en %1, que se deja como está</translation>
+    </message>
+    <message>
+        <source>The NZB at %1 changed while it was compared with the one rebuilt from the history; it is left as it is</source>
+        <translation>El NZB en %1 cambió mientras se comparaba con el reconstruido desde el historial; se deja como está</translation>
+    </message>
+    <message>
+        <source>The NZB about to be published to %1 changed before it took its name; nothing was published</source>
+        <translation>El NZB a punto de publicarse en %1 cambió antes de tomar su nombre; no se ha publicado nada</translation>
     </message>
 </context>
 <context>
@@ -7292,6 +8030,18 @@ Algunos índices de Usenet lo piden.</translation>
         <location line="+3"/>
         <source>post can be resumed</source>
         <translation>el post puede reanudarse</translation>
+    </message>
+    <message>
+        <source>the history no longer holds every file of this post</source>
+        <translation>el historial ya no contiene todos los archivos de esta publicación</translation>
+    </message>
+    <message>
+        <source>this post was already finalized</source>
+        <translation>este post ya se finalizó</translation>
+    </message>
+    <message>
+        <source>nothing remains to send: finalization only</source>
+        <translation>no queda nada por enviar: solo la finalización</translation>
     </message>
 </context>
 <context>
@@ -8467,6 +9217,847 @@ Se eliminarán su archivo de configuración bajo &lt;configDir&gt;/vpn/ y sus cr
         <location line="-17"/>
         <source>this profile carries a key ngPost has not reviewed</source>
         <translation>este perfil contiene una clave que ngPost no ha revisado</translation>
+    </message>
+</context>
+<context>
+    <name>QueuePanel</name>
+    <message>
+        <source>Posts: %1 (%2 held, %3 blocked) · %4 left · temporary files: %5</source>
+        <translation>Posts: %1 (%2 en espera, %3 bloqueados) · %4 restantes · ficheros temporales: %5</translation>
+    </message>
+    <message>
+        <source>time left: %1</source>
+        <translation>tiempo restante: %1</translation>
+    </message>
+    <message>
+        <source>Add files…</source>
+        <translation>Añadir ficheros…</translation>
+    </message>
+    <message>
+        <source>Another post is already waiting to be posted now.</source>
+        <translation>Otro post ya espera ser publicado ahora.</translation>
+    </message>
+    <message>
+        <source>Detach into a window</source>
+        <translation>Separar en una ventana</translation>
+    </message>
+    <message>
+        <source>Don&apos;t ask again</source>
+        <translation>No volver a preguntar</translation>
+    </message>
+    <message>
+        <source>Duplicate</source>
+        <translation>Duplicar</translation>
+    </message>
+    <message>
+        <source>Edit…</source>
+        <translation>Editar…</translation>
+    </message>
+    <message>
+        <source>Enlarge or reduce the queue</source>
+        <translation>Ampliar o reducir la cola</translation>
+    </message>
+    <message>
+        <source>Fold the queue</source>
+        <translation>Plegar la cola</translation>
+    </message>
+    <message>
+        <source>Hold</source>
+        <translation>Poner en espera</translation>
+    </message>
+    <message>
+        <source>Move</source>
+        <translation>Mover</translation>
+    </message>
+    <message>
+        <source>Move down</source>
+        <translation>Bajar</translation>
+    </message>
+    <message>
+        <source>Move to bottom</source>
+        <translation>Al final</translation>
+    </message>
+    <message>
+        <source>Move to top</source>
+        <translation>Al principio</translation>
+    </message>
+    <message>
+        <source>Move up</source>
+        <translation>Subir</translation>
+    </message>
+    <message>
+        <source>Nothing goes before the post being sent: use Post now.</source>
+        <translation>Nada pasa por delante del post que se está enviando: use Publicar ahora.</translation>
+    </message>
+    <message>
+        <source>Part of this post is already on Usenet: only Keep Archives can change.</source>
+        <translation>Parte de este post ya está en Usenet: solo puede cambiar «Mantener archivos».</translation>
+    </message>
+    <message>
+        <source>Post next</source>
+        <translation>Publicar a continuación</translation>
+    </message>
+    <message>
+        <source>Post now</source>
+        <translation>Publicar ahora</translation>
+    </message>
+    <message>
+        <source>Post now?</source>
+        <translation>¿Publicar ahora?</translation>
+    </message>
+    <message>
+        <source>Queue (%1)</source>
+        <translation>Cola (%1)</translation>
+    </message>
+    <message>
+        <source>Release</source>
+        <translation>Reanudar</translation>
+    </message>
+    <message>
+        <source>Remove from queue</source>
+        <translation>Quitar de la cola</translation>
+    </message>
+    <message>
+        <source>Remove from the queue</source>
+        <translation>Quitar de la cola</translation>
+    </message>
+    <message>
+        <source>Resolve…</source>
+        <translation>Resolver…</translation>
+    </message>
+    <message>
+        <source>That place is kept for the post waiting to be posted now.</source>
+        <translation>Ese puesto está reservado para el post que espera ser publicado ahora.</translation>
+    </message>
+    <message>
+        <source>The change could not be saved; nothing was changed.</source>
+        <translation>No se pudo guardar el cambio; no se ha modificado nada.</translation>
+    </message>
+    <message>
+        <source>The problem is still there.</source>
+        <translation>El problema sigue ahí.</translation>
+    </message>
+    <message>
+        <source>The queue changed meanwhile: check the new order and try again.</source>
+        <translation>La cola cambió mientras tanto: compruebe el nuevo orden e inténtelo de nuevo.</translation>
+    </message>
+    <message>
+        <source>Refused (%1).</source>
+        <translation>Rechazado (%1).</translation>
+    </message>
+    <message>
+        <source>Resume the queue</source>
+        <translation>Reanudar la cola</translation>
+    </message>
+    <message>
+        <source>Check</source>
+        <translation>Revisar</translation>
+    </message>
+    <message>
+        <source>Defer</source>
+        <translation>Aplazar</translation>
+    </message>
+    <message>
+        <source>Clear…</source>
+        <translation>Vaciar…</translation>
+    </message>
+    <message>
+        <source>Hide: the queue stays paused</source>
+        <translation>Ocultar: la cola sigue en pausa</translation>
+    </message>
+    <message>
+        <source>%1 posts restored from an earlier session — the queue is paused.</source>
+        <translation>%1 publicaciones restauradas de una sesión anterior: la cola está en pausa.</translation>
+    </message>
+    <message>
+        <source>%1 to check before resuming.</source>
+        <translation>%1 por revisar antes de reanudar.</translation>
+    </message>
+    <message>
+        <source>Open</source>
+        <translation>Abrir</translation>
+    </message>
+    <message>
+        <source>The &quot;Post now&quot; asked before ngPost stopped is not replayed.</source>
+        <translation>El «Publicar ahora» pedido antes de que ngPost se detuviera no se repite.</translation>
+    </message>
+    <message>
+        <source>One of these posts left the queue meanwhile: nothing was changed.</source>
+        <translation>Una de estas publicaciones salió de la cola mientras tanto: no se cambió nada.</translation>
+    </message>
+    <message>
+        <source>One of these posts started or changed meanwhile: nothing was done.</source>
+        <translation>Una de estas publicaciones empezó o cambió mientras tanto: no se hizo nada.</translation>
+    </message>
+    <message>
+        <source>Dropping is off while a filter or a search is on: clear it first.</source>
+        <translation>Soltar está desactivado mientras haya un filtro o una búsqueda: bórrelo primero.</translation>
+    </message>
+    <message>
+        <source>Dragging is off while a filter or a search is on: clear it to reorder.</source>
+        <translation>Arrastrar está desactivado mientras haya un filtro o una búsqueda: bórrelo para reordenar.</translation>
+    </message>
+    <message>
+        <source>One of these posts is hidden by the filter: nothing was done.</source>
+        <translation>Una de estas publicaciones está oculta por el filtro: no se hizo nada.</translation>
+    </message>
+    <message>
+        <source>Search (%1)</source>
+        <translation>Buscar (%1)</translation>
+    </message>
+    <message>
+        <source>No post matches</source>
+        <translation>Ninguna publicación coincide</translation>
+    </message>
+    <message>
+        <source>%1 of %2 shown</source>
+        <translation>%1 de %2 mostradas</translation>
+    </message>
+    <message>
+        <source>All</source>
+        <translation>Todo</translation>
+    </message>
+    <message>
+        <source>Tabs</source>
+        <translation>Pestañas</translation>
+    </message>
+    <message>
+        <source>Auto</source>
+        <translation>Auto</translation>
+    </message>
+    <message>
+        <source>CLI</source>
+        <translation>CLI</translation>
+    </message>
+    <message>
+        <source>Resume</source>
+        <translation>Reanudación</translation>
+    </message>
+    <message>
+        <source>Drop</source>
+        <translation>Soltadas</translation>
+    </message>
+    <message>
+        <source>Blocked (%1)</source>
+        <translation>Bloqueadas (%1)</translation>
+    </message>
+    <message>
+        <source>Held (%1)</source>
+        <translation>Retenidas (%1)</translation>
+    </message>
+    <message>
+        <source>Search (Ctrl+F)</source>
+        <translation>Buscar (Ctrl+F)</translation>
+    </message>
+    <message>
+        <source>Restore the lot</source>
+        <translation>Restaurar el lote</translation>
+    </message>
+    <message>
+        <source>Abandon the lot…</source>
+        <translation>Abandonar el lote…</translation>
+    </message>
+    <message>
+        <source>This session (%1)</source>
+        <translation>Esta sesión (%1)</translation>
+    </message>
+    <message>
+        <source>Not restored (%1)</source>
+        <translation>No restauradas (%1)</translation>
+    </message>
+    <message>
+        <source>%1 posts kept from an earlier session (queue %2, since %3), not restored: they never run until taken up again.</source>
+        <translation>%1 publicaciones guardadas de una sesión anterior (cola %2, desde %3), no restauradas: nunca se ejecutan hasta que se retomen.</translation>
+    </message>
+    <message>
+        <source>The %1 posts not restored are back at the end of the queue.</source>
+        <translation>Las %1 publicaciones no restauradas vuelven al final de la cola.</translation>
+    </message>
+    <message>
+        <source>Abandon the posts not restored</source>
+        <translation>Abandonar las publicaciones no restauradas</translation>
+    </message>
+    <message>
+        <source>Abandon the %1 posts kept from an earlier session? They leave the queue for good; what they already sent stays resumable from History › Resume.</source>
+        <translation>¿Abandonar las %1 publicaciones guardadas de una sesión anterior? Salen de la cola para siempre; lo que ya enviaron sigue reanudable desde Historial › Reanudar.</translation>
+    </message>
+    <message>
+        <source>The posts not restored changed meanwhile: nothing was abandoned.</source>
+        <translation>Las publicaciones no restauradas cambiaron mientras tanto: no se abandonó nada.</translation>
+    </message>
+    <message>
+        <source>Other instances (%1)</source>
+        <translation>Otras instancias (%1)</translation>
+    </message>
+    <message>
+        <source>Auto Posting: %1 posts waiting (%2), #%3 to #%4. Click, or press → or +, to show them.</source>
+        <translation>Publicación automática: %1 posts en espera (%2), n.º %3 a %4. Haga clic, o pulse → o +, para mostrarlos.</translation>
+    </message>
+    <message>
+        <source>Dragging is off while posts are folded: show them to reorder.</source>
+        <translation>Arrastrar está desactivado mientras haya posts plegados: muéstrelos para reordenar.</translation>
+    </message>
+    <message>
+        <source>Show them</source>
+        <translation>Mostrarlos</translation>
+    </message>
+    <message>
+        <source>Show and select them</source>
+        <translation>Mostrarlos y seleccionarlos</translation>
+    </message>
+    <message>
+        <source>One of these posts was folded meanwhile: nothing was done.</source>
+        <translation>Uno de estos posts se plegó mientras tanto: no se hizo nada.</translation>
+    </message>
+    <message>
+        <source>Held: release it first</source>
+        <translation>En espera: reanúdelo primero</translation>
+    </message>
+    <message>
+        <source>Blocked: resolve it first</source>
+        <translation>Bloqueado: resuélvalo primero</translation>
+    </message>
+    <message>
+        <source>Being prepared</source>
+        <translation>En preparación</translation>
+    </message>
+    <message>
+        <source>Already being sent</source>
+        <translation>Ya se está enviando</translation>
+    </message>
+    <message>
+        <source>Being finalized</source>
+        <translation>En finalización</translation>
+    </message>
+    <message>
+        <source>Not restored: restore its lot first</source>
+        <translation>No restaurado: restaure primero su lote</translation>
+    </message>
+    <message>
+        <source>Another instance&apos;s post</source>
+        <translation>Post de otra instancia</translation>
+    </message>
+    <message>
+        <source>Being stopped or recovered</source>
+        <translation>Deteniéndose o recuperándose</translation>
+    </message>
+    <message>
+        <source>The switch to the post to post now is in progress</source>
+        <translation>El cambio al post que se publica ahora está en curso</translation>
+    </message>
+    <message>
+        <source>Nothing to resolve</source>
+        <translation>Nada que resolver</translation>
+    </message>
+    <message>
+        <source>Not being finalized</source>
+        <translation>No está en finalización</translation>
+    </message>
+    <message>
+        <source>Already held</source>
+        <translation>Ya está en espera</translation>
+    </message>
+    <message>
+        <source>Not held</source>
+        <translation>No está en espera</translation>
+    </message>
+    <message>
+        <source>Not possible now (%1)</source>
+        <translation>No es posible ahora (%1)</translation>
+    </message>
+    <message>
+        <source>Open the NZB folder</source>
+        <translation>Abrir la carpeta del NZB</translation>
+    </message>
+    <message>
+        <source>Go to tab</source>
+        <translation>Ir a la pestaña</translation>
+    </message>
+    <message>
+        <source>Select a post first</source>
+        <translation>Seleccione primero un post</translation>
+    </message>
+    <message>
+        <source>One post at a time</source>
+        <translation>Un post a la vez</translation>
+    </message>
+    <message>
+        <source>Other instances&apos; posts are only shown</source>
+        <translation>Los posts de otras instancias solo se muestran</translation>
+    </message>
+    <message>
+        <source>Not restored: restore their lot first</source>
+        <translation>No restaurados: restaure primero su lote</translation>
+    </message>
+    <message>
+        <source>%1 (“%2”)</source>
+        <translation>%1 («%2»)</translation>
+    </message>
+    <message>
+        <source>No NZB file for this post</source>
+        <translation>Ningún archivo NZB para este post</translation>
+    </message>
+    <message>
+        <source>The NZB folder does not exist yet</source>
+        <translation>La carpeta del NZB aún no existe</translation>
+    </message>
+    <message>
+        <source>This post left the list meanwhile: nothing was opened.</source>
+        <translation>Este post salió de la lista mientras tanto: no se abrió nada.</translation>
+    </message>
+    <message>
+        <source>%1: nothing was opened.</source>
+        <translation>%1: no se abrió nada.</translation>
+    </message>
+    <message>
+        <source>Cancel “Post now”</source>
+        <translation>Cancelar «Publicar ahora»</translation>
+    </message>
+    <message>
+        <source>That “Post now” was over meanwhile: nothing was cancelled.</source>
+        <translation>Ese «Publicar ahora» terminó entretanto: no se canceló nada.</translation>
+    </message>
+    <message>
+        <source>Remove “%1” from the queue?</source>
+        <translation>¿Quitar «%1» de la cola?</translation>
+    </message>
+    <message>
+        <source>Remove %1 posts from the queue?</source>
+        <translation>¿Quitar %1 posts de la cola?</translation>
+    </message>
+    <message>
+        <source>Remove</source>
+        <translation>Quitar</translation>
+    </message>
+    <message>
+        <source>Sending “%1” stops.</source>
+        <translation>El envío de «%1» se detiene.</translation>
+    </message>
+    <message>
+        <source>Preparing “%1” stops.</source>
+        <translation>La preparación de «%1» se detiene.</translation>
+    </message>
+    <message>
+        <source>at least %1</source>
+        <translation>al menos %1</translation>
+    </message>
+    <message>
+        <source>size unknown</source>
+        <translation>tamaño desconocido</translation>
+    </message>
+    <message>
+        <source>Archives kept for the resume: %1</source>
+        <translation>Archivos mantenidos para la reanudación: %1</translation>
+    </message>
+    <message>
+        <source>Archives kept (Keep Archives): %1</source>
+        <translation>Archivos mantenidos («Mantener archivos»): %1</translation>
+    </message>
+    <message>
+        <source>Upload progress of “%1”: %2 %</source>
+        <translation>Progreso del envío de «%1»: %2 %</translation>
+    </message>
+    <message>
+        <source>What removing them does changed meanwhile: nothing was done.</source>
+        <translation>Lo que hace quitarlos cambió entretanto: no se hizo nada.</translation>
+    </message>
+    <message>
+        <source>Archives to delete, if still recognized as ngPost&apos;s: %1</source>
+        <translation>Archivos a eliminar, si ngPost aún los reconoce como suyos: %1</translation>
+    </message>
+    <message>
+        <source>“%1” keeps its confirmed articles: resumed later, it does not send them again (History › Resume, while its files are unchanged).</source>
+        <translation>«%1» conserva sus artículos confirmados: reanudado más tarde, no los vuelve a enviar (Historial › Reanudaciones, mientras sus archivos no cambien).</translation>
+    </message>
+    <message>
+        <source>Posts that keep their confirmed articles, never sent again on a resume (History › Resume, while their files are unchanged): %1</source>
+        <translation>Posts que conservan sus artículos confirmados, nunca reenviados al reanudar (Historial › Reanudaciones, mientras sus archivos no cambien): %1</translation>
+    </message>
+    <message>
+        <source>The queue is paused: the switch waits for it to resume.</source>
+        <translation>La cola está en pausa: el cambio espera a que se reanude.</translation>
+    </message>
+    <message>
+        <source>“Post now” cancelled: the post being sent keeps its place.</source>
+        <translation>«Publicar ahora» cancelado: el post que se está enviando conserva su lugar.</translation>
+    </message>
+    <message>
+        <source>“%1” goes right after the post being sent. When the switch comes, “%2” is set aside and comes back in 2nd place: it resumes later without sending its confirmed articles again.</source>
+        <translation>«%1» pasa justo después del post que se está enviando. En el momento del cambio, «%2» se aparta y vuelve al 2.º puesto: se reanudará más tarde sin volver a enviar sus artículos confirmados.</translation>
+    </message>
+    <message>
+        <source>“%1” is prepared first: the switch waits until it is ready.</source>
+        <translation>«%1» se prepara primero: el cambio espera a que esté listo.</translation>
+    </message>
+    <message>
+        <source>If there is room for “%1”, the preparation of “%2” stops for it and starts over later.</source>
+        <translation>Si hay espacio para «%1», la preparación de «%2» se detiene por él y vuelve a empezar más tarde.</translation>
+    </message>
+    <message>
+        <source>“%1” resumes a post: if all its articles are already confirmed, no switch comes: ngPost tries to write its NZB from its history beside the post being sent, which is not set aside.</source>
+        <translation>«%1» reanuda un post: si todos sus artículos ya están confirmados, no hay cambio: ngPost intenta escribir su NZB a partir de su historial junto al post que se está enviando, que no se aparta.</translation>
+    </message>
+    <message>
+        <source>Another post waits to be posted now: cancel its “Post now” first</source>
+        <translation>Otro post espera ser publicado ahora: cancele primero su «Publicar ahora»</translation>
+    </message>
+    <message>
+        <source>The switch to the post to post now is in progress.</source>
+        <translation>El cambio al post que se publica ahora está en curso.</translation>
+    </message>
+    <message>
+        <source>The VPN is off now.</source>
+        <translation>La VPN está apagada ahora.</translation>
+    </message>
+    <message>
+        <source>The VPN cannot be used now (%1).</source>
+        <translation>La VPN no se puede usar ahora (%1).</translation>
+    </message>
+    <message>
+        <source>The VPN is ready now.</source>
+        <translation>La VPN está lista ahora.</translation>
+    </message>
+    <message>
+        <source>The VPN is not ready now.</source>
+        <translation>La VPN no está lista ahora.</translation>
+    </message>
+    <message>
+        <source>When the switch comes, ngPost checks the VPN again: if one is required then and cannot be used, “%1” stays in 2nd place, where it may be prepared, and the post being sent keeps its place; otherwise, the VPN may be waited for or started before “%1” is sent.</source>
+        <translation>En el momento del cambio, ngPost vuelve a comprobar la VPN: si entonces es necesaria y no se puede usar, «%1» se queda en 2.º lugar, donde puede prepararse, y el post que se está enviando conserva su lugar; si no, la VPN puede esperarse o iniciarse antes de enviar «%1».</translation>
+    </message>
+    <message>
+        <source>No VPN is required now.</source>
+        <translation>Ahora no se necesita ninguna VPN.</translation>
+    </message>
+    <message>
+        <source>1 post → position %1</source>
+        <translation>1 post → posición %1</translation>
+    </message>
+    <message>
+        <source>%1 posts → position %2</source>
+        <translation>%1 posts → posición %2</translation>
+    </message>
+    <message>
+        <source>The rows moved under the pointer: nothing was moved.</source>
+        <translation>Las filas se movieron bajo el puntero: no se ha movido nada.</translation>
+    </message>
+</context>
+<context>
+    <name>QueueTableModel</name>
+    <message>
+        <source>%1 % · %2/s</source>
+        <translation>%1 % · %2/s</translation>
+    </message>
+    <message>
+        <source>%1 %2 %</source>
+        <translation>%1 %2 %</translation>
+    </message>
+    <message>
+        <source>A source file is missing or changed</source>
+        <translation>Falta un fichero de origen o ha cambiado</translation>
+    </message>
+    <message>
+        <source>Added</source>
+        <translation>Añadido</translation>
+    </message>
+    <message>
+        <source>Archive or PAR2 creation failed</source>
+        <translation>Falló la creación de los archivos o PAR2</translation>
+    </message>
+    <message>
+        <source>Archives ready · %1 in temp</source>
+        <translation>Archivos listos · %1 en temporal</translation>
+    </message>
+    <message>
+        <source>Auto</source>
+        <translation>Auto</translation>
+    </message>
+    <message>
+        <source>Blocked</source>
+        <translation>Bloqueado</translation>
+    </message>
+    <message>
+        <source>CLI</source>
+        <translation>CLI</translation>
+    </message>
+    <message>
+        <source>Checking</source>
+        <translation>Comprobación</translation>
+    </message>
+    <message>
+        <source>Drop</source>
+        <translation>Soltado</translation>
+    </message>
+    <message>
+        <source>Finalizing</source>
+        <translation>Finalizando</translation>
+    </message>
+    <message>
+        <source>Held</source>
+        <translation>En espera</translation>
+    </message>
+    <message>
+        <source>Held by you</source>
+        <translation>Puesto en espera por usted</translation>
+    </message>
+    <message>
+        <source>Held · ready</source>
+        <translation>En espera · listo</translation>
+    </message>
+    <message>
+        <source>Not enough temporary space</source>
+        <translation>Espacio temporal insuficiente</translation>
+    </message>
+    <message>
+        <source>Origin</source>
+        <translation>Origen</translation>
+    </message>
+    <message>
+        <source>Password to enter again</source>
+        <translation>Contraseña que volver a introducir</translation>
+    </message>
+    <message>
+        <source>Position %1: %2, %3, %4, %5</source>
+        <translation>Posición %1: %2, %3, %4, %5</translation>
+    </message>
+    <message>
+        <source>Post</source>
+        <translation>Post</translation>
+    </message>
+    <message>
+        <source>Post now: waiting for its preparation</source>
+        <translation>Publicar ahora: esperando su preparación</translation>
+    </message>
+    <message>
+        <source>Posting</source>
+        <translation>Publicando</translation>
+    </message>
+    <message>
+        <source>Preparing</source>
+        <translation>Preparando</translation>
+    </message>
+    <message>
+        <source>Progress / details</source>
+        <translation>Progreso / detalles</translation>
+    </message>
+    <message>
+        <source>Queued</source>
+        <translation>En cola</translation>
+    </message>
+    <message>
+        <source>Quick</source>
+        <translation>Rápido</translation>
+    </message>
+    <message>
+        <source>Ready</source>
+        <translation>Listo</translation>
+    </message>
+    <message>
+        <source>Recovering</source>
+        <translation>Recuperando</translation>
+    </message>
+    <message>
+        <source>Recovering sources and archives…</source>
+        <translation>Recuperando orígenes y archivos…</translation>
+    </message>
+    <message>
+        <source>Resume</source>
+        <translation>Reanudación</translation>
+    </message>
+    <message>
+        <source>Resume · held by you</source>
+        <translation>Reanudación · en espera por usted</translation>
+    </message>
+    <message>
+        <source>Resume: confirmed articles are not posted again</source>
+        <translation>Reanudación: los artículos confirmados no se vuelven a publicar</translation>
+    </message>
+    <message>
+        <source>Size</source>
+        <translation>Tamaño</translation>
+    </message>
+    <message>
+        <source>Starting…</source>
+        <translation>Iniciando…</translation>
+    </message>
+    <message>
+        <source>%1 left</source>
+        <translation>quedan %1</translation>
+    </message>
+    <message>
+        <source>State</source>
+        <translation>Estado</translation>
+    </message>
+    <message>
+        <source>Stopping</source>
+        <translation>Deteniendo</translation>
+    </message>
+    <message>
+        <source>Stopping…</source>
+        <translation>Deteniendo…</translation>
+    </message>
+    <message>
+        <source>Tab #%1</source>
+        <translation>Pestaña #%1</translation>
+    </message>
+    <message>
+        <source>The NZB could not be written</source>
+        <translation>No se pudo escribir el NZB</translation>
+    </message>
+    <message>
+        <source>The VPN is unavailable</source>
+        <translation>La VPN no está disponible</translation>
+    </message>
+    <message>
+        <source>The stop could not be confirmed</source>
+        <translation>No se pudo confirmar la detención</translation>
+    </message>
+    <message>
+        <source>Waiting for its sources to be restored</source>
+        <translation>Esperando a que se restauren sus orígenes</translation>
+    </message>
+    <message>
+        <source>Writing the NZB…</source>
+        <translation>Escribiendo el NZB…</translation>
+    </message>
+    <message>
+        <source>Its archive or PAR2 tool could not be confirmed stopped</source>
+        <translation>No se pudo confirmar que su herramienta de archivo o PAR2 se detuviera</translation>
+    </message>
+    <message>
+        <source>A source file cannot be read</source>
+        <translation>No se puede leer un archivo de origen</translation>
+    </message>
+    <message>
+        <source>Its password is to be confirmed</source>
+        <translation>Hay que confirmar su contraseña</translation>
+    </message>
+    <message>
+        <source>The history no longer holds every file of this post</source>
+        <translation>El historial ya no contiene todos los archivos de esta publicación</translation>
+    </message>
+    <message>
+        <source>Its temporary folder cannot be told apart</source>
+        <translation>Su carpeta temporal no se puede identificar con certeza</translation>
+    </message>
+    <message>
+        <source>Its settings cannot be read</source>
+        <translation>No se pueden leer sus ajustes</translation>
+    </message>
+    <message>
+        <source>The free space of %1 cannot be read.</source>
+        <translation>No se puede leer el espacio libre de %1.</translation>
+    </message>
+    <message>
+        <source>%1 needed with the margin of QUEUE_TMP_MARGIN, %2 free in %3.</source>
+        <translation>Se necesitan %1 con el margen de QUEUE_TMP_MARGIN, %2 libres en %3.</translation>
+    </message>
+    <message>
+        <source>Its archiver or PAR2 engine is missing</source>
+        <translation>Falta su compresor o su motor PAR2</translation>
+    </message>
+    <message>
+        <source>Its archiver arguments are to be entered again</source>
+        <translation>Hay que volver a introducir los argumentos de su compresor</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Cancelar</translation>
+    </message>
+    <message>
+        <source>Post now: the post being sent is set aside…</source>
+        <translation>Publicar ahora: el post que se está enviando se aparta…</translation>
+    </message>
+    <message>
+        <source>Post now: waits for the queue to resume</source>
+        <translation>Publicar ahora: espera a que se reanude la cola</translation>
+    </message>
+    <message>
+        <source>Post now: waiting to take over from the post being sent</source>
+        <translation>Publicar ahora: esperando para relevar al post que se está enviando</translation>
+    </message>
+    <message>
+        <source>Cancel “Post now”: the post being sent keeps its place</source>
+        <translation>Cancelar «Publicar ahora»: el post que se está enviando conserva su lugar</translation>
+    </message>
+</context>
+<context>
+    <name>ForeignQueuesView</name>
+    <message>
+        <source>Refresh</source>
+        <translation>Actualizar</translation>
+    </message>
+    <message>
+        <source>#</source>
+        <translation>N.º</translation>
+    </message>
+    <message>
+        <source>Post</source>
+        <translation>Post</translation>
+    </message>
+    <message>
+        <source>State</source>
+        <translation>Estado</translation>
+    </message>
+    <message>
+        <source>Origin</source>
+        <translation>Origen</translation>
+    </message>
+    <message>
+        <source>Size</source>
+        <translation>Tamaño</translation>
+    </message>
+    <message>
+        <source>Added</source>
+        <translation>Añadido</translation>
+    </message>
+    <message>
+        <source>the history could not be read</source>
+        <translation>no se pudo leer el historial</translation>
+    </message>
+    <message>
+        <source>Reading the queues of the other ngPost instances…</source>
+        <translation>Leyendo las colas de las otras instancias de ngPost…</translation>
+    </message>
+    <message>
+        <source>The queues of the other ngPost instances could not be read (%1): %2</source>
+        <translation>No se pudieron leer las colas de las otras instancias de ngPost (%1): %2</translation>
+    </message>
+    <message>
+        <source>No other ngPost instance sharing this history has a queue (read at %1).</source>
+        <translation>Ninguna otra instancia de ngPost que comparte este historial tiene una cola (leído a las %1).</translation>
+    </message>
+    <message>
+        <source>Queues of the other ngPost instances sharing this history, read at %1: shown only, they run there.</source>
+        <translation>Colas de las otras instancias de ngPost que comparten este historial, leídas a las %1: solo se muestran, se ejecutan allí.</translation>
+    </message>
+    <message>
+        <source>Reading them again failed (%1): %2. Shown as they were then.</source>
+        <translation>La nueva lectura falló (%1): %2. Se muestran tal como estaban entonces.</translation>
+    </message>
+    <message>
+        <source>Instance %1, running</source>
+        <translation>Instancia %1, en ejecución</translation>
+    </message>
+    <message>
+        <source>Instance %1, ended: the next start of ngPost takes it up</source>
+        <translation>Instancia %1, terminada: el próximo inicio de ngPost la retoma</translation>
+    </message>
+    <message>
+        <source>Instance %1, whether it still runs is unknown</source>
+        <translation>Instancia %1, se desconoce si sigue en ejecución</translation>
+    </message>
+    <message>
+        <source>Queue %1, held by no instance</source>
+        <translation>Cola %1, que ninguna instancia tiene</translation>
+    </message>
+    <message>
+        <source>%1 (posts it did not restore)</source>
+        <translation>%1 (posts que no restauró)</translation>
+    </message>
+    <message>
+        <source>%1 · %2 posts since %3</source>
+        <translation>%1 · %2 posts desde %3</translation>
     </message>
 </context>
 </TS>

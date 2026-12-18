@@ -18,7 +18,9 @@
 //========================================================================
 
 #include <QtTest>
+#include <csignal>
 #include <QDir>
+#include <QElapsedTimer>
 #include <QFile>
 #include <QFileInfo>
 #include <QJsonArray>
@@ -26,10 +28,22 @@
 #include <QJsonObject>
 #include <QProcess>
 #include <QProcessEnvironment>
+#include <QSqlDatabase>
+#include <QSqlQuery>
 #include <QRegularExpression>
 #include <QSet>
 #include <QStandardPaths>
 #include <QXmlStreamReader>
+
+#ifdef Q_OS_WIN
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#include <cwchar>
+#else
+#include <unistd.h> // setpgid
+#endif
 
 #include "Fixtures.h"
 #include "history/PostHistoryStore.h"
@@ -232,6 +246,7 @@ private slots:
     //! Resuming only the second file of a multi-file post must preserve the
     //! original history row/ordinal instead of overwriting file #1.
     void resume_history_post_preserves_original_file_ordinals();
+    void resume_post_with_nothing_left_is_finalized_by_the_queue_engine_only();
 
     //! Config values are split on the first '=' only: server passwords,
     //! NZB paths and RAR passwords may legally contain '='.
@@ -253,6 +268,35 @@ private slots:
     //! it -- in CLI mode, not only under --debug. A job output pasted into a
     //! bug report carried the archive password with it.
     void archive_password_never_reaches_the_output();
+
+    //! The queue engine (NGPOST_QUEUE_ENGINE=1, lot C3) posts a packed post
+    //! through the queue: prepared, transferred, retired, and its history row
+    //! is the one the admission wrote.
+    void queue_engine_posts_a_packed_post_through_the_queue();
+
+    //! SIGINT / SIGTERM, Ctrl+Break on Windows (lots C4.8, C4.9), each in its own process. The first signal
+    //! keeps the queue and waits for the post commands; the second, or the
+    //! exit watchdog, ends the process at once; the historical engine still
+    //! quits at once; a GUI run closes without a dialog.
+    void queue_engine_stop_signal_keeps_the_post();
+    void queue_engine_stop_signal_waits_for_post_commands();
+    //! A stop to ngPost's whole process group, as Ctrl+C in a terminal (lot
+    //! C5.6): its post commands are out of reach and end their work.
+    void stop_to_the_whole_group_spares_the_post_commands();
+    void queue_engine_second_stop_signal_forces_the_exit();
+    void queue_engine_exit_watchdog_ends_a_stuck_exit();
+    void stop_signal_at_start_exits_cleanly();
+    void historical_engine_stop_signal_quits_at_once();
+    void gui_stop_signal_closes_without_a_dialog();
+    //! The same escalation when the output is a full pipe nobody reads: the
+    //! main thread is stuck writing, the diagnostic must not stick too.
+    void exit_watchdog_ends_a_run_stuck_on_its_output();
+    void second_stop_signal_ends_a_run_stuck_on_its_output();
+    //! Windows: the end of the session (sent here to the hidden window of a
+    //! command line run) keeps the queue like a stop signal; and an NZB
+    //! another program holds open is not replaced, the old one stays intact.
+    void session_end_keeps_the_queue_of_a_command_line_run();
+    void queue_engine_locked_nzb_keeps_the_previous_one();
 };
 
 void TestPostFlow::initTestCase()
@@ -784,6 +828,114 @@ void TestPostFlow::no_resume_transport_loss_is_unknown_and_nonzero()
              "resume reused the Message-ID of an ambiguous upload");
 }
 
+void TestPostFlow::resume_post_with_nothing_left_is_finalized_by_the_queue_engine_only()
+{
+    HomeSandbox sandbox;
+    MockNntpServer mock;
+    QVERIFY(mock.start());
+    // Everything posted, never finalized, no NZB: as an earlier engine cut
+    // short leaves it (lot C6.5).
+    const QString dbPath = sandbox.rootPath() + QStringLiteral("/history.sqlite");
+    const QString nzbPath = sandbox.rootPath() + QStringLiteral("/sent.nzb");
+    qint64 postId = 0;
+    {
+        PostHistoryStore store(dbPath, true);
+        QString err;
+        QVERIFY2(store.initialize(&err), qPrintable(err));
+        PostHistoryStore::PostRecord post;
+        post.nzbName = QStringLiteral("sent");
+        post.nzbPath = nzbPath;
+        post.from = QStringLiteral("poster@example.invalid");
+        post.groups = { QStringLiteral("alt.binaries.test") };
+        PostHistoryStore::PostInfo info;
+        info.articleSizeBytes = 16384;
+        postId = store.createPost(post, info, {}, &err);
+        QVERIFY2(postId > 0, qPrintable(err));
+        PostHistoryStore::FileRecord file;
+        file.postId = postId;
+        file.ordinal = 1;
+        file.postedName = QStringLiteral("sent.bin");
+        file.sizeBytes = 20000;
+        file.totalArticles = 2;
+        file.groups = post.groups;
+        const qint64 fileId = store.upsertFile(file, &err);
+        QVERIFY2(fileId > 0, qPrintable(err));
+        for (int part = 1; part <= 2; ++part) {
+            PostHistoryStore::ArticleRecord article;
+            article.fileId = fileId;
+            article.part = part;
+            article.pos = (part - 1) * 16384;
+            article.bytes = part == 1 ? 16384 : 20000 - 16384;
+            QVERIFY2(store.upsertArticle(article, &err)
+                         && store.markArticlePosted(fileId,
+                                                    part,
+                                                    QStringLiteral("s%1@x").arg(part),
+                                                    &err),
+                     qPrintable(err));
+        }
+        QVERIFY2(
+            store.updatePostStatus(postId, QStringLiteral("partial"), 1, 2, 0, 20000, {}, &err),
+            qPrintable(err));
+    }
+    const bool queueEngine = qgetenv("NGPOST_QUEUE_ENGINE") == "1";
+    const QString srv = QStringLiteral("u:p@@@127.0.0.1:%1:1:nossl").arg(mock.port());
+    QString checkOut;
+    QCOMPARE(runNgPost(_bin,
+                       { "--resume-check", QString::number(postId), "--post_db", dbPath },
+                       sandbox.rootPath(),
+                       checkOut,
+                       30000),
+             0);
+    QVERIFY2(checkOut.contains(QStringLiteral("state: finalization_only")), qPrintable(checkOut));
+    QString out;
+    const int code = runNgPost(_bin,
+                               { "-S",
+                                 srv,
+                                 "--resume-post",
+                                 QString::number(postId),
+                                 "--yes",
+                                 "--post_db",
+                                 dbPath,
+                                 "--disp_progress",
+                                 "none" },
+                               sandbox.rootPath(),
+                               out,
+                               60000);
+    QCOMPARE(mock.receivedArticles().size(), 0);
+    if (!queueEngine) {
+        // The historical engine never resumes what has nothing left.
+        QVERIFY2(code != 0, qPrintable(out));
+        QVERIFY2(out.contains(QStringLiteral("nothing remains to resume")), qPrintable(out));
+        QVERIFY(!QFileInfo::exists(nzbPath));
+        // Nor does --resume-all take it up, nor fail on it (C6.5d).
+        QString all;
+        QCOMPARE(runNgPost(_bin,
+                           { "-S",
+                             srv,
+                             "--resume-all",
+                             "--yes",
+                             "--post_db",
+                             dbPath,
+                             "--disp_progress",
+                             "none" },
+                           sandbox.rootPath(),
+                           all,
+                           60000),
+                 0);
+        QVERIFY2(!all.contains(QStringLiteral("cannot be resumed")), qPrintable(all));
+        QVERIFY(!QFileInfo::exists(nzbPath));
+        QCOMPARE(mock.receivedArticles().size(), 0);
+        return;
+    }
+    // The queue engine publishes its NZB from the history, nothing sent.
+    QVERIFY2(code == 0, qPrintable(QStringLiteral("exit=%1:\n%2").arg(code).arg(out)));
+    QFile nzb(nzbPath);
+    QVERIFY2(nzb.open(QIODevice::ReadOnly), qPrintable(out));
+    const QByteArray body = nzb.readAll();
+    QCOMPARE(body.count("<segment "), 2);
+    QVERIFY(body.contains("s2@x"));
+}
+
 void TestPostFlow::resume_history_post_preserves_original_file_ordinals()
 {
     HomeSandbox sandbox;
@@ -1287,7 +1439,735 @@ void TestPostFlow::archive_password_never_reaches_the_output()
 #endif
 }
 
+void TestPostFlow::queue_engine_posts_a_packed_post_through_the_queue()
+{
+#ifndef Q_OS_UNIX
+    QSKIP("the fake rar/par2 tools are shell scripts");
+#else
+    HomeSandbox sandbox;
+    MockNntpServer mock;
+    QVERIFY(mock.start());
+    const QString root = sandbox.rootPath();
+    QVERIFY(writeFakeTool(root + "/fakerar",
+                          QStringLiteral(
+                              "#!/bin/sh\n"
+                              "for a in \"$@\"; do case \"$a\" in *.rar) t=\"$a\";; esac; done\n"
+                              "head -c 50000 /dev/zero > \"$t\"\n"
+                              "exit 0\n")));
+    QVERIFY(writeFakeTool(root + "/fakepar2",
+                          QStringLiteral(
+                              "#!/bin/sh\n"
+                              "for a in \"$@\"; do case \"$a\" in *.par2) t=\"$a\";; esac; done\n"
+                              "head -c 5000 /dev/zero > \"$t\"\n"
+                              "exit 0\n")));
+    const QString inPath = root + QStringLiteral("/queued.bin");
+    {
+        QFile in(inPath);
+        QVERIFY(in.open(QIODevice::WriteOnly));
+        in.write(QByteArray(5000, 'q'));
+    }
+    const QString nzbDir = root + QStringLiteral("/nzb");
+    QVERIFY(QDir().mkpath(nzbDir));
+    const QString dbPath = root + QStringLiteral("/history.sqlite");
+    const QString confPath = root + QStringLiteral("/ngPost.conf");
+    {
+        QFile conf(confPath);
+        QVERIFY(conf.open(QIODevice::WriteOnly | QIODevice::Text));
+        QTextStream s(&conf);
+        s << "nzbPath = " << nzbDir << "\n"
+          << "TMP_DIR = " << root << "\n"
+          << "POST_DB = " << dbPath << "\n"
+          << "NZB_POST_CMD = /bin/true\n" // the owner goes once it reported its end
+          << "RAR_PATH = " << root << "/fakerar\n"
+          << "PAR2_PATH = " << root << "/fakepar2\n"
+          << "PAR2_PCT = 8\n"
+          << "PACK = compress,gen_par2\n"
+          << "[server]\n"
+          << "host = 127.0.0.1\n"
+          << "port = " << mock.port() << "\n"
+          << "ssl = false\n"
+          << "connection = 1\n"
+          << "enabled = true\n"
+          << "nzbcheck = false\n";
+    }
+
+    const QByteArray previous = qgetenv("NGPOST_QUEUE_ENGINE");
+    qputenv("NGPOST_QUEUE_ENGINE", "1");
+    QString out;
+    const int code = runNgPost(_bin,
+                               { "-c",
+                                 confPath,
+                                 "-i",
+                                 inPath,
+                                 "-g",
+                                 "alt.binaries.test",
+                                 "--quiet",
+                                 "--pack",
+                                 "--disp_progress",
+                                 "none" },
+                               sandbox.rootPath(),
+                               out);
+    if (previous.isNull())
+        qunsetenv("NGPOST_QUEUE_ENGINE");
+    else
+        qputenv("NGPOST_QUEUE_ENGINE", previous);
+    QVERIFY2(code == 0,
+             qPrintable(QStringLiteral("ngPost exit=%1, output:\n%2").arg(code).arg(out)));
+
+    const QStringList nzbs = QDir(nzbDir).entryList({ QStringLiteral("*.nzb") }, QDir::Files);
+    QCOMPARE(nzbs.size(), 1);
+    QFile nzb(nzbDir + QLatin1Char('/') + nzbs.first());
+    QVERIFY(nzb.open(QIODevice::ReadOnly));
+    const QByteArray xml = nzb.readAll();
+    QVERIFY2(xml.contains(".rar") && xml.contains(".par2"), xml.constData());
+    QVERIFY2(!xml.contains("queued.bin"), "the original file was posted instead of its archive");
+
+    const QString connection = QStringLiteral("queue-engine-probe");
+    {
+        QSqlDatabase db = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), connection);
+        db.setDatabaseName(dbPath);
+        QVERIFY(db.open());
+        auto scalar = [&db](const QString &sql) {
+            QSqlQuery q(db);
+            return q.exec(sql) && q.next() ? q.value(0) : QVariant();
+        };
+        QCOMPARE(scalar(QStringLiteral("SELECT COUNT(*) FROM posts")).toInt(), 1);
+        QCOMPARE(scalar(QStringLiteral("SELECT status FROM posts")).toString(),
+                 QStringLiteral("success"));
+        QVERIFY(scalar(QStringLiteral("SELECT owner_id FROM posts")).isNull());
+        QCOMPARE(scalar(QStringLiteral("SELECT COUNT(*) FROM post_runs")).toInt(), 1);
+        QCOMPARE(scalar(QStringLiteral("SELECT result FROM post_runs")).toString(),
+                 QStringLiteral("success"));
+        QCOMPARE(scalar(QStringLiteral("SELECT COUNT(*) FROM post_queue")).toInt(), 0);
+    }
+    QSqlDatabase::removeDatabase(connection);
+#endif
+}
+
 QTEST_MAIN(TestPostFlow)
+namespace
+{
+
+//! Writes the configuration of a signal test: history and NZB in @p root.
+bool writeSignalConfig(const QString &root, quint16 port, const QString &extra)
+{
+    QFile conf(root + QStringLiteral("/ngPost.conf"));
+    if (!conf.open(QIODevice::WriteOnly | QIODevice::Text) || !QDir().mkpath(root + "/nzb"))
+        return false;
+    QTextStream s(&conf);
+    s << "nzbPath = " << root << "/nzb\n"
+      << "TMP_DIR = " << root << "\n"
+      << "POST_DB = " << root << "/history.sqlite\n"
+      << extra << "[server]\nhost = 127.0.0.1\nport = " << port
+      << "\nssl = false\nconnection = 1\nenabled = true\nnzbcheck = false\n";
+    return true;
+}
+
+#ifdef Q_OS_WIN
+//! Ctrl+Break reaches a process group attached to the console of the sender.
+//! A console without a window (CI runners) is one too: GetConsoleWindow() alone
+//! would take it for none, and AllocConsole() refuses a second one.
+bool ensureConsole()
+{
+    if (::GetConsoleCP() != 0 || ::AllocConsole() != 0)
+        return true;
+    qWarning("No console for the stop signal (error %lu)", ::GetLastError());
+    return false;
+}
+#endif
+
+//! Starts @p program and leaves it running, to be stopped by stopProcess().
+//! On Windows it gets a process group of its own on the console of the test.
+bool startForSignal(QProcess &p,
+                    const QString &program,
+                    const QString &root,
+                    const QStringList &args,
+                    bool queueEngine,
+                    const QString &watchdogSeconds = {})
+{
+    QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
+    env.insert("HOME", root);
+    env.insert("XDG_CONFIG_HOME", root + QStringLiteral("/.config"));
+    env.insert("APPDATA", root);
+    env.insert("LOCALAPPDATA", root);
+    env.insert("USERPROFILE", root);
+    env.insert("NGPOST_QUEUE_ENGINE", queueEngine ? "1" : "0");
+    env.insert("QT_QPA_PLATFORM", "offscreen");
+    if (!watchdogSeconds.isEmpty())
+        env.insert("NGPOST_EXIT_WATCHDOG_SECONDS", watchdogSeconds);
+    p.setProcessEnvironment(env);
+    p.setProcessChannelMode(QProcess::MergedChannels);
+#ifdef Q_OS_WIN
+    if (!ensureConsole())
+        return false;
+    p.setCreateProcessArgumentsModifier([](QProcess::CreateProcessArguments *a) {
+        a->flags |= CREATE_NEW_PROCESS_GROUP;
+        a->flags &= ~DWORD(CREATE_NO_WINDOW);
+    });
+#else
+    // Its own process group, as a terminal's foreground job: a stop to the
+    // whole group does not reach this test.
+    p.setChildProcessModifier([] { ::setpgid(0, 0); });
+#endif
+    p.start(program, args);
+    if (p.waitForStarted(5000))
+        return true;
+    qWarning("%s did not start: %s", qPrintable(program), qPrintable(p.errorString()));
+    return false;
+}
+
+//! SIGTERM, or Ctrl+Break to its process group on Windows.
+bool stopProcess(qint64 pid)
+{
+#ifdef Q_OS_WIN
+    return ::GenerateConsoleCtrlEvent(CTRL_BREAK_EVENT, static_cast<DWORD>(pid)) != 0;
+#else
+    return ::kill(pid_t(pid), SIGTERM) == 0;
+#endif
+}
+
+//! Ctrl+C in a terminal: SIGINT to the whole process group of @p pid (its
+//! leader). Windows: Ctrl+Break to its process group, the same as stopProcess().
+bool stopProcessGroup(qint64 pid)
+{
+#ifdef Q_OS_WIN
+    return ::GenerateConsoleCtrlEvent(CTRL_BREAK_EVENT, static_cast<DWORD>(pid)) != 0;
+#else
+    return ::kill(-pid_t(pid), SIGINT) == 0;
+#endif
+}
+
+void killProcess(qint64 pid)
+{
+#ifdef Q_OS_WIN
+    if (HANDLE process = ::OpenProcess(PROCESS_TERMINATE, FALSE, static_cast<DWORD>(pid))) {
+        ::TerminateProcess(process, 1);
+        ::CloseHandle(process);
+    }
+#else
+    ::kill(pid_t(pid), SIGKILL);
+#endif
+}
+
+//! The code of the exit a second stop request forces.
+qint64 forcedExitCode()
+{
+#ifdef Q_OS_WIN
+    return 130;
+#else
+    return 128 + SIGTERM;
+#endif
+}
+
+constexpr qint64 kWatchdogExitCode = 142; // 128 + SIGALRM; the same on Windows
+
+//! Created by the post command of sleepingPostCommand() once it runs: only
+//! then may a test interrupt ngPost.
+QString postCommandStarted(const QString &root)
+{
+    return root + QStringLiteral("/postcmd-started");
+}
+
+//! The NZB_POST_CMD of a command that sleeps @p seconds, then creates
+//! @p marker if one is given. It does not protect itself: Ctrl+C or
+//! Ctrl+Break would end it, were ngPost's post commands not out of their reach.
+QString sleepingPostCommand(const QString &root, int seconds, const QString &marker = {})
+{
+    const QString script = root + QStringLiteral("/postcmd.py");
+    QFile f(script);
+    if (!f.open(QIODevice::WriteOnly | QIODevice::Text))
+        return QString();
+    QTextStream s(&f);
+    s << "import pathlib, time\n"
+      << "pathlib.Path(r'" << postCommandStarted(root) << "').touch()\n"
+      << "time.sleep(" << seconds << ")\n";
+    if (!marker.isEmpty())
+        s << "pathlib.Path(r'" << marker << "').touch()\n";
+    return quotedCommandArg(pythonExecutable()) + QLatin1Char(' ') + quotedCommandArg(script);
+}
+
+QStringList postArgs(const QString &root, const QString &input)
+{
+    return { "-c",
+             root + QStringLiteral("/ngPost.conf"),
+             "-i",
+             input,
+             "-g",
+             "alt.binaries.test",
+             "--disp_progress",
+             "none" };
+}
+
+QString writeInput(const QString &root, const QString &name, int bytes)
+{
+    const QString path = root + QLatin1Char('/') + name;
+    QFile in(path);
+    if (in.open(QIODevice::WriteOnly))
+        in.write(QByteArray(bytes, 's'));
+    return path;
+}
+
+QVariant dbScalar(const QString &dbPath, const QString &sql)
+{
+    const QString name = QStringLiteral("signal-probe");
+    QVariant value;
+    {
+        QSqlDatabase db = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), name);
+        db.setDatabaseName(dbPath);
+        QSqlQuery q(db);
+        if (db.open() && q.exec(sql) && q.next())
+            value = q.value(0);
+    }
+    QSqlDatabase::removeDatabase(name);
+    return value;
+}
+
+bool nzbPublished(const QString &root)
+{
+    return !QDir(root + "/nzb").entryList({ QStringLiteral("*.nzb") }, QDir::Files).isEmpty();
+}
+
+QString finishedOutput(QProcess &p)
+{
+    return QStringLiteral("exit status %1, code %2, output:\n%3")
+        .arg(int(p.exitStatus()))
+        .arg(p.exitCode())
+        .arg(QString::fromLocal8Bit(p.readAll()));
+}
+
+//! ngPost writing into a pipe that nobody reads and that is filled first: its
+//! first output blocks the main thread for good, so only the native
+//! escalation (second stop request, watchdog) can end it. A Python wrapper
+//! holds the pipe and reports ngPost's pid and exit code in files.
+class StuckOutputRun
+{
+public:
+    explicit StuckOutputRun(const QString &root)
+        : _pid(root + "/ngpost.pid")
+        , _code(root + "/ngpost.code")
+        , _script(root + "/stuck.py")
+    {
+    }
+    ~StuckOutputRun()
+    {
+        if (exitCode() < 0 && pid() > 0)
+            killProcess(pid());
+        if (!_wrapper.waitForFinished(5000)) {
+            _wrapper.kill();
+            _wrapper.waitForFinished(2000);
+        }
+    }
+    bool start(const QString &bin, const QString &root, const QStringList &args)
+    {
+        QFile f(_script);
+        if (!f.open(QIODevice::WriteOnly | QIODevice::Text))
+            return false;
+        f.write("import os, subprocess, sys, threading, time\n"
+                "pid_file, code_file, command = sys.argv[1], sys.argv[2], sys.argv[3:]\n"
+                "read_end, write_end = os.pipe()\n"
+                "def fill():\n"
+                "    try:\n"
+                "        os.write(write_end, b'0' * (1 << 20))\n"
+                "    except OSError:\n"
+                "        pass\n"
+                "threading.Thread(target=fill, daemon=True).start()\n"
+                "time.sleep(0.3)\n"
+                "flags = subprocess.CREATE_NEW_PROCESS_GROUP if os.name == 'nt' else 0\n"
+                "child = subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=write_end,\n"
+                "                         stderr=write_end, creationflags=flags)\n"
+                "def publish(path, text):\n"
+                "    with open(path + '.tmp', 'w') as out:\n"
+                "        out.write(text)\n"
+                "    os.replace(path + '.tmp', path)\n"
+                "publish(pid_file, str(child.pid))\n"
+                "code = child.wait()\n"
+                "publish(code_file, str(code if code >= 0 else 128 - code))\n"
+                "os._exit(0)\n");
+        f.close();
+        return startForSignal(_wrapper,
+                              pythonExecutable(),
+                              root,
+                              QStringList{ _script, _pid, _code, bin } + args,
+                              true,
+                              QStringLiteral("2"));
+    }
+    qint64 pid() const { return readNumber(_pid); }
+    //! ngPost's exit code once it ended, -1 before.
+    qint64 exitCode() const { return QFile::exists(_code) ? readNumber(_code) : -1; }
+
+private:
+    static qint64 readNumber(const QString &path)
+    {
+        QFile f(path);
+        if (!f.open(QIODevice::ReadOnly))
+            return -1;
+        bool ok = false;
+        const qint64 value = f.readAll().trimmed().toLongLong(&ok);
+        return ok ? value : -1;
+    }
+    QProcess _wrapper;
+    QString _pid, _code, _script;
+};
+
+#ifdef Q_OS_WIN
+//! The hidden window through which a command line run hears the end of the
+//! session (main.cpp).
+HWND sessionEndWindowOf(qint64 pid)
+{
+    struct Search
+    {
+        DWORD pid;
+        HWND found;
+    } search{ static_cast<DWORD>(pid), nullptr };
+    ::EnumWindows([](HWND window, LPARAM data) -> BOOL {
+        auto *s = reinterpret_cast<Search *>(data);
+        DWORD owner = 0;
+        ::GetWindowThreadProcessId(window, &owner);
+        wchar_t name[64] = {};
+        if (owner == s->pid && ::GetClassNameW(window, name, 64) > 0
+            && std::wcscmp(name, L"ngPostSessionEnd") == 0) {
+            s->found = window;
+            return FALSE;
+        }
+        return TRUE;
+    }, reinterpret_cast<LPARAM>(&search));
+    return search.found;
+}
+#endif
+
+} // namespace
+
+void TestPostFlow::queue_engine_stop_signal_keeps_the_post()
+{
+    HomeSandbox sandbox;
+    MockNntpServer mock;
+    QVERIFY(mock.start({ "--slow-mode-ms", "20" }));
+    const QString root = sandbox.rootPath();
+    // ARTICLE_SIZE is the process's own here: many small articles, a long post.
+    QVERIFY(writeSignalConfig(root, mock.port(), "ARTICLE_SIZE = 16384\n"));
+    QProcess p;
+    QVERIFY(startForSignal(p,
+                           _bin,
+                           root,
+                           postArgs(root, writeInput(root, "long.bin", 2 * 1024 * 1024)),
+                           true));
+    QTRY_VERIFY_WITH_TIMEOUT(mock.receivedArticles().size() > 5, 20000);
+    QVERIFY(stopProcess(p.processId()));
+    QVERIFY2(p.waitForFinished(15000), "the stop request did not end the run");
+    // Not completed: the run says so, and what it leaves behind.
+    const QString out = finishedOutput(p);
+    QVERIFY2(p.exitStatus() == QProcess::NormalExit && p.exitCode() == 1, qPrintable(out));
+    QVERIFY2(out.contains("remain in the queue"), qPrintable(out));
+    // Ended, it sends nothing more: what the server got by now is all of it,
+    // once the server has recorded the last article it was reading.
+    QTest::qWait(500);
+    const int received = mock.receivedArticles().size();
+
+    const QString db = root + QStringLiteral("/history.sqlite");
+    // Kept for a restart: still queued, its attempt ended interrupted, a new
+    // one waiting, every confirmed article recorded, no NZB published.
+    QCOMPARE(dbScalar(db, "SELECT COUNT(*) FROM post_queue").toInt(), 1);
+    QCOMPARE(dbScalar(db, "SELECT state FROM post_runs WHERE run_no=1").toString(),
+             QStringLiteral("interrupted"));
+    QCOMPARE(dbScalar(db, "SELECT COUNT(*) FROM post_runs").toInt(), 2);
+    const int posted = dbScalar(db, "SELECT COUNT(*) FROM post_articles WHERE status='posted'")
+                           .toInt();
+    QVERIFY2(posted >= received - 1 && posted <= received,
+             qPrintable(QStringLiteral("%1 recorded for %2 received").arg(posted).arg(received)));
+    QVERIFY(!nzbPublished(root));
+}
+
+void TestPostFlow::queue_engine_stop_signal_waits_for_post_commands()
+{
+    HomeSandbox sandbox;
+    MockNntpServer mock;
+    QVERIFY(mock.start());
+    const QString root = sandbox.rootPath();
+    const QString marker = root + QStringLiteral("/post-command-done");
+    QVERIFY(writeSignalConfig(root,
+                              mock.port(),
+                              "NZB_POST_CMD = " + sleepingPostCommand(root, 1, marker) + "\n"));
+    QProcess p;
+    QVERIFY(
+        startForSignal(p, _bin, root, postArgs(root, writeInput(root, "small.bin", 5000)), true));
+    QTRY_VERIFY_WITH_TIMEOUT(QFile::exists(postCommandStarted(root)), 20000);
+    QVERIFY(stopProcess(p.processId()));
+    QVERIFY2(p.waitForFinished(15000), "the stop request did not end the run");
+    QVERIFY2(p.exitStatus() == QProcess::NormalExit && p.exitCode() == 0,
+             qPrintable(finishedOutput(p)));
+    QVERIFY2(QFile::exists(marker), "the exit cut the post command short");
+    QCOMPARE(dbScalar(root + "/history.sqlite", "SELECT COUNT(*) FROM post_queue").toInt(), 0);
+}
+
+void TestPostFlow::stop_to_the_whole_group_spares_the_post_commands()
+{
+    HomeSandbox sandbox;
+    MockNntpServer mock;
+    QVERIFY(mock.start());
+    const QString root = sandbox.rootPath();
+    const QString marker = root + QStringLiteral("/post-command-done");
+    QVERIFY(writeSignalConfig(root,
+                              mock.port(),
+                              "NZB_POST_CMD = " + sleepingPostCommand(root, 1, marker) + "\n"));
+    QProcess p;
+    QVERIFY(
+        startForSignal(p, _bin, root, postArgs(root, writeInput(root, "small.bin", 5000)), true));
+    QTRY_VERIFY_WITH_TIMEOUT(QFile::exists(postCommandStarted(root)), 20000);
+    QVERIFY(stopProcessGroup(p.processId()));
+    QVERIFY2(p.waitForFinished(15000), "the stop request did not end the run");
+    QVERIFY2(p.exitStatus() == QProcess::NormalExit && p.exitCode() == 0,
+             qPrintable(finishedOutput(p)));
+    QVERIFY2(QFile::exists(marker), "the stop reached the post command");
+}
+
+void TestPostFlow::queue_engine_second_stop_signal_forces_the_exit()
+{
+    HomeSandbox sandbox;
+    MockNntpServer mock;
+    QVERIFY(mock.start());
+    const QString root = sandbox.rootPath();
+    QVERIFY(writeSignalConfig(root,
+                              mock.port(),
+                              "NZB_POST_CMD = " + sleepingPostCommand(root, 5) + "\n"));
+    QProcess p;
+    QVERIFY(
+        startForSignal(p, _bin, root, postArgs(root, writeInput(root, "small.bin", 5000)), true));
+    QTRY_VERIFY_WITH_TIMEOUT(QFile::exists(postCommandStarted(root)), 20000);
+    QVERIFY(stopProcess(p.processId()));
+    QVERIFY2(!p.waitForFinished(800), "the exit did not wait for the post command");
+    QElapsedTimer forced;
+    forced.start();
+    QVERIFY(stopProcess(p.processId()));
+    QVERIFY2(p.waitForFinished(3000), "the second stop request did not end the run");
+    QVERIFY(forced.elapsed() < 2500);
+    const QString out = finishedOutput(p);
+    QVERIFY2(p.exitStatus() == QProcess::NormalExit && p.exitCode() == forcedExitCode(),
+             qPrintable(out));
+    QVERIFY2(out.contains("second stop signal"), qPrintable(out));
+}
+
+void TestPostFlow::queue_engine_exit_watchdog_ends_a_stuck_exit()
+{
+    HomeSandbox sandbox;
+    MockNntpServer mock;
+    QVERIFY(mock.start());
+    const QString root = sandbox.rootPath();
+    QVERIFY(writeSignalConfig(root,
+                              mock.port(),
+                              "NZB_POST_CMD = " + sleepingPostCommand(root, 8) + "\n"));
+    QProcess p;
+    QVERIFY(startForSignal(p,
+                           _bin,
+                           root,
+                           postArgs(root, writeInput(root, "small.bin", 5000)),
+                           true,
+                           QStringLiteral("2")));
+    QTRY_VERIFY_WITH_TIMEOUT(QFile::exists(postCommandStarted(root)), 20000);
+    QElapsedTimer budget;
+    budget.start();
+    QVERIFY(stopProcess(p.processId()));
+    QVERIFY2(p.waitForFinished(6000), "the watchdog did not end the run");
+    QVERIFY(budget.elapsed() >= 1500);
+    const QString out = finishedOutput(p);
+    QVERIFY2(p.exitStatus() == QProcess::NormalExit && p.exitCode() == kWatchdogExitCode,
+             qPrintable(out));
+    QVERIFY2(out.contains("not stopped in time"), qPrintable(out));
+}
+
+void TestPostFlow::stop_signal_at_start_exits_cleanly()
+{
+    HomeSandbox sandbox;
+    MockNntpServer mock;
+    QVERIFY(mock.start({ "--slow-mode-ms", "200" }));
+    const QString root = sandbox.rootPath();
+    QVERIFY(writeSignalConfig(root, mock.port(), QString()));
+    QProcess p;
+    QVERIFY(
+        startForSignal(p, _bin, root, postArgs(root, writeInput(root, "early.bin", 5000)), true));
+    // Admitted, before the slow server even greets.
+    const QString db = root + QStringLiteral("/history.sqlite");
+    QTRY_VERIFY_WITH_TIMEOUT(QFile::exists(db)
+                                 && dbScalar(db, "SELECT COUNT(*) FROM post_queue").toInt() == 1,
+                             10000);
+    QVERIFY(stopProcess(p.processId()));
+    QVERIFY2(p.waitForFinished(15000), "the stop request did not end the run");
+    const QString out = finishedOutput(p);
+    QVERIFY2(p.exitStatus() == QProcess::NormalExit && p.exitCode() == 1, qPrintable(out));
+    QVERIFY(!nzbPublished(root));
+    QCOMPARE(mock.receivedArticles().size(), 0);
+    // Kept for the next start, nothing sent.
+    QCOMPARE(dbScalar(db, "SELECT COUNT(*) FROM post_queue").toInt(), 1);
+}
+
+void TestPostFlow::historical_engine_stop_signal_quits_at_once()
+{
+    HomeSandbox sandbox;
+    MockNntpServer mock;
+    QVERIFY(mock.start({ "--slow-mode-ms", "20" }));
+    const QString root = sandbox.rootPath();
+    QVERIFY(writeSignalConfig(root, mock.port(), "ARTICLE_SIZE = 16384\n"));
+    QProcess p;
+    QVERIFY(startForSignal(p,
+                           _bin,
+                           root,
+                           postArgs(root, writeInput(root, "long.bin", 2 * 1024 * 1024)),
+                           false));
+    QTRY_VERIFY_WITH_TIMEOUT(mock.receivedArticles().size() > 5, 20000);
+    QElapsedTimer stop;
+    stop.start();
+    QVERIFY(stopProcess(p.processId()));
+    QVERIFY2(p.waitForFinished(10000), "the stop request did not end the run");
+    QVERIFY(stop.elapsed() < 5000);
+    QVERIFY2(p.exitStatus() == QProcess::NormalExit, qPrintable(finishedOutput(p)));
+}
+
+void TestPostFlow::gui_stop_signal_closes_without_a_dialog()
+{
+    HomeSandbox sandbox;
+    const QString root = sandbox.rootPath();
+    QProcess p;
+    QVERIFY(startForSignal(p, _bin, root, {}, true));
+    if (p.waitForFinished(2000))
+        QSKIP("this build has no GUI: without arguments it only prints its help");
+    QVERIFY(stopProcess(p.processId()));
+    QVERIFY2(p.waitForFinished(15000), "the GUI did not close on the stop request");
+    QVERIFY2(p.exitStatus() == QProcess::NormalExit && p.exitCode() == 0,
+             qPrintable(finishedOutput(p)));
+}
+
+void TestPostFlow::exit_watchdog_ends_a_run_stuck_on_its_output()
+{
+    HomeSandbox sandbox;
+    MockNntpServer mock;
+    QVERIFY(mock.start());
+    const QString root = sandbox.rootPath();
+    QVERIFY(writeSignalConfig(root, mock.port(), QString()));
+    StuckOutputRun run(root);
+    QVERIFY(run.start(_bin, root, postArgs(root, writeInput(root, "stuck.bin", 5000))));
+    QTRY_VERIFY_WITH_TIMEOUT(run.pid() > 0, 10000);
+    QTest::qWait(1000); // its output is blocked by now
+    QElapsedTimer budget;
+    budget.start();
+    QVERIFY(stopProcess(run.pid()));
+    QTRY_VERIFY_WITH_TIMEOUT(run.exitCode() >= 0, 6000);
+    QVERIFY(budget.elapsed() >= 1500);
+    QCOMPARE(run.exitCode(), kWatchdogExitCode);
+}
+
+void TestPostFlow::second_stop_signal_ends_a_run_stuck_on_its_output()
+{
+    HomeSandbox sandbox;
+    MockNntpServer mock;
+    QVERIFY(mock.start());
+    const QString root = sandbox.rootPath();
+    QVERIFY(writeSignalConfig(root, mock.port(), QString()));
+    StuckOutputRun run(root);
+    QVERIFY(run.start(_bin, root, postArgs(root, writeInput(root, "stuck.bin", 5000))));
+    QTRY_VERIFY_WITH_TIMEOUT(run.pid() > 0, 10000);
+    QTest::qWait(1000);
+    QVERIFY(stopProcess(run.pid()));
+    QTest::qWait(200);
+    QCOMPARE(run.exitCode(), qint64(-1)); // the first request cannot run: stuck
+    QVERIFY(stopProcess(run.pid()));
+    QTRY_VERIFY_WITH_TIMEOUT(run.exitCode() >= 0, 1500);
+    QCOMPARE(run.exitCode(), forcedExitCode());
+}
+
+void TestPostFlow::session_end_keeps_the_queue_of_a_command_line_run()
+{
+#ifndef Q_OS_WIN
+    QSKIP("Windows tells the end of the session to top-level windows");
+#else
+    HomeSandbox sandbox;
+    MockNntpServer mock;
+    QVERIFY(mock.start({ "--slow-mode-ms", "20" }));
+    const QString root = sandbox.rootPath();
+    QVERIFY(writeSignalConfig(root, mock.port(), "ARTICLE_SIZE = 16384\n"));
+    QProcess p;
+    QVERIFY(startForSignal(p,
+                           _bin,
+                           root,
+                           postArgs(root, writeInput(root, "long.bin", 2 * 1024 * 1024)),
+                           true));
+    QTRY_VERIFY_WITH_TIMEOUT(mock.receivedArticles().size() > 5, 20000);
+    HWND window = nullptr;
+    QTRY_VERIFY_WITH_TIMEOUT((window = sessionEndWindowOf(p.processId())) != nullptr, 5000);
+    // What Windows sends at log off, in order.
+    DWORD_PTR answer = 0;
+    QVERIFY(::SendMessageTimeoutW(window,
+                                  WM_QUERYENDSESSION,
+                                  0,
+                                  ENDSESSION_LOGOFF,
+                                  SMTO_ABORTIFHUNG,
+                                  2000,
+                                  &answer));
+    QCOMPARE(answer, DWORD_PTR(TRUE));
+    ::SendMessageTimeoutW(window,
+                          WM_ENDSESSION,
+                          TRUE,
+                          ENDSESSION_LOGOFF,
+                          SMTO_ABORTIFHUNG,
+                          8000,
+                          &answer);
+    QVERIFY2(p.waitForFinished(15000), "the end of the session did not end the run");
+    const QString out = finishedOutput(p);
+    QVERIFY2(p.exitStatus() == QProcess::NormalExit && p.exitCode() == 1, qPrintable(out));
+    const QString db = root + QStringLiteral("/history.sqlite");
+    QCOMPARE(dbScalar(db, "SELECT COUNT(*) FROM post_queue").toInt(), 1);
+    QCOMPARE(dbScalar(db, "SELECT state FROM post_runs WHERE run_no=1").toString(),
+             QStringLiteral("interrupted"));
+#endif
+}
+
+void TestPostFlow::queue_engine_locked_nzb_keeps_the_previous_one()
+{
+#ifndef Q_OS_WIN
+    QSKIP("only Windows refuses to replace a file another program holds open");
+#else
+    HomeSandbox sandbox;
+    MockNntpServer mock;
+    QVERIFY(mock.start({ "--slow-mode-ms", "20" }));
+    const QString root = sandbox.rootPath();
+    QVERIFY(writeSignalConfig(root, mock.port(), "ARTICLE_SIZE = 16384\n"));
+    QProcess p;
+    QVERIFY(startForSignal(p,
+                           _bin,
+                           root,
+                           postArgs(root, writeInput(root, "locked.bin", 1024 * 1024)),
+                           true));
+    // While it is sent, another program creates its NZB and keeps it open
+    // without delete sharing (QFile would share it): the NZB is published
+    // over it at the end, and must not be.
+    QTRY_VERIFY_WITH_TIMEOUT(mock.receivedArticles().size() > 2, 20000);
+    const QString target = root + QStringLiteral("/nzb/locked.nzb");
+    const HANDLE held = ::CreateFileW(reinterpret_cast<const wchar_t *>(
+                                          QDir::toNativeSeparators(target).utf16()),
+                                      GENERIC_READ | GENERIC_WRITE,
+                                      FILE_SHARE_READ,
+                                      nullptr,
+                                      CREATE_NEW,
+                                      FILE_ATTRIBUTE_NORMAL,
+                                      nullptr);
+    QVERIFY(held != INVALID_HANDLE_VALUE);
+    DWORD written = 0;
+    QVERIFY(::WriteFile(held, "previous nzb", 12, &written, nullptr));
+    QVERIFY2(p.waitForFinished(30000), "the run did not end");
+    const QString out = finishedOutput(p);
+    ::CloseHandle(held);
+    // The NZB could not replace the old one: the old one is intact, the
+    // result is kept and the post stays queued, blocked until repaired.
+    QVERIFY2(p.exitStatus() == QProcess::NormalExit && p.exitCode() == 1, qPrintable(out));
+    QVERIFY2(out.contains("remain in the queue"), qPrintable(out));
+    QFile previous(target);
+    QVERIFY(previous.open(QIODevice::ReadOnly));
+    QCOMPARE(previous.readAll(), QByteArray("previous nzb"));
+    const QString db = root + QStringLiteral("/history.sqlite");
+    QCOMPARE(dbScalar(db, "SELECT finalization_state FROM post_runs").toString(),
+             QStringLiteral("nzb_pending"));
+    QCOMPARE(dbScalar(db, "SELECT COUNT(*) FROM post_queue").toInt(), 1);
+#endif
+}
+
 #include "tst_PostFlow.moc"
 
 void TestPostFlow::recovered_connection_is_successful_and_timestamped()
@@ -1469,8 +2349,15 @@ void TestPostFlow::unavailable_compressor_stops_and_preserves_input()
                                sandbox.rootPath(),
                                out);
     QVERIFY2(code > 0, qPrintable(out));
-    QVERIFY2(out.contains(brokenInterpreter ? "Could not start external tool"
-                                            : "Compression tool unavailable"),
+    // Where no stop of a tool can be proven (macOS), the queue engine refuses
+    // the obfuscated compression itself, before any tool or rename (C5.12b).
+    bool refusedUpfront = false;
+#ifdef Q_OS_MACOS
+    refusedUpfront = qgetenv("NGPOST_QUEUE_ENGINE") == "1";
+#endif
+    QVERIFY2(out.contains(refusedUpfront ? "Compression with obfuscated file names is not available"
+                              : brokenInterpreter ? "Could not start external tool"
+                                                  : "Compression tool unavailable"),
              qPrintable(out));
     QVERIFY(!out.contains("Configured NNTP"));
     QVERIFY(input.open(QIODevice::ReadOnly));
@@ -1485,8 +2372,10 @@ void TestPostFlow::cli_parity_path_overrides_configured_engine()
     HomeSandbox sandbox;
     const auto root = sandbox.rootPath();
     const auto captured = root + "/arguments";
-    QVERIFY(writeFakeTool(root + "/par2",
-                          "#!/bin/sh\nprintf '%s\\n' \"$@\" > '" + captured + "'\nexit 9\n"));
+    QVERIFY(writeFakeTool(
+        root + "/par2",
+        "#!/bin/sh\nprintf '%s\\n' \"$@\" > '" + captured
+            + "'\necho 'Processing: 40.0%'\necho 'Could not read source.bin' >&2\nexit 9\n"));
     QFile input(root + "/source.bin");
     QVERIFY(input.open(QIODevice::WriteOnly));
     input.write("payload");
@@ -1517,6 +2406,8 @@ void TestPostFlow::cli_parity_path_overrides_configured_engine()
                                out);
     QVERIFY2(code > 0, qPrintable(out));
     QVERIFY2(out.contains("ignored for this run"), qPrintable(out));
+    // its failure says what the tool said, not only its exit code
+    QVERIFY2(out.contains("par2 generation: 9 (Could not read source.bin)"), qPrintable(out));
     QFile args(captured);
     QVERIFY2(args.open(QIODevice::ReadOnly), qPrintable(out));
     const auto text = args.readAll();

@@ -20,7 +20,12 @@
 
 #ifndef POSTINGJOB_H
 #define POSTINGJOB_H
+#include "PostingJobExecution.h"
+#include "utils/NativeFileIdentity.h"
 #include "PostingJobOptions.h"
+#include "history/PostHistoryStore.h"
+#include "queue/QueueTypes.h"
+#include "tools/PreparationWorkspace.h"
 #include "utils/Macros.h"
 
 #include <QDateTime>
@@ -36,9 +41,12 @@
 #include <QStringList>
 #include <QTextStream>
 #include <QThread>
+
+#include <functional>
 #include <QTime>
 #include <QTimer>
 #include <QVector>
+class ExternalToolProcess;
 class NgPost;
 class NntpConnection;
 class NntpFile;
@@ -70,6 +78,13 @@ public:
     using ResumeFileState = PostingJobResumeFileState;
 
     enum class PauseReason { None, User, ConnectionBackoff, VpnRecovery };
+    //! How a preparation tool prints its progress, in its own words.
+    enum class ProgressFormat {
+        None,
+        Archiver,
+        Par2cmdline,
+        ParPar
+    };
     Q_ENUM(PauseReason)
 
 private:
@@ -89,13 +104,39 @@ private:
 
     QFileInfoList _files;  //!< populated on constuction using a QStringList of paths
 
-    PostingWidget *const _postWidget;
+    //! Its tab: set when it is made, or later for a queue runtime whose tab
+    //! is opened from the queue while it runs (lot C7a.6).
+    PostingWidget *_postWidget;
+    bool _reportsToAutoTab; //!< without a tab of its own, at its creation
 
     QProcess *_extProc;
+    //! Queue runtime (lot C5.6): its tool runs under a supervisor that proves
+    //! its stop. Kept after its end, until the next tool: what it proved
+    //! decides what may be renamed back or deleted.
+    ExternalToolProcess *_tool = nullptr;
+    QString _toolProgram;
+    QString _toolDurable;            //!< tool state the history holds for this launch, "" none
+    QString _toolFailure;            //!< why its tool could not run (exec), shown as the step error
+    QString _toolProof;              //!< its proof file, removed once the history holds the stop
+    bool _toolStoreFailed = false;   //!< a supervision step could not be recorded
+    bool _toolAllowed = false;       //!< told to run: without it, the tool never existed
+    bool _toolEndRecorded = false;   //!< its end is held by the history
+    bool _toolEndedUnproven = false; //!< a tool ended without proof: nothing is touched
+    bool _toolEndedExited = false;   //!< a tool only "exited" (macOS): nothing is deleted
     QDir *_compressDir;
     bool _limitProcDisplay;
     bool _extProcIsPar2;
     ushort _nbProcDisp;
+    int _toolPercent = -1;   //!< the last percentage its running tool printed; -1 none yet
+    ProgressFormat _toolFormat = ProgressFormat::None; //!< how its running tool prints it
+    bool _toolProgressOnErrors = false; //!< on its error output, as its arguments chose
+    QByteArray _toolCarry;   //!< the end of its tool's last read: a percentage may go on
+    QByteArray _toolErrors;  //!< its tool's error output, whole lines, told once it ends
+    QByteArray _toolOutput;  //!< its tool's output, likewise (debug mode only)
+    bool _toolErrorsCut = false; //!< cut in a line that goes on: skipped up to its end
+    bool _toolOutputCut = false; //!< likewise
+    QStringList _toolArgs;   //!< its tool's arguments: their secrets are masked in its words
+    QString _toolSaid;       //!< the last words of its ended tool, masked, for its failure
 
 #ifdef __USE_TMP_RAM__
     QString _tmpPath; //!< can be overwritten by _ngPost->_ramPath
@@ -159,6 +200,11 @@ private:
     uint _nbArticlesFailed;   //!< number of Articles that failed to be uploaded
     quint64 _uploadedSize;    //!< bytes posted (to compute the avg speed)
     uint _nbArticlesTotal;    //!< number of Articles of all the files to post
+    //! A resume: articles earlier runs confirmed, in the files it posts or in
+    //! files they posted whole, which are not in _nbArticlesTotal.
+    uint _nbArticlesConfirmedBefore = 0;
+    uint _nbArticlesOfCompletedFiles = 0;
+    void _countArticlesPostedBefore();
 
     AtomicBool _stopPosting;
     // User/requested cancellation, distinct from normal worker shutdown.
@@ -166,6 +212,19 @@ private:
     AtomicBool _noMoreFiles;
 
     bool _postStarted;
+    const bool _queueRuntime; //!< built for an executor: see JobExecutionContext
+    JobExecutionContext _context;
+    bool _preparationStopped = false; //!< quiescePreparation() ran: no tool end counts
+    bool _artifactCleanupAllowed = false; //!< see allowArtifactCleanup()
+    bool _keptNoticeGiven = false;        //!< see noticeArtifactsKept()
+    qint64 _activeMsAtEnd = -1;           //!< transfer time frozen by _stopProducers()
+    bool _postActionsQueued = false;
+    bool _manifestEngaged = false;   //!< see transferManifestEngaged()
+    QString _scratchNzbPath;         //!< queue runtime: where the NZB streams before F2
+    bool _stepDriven = false;        //!< see setStepDriven()
+    bool _compressedThisRun = false; //!< compression ended well: PAR2 covers the archive
+    bool _collected = false;         //!< files to publish already collected
+    qint64 _bytesReported = 0;       //!< temporary bytes already reported by steps
     bool _packed;
     bool _postFinished;
 
@@ -177,6 +236,9 @@ private:
 
     QString _nfoSrcToCopy; //!< absolute path of the .nfo to copy next to the nzb (resolved at job start, copied on success)
     QString _postInfoFilePath; //!< post info file once written, empty otherwise
+    std::optional<NativeFileIdentity> _scratchIdentity; //!< the scratch this run created
+    QString _postInfoReservedPath;   //!< queued post: where F2 reserved it (lot C5.9d)
+    bool _postInfoDecided = false;   //!< F2 settled it for this run: reserved, or not written
     PostInfoData _finalPostInfoData; //!< consolidated description, cached
     bool _finalPostInfoDataReady = false;
     //! The streamed NZB remains authoritative when the history could not be
@@ -191,6 +253,29 @@ private:
 
     QMap<QString, QString> _obfuscatedFileNames; //!< obfuscated path -> real path, undone after compression
     QString _obfuscationStagingPath;              //!< folder the obfuscated inputs were moved to (empty if none)
+    //! Queue runtime (lot C5.7): the journal sequence of each obfuscated path,
+    //! and every journaled move not recorded as restored yet (moved, blocked,
+    //! or whose outcome the history refused): held until it is.
+    QMap<QString, int> _moveSequences;
+    QSet<int> _unsettledMoves;
+    bool _moveRecordFailed = false; //!< the history refused an outcome: the step fails
+    int _nextMoveSequence = 0;
+    QString _stepFailure; //!< why the step being started could not start
+    //! Queue runtime (lot C5.8): the folder of its artifact set, and the
+    //! identity of its marker; nothing else is ever deleted for it.
+    std::optional<PreparationWorkspace> _workspace;
+    QString _markerJson;
+    //! The groups of each file to post, as its manifest froze them (lot C5.8).
+    QHash<QString, QStringList> _frozenGroups;
+    bool _activationStoreFailed = false; //!< its manifest could not be read
+    bool _historyFlushed = true;         //!< its confirmations reached the history
+    QString _activationRefused;          //!< why its history could not be read
+    bool _finalizationRepair = false;    //!< finishes a finalization, sends nothing
+    bool _repairPublished = false;       //!< ...and its F2 published the NZB
+    bool _repairSucceeded = false;       //!< ...for a run its history records a success
+    bool _repairNeedsSecret = false;     //!< ...whose password is still to be found
+    QString _repairSecret;               //!< ...once found
+    int _nfoCopiesAsked = 0;             //!< .nfo copies into the archive folder attempted
 
     const QList<QString>
         _grpList; //!< Newsgroup where we're posting in a list format to write in the nzb file
@@ -234,6 +319,13 @@ public:
                const PostingJobOptions &options,
                PostingWidget *postWidget = nullptr,
                QObject *parent = nullptr);
+    //! A runtime of the queue (lot C3): it writes no history row of its own and
+    //! reports only to its executor, never to NgPost's job coordinator.
+    PostingJob(NgPost *ngPost,
+               const PostingJobOptions &options,
+               const JobExecutionContext &context,
+               PostingWidget *postWidget = nullptr,
+               QObject *parent = nullptr);
     ~PostingJob() override;
 
     qint64 articleSizeBytes() const { return _articleSizeBytes; }
@@ -249,12 +341,31 @@ public:
 #endif
 
     inline QString avgSpeed() const;
+    //! "<n> <unit>B/s" for @p bytes sent in @p ms; none within the first ms,
+    //! never inf or nan (a post stopped as it started).
+    inline static QString speedText(double bytes, qint64 ms);
+    //! Bytes sent per second over its transfer so far, 0 before it starts.
+    inline qint64 bytesPerSecond() const;
 
     inline void articlePosted(quint64 size);
     inline void articleFailed(quint64 size);
 
     inline uint nbArticlesTotal() const;
     inline uint nbArticlesUploaded() const;
+    //! The whole post, files earlier runs posted whole included.
+    uint nbArticlesOfPost() const { return _nbArticlesTotal + _nbArticlesOfCompletedFiles; }
+    //! Its progress over the whole post: the articles earlier runs confirmed,
+    //! and those this run dealt with, posted or failed (as nbArticlesUploaded).
+    uint nbArticlesDone() const
+    {
+        return qMin(nbArticlesOfPost(), _nbArticlesConfirmedBefore + _nbArticlesUploaded);
+    }
+    //! Files an earlier run posted whole (path, number of articles).
+    const QMap<QString, uint> &filesPostedBefore() const { return _options.resumeCompletedFiles; }
+    //! Its line in the Auto Posting tab follows it: the tab's own posts, never
+    //! one opened in a tab from the queue (lot C7a.6).
+    bool reportsToAutoTab() const { return _reportsToAutoTab; }
+    void setReportsToAutoTab(bool reports) { _reportsToAutoTab = reports; }
     inline uint nbArticlesFailed() const;
     uint nbArticlesUnknown() const;
     inline bool hasUploaded() const;
@@ -297,6 +408,12 @@ public:
     inline bool hasPostStarted() const;
     inline bool hasPostFinished() const;
     inline bool hasPostFinishedSuccessfully() const;
+    //! Its post went through: sent whole, or its finalization repaired for a
+    //! run its history records a success (review 68.3).
+    bool postWentThrough() const
+    {
+        return _finalizationRepair ? _repairSucceeded : hasPostFinishedSuccessfully();
+    }
     //! Stop/Cancel was requested, whether or not the job had already finished.
     inline bool cancelRequested() const;
 
@@ -304,6 +421,9 @@ public:
     inline static bool postSucceeded(bool postFinished, uint nbArticlesFailed, bool anyFileFailed);
 
     inline PostingWidget *widget() const;
+    //! A tab opened for it while it runs (lot C7a.6): from now on it follows
+    //! this post's progress, as a tab it started with does. Only once.
+    void attachWidget(PostingWidget *postWidget);
 
     inline QString getFirstOriginalFile() const;
 
@@ -339,6 +459,20 @@ public:
     void recordHistoryArticleUnknown(NntpArticle *article, const QString &reason);
 
 #ifdef NGPOST_TESTING
+    //! The percentage @p tool ("rar", "7zip", "par2cmdline", "parpar") last
+    //! told in @p reads of the stream it prints its progress on, -1 if none
+    //! (tests).
+    static int progressForTest(const QString &tool, const QList<QByteArray> &reads);
+    //! Where @p tool, given @p args, prints its progress: "out", "err" or
+    //! "none" (tests).
+    static QString progressStreamForTest(const QString &tool, const QStringList &args);
+    //! The last words of a tool that wrote @p errors on its error output, the
+    //! secrets of @p args masked, ParPar's progress dropped if @p parpar (tests).
+    static QString toolSaidForTest(const QByteArray &errors,
+                                   const QStringList &args = {},
+                                   bool parpar = false);
+    //! What is kept of what a tool wrote in @p reads (tests).
+    static QByteArray keptForTest(const QList<QByteArray> &reads);
     static QStringList buildPar2ArgsForTest(const QString &configuredArgs,
                                             bool useParPar,
                                             bool useMultiPar,
@@ -348,6 +482,107 @@ public:
     static QSet<QString> unrestoredOriginalsForTest(QMap<QString, QString> const &stillObfuscated)
     { return _unrestoredOriginals(stillObfuscated); }
 #endif
+
+public:
+    //! Queue-driven mode (plan_queue.md §3.4): the scheduler runs each
+    //! preparation step and starts the transfer itself, so the end of a step no
+    //! longer chains into the next one. Off, the job keeps its historical flow.
+    void setStepDriven(bool driven) { _stepDriven = driven; }
+    bool isStepDriven() const { return _stepDriven; }
+    //! Starts @p step; its end is reported by preparationStepFinished().
+    bool runPreparationStep(queue::PrepStep step);
+    //! Stops a running preparation tool and puts renamed sources back, with
+    //! no post action. preparationQuiesced() answers, once per call: false
+    //! when the tool's stop or the names are not proven back.
+    void quiescePreparation();
+    //! Source files are still under an obfuscated name: the runtime holds the
+    //! only map back and must stay alive.
+    bool hasUnrestoredSources() const
+    {
+        return !_obfuscatedFileNames.isEmpty() || !_unsettledMoves.isEmpty();
+    }
+    //! Tries once more to put its sources back (lot C5.7): true once none is
+    //! left to settle, every move recorded as restored.
+    bool settleSources();
+    //! What its tool started may still write (running, ended without proof,
+    //! only "exited", or a proof the history does not hold yet): the runtime
+    //! keeps its files, names and slot, after its preparation too.
+    bool holdsUnprovenTool() const;
+    //! How far the tool of its running preparation step says it is: its last
+    //! printed percentage, -1 before any.
+    int toolPercent() const { return _toolPercent; }
+    //! Starts the transfer of a queued post. A post that packs must give a
+    //! valid @p manifest: its original files are never published instead. A
+    //! queue runtime reads it from its set in the history (lot C5.8).
+    bool activateTransfer(const PreparedManifest &given);
+    //! activateTransfer() failed because the history could not be read.
+    bool activationStoreFailed() const { return _activationStoreFailed; }
+    //! A queue runtime whose options could not be read from the history (lot
+    //! C6.4): its activation sends nothing and says the history failed.
+    void refuseActivation(const QString &why) { _activationRefused = why; }
+    //! What a verified set publishes, from its durable record (lot C5.8).
+    static PreparedManifest manifestOf(const PostHistoryStore::ArtifactSetRecord &set);
+    //! Why a compression with obfuscated names is refused where no stop of a
+    //! tool can be proven (lot C5.12).
+    static QString sourceMovesRefusal();
+    //! Says where the files of a set stay when no stop can be proven here.
+    void noticeArtifactsKept();
+    //! A history write of this run failed: its local end is not reliable.
+    bool historyDataUnreliable() const { return _historyDataUnreliable; }
+    const JobExecutionContext &executionContext() const { return _context; }
+    //! Built for the queue's executor, not for the historical job queue.
+    bool isQueueRuntime() const { return _queueRuntime; }
+
+    //! What one attempt did, for F1 (plan_queue.md §6.2).
+    struct TransferOutcome
+    {
+        QString result;   //!< success, partial, failed or cancelled
+        QString endCause; //!< normal or user_stop
+        QString avgSpeed;
+        qint64 activeMs = 0;
+        bool transferred = false; //!< the transfer started
+        //! What its transfer confirmed is in the history (lot C6.5): neither
+        //! its result nor a kept interruption stands on less.
+        bool flushed = true;
+    };
+    TransferOutcome transferOutcome() const;
+    //! Queue runtime: stops the transfer (producers stopped and joined, history
+    //! flushed, streamed NZB closed) and describes it. Records no result,
+    //! publishes nothing, runs no post action. Idempotent.
+    TransferOutcome finishTransfer();
+    //! Its confirmations flushed again, without waiting (lot C6.5): @p done
+    //! says whether the history now holds them.
+    void flushHistoryLater(const std::function<void(bool flushed)> &done);
+    //! F2: the NZB rebuilt from the history at its destination.
+    bool publishDeliverable(QString *error);
+    //! A runtime made only to finish a post whose transfer ended in an earlier
+    //! session (lot C6.5): F2 from the history, then its post info sheet, never
+    //! replaced; no transfer, post command, upload nor deletion of sources.
+    //! @p needsSecret: its password is announced but not known here, read
+    //! again before each publication; a run that posted nothing needs none.
+    void enterFinalizationRepair(bool needsSecret)
+    {
+        _finalizationRepair = true;
+        _repairNeedsSecret = needsSecret;
+    }
+    bool isFinalizationRepair() const { return _finalizationRepair; }
+    //! Its F2 published an NZB (a repaired finalization).
+    bool repairPublished() const { return _repairPublished; }
+    //! After F3: post info file, post commands, .nfo copy and source deletion.
+    void runPostFinalizationWork(bool nzbReady);
+    //! Its post commands or upload were handed to the runner, which will say
+    //! when they are over (PostCmdRunner::taskFinished).
+    bool postActionsQueued() const { return _postActionsQueued; }
+    //! The transfer started: articles may have been sent.
+    bool hasTransferStarted() const { return _timeStart.isValid(); }
+    //! Queue runtime: its complete transfer manifest is recorded.
+    bool transferManifestEngaged() const { return _manifestEngaged; }
+    //! Queue runtime: whether its temporary archives may go with it (keepRar
+    //! still applies). Never decided by the runtime alone.
+    void allowArtifactCleanup(bool allowed) { _artifactCleanupAllowed = allowed; }
+    //! Queue runtime: the history says the tools of its artifact set are proven
+    //! stopped (or none ran). Unreadable, or only "exited", it is not.
+    bool preparedSetStopProven() const;
 
 signals:
     void pauseChanged();
@@ -365,6 +600,12 @@ signals:
     void filePosted(QString filePath, uint nbArticles, uint nbFailed);
 
     void packingDone();
+    //! Queue-driven mode: one preparation step ended. @p bytes is what this
+    //! step added to the temporary folder, not the folder's total.
+    void preparationStepFinished(queue::PrepStep step, bool ok, const QString &error, qint64 bytes);
+    //! Answer to quiescePreparation(): @p proven when nothing it started can
+    //! still write and its sources have their names back.
+    void preparationQuiesced(bool proven);
 
 public slots:
     void onStopPosting(); //!< for HMI
@@ -381,8 +622,8 @@ private slots:
     void onExtProcReadyReadStandardError();
     void onExtProcError(QProcess::ProcessError error);
 
-    void onCompressionFinished(int exitCode);
-    void onGenPar2Finished(int exitCode);
+    void onCompressionFinished(int exitCode, QProcess::ExitStatus exitStatus);
+    void onGenPar2Finished(int exitCode, QProcess::ExitStatus exitStatus);
 
     void onResumeTriggered();
 
@@ -391,6 +632,17 @@ private slots:
 #endif
 
 private:
+    //! TMP_RAM when the post fits in it, for an archive or a parity-only post.
+    void _chooseTmpPath(bool par2Only);
+    bool _refuseUnprovableMoves(queue::PrepStep step);
+    //! Reports the end of a preparation step, queued so the caller's decision
+    //! is never re-entered.
+    void _finishStep(queue::PrepStep step, bool ok, const QString &reported);
+    qint64 _compressDirBytes() const;
+    //! "out_of_space: <bytes written>" when its tool failed on a full file
+    //! system, empty otherwise (review 66b.1).
+    QString _outOfSpaceError() const;
+    qint64 _stepStartBytes = 0; //!< what its set's folder held as this step began
     void _log(const QString &aMsg, bool newline = true) const; //!< log function for QString
     void _error(const QString &error) const;
     //! What this job alone knows, before the history consolidates it.
@@ -424,11 +676,47 @@ private:
     //! name, and which _delOriginalFiles() must therefore leave alone.
     static QSet<QString> _unrestoredOriginals(QMap<QString, QString> const &stillObfuscated);
 
-    void _obfuscateInputFileNames(QString const &tmpFolder, QString const &archiveName);
+    //! Empty, or why the queue runtime's sources could not all be moved aside.
+    QString _obfuscateInputFileNames(QString const &tmpFolder, QString const &archiveName);
+    QString _obfuscateQueuedSource(const QFileInfo &fileInfo, const QString &randomBase);
+    bool _obfuscateBeforeCompression(QString const &tmpFolder, QString const &archiveName);
+    bool _openWorkspace();
+    bool _loadWorkspace(const PostHistoryStore::ArtifactSetRecord *known = nullptr);
+    bool _syncPreparedFiles(QString *failure);
+    bool _recordPreparedSet(QString *failure);
+    bool _resumeManifestIntact();
+    PreparedManifest _loadPreparedSet(QString *failure);
+    void _freezeGroups(const QList<PostHistoryStore::ArtifactRecord> &artifacts);
+    QString _archiveFolder(const QString &tmpFolder, const QString &archiveName) const;
+    bool _restoreQueuedSources();
     bool _restoreObfuscatedFileNames();
 
     void _resolveNfoSource();
     void _copyNfoNextToNzb();
+    void _publishNfoNextToNzb();
+    void _deleteInventoriedSources();
+    bool _recordOutputIdentity(const QString &role,
+                               const QString &path,
+                               const std::optional<NativeFileIdentity> &identity);
+    bool _recordRunHeader(QString *error);
+    void _dropRunHeaders();
+    void _writeNzbHeaderTo(QTextStream &stream) const;
+    void _discardSetIfGone();
+    QString _postInfoTemplatePath() const;
+    QString _postInfoOutputPattern() const;
+    QString _postInfoBaseDir() const;
+    bool _postInfoWanted() const;
+    void _reservePostInfo();
+    void _publishPostInfo();
+    static void _postInfoParentSwapForTest(const QString &path);
+    bool _stagePostInfo(const QString &staged,
+                        const QString &body,
+                        bool secret,
+                        std::optional<NativeFileIdentity> *identity,
+                        QString *error) const;
+    void _dropStagedPostInfo(const QString &staged,
+                             const std::optional<NativeFileIdentity> &identity) const;
+    static bool _stageCopy(const QString &source, const QString &staged);
 
     inline NntpFile *_getNextFile();
 
@@ -439,7 +727,14 @@ private:
     //! jobs are finalized as failed in history; a refused resume keeps the
     //! original post resumable.
     void _abortBeforeTransfer(bool keepResumeResumable = false);
+    PostingJob(NgPost *ngPost,
+               const PostingJobOptions &options,
+               PostingWidget *postWidget,
+               QObject *parent,
+               const JobExecutionContext *context);
     void _connectJobSignals();
+    void _connectRuntimeSignals();
+    void _logStart();
 #ifdef __USE_HMI__
     void _connectWidgetSignals();
 #endif
@@ -451,9 +746,25 @@ private:
     void _postFiles();
     void _finishPosting();
 
-    void _flushHistoryService();
+    bool _flushHistoryService();
 
     void _closeNzb();
+    void _stopProducers();
+    qint64 _activeMs() const;
+    void _recordHistoricalResult();
+    void _reportUnpostedFiles();
+    void _afterCompletePost();
+    void _closeNzbStream();
+    bool _publishNzb(QString *error);
+    //! F2 of a repaired finalization: published only if the history holds
+    //! something posted; a history it cannot read is a store failure (lot C6.5).
+    bool _publishRepairedDeliverable(QString *error);
+    //! F2 itself: the NZB rebuilt from the history at its destination, its
+    //! pending confirmations written first when @p flushFirst.
+    bool _publishFromHistory(QString *error, bool flushFirst = true);
+    //! The password its NZB and post info sheet announce, if any.
+    QString _livePassword() const;
+    void _runPostActions(bool nzbReady);
     void _printStats() const;
 
     bool startCompressFiles(const QString &cmdRar,
@@ -467,9 +778,34 @@ private:
     bool _canGenPar2(bool checkTemporaryPath = true) const;
 
     bool _finishIfCanceled();
+    //! Supervised tools (queue runtime, lot C5.6): see ExternalToolProcess.
+    bool _startSupervisedTool(const QString &program, const QStringList &args);
+    bool _recordToolState(const QString &state, const QString &capability = {});
+    void _onToolReady(const QString &capability, const QString &identityJson);
+    void _onToolStarted();
+    void _onToolStopped();
+    void _stopSupervisedTool();
+    void _answerQuiesce();
+    //! Nothing this job started can still write: no tool, or its stop proven.
+    bool _toolStopProven() const;
+    void _failToolStep(queue::PrepStep step, const QString &error);
+    void _onToolOutput(const QByteArray &output);
+    void _onToolErrorOutput(const QByteArray &output);
     void _terminateExternalProcess();
     void _cleanExtProc();
+    //! @p error, with what its tool last said when it said something.
+    QString _withToolWords(const QString &error) const;
+    //! Its tool, rar or 7-Zip or else its PAR2 tool if @p par2, starts with
+    //! @p args: an archiver's secrets are masked in what it prints, and its
+    //! progress is read on the stream they send it to.
+    void _toolStarts(bool par2, const QStringList &args);
+    //! A read of its running tool's output or error output, for its progress.
+    void _noteProgress(const QByteArray &output, bool errorOutput);
+    //! Once its tool ended: what it wrote, masked as a whole, to the log; its
+    //! last words for its failure message. Nothing of it is told before.
+    void _settleToolOutput();
     void _createExtProc();
+    void _prepareLegacyProcess(void (PostingJob::*onEnd)(int, QProcess::ExitStatus));
     PostHistoryService *_recordHistoryArticleEnd(NntpArticle *article,
                                                  const QString &reason,
                                                  bool unknown);
@@ -486,24 +822,34 @@ private:
 
 QString PostingJob::avgSpeed() const
 {
+    if (!_timeStart.isValid())
+        return speedText(0., 0);
+    // Over its transfer, the time it lasted then: never what came after (C6.5).
+    return speedText(static_cast<double>(_uploadedSize),
+                     _activeMsAtEnd >= 0 ? _activeMsAtEnd : _timeStart.elapsed() - _pauseDuration);
+}
+
+QString PostingJob::speedText(double bytes, qint64 ms)
+{
     QString power = " ";
-    double bandwidth = 0.;
-
-    if (_timeStart.isValid()) {
-        double sec = (_timeStart.elapsed() - _pauseDuration) / 1000.;
-        bandwidth = _uploadedSize / sec;
-
-        if (bandwidth > 1024) {
-            bandwidth /= 1024;
-            power = "k";
-        }
-        if (bandwidth > 1024) {
-            bandwidth /= 1024;
-            power = "M";
-        }
+    double bandwidth = ms > 0 ? bytes / (static_cast<double>(ms) / 1000.) : 0.;
+    if (bandwidth > 1024) {
+        bandwidth /= 1024;
+        power = "k";
     }
-
+    if (bandwidth > 1024) {
+        bandwidth /= 1024;
+        power = "M";
+    }
     return QString("%1 %2B/s").arg(bandwidth, 6, 'f', 2).arg(power);
+}
+
+qint64 PostingJob::bytesPerSecond() const
+{
+    if (!_timeStart.isValid())
+        return 0;
+    const qint64 ms = _activeMsAtEnd >= 0 ? _activeMsAtEnd : _timeStart.elapsed() - _pauseDuration;
+    return ms > 0 ? static_cast<qint64>(_uploadedSize) * 1000 / ms : 0;
 }
 
 NntpFile *PostingJob::_getNextFile()

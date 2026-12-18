@@ -36,6 +36,27 @@
 
 namespace
 {
+//! The "- path" a row stood for before a "[…]" suffix annotated it.
+constexpr int kRowSourceRole = Qt::UserRole + 1;
+//! The queue post a row stands for, once admitted (review 70.4).
+constexpr int kRowPostRole = Qt::UserRole + 2;
+//! The arrival of a monitored file a row was added for (review 72.1).
+constexpr int kRowArrivalRole = Qt::UserRole + 3;
+
+QString rowSource(const QListWidgetItem *item)
+{
+    const QVariant source = item->data(kRowSourceRole);
+    return source.isValid() ? source.toString() : item->text();
+}
+
+//! A row whose post is over: a file dropped again at the same path is
+//! another row, never this one (review 69.5).
+bool rowFinished(const QListWidgetItem *item)
+{
+    const QVariant waiting = item->data(Qt::UserRole);
+    return waiting.isValid() && !waiting.toBool();
+}
+
 
 //! The rows of the password choice, in the order of AutoPostWidget.ui.
 enum PassRow {
@@ -305,13 +326,25 @@ void AutoPostWidget::onMonitoringClicked()
         _ui->filesList->setSelectionMode(QAbstractItemView::ExtendedSelection);
 }
 
-void AutoPostWidget::newFileToProcess(const QFileInfo &fileInfo)
+void AutoPostWidget::newFileToProcess(const QFileInfo &fileInfo, quint64 arrival)
 {
     const QIcon icon(fileInfo.isDir() ? ":/icons/folder.png" : ":/icons/file.png");
     auto *newItem = new QListWidgetItem(icon, QString("- %1").arg(fileInfo.absoluteFilePath()));
     newItem->setData(Qt::UserRole, true);
+    newItem->setData(kRowArrivalRole, arrival);
     newItem->setForeground(_hmi->pendingColor());
     _ui->filesList->addItem(newItem);
+}
+
+void AutoPostWidget::tagArrival(quint64 arrival, qint64 postId)
+{
+    for (int i = 1; i < _ui->filesList->count(); ++i) {
+        QListWidgetItem *item = _ui->filesList->item(i);
+        if (item->data(kRowArrivalRole).toULongLong() == arrival) {
+            item->setData(kRowPostRole, postId);
+            return;
+        }
+    }
 }
 
 void AutoPostWidget::onDelFilesToggled(bool checked)
@@ -400,23 +433,74 @@ void AutoPostWidget::onGenPar2Toggled(bool checked)
 #include "PostingJob.h"
 void AutoPostWidget::onMonitorJobStart()
 {
-    updateStartedJob(static_cast<PostingJob *>(sender())->getFirstOriginalFile());
+    const auto *job = static_cast<PostingJob *>(sender());
+    updateStartedJob(job->getFirstOriginalFile(), job->isQueueRuntime() ? job->historyPostId() : 0);
 }
 
-void AutoPostWidget::updateStartedJob(const QString &path)
+int AutoPostWidget::_rowOf(const QString &srcPath, qint64 postId, int from) const
 {
-    QString srcPath = QString("- %1").arg(path);
-    int nbFiles = _ui->filesList->count();
-    for (int i = _currentPostIdx; i < nbFiles; ++i)
-    {
+    // The line of its post first; else the first open one with its path that
+    // no other post holds: two posts at one path keep their own (review 70.4).
+    const int count = _ui->filesList->count();
+    if (postId > 0)
+        for (int i = 1; i < count; ++i)
+            if (_ui->filesList->item(i)->data(kRowPostRole).toLongLong() == postId)
+                return i;
+    for (int i = qMax(1, from); i < count; ++i) {
+        const QListWidgetItem *item = _ui->filesList->item(i);
+        const qint64 tag = item->data(kRowPostRole).toLongLong();
+        if (rowSource(item) == srcPath && !rowFinished(item) && (tag == 0 || tag == postId))
+            return i;
+    }
+    return -1;
+}
+
+void AutoPostWidget::tagRow(const QString &path, qint64 postId)
+{
+    // The line of this arrival: the last one of its path, still open and no
+    // post's yet; an earlier one an admission refused never takes it (71.2).
+    const QString srcPath = QString("- %1").arg(path);
+    for (int i = _ui->filesList->count() - 1; i > 0; --i) {
         QListWidgetItem *item = _ui->filesList->item(i);
-        if (item->text() == srcPath)
-        {
-            item->setForeground(_hmi->sPostingColor);
-            _ui->filesList->followItem(item);
-            _currentPostIdx = i;
-            break;
+        if (rowSource(item) == srcPath && !rowFinished(item)
+            && item->data(kRowPostRole).toLongLong() == 0) {
+            item->setData(kRowPostRole, postId);
+            return;
         }
+    }
+}
+
+void AutoPostWidget::updateStartedJob(const QString &path, qint64 postId)
+{
+    const QString srcPath = QString("- %1").arg(path);
+    // From the post in progress on; one blocked earlier and taken up again
+    // may be above it.
+    int row = _rowOf(srcPath, postId, _currentPostIdx);
+    if (row < 0)
+        row = _rowOf(srcPath, postId, 1);
+    if (row < 0)
+        return;
+    QListWidgetItem *item = _ui->filesList->item(row);
+    item->setText(srcPath); // a block it showed is over
+    item->setForeground(_hmi->sPostingColor);
+    _ui->filesList->followItem(item);
+    _currentPostIdx = row;
+}
+
+void AutoPostWidget::updateBlockedJob(const QString &path, const QString &why, qint64 postId)
+{
+    const QString srcPath = QString("- %1").arg(path);
+    const int row = _rowOf(srcPath, postId, 1);
+    if (row < 0)
+        return;
+    QListWidgetItem *item = _ui->filesList->item(row);
+    item->setData(kRowSourceRole, srcPath);
+    if (why.isEmpty()) {
+        item->setText(srcPath); // waiting again, its turn to come
+        item->setData(Qt::ForegroundRole, QVariant());
+    } else {
+        item->setText(QString("%1 [%2]").arg(srcPath, why));
+        item->setForeground(_hmi->sDoneKOColor);
     }
 }
 
@@ -469,39 +553,40 @@ void AutoPostWidget::udatePostingParams()
     _ngPost->_autoIncludeNfo = _ui->copyNfoCB->isChecked();
 }
 
-void AutoPostWidget::updateFinishedJob(const QString &path, uint nbArticles, uint nbUploaded, uint nbFailed)
+void AutoPostWidget::updateFinishedJob(const QString &path,
+                                       uint nbArticles,
+                                       uint nbUploaded,
+                                       uint nbFailed,
+                                       qint64 postId)
 {
-    _handleFinishedJob(path, nbArticles, nbUploaded, nbFailed);
+    _handleFinishedJob(path, nbArticles, nbUploaded, nbFailed, postId);
 }
 
 void AutoPostWidget::_handleFinishedJob(const QString &path,
                                         uint nbArticles,
                                         uint nbUploaded,
-                                        uint nbFailed)
+                                        uint nbFailed,
+                                        qint64 postId)
 {
     QString srcPath = QString("- %1").arg(path);
-    int nbFiles = _ui->filesList->count();
-    for (int i = 1; i < nbFiles; ++i) {
-        QListWidgetItem *item = _ui->filesList->item(i);
-        if (item->text() == srcPath)
-        {
-            QColor color(_hmi->sDoneOKColor);
-            if (nbUploaded > 0 && nbFailed == 0)
-                item->setText(QString("%1 [%2 ok]").arg(srcPath).arg(nbArticles));
-            else
-            {
-                item->setText(QString("%1 [%2 err / %3]").arg(srcPath).arg(nbFailed).arg(nbArticles));
-                if (nbFailed == nbArticles)
-                    color = _hmi->sDoneKOColor;
-                else
-                    color = _hmi->sArticlesFailedColor;
-            }
-            item->setData(Qt::UserRole, false);
-            item->setForeground(color);
-            // No scroll: the next job's start brings the list there.
-            break;
-        }
+    const int row = _rowOf(srcPath, postId, 1);
+    if (row < 0)
+        return;
+    QListWidgetItem *item = _ui->filesList->item(row);
+    item->setData(kRowSourceRole, srcPath);
+    QColor color(_hmi->sDoneOKColor);
+    if (nbUploaded > 0 && nbFailed == 0)
+        item->setText(QString("%1 [%2 ok]").arg(srcPath).arg(nbArticles));
+    else {
+        item->setText(QString("%1 [%2 err / %3]").arg(srcPath).arg(nbFailed).arg(nbArticles));
+        if (nbFailed == nbArticles)
+            color = _hmi->sDoneKOColor;
+        else
+            color = _hmi->sArticlesFailedColor;
     }
+    item->setData(Qt::UserRole, false);
+    item->setForeground(color);
+    // No scroll: the next job's start brings the list there.
 }
 
 bool AutoPostWidget::deleteFilesOncePosted() const { return _ui->delFilesCB->isChecked(); }

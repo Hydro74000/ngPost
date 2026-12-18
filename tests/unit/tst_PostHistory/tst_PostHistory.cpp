@@ -6,8 +6,12 @@
 //
 //========================================================================
 
+#include <QThread>
 #include <QtTest>
+#include <QBuffer>
+#include <QElapsedTimer>
 #include <QEventLoop>
+#include <QDir>
 #include <QFile>
 #include <QFileInfo>
 #include <QSqlDatabase>
@@ -18,13 +22,26 @@
 #include <QTemporaryDir>
 #include <QTextStream>
 #include <QTimer>
+#include <QUuid>
 #include <QXmlStreamReader>
 
 #include "history/NzbHistoryRegenerator.h"
+#include "history/NzbSecret.h"
 #include "history/PostHistoryService.h"
+#include "utils/NativeFileIdentity.h"
+#include "utils/PathKey.h"
 #include "history/PostHistoryStore.h"
 #include "history/ResumePlanner.h"
 #include "NgPost.h"
+
+#ifdef Q_OS_WIN
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#else
+#include <sys/stat.h>
+#endif
 
 class TestPostHistory : public QObject
 {
@@ -36,6 +53,7 @@ private slots:
     //! one; touching it there dropped an empty history in every folder ngPost
     //! ever resolved, even when POST_DB pointed elsewhere.
     void service_construction_creates_no_database();
+    void service_answers_only_receivers_of_its_thread();
 
     //! And when the path is reconfigured, only the configured database is
     //! ever created — never the one the service was built with.
@@ -87,13 +105,13 @@ private slots:
     void schema_refuses_an_invalid_version();
 
     //! journal_mode pragmas can execute successfully but return a mode other
-    //! than WAL. NORMAL must only be selected from the returned value; an
-    //! in-memory SQLite connection deterministically returns "memory".
+    //! than WAL; an in-memory SQLite connection deterministically returns
+    //! "memory". Durability stays FULL whatever the journal mode.
     void non_wal_connection_keeps_full_synchronous();
 
-    //! A normal file connection must exercise the other side of the policy:
-    //! WAL is both selected and paired with NORMAL, on creation and reopen.
-    void file_connection_uses_wal_and_normal_synchronous();
+    //! A normal file connection selects WAL, and keeps synchronous=FULL on
+    //! creation and reopen (plan_queue.md §5.1).
+    void file_connection_uses_wal_and_full_synchronous();
 
     //! A reader can make the WAL switch fail. That real error path must stay
     //! in rollback-journal + FULL and emit one release-visible warning.
@@ -143,6 +161,7 @@ private slots:
     //! A source is checked again right before being read, not only when the
     //! resume plan was built: a job can wait a long time in the queue.
     void resume_file_state_detects_a_source_that_changed();
+    void resume_plan_keeps_the_files_posted_whole();
 
     //! A resume must not carry the metadata or the password of the run that
     //! happens to be going on: they belong to another post.
@@ -159,11 +178,26 @@ private slots:
     void nzb_regeneration_keeps_prior_files_after_resume();
     void nzb_regeneration_repairs_missing_article_bytes();
     void nzb_regeneration_masks_password_by_default();
+    void nzb_regeneration_tells_an_unreadable_history_from_an_empty_one();
     void nzb_regeneration_uses_live_password_without_storing_it();
     void nzb_regeneration_refuses_incomplete_success_and_empty_history();
     void nzb_regeneration_refuses_a_corrupt_stored_article_size();
     //! A failed regeneration must leave an existing NZB byte-for-byte intact.
     void nzb_regeneration_to_file_is_atomic_on_failure();
+    void published_nzb_never_replaces_a_file_it_did_not_write();
+    void published_nzb_is_known_again_by_its_identity();
+    void published_nzb_replaces_its_own_file_only_while_unchanged();
+    void a_resume_replaces_only_what_its_history_attests();
+    void published_nzb_left_unconfirmed_is_still_its_own();
+    void published_nzb_meets_a_file_arriving_at_the_last_moment();
+    void own_nzb_replaced_while_it_is_rebuilt_is_never_overwritten();
+    void own_nzb_is_never_replaced_by_one_losing_its_segments();
+    void unconfirmed_nzb_stays_its_own_through_a_failed_retry();
+    void published_nzb_goes_only_where_its_post_holds_the_place();
+    void a_secret_is_read_only_from_a_file_proven_its_own();
+    void a_secret_needs_one_whole_head();
+    void a_queued_resume_never_reads_its_nzb_path_alone();
+    void a_source_with_nothing_left_to_send_may_be_gone();
     void import_legacy_csv_is_explicit_history_only();
 };
 
@@ -440,6 +474,81 @@ void TestPostHistory::sqlite_lifecycle_and_resume_states()
     QVERIFY2(store.loadPostDetails(postId, &details, &err), qPrintable(err));
     QCOMPARE(details.articlesByFile.value(fileId).at(1).status, QStringLiteral("posted"));
     QCOMPARE(details.articlesByFile.value(fileId).at(1).msgId, QStringLiteral("ok@ngpost"));
+
+    // Its post said to have ended with two files, one of them gone from the
+    // history: never resumable, as its admission to the queue refuses it.
+    {
+        QSqlDatabase db = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"),
+                                                    QStringLiteral("short-manifest"));
+        db.setDatabaseName(dir.filePath(QStringLiteral("history.sqlite")));
+        QVERIFY(db.open());
+        QSqlQuery q(db);
+        QVERIFY(q.exec(QStringLiteral("UPDATE posts SET nb_files=2 WHERE id=%1").arg(postId)));
+    }
+    QSqlDatabase::removeDatabase(QStringLiteral("short-manifest"));
+    const ResumePlanner::Decision shortOfOne = planner.check(postId, &err);
+    QCOMPARE(shortOfOne.state, ResumePlanner::ResumeState::NotResumable);
+    QCOMPARE(shortOfOne.reason,
+             QStringLiteral("the history no longer holds every file of this post"));
+    // None left at all: no post that never started for all that.
+    {
+        QSqlDatabase db = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"),
+                                                    QStringLiteral("no-file-left"));
+        db.setDatabaseName(dir.filePath(QStringLiteral("history.sqlite")));
+        QVERIFY(db.open());
+        QSqlQuery q(db);
+        QVERIFY(q.exec(QStringLiteral("DELETE FROM post_articles WHERE file_id=%1").arg(fileId)));
+        QVERIFY(q.exec(
+            QStringLiteral("DELETE FROM post_article_attempts WHERE file_id=%1").arg(fileId)));
+        QVERIFY(q.exec(QStringLiteral("DELETE FROM post_files WHERE id=%1").arg(fileId)));
+    }
+    QSqlDatabase::removeDatabase(QStringLiteral("no-file-left"));
+    QCOMPARE(planner.check(postId, &err).reason,
+             QStringLiteral("the history no longer holds every file of this post"));
+    // Never ended, but its manifest engaged with files: the same.
+    {
+        QSqlDatabase db = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"),
+                                                    QStringLiteral("engaged-gone"));
+        db.setDatabaseName(dir.filePath(QStringLiteral("history.sqlite")));
+        QVERIFY(db.open());
+        QSqlQuery q(db);
+        QVERIFY(q.exec(QStringLiteral("UPDATE posts SET nb_files=0 WHERE id=%1").arg(postId)));
+        QVERIFY(q.exec(QStringLiteral("INSERT INTO post_info(post_id, transfer_manifest_complete, "
+                                      "transfer_manifest_files) VALUES(%1, 1, 2) ON CONFLICT("
+                                      "post_id) DO UPDATE SET transfer_manifest_complete=1, "
+                                      "transfer_manifest_files=2")
+                           .arg(postId)));
+    }
+    QSqlDatabase::removeDatabase(QStringLiteral("engaged-gone"));
+    QCOMPARE(planner.check(postId, &err).reason,
+             QStringLiteral("the history no longer holds every file of this post"));
+    // Engaged by an earlier build, its count unknown (a migrated history).
+    {
+        QSqlDatabase db = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"),
+                                                    QStringLiteral("engaged-unknown"));
+        db.setDatabaseName(dir.filePath(QStringLiteral("history.sqlite")));
+        QVERIFY(db.open());
+        QSqlQuery q(db);
+        QVERIFY(q.exec(QStringLiteral("UPDATE post_info SET transfer_manifest_files=NULL WHERE "
+                                      "post_id=%1")
+                           .arg(postId)));
+    }
+    QSqlDatabase::removeDatabase(QStringLiteral("engaged-unknown"));
+    QCOMPARE(planner.check(postId, &err).reason,
+             QStringLiteral("the history no longer holds every file of this post"));
+    {
+        QSqlDatabase db = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"),
+                                                    QStringLiteral("never-engaged"));
+        db.setDatabaseName(dir.filePath(QStringLiteral("history.sqlite")));
+        QVERIFY(db.open());
+        QSqlQuery q(db);
+        QVERIFY(q.exec(QStringLiteral("UPDATE post_info SET transfer_manifest_complete=0, "
+                                      "transfer_manifest_files=NULL WHERE post_id=%1")
+                           .arg(postId)));
+    }
+    QSqlDatabase::removeDatabase(QStringLiteral("never-engaged"));
+    QCOMPARE(planner.check(postId, &err).reason,
+             QStringLiteral("posting never started; nothing to resume"));
 }
 
 void TestPostHistory::empty_resume_post_is_cancelled_by_cleanup()
@@ -857,6 +966,50 @@ void TestPostHistory::list_posts_applies_filters_before_pagination()
         QVERIFY(summary.nzbName.startsWith(QStringLiteral("keep-")));
         QVERIFY(summary.createdAt >= filter.dateFrom);
     }
+}
+
+// The reads answer through the service (review 135.4): a receiver of another
+// thread is refused and never called; one of its thread is answered, never
+// once it is gone.
+void TestPostHistory::service_answers_only_receivers_of_its_thread()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    PostHistoryService service(dir.filePath(QStringLiteral("history.sqlite")), true);
+    QString err;
+    QVERIFY2(service.initialize(&err), qPrintable(err));
+    QThread other;
+    QObject elsewhere;
+    elsewhere.moveToThread(&other);
+    bool called = false;
+    QTest::ignoreMessage(QtWarningMsg,
+                         "PostHistoryService: a request's receiver must live in the service's "
+                         "thread");
+    service.requestForeignQueues(QStringLiteral("queue-A"),
+                                 &elsewhere,
+                                 [&called](const std::optional<QList<queue::ForeignQueue>> &,
+                                           const QString &) { called = true; });
+    QTest::qWait(200);
+    QVERIFY(!called);
+    QObject here;
+    bool answered = false;
+    service.requestForeignQueues(QStringLiteral("queue-A"),
+                                 &here,
+                                 [&answered](const std::optional<QList<queue::ForeignQueue>> &lists,
+                                             const QString &error) {
+        answered = lists.has_value() && lists->isEmpty() && error.isEmpty();
+    });
+    QTRY_VERIFY(answered);
+    bool late = false;
+    {
+        QObject gone;
+        service.requestForeignQueues(QStringLiteral("queue-A"),
+                                     &gone,
+                                     [&late](const std::optional<QList<queue::ForeignQueue>> &,
+                                             const QString &) { late = true; });
+    }
+    QTest::qWait(200);
+    QVERIFY(!late);
 }
 
 void TestPostHistory::service_flushes_batches_and_returns_snapshots()
@@ -1449,7 +1602,7 @@ void TestPostHistory::non_wal_connection_keeps_full_synchronous()
              2); // SQLITE_SYNC_FULL
 }
 
-void TestPostHistory::file_connection_uses_wal_and_normal_synchronous()
+void TestPostHistory::file_connection_uses_wal_and_full_synchronous()
 {
     QTemporaryDir dir;
     QVERIFY(dir.isValid());
@@ -1469,7 +1622,7 @@ void TestPostHistory::file_connection_uses_wal_and_normal_synchronous()
                          .toString().toLower(),
                      QStringLiteral("wal"));
             QCOMPARE(connectionPragma(added.first(), QStringLiteral("PRAGMA synchronous")).toInt(),
-                     1); // SQLITE_SYNC_NORMAL
+                     2); // SQLITE_SYNC_FULL: queue control writes must survive a power cut
         }
     }
 }
@@ -1559,7 +1712,7 @@ void TestPostHistory::connection_retries_pragmas_after_initial_open_failure()
                  .toString().toLower(),
              QStringLiteral("wal"));
     QCOMPARE(connectionPragma(added.first(), QStringLiteral("PRAGMA synchronous")).toInt(),
-             1); // SQLITE_SYNC_NORMAL
+             2); // SQLITE_SYNC_FULL
 }
 
 void TestPostHistory::started_at_is_set_by_the_transfer_and_never_rewritten()
@@ -1921,6 +2074,57 @@ void TestPostHistory::resume_describes_the_original_par2_percentage()
     QCOMPARE(noPar2.describedPar2Pct(), -1);
 }
 
+void TestPostHistory::resume_plan_keeps_the_files_posted_whole()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    PostHistoryStore::PostDetails details;
+    details.post.id = 21;
+    // Two files: the first posted whole by an earlier run, the second half.
+    for (int ordinal = 1; ordinal <= 2; ++ordinal) {
+        const QString path = dir.filePath(QStringLiteral("part%1.rar").arg(ordinal));
+        QFile f(path);
+        QVERIFY(f.open(QIODevice::WriteOnly));
+        f.write(QByteArray(100, 'a'));
+        f.close();
+        const QFileInfo info(path);
+        PostHistoryStore::FileSummary file;
+        file.id = ordinal;
+        file.ordinal = ordinal;
+        file.originalPath = info.absoluteFilePath();
+        file.postedName = info.fileName();
+        file.sizeBytes = info.size();
+        file.mtimeEpoch = info.lastModified().toSecsSinceEpoch();
+        file.totalArticles = 2;
+        details.files << file;
+        for (int part = 1; part <= 2; ++part) {
+            PostHistoryStore::ArticleSummary article;
+            article.fileId = ordinal;
+            article.part = part;
+            article.status = ordinal == 1 || part == 1 ? QStringLiteral("posted")
+                                                       : QStringLiteral("pending");
+            details.articlesByFile[ordinal] << article;
+        }
+    }
+
+    const ResumePlanner::JobPlan plan = ResumePlanner::buildJobPlan(details);
+    // Only the second is posted again, from its second part...
+    QCOMPARE(plan.files.size(), 1);
+    QCOMPARE(plan.files.first().absoluteFilePath(), details.files.at(1).originalPath);
+    QCOMPARE(plan.statesByPath.value(details.files.at(1).originalPath).postedParts,
+             QSet<uint>{ 1 });
+    // ...the first stays known, with its articles, for the progress and the tab.
+    QCOMPARE(plan.completedFiles,
+             (QMap<QString, uint>{ { details.files.at(0).originalPath, 2u } }));
+    const PostingJobOptions resumed = ResumePlanner::jobOptions(PostingJobOptions(),
+                                                                details,
+                                                                dir.filePath("out.nzb"),
+                                                                QList<QString>(),
+                                                                plan,
+                                                                std::string("me@x.y"));
+    QCOMPARE(resumed.resumeCompletedFiles, plan.completedFiles);
+}
+
 void TestPostHistory::resume_file_state_detects_a_source_that_changed()
 {
     QTemporaryDir dir;
@@ -2238,6 +2442,45 @@ void TestPostHistory::nzb_regeneration_repairs_missing_article_bytes()
     QVERIFY(warnings.join(QLatin1Char('\n')).contains(QStringLiteral("3 article segment sizes")));
 }
 
+void TestPostHistory::nzb_regeneration_tells_an_unreadable_history_from_an_empty_one()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString path = dir.filePath(QStringLiteral("history.sqlite"));
+    PostHistoryStore store(path, true);
+    QString err;
+    QVERIFY2(store.initialize(&err), qPrintable(err));
+    PostHistoryStore::PostRecord post;
+    post.nzbName = QStringLiteral("empty.nzb");
+    post.nzbPath = dir.filePath(QStringLiteral("empty.nzb"));
+    post.from = QStringLiteral("poster@example.invalid");
+    post.groups = { QStringLiteral("alt.binaries.test") };
+    const qint64 postId = store.createPost(post, {}, {}, &err);
+    QVERIFY2(postId > 0, qPrintable(err));
+
+    // Nothing to write an NZB from: the post's own failure (lot C6.5).
+    NzbHistoryRegenerator regenerator(&store);
+    QString nzb;
+    QTextStream stream(&nzb);
+    bool storeFailed = true;
+    QVERIFY(!regenerator.writeNzb(postId, stream, false, nullptr, &err, {}, &storeFailed));
+    QVERIFY(!storeFailed);
+
+    // The history unreadable: a store failure, for its queue to wait and retry.
+    const QString connection = QUuid::createUuid().toString();
+    {
+        QSqlDatabase db = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), connection);
+        db.setDatabaseName(path);
+        QVERIFY(db.open());
+        QSqlQuery q(db);
+        QVERIFY2(q.exec(QStringLiteral("ALTER TABLE post_files RENAME TO post_files_gone")),
+                 qPrintable(q.lastError().text()));
+    }
+    QSqlDatabase::removeDatabase(connection);
+    QVERIFY(!regenerator.writeNzb(postId, stream, false, nullptr, &err, {}, &storeFailed));
+    QVERIFY(storeFailed);
+}
+
 void TestPostHistory::nzb_regeneration_masks_password_by_default()
 {
     QTemporaryDir dir;
@@ -2486,6 +2729,823 @@ void TestPostHistory::nzb_regeneration_to_file_is_atomic_on_failure()
     QFile nzb(nzbPath);
     QVERIFY(nzb.open(QIODevice::ReadOnly));
     QCOMPARE(nzb.readAll(), original);
+}
+
+namespace
+{
+
+//! A post of one confirmed article, as a transfer leaves it in the history.
+qint64 postedOnce(const QString &dbPath, const QString &nzbPath)
+{
+    PostHistoryStore store(dbPath, true);
+    QString err;
+    PostHistoryStore::PostRecord post;
+    post.nzbName = QFileInfo(nzbPath).completeBaseName();
+    post.nzbPath = nzbPath;
+    post.from = QStringLiteral("poster@example.invalid");
+    post.groups = { QStringLiteral("alt.binaries.test") };
+    const qint64 postId = store.createPost(post, &err);
+    PostHistoryStore::FileRecord file;
+    file.postId = postId;
+    file.ordinal = 1;
+    file.postedName = QStringLiteral("payload.bin");
+    file.sizeBytes = 4;
+    file.totalArticles = 1;
+    file.groups = post.groups;
+    const qint64 fileId = store.upsertFile(file, &err);
+    PostHistoryStore::ArticleRecord article;
+    article.fileId = fileId;
+    article.part = 1;
+    article.bytes = 4;
+    const bool ok = postId > 0 && fileId > 0 && store.upsertArticle(article, &err)
+        && store.markArticlePosted(fileId, 1, QStringLiteral("msg@ngpost"), &err)
+        && store.updatePostStatus(postId,
+                                  QStringLiteral("success"),
+                                  1,
+                                  1,
+                                  0,
+                                  4,
+                                  QStringLiteral("1 KB/s"),
+                                  &err);
+    return ok ? postId : 0;
+}
+
+QByteArray contentsOf(const QString &path)
+{
+    QFile file(path);
+    return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray("<missing>");
+}
+
+void writeFile(const QString &path, const QByteArray &body)
+{
+    QFile file(path);
+    if (file.open(QIODevice::WriteOnly | QIODevice::Truncate))
+        file.write(body);
+}
+
+//! Hidden files of ours left in @p dir (temporary names).
+QStringList stagedLeft(const QString &dir)
+{
+    return QDir(dir).entryList({ QStringLiteral(".ngpost-*.tmp") }, QDir::Files | QDir::Hidden);
+}
+
+} // namespace
+
+void TestPostHistory::published_nzb_never_replaces_a_file_it_did_not_write()
+{
+    QTemporaryDir dir;
+    const QString dbPath = dir.filePath(QStringLiteral("history.sqlite"));
+    const QString nzbPath = dir.filePath(QStringLiteral("out/post.nzb"));
+    QVERIFY(QDir(dir.path()).mkpath(QStringLiteral("out")));
+    const qint64 postId = postedOnce(dbPath, nzbPath);
+    QVERIFY(postId > 0);
+    writeFile(nzbPath, "theirs");
+
+    PostHistoryService service(dbPath, true);
+    QStringList warnings;
+    QString error;
+    QVERIFY(!service.publishNzb(postId,
+                                nzbPath,
+                                PostHistoryService::NzbReplace::Own,
+                                false,
+                                &warnings,
+                                &error));
+    QVERIFY2(error.contains(QStringLiteral("is taken by a file this post did not write")),
+             qPrintable(error));
+    QCOMPARE(contentsOf(nzbPath), QByteArray("theirs"));
+    QVERIFY(stagedLeft(dir.filePath(QStringLiteral("out"))).isEmpty());
+    // Overwriting allowed: replaced whole.
+    QVERIFY2(service.publishNzb(postId,
+                                nzbPath,
+                                PostHistoryService::NzbReplace::Always,
+                                false,
+                                &warnings,
+                                &error),
+             qPrintable(error));
+    QVERIFY(contentsOf(nzbPath).contains("msg@ngpost"));
+}
+
+void TestPostHistory::published_nzb_is_known_again_by_its_identity()
+{
+    QTemporaryDir dir;
+    const QString dbPath = dir.filePath(QStringLiteral("history.sqlite"));
+    const QString nzbPath = dir.filePath(QStringLiteral("post.nzb"));
+    const qint64 postId = postedOnce(dbPath, nzbPath);
+    QVERIFY(postId > 0);
+    {
+        PostHistoryService service(dbPath, true);
+        QStringList warnings;
+        QString error;
+        QVERIFY2(service.publishNzb(postId,
+                                    nzbPath,
+                                    PostHistoryService::NzbReplace::Never,
+                                    false,
+                                    &warnings,
+                                    &error),
+                 qPrintable(error));
+    }
+    QVERIFY(contentsOf(nzbPath).contains("msg@ngpost"));
+    QVERIFY(stagedLeft(dir.path()).isEmpty());
+    PostHistoryStore store(dbPath, true);
+    const auto recorded = store.nzbPublication(postId);
+    QVERIFY(recorded);
+    QCOMPARE(recorded->path, nzbPath);
+    const auto mine = NativeFileIdentity::fromJson(recorded->identityJson);
+    const auto there = NativeFileIdentity::of(nzbPath);
+    QVERIFY(mine && there);
+    QVERIFY(mine->unchanged(*there));
+}
+
+void TestPostHistory::published_nzb_replaces_its_own_file_only_while_unchanged()
+{
+    QTemporaryDir dir;
+    const QString dbPath = dir.filePath(QStringLiteral("history.sqlite"));
+    const QString nzbPath = dir.filePath(QStringLiteral("post.nzb"));
+    const qint64 postId = postedOnce(dbPath, nzbPath);
+    QVERIFY(postId > 0);
+    PostHistoryService service(dbPath, true);
+    QStringList warnings;
+    QString error;
+    const auto own = PostHistoryService::NzbReplace::Own;
+    QVERIFY2(service.publishNzb(postId, nzbPath, own, false, &warnings, &error), qPrintable(error));
+    // Its own, as it left it (a resume publishing again): replaced.
+    QVERIFY2(service.publishNzb(postId, nzbPath, own, false, &warnings, &error), qPrintable(error));
+    // Replaced by someone else since: kept.
+    QVERIFY(QFile::remove(nzbPath));
+    writeFile(nzbPath, "someone else's");
+    QVERIFY(!service.publishNzb(postId, nzbPath, own, false, &warnings, &error));
+    QCOMPARE(contentsOf(nzbPath), QByteArray("someone else's"));
+    // Not even a link to it.
+    QVERIFY(QFile::remove(nzbPath));
+    QVERIFY(service.publishNzb(postId, nzbPath, own, false, &warnings, &error));
+#ifndef Q_OS_WIN
+    const QString elsewhere = dir.filePath(QStringLiteral("elsewhere.nzb"));
+    QVERIFY(QFile::rename(nzbPath, elsewhere));
+    QVERIFY(QFile::link(elsewhere, nzbPath));
+    QVERIFY(!service.publishNzb(postId, nzbPath, own, false, &warnings, &error));
+    QVERIFY(QFileInfo(nzbPath).isSymLink());
+#endif
+}
+
+//! A resume (review 84.1): with nothing recorded at its path, an NZB there
+//! (written without provenance by an earlier engine) is replaced as before;
+//! once one is recorded, only that one, never a file put there since.
+void TestPostHistory::a_resume_replaces_only_what_its_history_attests()
+{
+    QTemporaryDir dir;
+    const QString dbPath = dir.filePath(QStringLiteral("history.sqlite"));
+    const QString nzbPath = dir.filePath(QStringLiteral("post.nzb"));
+    const qint64 postId = postedOnce(dbPath, nzbPath);
+    QVERIFY(postId > 0);
+    PostHistoryService service(dbPath, true);
+    QStringList warnings;
+    QString error;
+    const auto resume = PostHistoryService::NzbReplace::OwnWhereRecorded;
+    writeFile(nzbPath, "<nzb>written before provenance</nzb>");
+    // A first attempt that renamed nothing leaves a row that knows no file:
+    // it attests nothing, the next attempt replaces as before (85.3).
+    qputenv("NGPOST_TEST_FAIL_PUBLISH", "1");
+    QVERIFY(!service.publishNzb(postId, nzbPath, resume, false, &warnings, &error));
+    qunsetenv("NGPOST_TEST_FAIL_PUBLISH");
+    QCOMPARE(contentsOf(nzbPath), QByteArray("<nzb>written before provenance</nzb>"));
+    QVERIFY2(service.publishNzb(postId, nzbPath, resume, false, &warnings, &error),
+             qPrintable(error));
+    QVERIFY(contentsOf(nzbPath).contains("msg@ngpost"));
+    // Recorded now: its own, unchanged, is replaced again.
+    QVERIFY2(service.publishNzb(postId, nzbPath, resume, false, &warnings, &error),
+             qPrintable(error));
+    // Someone else's put there since: kept.
+    QVERIFY(QFile::remove(nzbPath));
+    writeFile(nzbPath, "someone else's");
+    QVERIFY(!service.publishNzb(postId, nzbPath, resume, false, &warnings, &error));
+    QCOMPARE(contentsOf(nzbPath), QByteArray("someone else's"));
+}
+
+void TestPostHistory::published_nzb_left_unconfirmed_is_still_its_own()
+{
+    QTemporaryDir dir;
+    const QString dbPath = dir.filePath(QStringLiteral("history.sqlite"));
+    const QString nzbPath = dir.filePath(QStringLiteral("post.nzb"));
+    const qint64 postId = postedOnce(dbPath, nzbPath);
+    QVERIFY(postId > 0);
+    PostHistoryService service(dbPath, true);
+    QStringList warnings;
+    QString error;
+    const auto own = PostHistoryService::NzbReplace::Own;
+    // Published, but its folder could not be made durable: said, not taken for done.
+    qputenv("NGPOST_TEST_FAIL_DIR_SYNC", "1");
+    const bool first = service.publishNzb(postId, nzbPath, own, false, &warnings, &error);
+    qunsetenv("NGPOST_TEST_FAIL_DIR_SYNC");
+    QVERIFY(!first);
+    QVERIFY2(error.contains(QStringLiteral("could not be made durable")), qPrintable(error));
+    QVERIFY(QFileInfo::exists(nzbPath)); // never removed
+    // Tried again: the file there is known as its own.
+    QVERIFY2(service.publishNzb(postId, nzbPath, own, false, &warnings, &error), qPrintable(error));
+    // Published again, unconfirmed; then an attempt that records its own
+    // intention and fails: the one there stays known as its own.
+    qputenv("NGPOST_TEST_FAIL_DIR_SYNC", "1");
+    QVERIFY(!service.publishNzb(postId, nzbPath, own, false, &warnings, &error));
+    qunsetenv("NGPOST_TEST_FAIL_DIR_SYNC");
+    qputenv("NGPOST_TEST_FAIL_PUBLISH", "1");
+    QVERIFY(!service.publishNzb(postId, nzbPath, own, false, &warnings, &error));
+    qunsetenv("NGPOST_TEST_FAIL_PUBLISH");
+    QVERIFY2(service.publishNzb(postId, nzbPath, own, false, &warnings, &error), qPrintable(error));
+    // A later try that fails keeps it known: what was confirmed stays.
+    qputenv("NGPOST_TEST_NO_ATOMIC_RENAME", "1");
+    qputenv("NGPOST_TEST_NO_HARD_LINK", "1");
+    const bool unpublishable = service.publishNzb(postId,
+                                                  nzbPath,
+                                                  PostHistoryService::NzbReplace::Never,
+                                                  false,
+                                                  &warnings,
+                                                  &error);
+    qunsetenv("NGPOST_TEST_NO_HARD_LINK");
+    qunsetenv("NGPOST_TEST_NO_ATOMIC_RENAME");
+    QVERIFY(!unpublishable);
+    QVERIFY2(service.publishNzb(postId, nzbPath, own, false, &warnings, &error), qPrintable(error));
+}
+
+void TestPostHistory::published_nzb_goes_only_where_its_post_holds_the_place()
+{
+    QTemporaryDir dir;
+    const QString dbPath = dir.filePath(QStringLiteral("history.sqlite"));
+    const QString nzbPath = dir.filePath(QStringLiteral("post.nzb"));
+    const qint64 postId = postedOnce(dbPath, nzbPath);
+    QVERIFY(postId > 0);
+    PostHistoryService service(dbPath, true);
+    QStringList warnings;
+    QString error;
+    const auto never = PostHistoryService::NzbReplace::Never;
+    QVERIFY(!service.publishNzb(postId, nzbPath, never, true, &warnings, &error));
+    QVERIFY2(error.contains(QStringLiteral("no longer the place reserved")), qPrintable(error));
+    QVERIFY(!QFileInfo::exists(nzbPath));
+    {
+        QSqlDatabase db = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"),
+                                                    QStringLiteral("reserve"));
+        db.setDatabaseName(dbPath);
+        QVERIFY(db.open());
+        QSqlQuery q(db);
+        q.prepare(QStringLiteral("INSERT INTO post_path_refs(post_id, run_id, role, path_key, "
+                                 "scope, access) VALUES(?, 'run', 'nzb', ?, 'exact', 'write')"));
+        q.addBindValue(postId);
+        q.addBindValue(*pathkey::of(nzbPath, nullptr, pathkey::Last::Entry));
+        QVERIFY2(q.exec(), qPrintable(q.lastError().text()));
+    }
+    QSqlDatabase::removeDatabase(QStringLiteral("reserve"));
+    QVERIFY2(service.publishNzb(postId, nzbPath, never, true, &warnings, &error),
+             qPrintable(error));
+#ifndef Q_OS_WIN
+    // Its folder swapped for a link elsewhere: not the place reserved any more.
+    const QString moved = dir.filePath(QStringLiteral("sub/post.nzb"));
+    QVERIFY(QDir(dir.path()).mkpath(QStringLiteral("real")));
+    QVERIFY(QFile::link(dir.filePath(QStringLiteral("real")), dir.filePath(QStringLiteral("sub"))));
+    QVERIFY(!service.publishNzb(postId, moved, never, true, &warnings, &error));
+#endif
+}
+
+namespace
+{
+
+//! An NZB head declaring @p passwords, then the start of a body, cut or not.
+QByteArray nzbHead(const QStringList &passwords, bool bodyCut = false)
+{
+    QByteArray xml = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<nzb>\n <head>\n";
+    for (const QString &password : passwords)
+        xml += "  <meta type=\"password\">" + password.toUtf8() + "</meta>\n";
+    xml += " </head>\n <file poster=\"p\" date=\"1\" subject=\"s\">\n";
+    if (!bodyCut)
+        xml += " </file>\n</nzb>\n";
+    return xml;
+}
+
+} // namespace
+
+void TestPostHistory::a_secret_is_read_only_from_a_file_proven_its_own()
+{
+    QTemporaryDir dir;
+    const QString path = dir.filePath(QStringLiteral("post.nzb"));
+    writeFile(path, nzbHead({ QStringLiteral("s3cret") }, true)); // a body cut short is fine
+    const QString recorded = NativeFileIdentity::of(path)->toJson();
+    QCOMPARE(nzbsecret::read({ { path, { recorded } } }).value_or(QString()),
+             QStringLiteral("s3cret"));
+    // The same bytes in another file at that path: not the one recorded.
+    const QString elsewhere = dir.filePath(QStringLiteral("aside.nzb"));
+    QVERIFY(QFile::rename(path, elsewhere));
+    writeFile(path, nzbHead({ QStringLiteral("s3cret") }, true));
+    QStringList why;
+    QVERIFY(!nzbsecret::read({ { path, { recorded } } }, &why));
+    QVERIFY2(why.join(QLatin1Char(' ')).contains(QStringLiteral("not the file recorded")),
+             qPrintable(why.join(QLatin1Char(' '))));
+    // The recorded file, its head rewritten in place: not believed either.
+    QVERIFY(QFile::remove(path));
+    QVERIFY(QFile::rename(elsewhere, path));
+    QTest::qWait(20); // a later modification time
+    {
+        QFile same(path);
+        QVERIFY(same.open(QIODevice::ReadWrite));
+        const QByteArray head = same.readAll().replace("s3cret", "other!");
+        QVERIFY(same.seek(0));
+        QCOMPARE(same.write(head), qint64(head.size()));
+    }
+    QVERIFY(!nzbsecret::read({ { path, { recorded } } }));
+    // Written again while its head is read: what was read is not believed.
+    {
+        QVERIFY(QFile::remove(path));
+        writeFile(path, nzbHead({ QStringLiteral("s3cret") }));
+        const QString now = NativeFileIdentity::of(path)->toJson();
+        QVERIFY(nzbsecret::read({ { path, { now } } }));
+        qputenv("NGPOST_TEST_REWRITE_DURING_READ", "1");
+        QStringList during;
+        const bool readWhileWritten = nzbsecret::read({ { path, { now } } }, &during).has_value();
+        qunsetenv("NGPOST_TEST_REWRITE_DURING_READ");
+        QVERIFY(!readWhileWritten);
+        QVERIFY2(
+            during.join(QLatin1Char(' ')).contains(QStringLiteral("written while it was read")),
+            qPrintable(during.join(QLatin1Char(' '))));
+    }
+#ifndef Q_OS_WIN
+    // A link to the recorded file is no file of its own.
+    const QString link = dir.filePath(QStringLiteral("link.nzb"));
+    QVERIFY(QFile::link(path, link));
+    QVERIFY(!nzbsecret::read({ { link, { NativeFileIdentity::of(path)->toJson() } } }));
+    // Nor a FIFO put at its place: never waited on.
+    const QString fifo = dir.filePath(QStringLiteral("fifo.nzb"));
+    QVERIFY(::mkfifo(QFile::encodeName(fifo).constData(), 0600) == 0);
+    QElapsedTimer waited;
+    waited.start();
+    QVERIFY(!nzbsecret::read({ { fifo, { NativeFileIdentity::of(fifo)->toJson() } } }));
+    QVERIFY(waited.elapsed() < 2000);
+#else
+    // A symbolic link to the recorded file is opened as itself and refused,
+    // where this account may create one (Developer Mode or the privilege).
+    const QString link = dir.filePath(QStringLiteral("link.nzb"));
+    if (::CreateSymbolicLinkW(
+            reinterpret_cast<const wchar_t *>(QDir::toNativeSeparators(link).utf16()),
+            reinterpret_cast<const wchar_t *>(QDir::toNativeSeparators(path).utf16()),
+            SYMBOLIC_LINK_FLAG_ALLOW_UNPRIVILEGED_CREATE))
+        QVERIFY(!nzbsecret::read({ { link, { NativeFileIdentity::of(path)->toJson() } } }));
+    else
+        qInfo("no symbolic link may be created here: the link case is not exercised");
+#endif
+}
+
+void TestPostHistory::a_secret_needs_one_whole_head()
+{
+    auto headOf = [](const QByteArray &xml, QString *password) {
+        QBuffer buffer;
+        buffer.setData(xml);
+        buffer.open(QIODevice::ReadOnly);
+        return nzbsecret::readHead(buffer, password);
+    };
+    QString password;
+    QCOMPARE(headOf(nzbHead({ QStringLiteral("one") }), &password), nzbsecret::Head::Password);
+    QCOMPARE(password, QStringLiteral("one"));
+    QCOMPARE(headOf(nzbHead({}), &password), nzbsecret::Head::NoPassword);
+    QCOMPARE(headOf(nzbHead({ QStringLiteral("a"), QStringLiteral("b") }), &password),
+             nzbsecret::Head::Invalid);
+    // Cut inside its head: nothing is believed of it.
+    QCOMPARE(headOf("<nzb><head><meta type=\"password\">half", &password),
+             nzbsecret::Head::Invalid);
+    QCOMPARE(headOf("<nzb><head><meta type=\"password\">whole</meta>", &password),
+             nzbsecret::Head::Invalid);
+    // Only the head under <nzb>, whole: a nested one leaves the outer open.
+    QCOMPARE(headOf("<nzb><head><head><meta type=\"password\">x</meta></head>", &password),
+             nzbsecret::Head::Invalid);
+    QCOMPARE(headOf("<nzb><head><group><meta type=\"password\">deep</meta></group></head>"
+                    "<file/></nzb>",
+                    &password),
+             nzbsecret::Head::Invalid);
+    QCOMPARE(headOf("<nzb><head><meta type=\"title\">t</meta><meta type=\"password\">ok</meta>"
+                    "</head><file/></nzb>",
+                    &password),
+             nzbsecret::Head::Password);
+    QCOMPARE(password, QStringLiteral("ok"));
+}
+
+void TestPostHistory::a_queued_resume_never_reads_its_nzb_path_alone()
+{
+    QTemporaryDir dir;
+    const QString path = dir.filePath(QStringLiteral("post.nzb"));
+    writeFile(path, nzbHead({ QStringLiteral("anyone's") }));
+    PostHistoryStore::PostDetails details;
+    details.post.id = 7;
+    details.post.hasPassword = true;
+    details.post.passwordStored = false;
+    details.articleSizeBytes = 716800;
+    // The historical engine reads what is there; a queued post only what is its own.
+    QCOMPARE(ResumePlanner::jobOptions({}, details, path, {}, {}, "p").rarPass,
+             QStringLiteral("anyone's"));
+    const PostingJobOptions queued =
+        ResumePlanner::queuedJobOptions({}, details, path, {}, {}, "p", {});
+    QVERIFY(queued.rarPass.isEmpty());
+    QVERIFY(queued.resumePasswordUnavailable);
+    const PostingJobOptions proven = ResumePlanner::queuedJobOptions(
+        {},
+        details,
+        path,
+        {},
+        {},
+        "p",
+        { { path, { NativeFileIdentity::of(path)->toJson() } } });
+    QCOMPARE(proven.rarPass, QStringLiteral("anyone's"));
+    QVERIFY(!proven.resumePasswordUnavailable);
+}
+
+void TestPostHistory::a_source_with_nothing_left_to_send_may_be_gone()
+{
+    QTemporaryDir dir;
+    PostHistoryStore store(dir.filePath(QStringLiteral("history.sqlite")), true);
+    QString err;
+    PostHistoryStore::PostRecord post;
+    post.nzbName = QStringLiteral("two.nzb");
+    post.nzbPath = dir.filePath(QStringLiteral("two.nzb"));
+    post.from = QStringLiteral("poster@example.invalid");
+    post.groups = { QStringLiteral("alt.binaries.test") };
+    const qint64 postId = store.createPost(post, &err);
+    QVERIFY2(postId > 0, qPrintable(err));
+    auto addFile = [&](int ordinal, const QString &name, bool posted) {
+        const QString path = dir.filePath(name);
+        writeFile(path, QByteArray(4, 'x'));
+        const QFileInfo info(path);
+        PostHistoryStore::FileRecord file;
+        file.postId = postId;
+        file.ordinal = ordinal;
+        file.originalPath = info.absoluteFilePath();
+        file.postedName = name;
+        file.sizeBytes = info.size();
+        file.mtimeEpoch = info.lastModified().toSecsSinceEpoch();
+        file.totalArticles = 1;
+        file.groups = post.groups;
+        const qint64 fileId = store.upsertFile(file, &err);
+        PostHistoryStore::ArticleRecord article;
+        article.fileId = fileId;
+        article.part = 1;
+        article.bytes = 4;
+        bool ok = fileId > 0 && store.upsertArticle(article, &err);
+        if (posted)
+            ok = ok && store.markArticlePosted(fileId, 1, QStringLiteral("m@ngpost"), &err);
+        return ok ? path : QString();
+    };
+    const QString sent = addFile(1, QStringLiteral("sent.bin"), true);
+    const QString left = addFile(2, QStringLiteral("left.bin"), false);
+    QVERIFY(!sent.isEmpty() && !left.isEmpty());
+    QVERIFY(QFile::remove(sent)); // posted whole: nothing of it is read again
+    ResumePlanner planner(&store);
+    ResumePlanner::Decision decision = planner.check(postId, &err);
+    QVERIFY2(decision.state != ResumePlanner::ResumeState::NotResumable,
+             qPrintable(decision.reason));
+    QVERIFY(QFile::remove(left)); // still to send: needed
+    decision = planner.check(postId, &err);
+    QCOMPARE(decision.state, ResumePlanner::ResumeState::NotResumable);
+}
+
+void TestPostHistory::own_nzb_replaced_while_it_is_rebuilt_is_never_overwritten()
+{
+    QTemporaryDir dir;
+    const QString dbPath = dir.filePath(QStringLiteral("history.sqlite"));
+    const QString nzbPath = dir.filePath(QStringLiteral("post.nzb"));
+    const qint64 postId = postedOnce(dbPath, nzbPath);
+    QVERIFY(postId > 0);
+    PostHistoryService service(dbPath, true);
+    QStringList warnings;
+    QString error;
+    // Its own NZB, published and confirmed.
+    QVERIFY2(service.publishNzb(postId,
+                                nzbPath,
+                                PostHistoryService::NzbReplace::Own,
+                                false,
+                                &warnings,
+                                &error),
+             qPrintable(error));
+    QVERIFY(contentsOf(nzbPath).contains("msg@ngpost"));
+    // Published again (a repaired finalization), its own file replaced by
+    // someone else's while it is rebuilt: that file stays (lot C6.5).
+    qputenv("NGPOST_TEST_REPLACE_BEFORE_PUBLISH", "1");
+    bool published = true;
+    const bool again = service.publishNzb(postId,
+                                          nzbPath,
+                                          PostHistoryService::NzbReplace::Own,
+                                          false,
+                                          &warnings,
+                                          &error,
+                                          {},
+                                          &published);
+    qunsetenv("NGPOST_TEST_REPLACE_BEFORE_PUBLISH");
+    QVERIFY(!again);
+    QVERIFY(!published);
+    QCOMPARE(contentsOf(nzbPath), QByteArray("theirs"));
+    QVERIFY(stagedLeft(dir.path()).isEmpty());
+    // Its own again, replaced once read, before the rename: that file stays too.
+    QVERIFY(QFile::remove(nzbPath));
+    QVERIFY2(service.publishNzb(postId,
+                                nzbPath,
+                                PostHistoryService::NzbReplace::Own,
+                                false,
+                                &warnings,
+                                &error),
+             qPrintable(error));
+    qputenv("NGPOST_TEST_REPLACE_AFTER_READ", "1");
+    published = true;
+    const bool late = service.publishNzb(postId,
+                                         nzbPath,
+                                         PostHistoryService::NzbReplace::Own,
+                                         false,
+                                         &warnings,
+                                         &error,
+                                         {},
+                                         &published);
+    qunsetenv("NGPOST_TEST_REPLACE_AFTER_READ");
+    QVERIFY(!late);
+    QVERIFY(!published);
+    QCOMPARE(contentsOf(nzbPath), QByteArray("theirs"));
+    QVERIFY(stagedLeft(dir.path()).isEmpty());
+}
+
+void TestPostHistory::own_nzb_is_never_replaced_by_one_losing_its_segments()
+{
+    QTemporaryDir dir;
+    const QString dbPath = dir.filePath(QStringLiteral("history.sqlite"));
+    const QString nzbPath = dir.filePath(QStringLiteral("post.nzb"));
+    PostHistoryStore store(dbPath, true);
+    QString err;
+    PostHistoryStore::PostRecord post;
+    post.nzbName = QStringLiteral("post");
+    post.nzbPath = nzbPath;
+    post.from = QStringLiteral("poster@example.invalid");
+    post.groups = { QStringLiteral("alt.binaries.test") };
+    const qint64 postId = store.createPost(post, &err);
+    PostHistoryStore::FileRecord file;
+    file.postId = postId;
+    file.ordinal = 1;
+    file.postedName = QStringLiteral("payload.bin");
+    file.sizeBytes = 8;
+    file.totalArticles = 2;
+    file.groups = post.groups;
+    const qint64 fileId = store.upsertFile(file, &err);
+    QVERIFY2(postId > 0 && fileId > 0, qPrintable(err));
+    for (int part = 1; part <= 2; ++part) {
+        PostHistoryStore::ArticleRecord article;
+        article.fileId = fileId;
+        article.part = part;
+        article.pos = (part - 1) * 4;
+        article.bytes = 4;
+        QVERIFY2(store.upsertArticle(article, &err)
+                     && store.markArticlePosted(fileId,
+                                                part,
+                                                QStringLiteral("part-%1@ngpost").arg(part),
+                                                &err),
+                 qPrintable(err));
+    }
+    QVERIFY2(store.updatePostStatus(postId, QStringLiteral("partial"), 1, 2, 0, 8, {}, &err),
+             qPrintable(err));
+    PostHistoryService service(dbPath, true);
+    QStringList warnings;
+    QString error;
+    QVERIFY2(service.publishNzb(postId,
+                                nzbPath,
+                                PostHistoryService::NzbReplace::Own,
+                                false,
+                                &warnings,
+                                &error),
+             qPrintable(error));
+    const QByteArray published = contentsOf(nzbPath);
+    QVERIFY(published.contains("part-2@ngpost"));
+    // A confirmation lost by the history since: the NZB published keeps it
+    // (lot C6.5), never replaced by what is left.
+    const QString connection = QUuid::createUuid().toString();
+    {
+        QSqlDatabase db = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), connection);
+        db.setDatabaseName(dbPath);
+        QVERIFY(db.open());
+        QSqlQuery q(db);
+        QVERIFY2(q.exec(QStringLiteral("DELETE FROM post_articles WHERE part=2")),
+                 qPrintable(q.lastError().text()));
+    }
+    QSqlDatabase::removeDatabase(connection);
+    bool replaced = true;
+    QVERIFY(!service.publishNzb(postId,
+                                nzbPath,
+                                PostHistoryService::NzbReplace::Own,
+                                false,
+                                &warnings,
+                                &error,
+                                {},
+                                &replaced));
+    QVERIFY(!replaced);
+    QVERIFY(error.contains(QStringLiteral("lacks segments")));
+    QCOMPARE(contentsOf(nzbPath), published);
+    QVERIFY(stagedLeft(dir.path()).isEmpty());
+#ifndef Q_OS_WIN
+    // Its own, not to be read any more: never replaced without a comparison.
+    const QFileDevice::Permissions mode = QFileInfo(nzbPath).permissions();
+    QVERIFY(QFile::setPermissions(nzbPath, QFileDevice::WriteOwner));
+    QVERIFY(!service.publishNzb(postId,
+                                nzbPath,
+                                PostHistoryService::NzbReplace::Own,
+                                false,
+                                &warnings,
+                                &error));
+    QVERIFY(QFile::setPermissions(nzbPath, mode));
+    QCOMPARE(contentsOf(nzbPath), published);
+    // What it rebuilt turned into a FIFO before it was read: never waited on.
+    qputenv("NGPOST_TEST_FIFO_FOR_STAGED", "1");
+    QElapsedTimer stagedClock;
+    stagedClock.start();
+    QVERIFY(!service.publishNzb(postId,
+                                nzbPath,
+                                PostHistoryService::NzbReplace::Own,
+                                false,
+                                &warnings,
+                                &error));
+    qunsetenv("NGPOST_TEST_FIFO_FOR_STAGED");
+    QVERIFY(stagedClock.elapsed() < 10000);
+    QCOMPARE(contentsOf(nzbPath), published);
+    // Its own moved away while it is read and back before the last check:
+    // never replaced, that very file was not compared.
+    qputenv("NGPOST_TEST_MOVE_DURING_READ", "1");
+    QVERIFY(!service.publishNzb(postId,
+                                nzbPath,
+                                PostHistoryService::NzbReplace::Own,
+                                false,
+                                &warnings,
+                                &error));
+    qunsetenv("NGPOST_TEST_MOVE_DURING_READ");
+    QVERIFY(error.contains(QStringLiteral("changed while it was compared")));
+    QCOMPARE(contentsOf(nzbPath), published);
+    QVERIFY(QDir(dir.path())
+                .entryList({ QStringLiteral(".ngpost-*.tmp") },
+                           QDir::Files | QDir::Hidden | QDir::System)
+                .isEmpty());
+#endif
+    // Overwriting allowed, and someone else's file there once it was read:
+    // what lacks segments is still never published.
+    qputenv("NGPOST_TEST_REPLACE_AFTER_READ", "1");
+    replaced = true;
+    QVERIFY(!service.publishNzb(postId,
+                                nzbPath,
+                                PostHistoryService::NzbReplace::Always,
+                                false,
+                                &warnings,
+                                &error,
+                                {},
+                                &replaced));
+    qunsetenv("NGPOST_TEST_REPLACE_AFTER_READ");
+    QVERIFY(!replaced);
+    QCOMPARE(contentsOf(nzbPath), QByteArray("theirs"));
+    QVERIFY(stagedLeft(dir.path()).isEmpty());
+#ifndef Q_OS_WIN
+    // A FIFO in its place: never waited on, never taken for its own.
+    QVERIFY(QFile::remove(nzbPath));
+    qputenv("NGPOST_TEST_FIFO_BEFORE_PUBLISH", "1");
+    QElapsedTimer clock;
+    clock.start();
+    replaced = true;
+    QVERIFY(!service.publishNzb(postId,
+                                nzbPath,
+                                PostHistoryService::NzbReplace::Own,
+                                false,
+                                &warnings,
+                                &error,
+                                {},
+                                &replaced));
+    qunsetenv("NGPOST_TEST_FIFO_BEFORE_PUBLISH");
+    QVERIFY(clock.elapsed() < 10000);
+    QVERIFY(!replaced);
+    QVERIFY(QFileInfo(nzbPath).exists() && !QFileInfo(nzbPath).isFile());
+    QVERIFY(stagedLeft(dir.path()).isEmpty());
+#endif
+}
+
+void TestPostHistory::unconfirmed_nzb_stays_its_own_through_a_failed_retry()
+{
+    QTemporaryDir dir;
+    const QString dbPath = dir.filePath(QStringLiteral("history.sqlite"));
+    const QString nzbPath = dir.filePath(QStringLiteral("post.nzb"));
+    const qint64 postId = postedOnce(dbPath, nzbPath);
+    QVERIFY(postId > 0);
+    PostHistoryService service(dbPath, true);
+    QStringList warnings;
+    QString error;
+    QVERIFY2(service.publishNzb(postId,
+                                nzbPath,
+                                PostHistoryService::NzbReplace::Own,
+                                false,
+                                &warnings,
+                                &error),
+             qPrintable(error));
+    const QByteArray published = contentsOf(nzbPath);
+    // Its confirmation lost, as when ngPost stopped right after the rename.
+    const QString connection = QUuid::createUuid().toString();
+    {
+        QSqlDatabase db = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), connection);
+        db.setDatabaseName(dbPath);
+        QVERIFY(db.open());
+        QSqlQuery q(db);
+        QVERIFY2(q.exec(QStringLiteral(
+                     "UPDATE post_info SET nzb_publication_json=json_set(nzb_publication_json, "
+                     "'$.pending', json_extract(nzb_publication_json, '$.identity'), "
+                     "'$.identity', '')")),
+                 qPrintable(q.lastError().text()));
+    }
+    QSqlDatabase::removeDatabase(connection);
+    // Moved away for a while, and more retries that fail before renaming
+    // anything than it keeps uncertain ones: none of them counts.
+    const QString away = nzbPath + QStringLiteral(".away");
+    QVERIFY(QFile::rename(nzbPath, away));
+    for (int retry = 0; retry <= PostHistoryStore::NzbPublication::kMaxEarlier; ++retry) {
+        qputenv("NGPOST_TEST_OCCUPY_BEFORE_PUBLISH", "1");
+        QVERIFY(!service.publishNzb(postId,
+                                    nzbPath,
+                                    PostHistoryService::NzbReplace::Own,
+                                    false,
+                                    &warnings,
+                                    &error));
+        qunsetenv("NGPOST_TEST_OCCUPY_BEFORE_PUBLISH");
+        QVERIFY(QFile::remove(nzbPath));
+    }
+    // Back: still known as its own (lot C6.5), published again over it.
+    QVERIFY(QFile::rename(away, nzbPath));
+    QVERIFY2(service.publishNzb(postId,
+                                nzbPath,
+                                PostHistoryService::NzbReplace::Own,
+                                false,
+                                &warnings,
+                                &error),
+             qPrintable(error));
+    QCOMPARE(contentsOf(nzbPath), published);
+    QVERIFY(stagedLeft(dir.path()).isEmpty());
+}
+
+void TestPostHistory::published_nzb_meets_a_file_arriving_at_the_last_moment()
+{
+#ifndef Q_OS_WIN
+    {
+        // Its very first NZB turned into a FIFO before it took its name:
+        // nothing published, nothing taken for it (lot C6.5).
+        QTemporaryDir first;
+        const QString firstNzb = first.filePath(QStringLiteral("first.nzb"));
+        const qint64 firstId = postedOnce(first.filePath(QStringLiteral("history.sqlite")),
+                                          firstNzb);
+        QVERIFY(firstId > 0);
+        PostHistoryService firstService(first.filePath(QStringLiteral("history.sqlite")), true);
+        QStringList firstWarnings;
+        QString firstError;
+        qputenv("NGPOST_TEST_FIFO_FOR_STAGED", "1");
+        bool firstPublished = true;
+        QVERIFY(!firstService.publishNzb(firstId,
+                                         firstNzb,
+                                         PostHistoryService::NzbReplace::Own,
+                                         false,
+                                         &firstWarnings,
+                                         &firstError,
+                                         {},
+                                         &firstPublished));
+        qunsetenv("NGPOST_TEST_FIFO_FOR_STAGED");
+        QVERIFY(!firstPublished);
+        QVERIFY(firstError.contains(QStringLiteral("changed before it took its name")));
+        QVERIFY(!QFileInfo::exists(firstNzb));
+        QVERIFY(QDir(first.path())
+                    .entryList({ QStringLiteral(".ngpost-*.tmp") },
+                               QDir::Files | QDir::Hidden | QDir::System)
+                    .isEmpty());
+    }
+#endif
+    QTemporaryDir dir;
+    const QString dbPath = dir.filePath(QStringLiteral("history.sqlite"));
+    const QString nzbPath = dir.filePath(QStringLiteral("post.nzb"));
+    const qint64 postId = postedOnce(dbPath, nzbPath);
+    QVERIFY(postId > 0);
+    PostHistoryService service(dbPath, true);
+    QStringList warnings;
+    QString error;
+    qputenv("NGPOST_TEST_OCCUPY_BEFORE_PUBLISH", "1");
+    const bool published = service.publishNzb(postId,
+                                              nzbPath,
+                                              PostHistoryService::NzbReplace::Own,
+                                              false,
+                                              &warnings,
+                                              &error);
+    qunsetenv("NGPOST_TEST_OCCUPY_BEFORE_PUBLISH");
+    QVERIFY(!published);
+    QCOMPARE(contentsOf(nzbPath), QByteArray("theirs"));
+    QVERIFY(stagedLeft(dir.path()).isEmpty());
+#ifndef Q_OS_WIN
+    // The same without an atomic rename: the hard link meets it too.
+    QVERIFY(QFile::remove(nzbPath));
+    qputenv("NGPOST_TEST_OCCUPY_BEFORE_PUBLISH", "1");
+    qputenv("NGPOST_TEST_NO_ATOMIC_RENAME", "1");
+    const bool linked = service.publishNzb(postId,
+                                           nzbPath,
+                                           PostHistoryService::NzbReplace::Own,
+                                           false,
+                                           &warnings,
+                                           &error);
+    qunsetenv("NGPOST_TEST_NO_ATOMIC_RENAME");
+    qunsetenv("NGPOST_TEST_OCCUPY_BEFORE_PUBLISH");
+    QVERIFY(!linked);
+    QCOMPARE(contentsOf(nzbPath), QByteArray("theirs"));
+    QVERIFY(stagedLeft(dir.path()).isEmpty());
+#endif
 }
 
 void TestPostHistory::import_legacy_csv_is_explicit_history_only()

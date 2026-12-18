@@ -193,6 +193,18 @@ void StartupTabWidget::mouseDoubleClickEvent(QMouseEvent *event)
     QTabWidget::mouseDoubleClickEvent(event);
 }
 
+void StartupTabWidget::tabInserted(int index)
+{
+    QTabWidget::tabInserted(index);
+    emit tabsChanged();
+}
+
+void StartupTabWidget::tabRemoved(int index)
+{
+    QTabWidget::tabRemoved(index);
+    emit tabsChanged();
+}
+
 StartupTabBar *StartupTabWidget::startupTabBar() const
 {
     return static_cast<StartupTabBar *>(tabBar());

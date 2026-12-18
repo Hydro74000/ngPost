@@ -21,12 +21,15 @@ class NzbHistoryRegenerator
 public:
     explicit NzbHistoryRegenerator(PostHistoryStore *store);
 
+    //! @p storeFailed tells the history could not be read, rather than that
+    //! it holds nothing an NZB can be written from (lot C6.5).
     bool writeNzb(qint64 postId,
                   QTextStream &stream,
                   bool includePassword,
                   QStringList *warnings,
                   QString *error,
-                  const QString &passwordOverride = QString());
+                  const QString &passwordOverride = QString(),
+                  bool *storeFailed = nullptr);
 
 private:
     bool _writeHeader(qint64 postId,
@@ -34,7 +37,8 @@ private:
                       QTextStream &stream,
                       bool includePassword,
                       QString *error,
-                      const QString &passwordOverride);
+                      const QString &passwordOverride,
+                      bool *storeFailed);
     bool _writeFiles(const PostHistoryStore::PostDetails &details,
                      QTextStream &stream,
                      QStringList *warnings,

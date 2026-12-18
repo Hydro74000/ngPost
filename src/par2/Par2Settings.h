@@ -5,6 +5,8 @@
 #include <QStringList>
 #include <QVector>
 
+#include <optional>
+
 namespace par2 {
 enum class Tool { Auto, ParPar, Par2cmdline, MultiPar };
 enum class Blocks { Automatic, Size, Count };
@@ -14,6 +16,10 @@ enum class Distribution { Automatic, Equal, Uniform, PowersOfTwo, Decimal };
 QString toolName(Tool tool);
 bool parseTool(const QString &name, Tool &tool);
 Tool detectTool(const QString &path);
+//! The engine a path's name says it is, when it says one (reviews 70.2,
+//! 71.1): the file names --par2_path recognizes (parpar, par2, par2j,
+//! par2j64); none for any other name (a wrapper), never taken for another.
+std::optional<Tool> identifyTool(const QString &path);
 QString findExecutable(Tool tool);
 QString joinArguments(const QStringList &args);
 struct Device { QString id; QString name; };

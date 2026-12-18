@@ -17,6 +17,7 @@
 #include "postinfo/PostInfoData.h"
 #include "par2/Par2Settings.h"
 
+#include <QDir>
 #include <QFileInfo>
 #include <QFileInfoList>
 #include <QDateTime>
@@ -52,6 +53,21 @@ struct PostingJobResumeFileState
     }
 };
 
+//! Adding a field? Give it a policy in PostingJobOptionsCodec (persisted with
+//! its edit class, secret, recomputed by ResumePlanner, or resolved again at
+//! restoration) and cover it in tst_PostingJobOptionsCodec. A field without a
+//! policy silently vanishes when a queued post is restored.
+//! Where the NFO of a post is copied when copyNfoWithNzb is on: next to its
+//! NZB, under the same name. Built from the text of the path, never cleaned
+//! nor read as a pattern, as the NZB's own place is.
+inline QString adjacentNfoPath(const QString &nzbFilePath)
+{
+    const QString path = QDir::fromNativeSeparators(nzbFilePath);
+    const qsizetype slash = path.lastIndexOf(QLatin1Char('/'));
+    return path.left(slash + 1) + QFileInfo(path.mid(slash + 1)).completeBaseName()
+        + QStringLiteral(".nfo");
+}
+
 struct PostingJobOptions
 {
     // what to post, and where the nzb goes
@@ -86,6 +102,12 @@ struct PostingJobOptions
     uint    rarMax   = 99;
     uint    par2Pct   = 0;
     QString par2Path;
+    //! Its rarPath, its par2Path, was the configured one when it was queued:
+    //! a queue runtime follows the configuration where it still names the
+    //! post's family (lot F5, per tool: review 70.5); a path set otherwise is
+    //! kept. Never persisted.
+    bool rarPathConfigured = false;
+    bool par2PathConfigured = false;
     QString par2Arguments;
     par2::Tool par2Tool = par2::Tool::Auto;
     bool    doCompress = false; //!< an ORDER: true means "run rar now"
@@ -98,6 +120,15 @@ struct PostingJobOptions
     //! (NgPost::sDefaultLengthName unless the post says otherwise).
     uint lengthName = 17;
     bool    keepRar          = false;
+    // Lot C5.8: what shapes the prepared or posted files, frozen with the post
+    // when its options are built (they were read from the configuration while
+    // the job ran, so a later change of it changed a queued post).
+    bool removeRarRootFolder =
+        false; //!< RAR_NO_ROOT_FOLDER: a single folder archived without itself
+    bool keepNfoExtension =
+        false;                   //!< KEEP_NFO_EXTENSION: an .nfo keeps it, and goes in the archive
+    bool copyNfoWithNzb = false; //!< an .nfo copied next to the NZB
+    bool groupPolicyPerFile = false; //!< GROUP_POLICY each file: one group drawn per file
     bool    delFilesAfterPost = false;
     bool    overwriteNzb      = true;
 
@@ -116,6 +147,16 @@ struct PostingJobOptions
     //! nzb folder unless that was changed.
     QString postInfoOutput;
 
+    //! A queued post settles its sheet when it is admitted (lot C5.9d): the
+    //! model and pattern above become the effective ones, with the folder a
+    //! relative pattern is read from and POST_INFO_ONLY_ON_SUCCESS. Once
+    //! frozen, an empty model or pattern means none, never the configuration
+    //! of the day; a post without it (older snapshot, historical engine)
+    //! still falls back on the configuration.
+    bool postInfoFrozen = false;
+    QString postInfoOutputBaseDir;
+    bool postInfoOnlySuccess = false;
+
     //! Password announced with -m "password=...", when ngPost did not compress
     //! itself and therefore has no rarPass of its own. It is stored, purged and
     //! published exactly like an archive password, never as a metadata.
@@ -128,6 +169,9 @@ struct PostingJobOptions
     //! from the consolidated NZB, so the job must fail closed.
     bool                                         resumePasswordUnavailable = false;
     QMap<QString, PostingJobResumeFileState>      resumeFileStatesByPath;
+    //! Files an earlier run posted whole (path, number of articles): not posted
+    //! again, but still part of the post its progress and its tab show.
+    QMap<QString, uint> resumeCompletedFiles;
 
     //! Facts about the ORIGINAL post, for a resume. They describe what was done
     //! back then; they must never be fed back into doCompress/doPar2, which

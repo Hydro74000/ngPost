@@ -22,4 +22,16 @@ SUBDIRS = \
     tst_UpdateChecker \
     tst_WireGuardBackend \
     tst_WindowsBindHelper \
-    tst_WindowsSecurity
+    tst_WindowsSecurity \
+    tst_PostingJobOptionsCodec \
+    tst_PostQueue \
+    tst_QueueEta \
+    tst_QueueScheduler \
+    tst_QueueStoreSqlite \
+    tst_PostingJobExecutor \
+    tst_PreparationWorkspace \
+    tst_SourceMoves \
+    tst_PathKey \
+    tst_AtomicPublish \
+    tst_ExternalToolProcess \
+    tst_NgPostQueue

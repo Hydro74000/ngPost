@@ -160,6 +160,20 @@ QStringList MockNntpServer::receivedArticles() const
     return d.entryList({ QStringLiteral("*.eml") }, QDir::Files, QDir::Name);
 }
 
+QStringList MockNntpServer::resent(const QStringList &messageIds) const
+{
+    QStringList again;
+    for (const QString &id : messageIds) {
+        // Its file name as server.py makes it (_dump_article).
+        QString safe;
+        for (const QChar c : id.left(200))
+            safe += c.isLetterOrNumber() || c == u'-' || c == u'_' || c == u'.' ? c : u'_';
+        if (readArticle(safe + QStringLiteral(".eml")).contains("\n=== RESEND ===\n"))
+            again << id;
+    }
+    return again;
+}
+
 QByteArray MockNntpServer::readArticle(const QString &basename) const
 {
     QFile f(QDir(dumpDir()).absoluteFilePath(basename));

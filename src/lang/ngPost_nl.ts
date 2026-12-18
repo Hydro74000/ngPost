@@ -2248,6 +2248,268 @@ Write their NZB file to %2 instead of their current folder?</source>
         <translation>Tabbladen die wachten om gepost te worden: %1.
 Hun NZB-bestand naar %2 schrijven in plaats van hun huidige map?</translation>
     </message>
+    <message>
+        <source>Add files to the queue</source>
+        <translation>Bestanden aan de wachtrij toevoegen</translation>
+    </message>
+    <message>
+        <source>Blocked posts: show the queue</source>
+        <translation>Geblokkeerde posts: wachtrij tonen</translation>
+    </message>
+    <message>
+        <source>Queue (%1)</source>
+        <translation>Wachtrij (%1)</translation>
+    </message>
+    <message>
+        <source>Show or fold the queue (Ctrl+Shift+Q)</source>
+        <translation>Wachtrij tonen of inklappen (Ctrl+Shift+Q)</translation>
+    </message>
+    <message>
+        <source>ngPost queue</source>
+        <translation>ngPost-wachtrij</translation>
+    </message>
+    <message>
+        <source>Saving the queue before closing...</source>
+        <translation>Wachtrij wordt opgeslagen voor het afsluiten...</translation>
+    </message>
+    <message>
+        <source>Queue not saved</source>
+        <translation>Wachtrij niet opgeslagen</translation>
+    </message>
+    <message>
+        <source>The queue could not be saved, so ngPost stays open.
+The log tells why; resuming the posts tries again.</source>
+        <translation>De wachtrij kon niet worden opgeslagen, dus ngPost blijft open.
+Het logboek vermeldt de reden; de posts hervatten probeert het opnieuw.</translation>
+    </message>
+    <message>
+        <source>&lt;span style=&apos;color:darkblue&apos;&gt;Finalization only&lt;/span&gt;</source>
+        <translation>&lt;span style=&apos;color:darkblue&apos;&gt;Alleen afronding&lt;/span&gt;</translation>
+    </message>
+    <message>
+        <source>Blocked post</source>
+        <translation>Geblokkeerde post</translation>
+    </message>
+    <message>
+        <source>%1 is blocked: %2</source>
+        <translation>%1 is geblokkeerd: %2</translation>
+    </message>
+    <message>
+        <source>Fix the cause, then try again: the post goes back in its place.</source>
+        <translation>Verhelp de oorzaak en probeer het opnieuw: de post keert terug naar zijn plaats.</translation>
+    </message>
+    <message>
+        <source>Try again</source>
+        <translation>Opnieuw proberen</translation>
+    </message>
+    <message>
+        <source>%1 is still blocked: %2</source>
+        <translation>%1 is nog steeds geblokkeerd: %2</translation>
+    </message>
+    <message>
+        <source>%1 could not be tried again (%2).</source>
+        <translation>%1 kon niet opnieuw worden geprobeerd (%2).</translation>
+    </message>
+    <message>
+        <source>Restored posts</source>
+        <translation>Herstelde posts</translation>
+    </message>
+    <message>
+        <source>The restored posts could not be set aside (%1).</source>
+        <translation>De herstelde posts konden niet apart worden gezet (%1).</translation>
+    </message>
+    <message>
+        <source>Take the %1 restored posts out of the queue?</source>
+        <translation>De %1 herstelde posts uit de wachtrij halen?</translation>
+    </message>
+    <message>
+        <source>Their source files are never touched; what they already sent stays in the history.</source>
+        <translation>Hun bronbestanden worden nooit aangeraakt; wat ze al verzonden hebben, blijft in de geschiedenis.</translation>
+    </message>
+    <message>
+        <source>Also delete their prepared archives</source>
+        <translation>Ook hun voorbereide archieven verwijderen</translation>
+    </message>
+    <message>
+        <source>The restored posts could not be taken out (%1).</source>
+        <translation>De herstelde posts konden niet worden verwijderd (%1).</translation>
+    </message>
+    <message>
+        <source>Quit ngPost?</source>
+        <translation>ngPost afsluiten?</translation>
+    </message>
+    <message>
+        <source>1 post is being sent and %1 others are queued.</source>
+        <translation>1 post wordt verzonden en %1 andere staan in de wachtrij.</translation>
+    </message>
+    <message>
+        <source>%1 posts are queued.</source>
+        <translation>%1 posts staan in de wachtrij.</translation>
+    </message>
+    <message>
+        <source>Keep the queue and quit</source>
+        <translation>Wachtrij bewaren en afsluiten</translation>
+    </message>
+    <message>
+        <source>Clear the queue and quit</source>
+        <translation>Wachtrij leegmaken en afsluiten</translation>
+    </message>
+    <message>
+        <source>Clearing the queue before closing...</source>
+        <translation>Wachtrij wordt leeggemaakt voor het sluiten...</translation>
+    </message>
+    <message>
+        <source>Queue not cleared</source>
+        <translation>Wachtrij niet leeggemaakt</translation>
+    </message>
+    <message>
+        <source>The queue could not be cleared, so ngPost stays open.
+The log tells why; resuming the posts tries again.</source>
+        <translation>De wachtrij kon niet worden leeggemaakt, dus ngPost blijft open.
+Het logboek vertelt waarom; het hervatten van de posts probeert het opnieuw.</translation>
+    </message>
+    <message>
+        <source>Stop</source>
+        <translation>Stoppen</translation>
+    </message>
+    <message>
+        <source>What should stop?</source>
+        <translation>Wat moet er stoppen?</translation>
+    </message>
+    <message>
+        <source>Pausing keeps every post where it is; the queue goes on when resumed.</source>
+        <translation>Pauzeren houdt elke post op zijn plaats; de wachtrij gaat verder bij het hervatten.</translation>
+    </message>
+    <message>
+        <source>Pause the queue</source>
+        <translation>Wachtrij pauzeren</translation>
+    </message>
+    <message>
+        <source>Stop the post being sent</source>
+        <translation>De post die wordt verzonden stoppen</translation>
+    </message>
+    <message>
+        <source>%1 stops; it stays resumable from the history.</source>
+        <translation>%1 stopt; het blijft hervatbaar vanuit de geschiedenis.</translation>
+    </message>
+    <message>
+        <source>Clear the queue…</source>
+        <translation>Wachtrij leegmaken…</translation>
+    </message>
+    <message>
+        <source>The post being sent could not be stopped (%1).</source>
+        <translation>De post die wordt verzonden kon niet worden gestopt (%1).</translation>
+    </message>
+    <message>
+        <source>Clear the queue</source>
+        <translation>Wachtrij leegmaken</translation>
+    </message>
+    <message>
+        <source>Take the %1 posts out of the queue?</source>
+        <translation>De %1 posts uit de wachtrij halen?</translation>
+    </message>
+    <message>
+        <source>The post being sent stops; whatever was already sent stays resumable from the history. Prepared archives go as each post&apos;s &quot;Keep Archives&quot; says.</source>
+        <translation>De post die wordt verzonden stopt; wat al verzonden is, blijft hervatbaar vanuit de geschiedenis. Voorbereide archieven volgen de instelling &quot;Archieven bewaren&quot; van elke post.</translation>
+    </message>
+    <message>
+        <source>The queue starts with the first post.</source>
+        <translation>De wachtrij begint met de eerste post.</translation>
+    </message>
+    <message>
+        <source>The queue: every post sent, and in which order</source>
+        <translation>De wachtrij: elke verzonden post, en in welke volgorde</translation>
+    </message>
+    <message>
+        <source>Show the queue (Ctrl+Shift+Q)</source>
+        <translation>Wachtrij tonen (Ctrl+Shift+Q)</translation>
+    </message>
+    <message>
+        <source>%1 is no longer the post being sent: nothing was stopped.</source>
+        <translation>%1 is niet langer de post die wordt verzonden: er is niets gestopt.</translation>
+    </message>
+    <message>
+        <source>Changes not saved</source>
+        <translation>Wijzigingen niet opgeslagen</translation>
+    </message>
+    <message>
+        <source>The changes made to the queued post %1 are not saved yet.</source>
+        <translation>De wijzigingen aan de post %1 in de wachtrij zijn nog niet opgeslagen.</translation>
+    </message>
+    <message>
+        <source>Add to the queue</source>
+        <translation>Aan de wachtrij toevoegen</translation>
+    </message>
+    <message>
+        <source>One post with all</source>
+        <translation>Eén post met alles</translation>
+    </message>
+    <message>
+        <source>One post per item</source>
+        <translation>Eén post per item</translation>
+    </message>
+    <message>
+        <source>Not added to the queue (%1): %2</source>
+        <translation>Niet aan de wachtrij toegevoegd (%1): %2</translation>
+    </message>
+    <message>
+        <source>%1 items were dropped on the queue: how should they be posted?</source>
+        <translation>%1 items zijn op de wachtrij neergezet: hoe moeten ze gepost worden?</translation>
+    </message>
+    <message>
+        <source>Posts added to the queue: %1</source>
+        <translation>Aan de wachtrij toegevoegde posts: %1</translation>
+    </message>
+    <message>
+        <source>Not added to the queue: %1</source>
+        <translation>Niet aan de wachtrij toegevoegd: %1</translation>
+    </message>
+    <message>
+        <source>The restored queue is paused</source>
+        <translation>De herstelde wachtrij is gepauzeerd</translation>
+    </message>
+    <message>
+        <source>Posts left by an earlier session wait in the queue, which is paused.
+Resume it and post all the tabs, or add them to the queue while it stays paused?</source>
+        <translation>Posts van een eerdere sessie wachten in de wachtrij, die gepauzeerd is.
+De wachtrij hervatten en alle tabbladen posten, of ze toevoegen terwijl de wachtrij gepauzeerd blijft?</translation>
+    </message>
+    <message>
+        <source>Resume and post all</source>
+        <translation>Hervatten en alles posten</translation>
+    </message>
+    <message>
+        <source>Queue them, keeping the pause</source>
+        <translation>In de wachtrij, pauze behouden</translation>
+    </message>
+    <message>
+        <source>every post was stopped</source>
+        <translation>alle posts zijn gestopt</translation>
+    </message>
+    <message>
+        <source>its tab changed meanwhile</source>
+        <translation>het tabblad is intussen gewijzigd</translation>
+    </message>
+    <message>
+        <source>Post all tabs: %1 added to the queue, %2 refused, %3 not handled</source>
+        <translation>Alle tabbladen posten: %1 toegevoegd aan de wachtrij, %2 geweigerd, %3 niet behandeld</translation>
+    </message>
+    <message>
+        <source>see the messages above</source>
+        <translation>zie de berichten hierboven</translation>
+    </message>
+    <message>
+        <source>Not handled (%1): %2</source>
+        <translation>Niet behandeld (%1): %2</translation>
+    </message>
+    <message>
+        <source>The queue stays paused: resume it to send them.</source>
+        <translation>De wachtrij blijft gepauzeerd: hervat hem om ze te verzenden.</translation>
+    </message>
+    <message>
+        <source>%1 changed while this was open: look at it again before trying again.</source>
+        <translation>%1 is gewijzigd terwijl dit open stond: bekijk het opnieuw voordat u het nogmaals probeert.</translation>
+    </message>
 </context>
 <context>
     <name>NgPost</name>
@@ -4417,8 +4679,8 @@ Eén ding verandert wel voor zo&apos;n script: het oude configuratiebestand heef
     </message>
     <message>
         <location line="+16"/>
-        <source>## RAR EXTRA options (the first &apos;a&apos; and &apos;-idp&apos; will be added automatically)</source>
-        <translation>## RAR EXTRA opties (de eerste &apos;a&apos; en &apos;-idp&apos; worden automatisch toegevoegd)</translation>
+        <source>## RAR EXTRA options (the first &apos;a&apos; will be added automatically)</source>
+        <translation>## RAR EXTRA opties (de eerste &apos;a&apos; wordt automatisch toegevoegd)</translation>
     </message>
     <message>
         <location line="+1"/>
@@ -4676,6 +4938,178 @@ Eén ding verandert wel voor zo&apos;n script: het oude configuratiebestand heef
     <message>
         <source>Wrong keywords for AUTO_PACK: %1. It should be a subset of (COMPRESS, GEN_NAME, GEN_PAR2); the password of the Auto Posting is AUTO_PASS.</source>
         <translation>Verkeerde sleutelwoorden voor AUTO_PACK: %1. Het moet een deelverzameling zijn van (COMPRESS, GEN_NAME, GEN_PAR2); het wachtwoord van Auto Posting is AUTO_PASS.</translation>
+    </message>
+    <message>
+        <source>Some posts could not be sent and remain in the queue.</source>
+        <translation>Sommige posts konden niet worden verzonden en blijven in de wachtrij.</translation>
+    </message>
+    <message>
+        <source>ngPost is closing: nothing new is posted.</source>
+        <translation>ngPost wordt afgesloten: er wordt niets nieuws gepost.</translation>
+    </message>
+    <message>
+        <source>Exiting without the queue saved: the interrupted posts can be resumed from the history.</source>
+        <translation>Afsluiten zonder opgeslagen wachtrij: de onderbroken posts kunnen vanuit de geschiedenis worden hervat.</translation>
+    </message>
+    <message>
+        <source>The queue waits: ngPost could not make sure that a post stopped (%1). Its files are left as they are until ngPost restarts.</source>
+        <translation>De wachtrij wacht: ngPost kon niet nagaan of een post gestopt is (%1). De bestanden blijven zoals ze zijn tot ngPost opnieuw start.</translation>
+    </message>
+    <message>
+        <source>The queue waits: some source files are still under their obfuscated name. They are left as they are until ngPost restarts.</source>
+        <translation>De wachtrij wacht: sommige bronbestanden dragen nog hun versluierde naam. Ze blijven zoals ze zijn tot ngPost opnieuw start.</translation>
+    </message>
+    <message>
+        <source>%1 is already being posted: not queued again</source>
+        <translation>%1 wordt al gepost: niet opnieuw in de wachtrij gezet</translation>
+    </message>
+    <message>
+        <source>%1 could not be queued after %2 attempts: drop it again to post it</source>
+        <translation>%1 kon na %2 pogingen niet in de wachtrij worden gezet: zet het opnieuw neer om het te posten</translation>
+    </message>
+    <message>
+        <source>the history no longer holds every file of post %1</source>
+        <translation>de geschiedenis bevat niet meer alle bestanden van post %1</translation>
+    </message>
+    <message>
+        <source>The queue waits: the history cannot record what was just sent yet. ngPost tries again.</source>
+        <translation>De wachtrij wacht: de geschiedenis kan wat net is verzonden nog niet vastleggen. ngPost probeert het opnieuw.</translation>
+    </message>
+    <message>
+        <source>the password of post %1 cannot be found: its NZB is left as it is</source>
+        <translation>het wachtwoord van post %1 is niet te vinden: de NZB blijft zoals hij is</translation>
+    </message>
+    <message>
+        <source>%1 is already there: post %2 is not finalized over it</source>
+        <translation>%1 bestaat al: post %2 wordt er niet overheen afgerond</translation>
+    </message>
+    <message>
+        <source>nothing remains to resume</source>
+        <translation>er blijft niets te hervatten over</translation>
+    </message>
+    <message>
+        <source>This post can no longer be finalized on its own: it was finalized, or something is left to send, since it was checked.</source>
+        <translation>Deze post kan niet meer op zichzelf worden afgerond: hij is sinds de controle afgerond, of er moet nog iets worden verzonden.</translation>
+    </message>
+    <message>
+        <source>Post %1 could not be restored: %2</source>
+        <translation>Post %1 kon niet worden hersteld: %2</translation>
+    </message>
+    <message>
+        <source>Post %1 waits for its recovery (%2).</source>
+        <translation>Post %1 wacht op zijn herstel (%2).</translation>
+    </message>
+    <message>
+        <source>Posts left by an earlier session are back in the queue (%1), paused: resume the queue to send them.</source>
+        <translation>Posts die een eerdere sessie achterliet staan weer in de wachtrij (%1), gepauzeerd: hervat de wachtrij om ze te verzenden.</translation>
+    </message>
+    <message>
+        <source>QUEUE_RESTORE = %1 needs a window: without it, the posts an earlier session left queued are kept apart, not run.</source>
+        <translation>QUEUE_RESTORE = %1 vereist een venster: zonder venster worden de posts die een eerdere sessie in de wachtrij achterliet apart gezet, niet uitgevoerd.</translation>
+    </message>
+    <message>
+        <source>QUEUE_RESTORE must be ask, paused, auto or never.</source>
+        <translation>QUEUE_RESTORE moet ask, paused, auto of never zijn.</translation>
+    </message>
+    <message>
+        <source>The posts an earlier session left could not all be taken over: %1</source>
+        <translation>De posts die een eerdere sessie achterliet konden niet allemaal worden overgenomen: %1</translation>
+    </message>
+    <message>
+        <source>The queue of another ngPost session (%1) is left as it is: whether that session still runs cannot be told.</source>
+        <translation>De wachtrij van een andere ngPost-sessie (%1) blijft zoals hij is: of die sessie nog draait, valt niet vast te stellen.</translation>
+    </message>
+    <message>
+        <source>The queue stays paused: what an earlier session left could not all be restored yet.</source>
+        <translation>De wachtrij blijft gepauzeerd: wat een eerdere sessie achterliet, kon nog niet volledig worden hersteld.</translation>
+    </message>
+    <message>
+        <source>## What a start does with the posts an earlier session left queued: ask, paused, auto or never</source>
+        <translation>## Wat een start doet met de posts die een eerdere sessie in de wachtrij achterliet: ask, paused, auto of never</translation>
+    </message>
+    <message>
+        <source>## (with a window: ask by default, restored and paused; without one: never, kept apart and not run)</source>
+        <translation>## (met een venster: standaard ask, hersteld en gepauzeerd; zonder venster: never, apart gezet en niet uitgevoerd)</translation>
+    </message>
+    <message>
+        <source>%1 waits: the free space of %2 cannot be read. It goes on by itself once it can.</source>
+        <translation>%1 wacht: de vrije ruimte van %2 kan niet worden gelezen. Het gaat vanzelf verder zodra dat kan.</translation>
+    </message>
+    <message>
+        <source>%1 waits for room in %2: %3 needed with the margin of QUEUE_TMP_MARGIN, %4 free. It goes on by itself once there is room.</source>
+        <translation>%1 wacht op ruimte in %2: %3 nodig met de marge van QUEUE_TMP_MARGIN, %4 vrij. Het gaat vanzelf verder zodra er ruimte is.</translation>
+    </message>
+    <message>
+        <source>QUEUE_PREPARED_MAX must be a whole number, 0 or more.</source>
+        <translation>QUEUE_PREPARED_MAX moet een geheel getal zijn, 0 of meer.</translation>
+    </message>
+    <message>
+        <source>QUEUE_TMP_MARGIN must be a number of MB, 0 or more.</source>
+        <translation>QUEUE_TMP_MARGIN moet een aantal MB zijn, 0 of meer.</translation>
+    </message>
+    <message>
+        <source>## Queue: with PREPARE_PACKING, how many posts are prepared ahead while another one is posted (default: 2)</source>
+        <translation>## Wachtrij: met PREPARE_PACKING, hoeveel posts vooraf worden voorbereid terwijl een andere wordt verzonden (standaard: 2)</translation>
+    </message>
+    <message>
+        <source>## Queue: free space (MB) kept on the temporary folder; a post that would take it waits</source>
+        <translation>## Wachtrij: vrije ruimte (MB) die in de tijdelijke map vrij blijft; een post die die zou innemen wacht</translation>
+    </message>
+    <message>
+        <source>The post being sent is interrupted for %1, then the VPN it needs is started.</source>
+        <translation>De post die wordt verzonden, wordt onderbroken voor %1; daarna wordt de VPN gestart die hij nodig heeft.</translation>
+    </message>
+    <message>
+        <source>The %1 restored posts are set aside: kept, they run only once taken up again.</source>
+        <translation>De %1 herstelde posts zijn apart gezet: bewaard, ze lopen pas zodra ze weer worden opgepakt.</translation>
+    </message>
+    <message>
+        <source>QUEUE_KEEP_ON_CLOSE must be ask, keep or clear.</source>
+        <translation>QUEUE_KEEP_ON_CLOSE moet ask, keep of clear zijn.</translation>
+    </message>
+    <message>
+        <source>## Queue: closing the window with posts queued: ask, keep them for the next start, or clear them</source>
+        <translation>## Wachtrij: het venster sluiten met posts in de wachtrij: vragen (ask), bewaren voor de volgende start (keep) of verwijderen (clear)</translation>
+    </message>
+    <message>
+        <source>%1 of them have settings that cannot be read: clear them first</source>
+        <translation>%1 ervan hebben instellingen die niet gelezen kunnen worden: verwijder ze eerst</translation>
+    </message>
+    <message>
+        <source>Post %1 could not be checked: %2</source>
+        <translation>Post %1 kon niet worden gecontroleerd: %2</translation>
+    </message>
+    <message>
+        <source>A &quot;post now&quot; asked before ngPost stopped is not replayed: the posts it concerned keep their place.</source>
+        <translation>Een „Nu posten” dat vóór het stoppen van ngPost werd gevraagd, wordt niet herhaald: de betrokken posts behouden hun plaats.</translation>
+    </message>
+    <message>
+        <source>%1 changed while ngPost was asking: it is not queued</source>
+        <translation>%1 is gewijzigd terwijl ngPost het vroeg: het wordt niet in de wachtrij gezet</translation>
+    </message>
+    <message>
+        <source>%1 changed while it waited to be queued: drop it again to post it</source>
+        <translation>%1 is gewijzigd terwijl het wachtte om in de wachtrij te komen: zet het opnieuw neer om het te posten</translation>
+    </message>
+    <message>
+        <source>%1 changed while ngPost was queuing it: it is not queued</source>
+        <translation>%1 is gewijzigd terwijl ngPost het in de wachtrij zette: het wordt niet in de wachtrij gezet</translation>
+    </message>
+    <message>
+        <source>%1 left before it was queued: nothing to post</source>
+        <translation>%1 is verdwenen voordat het in de wachtrij kwam: niets te posten</translation>
+    </message>
+    <message>
+        <source>This post is no longer in the queue.</source>
+        <translation>Deze post staat niet meer in de wachtrij.</translation>
+    </message>
+    <message>
+        <source>%1 is no longer there: the changes are not saved</source>
+        <translation>%1 is er niet meer: de wijzigingen worden niet opgeslagen</translation>
+    </message>
+    <message>
+        <source>%1 is not posted now, the post being sent keeps its place: %2</source>
+        <translation>%1 wordt nu niet verzonden, de post die wordt verzonden behoudt zijn plaats: %2</translation>
     </message>
 </context>
 <context>
@@ -6376,6 +6810,10 @@ Het model nu opslaan?</translation>
         <source>on Windows the post info file inherits the permissions of its folder; it holds the archive password, so keep it in a restricted folder</source>
         <translation>op Windows erft het infobestand de rechten van zijn map; het bevat het archiefwachtwoord, houd het dus in een afgeschermde map</translation>
     </message>
+    <message>
+        <source>cannot tell where %1 leads (%2)</source>
+        <translation>kan niet bepalen waar %1 naartoe leidt (%2)</translation>
+    </message>
 </context>
 <context>
     <name>PostingJob</name>
@@ -6894,6 +7332,186 @@ Stel PAR2_SOURCE = custom in en corrigeer PAR2_PATH in de configuratie (PAR2-ins
         <source>Not deleting the posted files: %1 article(s) failed or are unconfirmed. Resume the post from the history once the problem is solved.</source>
         <translation>De geposte bestanden worden niet verwijderd: %1 artikel(en) mislukt of onbevestigd. Hervat de post vanuit de geschiedenis zodra het probleem is opgelost.</translation>
     </message>
+    <message>
+        <source>The prepared files of %1 are missing: nothing is posted.</source>
+        <translation>De voorbereide bestanden van %1 ontbreken: er wordt niets gepost.</translation>
+    </message>
+    <message>
+        <source>History database error: %1</source>
+        <translation>Fout van de geschiedenisdatabase: %1</translation>
+    </message>
+    <message>
+        <source>The temporary files of %1 are kept: their tool may still write in them.</source>
+        <translation>De tijdelijke bestanden van %1 blijven bewaard: hun hulpprogramma kan er nog in schrijven.</translation>
+    </message>
+    <message>
+        <source>its supervision cannot be recorded in the history</source>
+        <translation>het toezicht erop kan niet in de geschiedenis worden vastgelegd</translation>
+    </message>
+    <message>
+        <source>the folder %1 cannot be created</source>
+        <translation>de map %1 kan niet worden aangemaakt</translation>
+    </message>
+    <message>
+        <source>its supervisor did not start</source>
+        <translation>het toezichtproces is niet gestart</translation>
+    </message>
+    <message>
+        <source>ngPost could not make sure that %1 and everything it started stopped: its files and the source names are left as they are.</source>
+        <translation>ngPost kon niet nagaan of %1 en alles wat het startte gestopt is: de bestanden en de namen van de bronnen blijven zoals ze zijn.</translation>
+    </message>
+    <message>
+        <source>the supervision of %1 could not be recorded</source>
+        <translation>het toezicht op %1 kon niet worden vastgelegd</translation>
+    </message>
+    <message>
+        <source>Not deleting the posted files: nothing proves that their archive or PAR2 tool, and everything it started, stopped using them.</source>
+        <translation>De geposte bestanden worden niet verwijderd: niets bewijst dat hun archief- of PAR2-hulpprogramma, en alles wat het startte, ze niet meer gebruikt.</translation>
+    </message>
+    <message>
+        <source>Couldn&apos;t rename %1 without copying it or replacing another file: nothing is posted, so that it never goes out under its real name.</source>
+        <translation>%1 kan niet worden hernoemd zonder het te kopiëren of een ander bestand te vervangen: er wordt niets gepost, zodat het nooit onder zijn echte naam vertrekt.</translation>
+    </message>
+    <message>
+        <source>Some source files are still under their obfuscated name: nothing is posted before they are back.</source>
+        <translation>Sommige bronbestanden dragen nog hun versluierde naam: er wordt niets gepost voordat ze terug zijn.</translation>
+    </message>
+    <message>
+        <source>No temporary folder can be used for %1: %2</source>
+        <translation>Er kan geen tijdelijke map worden gebruikt voor %1: %2</translation>
+    </message>
+    <message>
+        <source>Couldn&apos;t create the temporary folder &apos;%1&apos;: %2</source>
+        <translation>De tijdelijke map &apos;%1&apos; kon niet worden aangemaakt: %2</translation>
+    </message>
+    <message>
+        <source>The temporary files of %1 are kept: %2</source>
+        <translation>De tijdelijke bestanden van %1 blijven bewaard: %2</translation>
+    </message>
+    <message>
+        <source>The prepared file %1 is missing or is not a regular file: nothing is posted.</source>
+        <translation>Het voorbereide bestand %1 ontbreekt of is geen gewoon bestand: er wordt niets gepost.</translation>
+    </message>
+    <message>
+        <source>%1 is not one of the files this preparation made: nothing is posted.</source>
+        <translation>%1 is geen van de bestanden van deze voorbereiding: er wordt niets gepost.</translation>
+    </message>
+    <message>
+        <source>The preparation of %1 did not make every file it should have (archives, PAR2 or NFO): nothing is posted.</source>
+        <translation>De voorbereiding van %1 heeft niet alle verwachte bestanden gemaakt (archieven, PAR2 of NFO): er wordt niets gepost.</translation>
+    </message>
+    <message>
+        <source>The prepared files of %1 are not the ones recorded (%2): nothing is posted.</source>
+        <translation>De voorbereide bestanden van %1 zijn niet meer de vastgelegde (%2): er wordt niets gepost.</translation>
+    </message>
+    <message>
+        <source>Did not copy the nfo next to the nzb: %1 is already there</source>
+        <translation>De nfo is niet naast de nzb gekopieerd: %1 bestaat al</translation>
+    </message>
+    <message>
+        <source>The nfo was copied to %1, but its folder could not be made durable</source>
+        <translation>De nfo is naar %1 gekopieerd, maar de map kon niet duurzaam worden weggeschreven</translation>
+    </message>
+    <message>
+        <source>A temporary file was left next to the nzb: %1</source>
+        <translation>Er is een tijdelijk bestand naast de nzb achtergebleven: %1</translation>
+    </message>
+    <message>
+        <source>Post info: %1 is not written: %2</source>
+        <translation>Infobestand: %1 wordt niet geschreven: %2</translation>
+    </message>
+    <message>
+        <source>Post info: %1 is already there; it was not replaced</source>
+        <translation>Infobestand: %1 bestaat al; het is niet vervangen</translation>
+    </message>
+    <message>
+        <source>Post info: %1 was written, but its folder could not be made durable</source>
+        <translation>Infobestand: %1 is geschreven, maar de map kon niet duurzaam worden weggeschreven</translation>
+    </message>
+    <message>
+        <source>its folder cannot be created</source>
+        <translation>de map kan niet worden aangemaakt</translation>
+    </message>
+    <message>
+        <source>it would hold the archive password and its permissions cannot be restricted</source>
+        <translation>het zou het archiefwachtwoord bevatten en de rechten kunnen niet worden beperkt</translation>
+    </message>
+    <message>
+        <source>Post info: a temporary file could not be removed: %1</source>
+        <translation>Infobestand: een tijdelijk bestand kon niet worden verwijderd: %1</translation>
+    </message>
+    <message>
+        <source>its folder changed</source>
+        <translation>de map is gewijzigd</translation>
+    </message>
+    <message>
+        <source>its temporary file cannot be identified</source>
+        <translation>het tijdelijke bestand kan niet worden geïdentificeerd</translation>
+    </message>
+    <message>
+        <source>The temporary files of %1 are gone, but the history still holds their folder: %2</source>
+        <translation>De tijdelijke bestanden van %1 zijn weg, maar de geschiedenis houdt hun map nog vast: %2</translation>
+    </message>
+    <message>
+        <source>the NZB being written cannot be made durable</source>
+        <translation>de NZB die wordt geschreven kan niet duurzaam worden weggeschreven</translation>
+    </message>
+    <message>
+        <source>the NZB header cannot be kept aside: %1</source>
+        <translation>de NZB-kop kan niet apart worden bewaard: %1</translation>
+    </message>
+    <message>
+        <source>%1 is not published: the history could not record it (%2)</source>
+        <translation>%1 wordt niet gepubliceerd: de geschiedenis kon het niet vastleggen (%2)</translation>
+    </message>
+    <message>
+        <source>Not deleting the posted files: an archive or PAR2 tool, or a rename, may still be using them %1</source>
+        <translation>De geposte bestanden worden niet verwijderd: een archief- of PAR2-programma, of een hernoeming, kan ze nog gebruiken %1</translation>
+    </message>
+    <message>
+        <source>Not deleting the posted files: nothing recorded when the post was queued tells what they were</source>
+        <translation>De geposte bestanden worden niet verwijderd: niets van wat bij het in de wachtrij zetten van de post werd vastgelegd, zegt wat ze waren</translation>
+    </message>
+    <message>
+        <source>Not deleting the posted files: %1</source>
+        <translation>De geposte bestanden worden niet verwijderd: %1</translation>
+    </message>
+    <message>
+        <source>Deleted %1 posted source entries</source>
+        <translation>%1 geposte bronitems verwijderd</translation>
+    </message>
+    <message>
+        <source>Not deleted, changed or holding something else since the post was queued: %1</source>
+        <translation>Niet verwijderd, gewijzigd of met andere inhoud sinds de post in de wachtrij werd gezet: %1</translation>
+    </message>
+    <message>
+        <source>The prepared files of %1 could not be made durable: nothing is posted.</source>
+        <translation>De voorbereide bestanden van %1 konden niet duurzaam worden weggeschreven: er wordt niets gepost.</translation>
+    </message>
+    <message>
+        <source>Compression with obfuscated file names is not available on this system: ngPost cannot prove here that the archive tool has stopped, so it could never give the source files their names back. Post without obfuscating the names, or without compression.</source>
+        <translation>Comprimeren met verhulde bestandsnamen is op dit systeem niet beschikbaar: ngPost kan hier niet aantonen dat het archiefprogramma is gestopt, en zou de bronbestanden dus nooit hun namen kunnen teruggeven. Post zonder de namen te verhullen, of zonder compressie.</translation>
+    </message>
+    <message>
+        <source>The temporary files of %1 are kept in %2: this system cannot prove that the tool that wrote them has stopped. Delete that folder once you are sure it has.</source>
+        <translation>De tijdelijke bestanden van %1 blijven bewaard in %2: dit systeem kan niet aantonen dat het programma dat ze schreef is gestopt. Verwijder die map zodra u zeker weet dat dat zo is.</translation>
+    </message>
+    <message>
+        <source>The history no longer holds every file of %1: nothing is posted.</source>
+        <translation>De geschiedenis bevat niet meer alle bestanden van %1: er wordt niets gepost.</translation>
+    </message>
+    <message>
+        <source>The post commands and the NZB upload of %1 are not run for a post finished from its history; run them by hand if they are needed.</source>
+        <translation>De post-opdrachten en de NZB-upload van %1 worden niet uitgevoerd voor een post die vanuit de geschiedenis is afgerond; voer ze handmatig uit als ze nodig zijn.</translation>
+    </message>
+    <message>
+        <source>The sources of %1 are not deleted for a post finished from its history; delete them by hand if they are no longer needed.</source>
+        <translation>De bronnen van %1 worden niet verwijderd voor een post die vanuit de geschiedenis is afgerond; verwijder ze handmatig als ze niet meer nodig zijn.</translation>
+    </message>
+    <message>
+        <source>The temporary files of %1 could not all be found again in the history; some may be left in its work folder (%2).</source>
+        <translation>Niet alle tijdelijke bestanden van %1 konden in de geschiedenis worden teruggevonden; sommige kunnen in de werkmap achterblijven (%2).</translation>
+    </message>
 </context>
 <context>
     <name>PostingWidget</name>
@@ -7217,6 +7835,82 @@ Sommige Usenet-indexen vragen erom.</translation>
         <source>requires: %1 or %2</source>
         <translation>vereist: %1 of %2</translation>
     </message>
+    <message>
+        <source>Waiting in the queue</source>
+        <translation>Wacht in de wachtrij</translation>
+    </message>
+    <message>
+        <source>Blocked in the queue: %1</source>
+        <translation>Geblokkeerd in de wachtrij: %1</translation>
+    </message>
+    <message>
+        <source>Save</source>
+        <translation>Opslaan</translation>
+    </message>
+    <message>
+        <source>Save these changes to the queued post</source>
+        <translation>Deze wijzigingen opslaan in de post in de wachtrij</translation>
+    </message>
+    <message>
+        <source>%1 left the queue&apos;s waiting line before its changes were saved: they were not applied</source>
+        <translation>%1 verliet de wachtrij voordat de wijzigingen waren opgeslagen: ze zijn niet toegepast</translation>
+    </message>
+    <message>
+        <source>it changed in the queue meanwhile; open it again</source>
+        <translation>hij is intussen in de wachtrij gewijzigd; open hem opnieuw</translation>
+    </message>
+    <message>
+        <source>one of its files changed while they were being saved</source>
+        <translation>een van de bestanden is gewijzigd tijdens het opslaan</translation>
+    </message>
+    <message>
+        <source>another post holds one of its files or its NZB</source>
+        <translation>een andere post gebruikt een van de bestanden of de NZB</translation>
+    </message>
+    <message>
+        <source>part of it was sent already</source>
+        <translation>een deel ervan is al verzonden</translation>
+    </message>
+    <message>
+        <source>Give this post the name of its NZB file.</source>
+        <translation>Geef deze post de naam van zijn NZB-bestand.</translation>
+    </message>
+    <message>
+        <source>Prepare it again?</source>
+        <translation>Opnieuw voorbereiden?</translation>
+    </message>
+    <message>
+        <source>This post is prepared already: with these changes its archives will be made again. Save them?</source>
+        <translation>Deze post is al voorbereid: met deze wijzigingen worden de archieven opnieuw gemaakt. Opslaan?</translation>
+    </message>
+    <message>
+        <source>The changes to %1 were not saved: %2</source>
+        <translation>De wijzigingen aan %1 zijn niet opgeslagen: %2</translation>
+    </message>
+    <message>
+        <source>%1 is no longer there: put it back, or remove it from the list, before saving</source>
+        <translation>%1 is er niet meer: zet het terug, of haal het uit de lijst, voordat u opslaat</translation>
+    </message>
+    <message>
+        <source>%1 is no longer there</source>
+        <translation>%1 is er niet meer</translation>
+    </message>
+    <message>
+        <source>its post has already been sent</source>
+        <translation>de post is al verzonden</translation>
+    </message>
+    <message>
+        <source>its NZB file is kept: nothing was posted</source>
+        <translation>het NZB-bestand blijft behouden: er is niets gepost</translation>
+    </message>
+    <message>
+        <source>posting canceled</source>
+        <translation>posten geannuleerd</translation>
+    </message>
+    <message>
+        <source>Added to the queue, which stays paused: resume the queue to send it.</source>
+        <translation>Toegevoegd aan de wachtrij, die gepauzeerd blijft: hervat de wachtrij om hem te verzenden.</translation>
+    </message>
 </context>
 <context>
     <name>QObject</name>
@@ -7252,6 +7946,50 @@ Sommige Usenet-indexen vragen erom.</translation>
         <location line="+279"/>
         <source>History service flush failed: %1</source>
         <translation>Wegschrijven van de geschiedenisdienst mislukt: %1</translation>
+    </message>
+    <message>
+        <source>Could not record the NZB about to be published: %1</source>
+        <translation>Kon de te publiceren NZB niet vastleggen: %1</translation>
+    </message>
+    <message>
+        <source>A temporary file was left next to the NZB: %1</source>
+        <translation>Er is een tijdelijk bestand naast de NZB achtergebleven: %1</translation>
+    </message>
+    <message>
+        <source>The NZB was published to %1, but the history could not record it: retry to confirm it (%2)</source>
+        <translation>De NZB is gepubliceerd naar %1, maar de geschiedenis kon dit niet vastleggen: probeer opnieuw om te bevestigen (%2)</translation>
+    </message>
+    <message>
+        <source>The NZB was published to %1, but its folder could not be made durable: retry to confirm it</source>
+        <translation>De NZB is gepubliceerd naar %1, maar de map kon niet duurzaam worden weggeschreven: probeer opnieuw om te bevestigen</translation>
+    </message>
+    <message>
+        <source>The NZB destination %1 is taken by a file this post did not write: move it away or allow overwriting, then retry</source>
+        <translation>De NZB-bestemming %1 wordt ingenomen door een bestand dat deze post niet heeft geschreven: verplaats het of sta overschrijven toe en probeer opnieuw</translation>
+    </message>
+    <message>
+        <source>The NZB cannot be published to %1 without risking to replace a file there: allow overwriting or choose another folder</source>
+        <translation>De NZB kan niet naar %1 worden gepubliceerd zonder het risico daar een bestand te vervangen: sta overschrijven toe of kies een andere map</translation>
+    </message>
+    <message>
+        <source>Could not publish the NZB to %1: %2</source>
+        <translation>Kon de NZB niet naar %1 publiceren: %2</translation>
+    </message>
+    <message>
+        <source>%1 is no longer the place reserved for this post: nothing was written there (%2)</source>
+        <translation>%1 is niet langer de plek die voor deze post is gereserveerd: daar is niets geschreven (%2)</translation>
+    </message>
+    <message>
+        <source>The NZB rebuilt from the history lacks segments of the one published at %1, which is left as it is</source>
+        <translation>Aan de uit de geschiedenis herbouwde NZB ontbreken segmenten van de in %1 gepubliceerde, die blijft zoals hij is</translation>
+    </message>
+    <message>
+        <source>The NZB at %1 changed while it was compared with the one rebuilt from the history; it is left as it is</source>
+        <translation>De NZB in %1 is gewijzigd tijdens de vergelijking met de uit de geschiedenis herbouwde; hij blijft zoals hij is</translation>
+    </message>
+    <message>
+        <source>The NZB about to be published to %1 changed before it took its name; nothing was published</source>
+        <translation>De NZB die in %1 zou worden gepubliceerd is gewijzigd voordat hij zijn naam kreeg; er is niets gepubliceerd</translation>
     </message>
 </context>
 <context>
@@ -7296,6 +8034,18 @@ Sommige Usenet-indexen vragen erom.</translation>
         <location line="+3"/>
         <source>post can be resumed</source>
         <translation>post kan worden hervat</translation>
+    </message>
+    <message>
+        <source>the history no longer holds every file of this post</source>
+        <translation>de geschiedenis bevat niet meer alle bestanden van deze post</translation>
+    </message>
+    <message>
+        <source>this post was already finalized</source>
+        <translation>deze post is al afgerond</translation>
+    </message>
+    <message>
+        <source>nothing remains to send: finalization only</source>
+        <translation>niets meer te verzenden: alleen afronding</translation>
     </message>
 </context>
 <context>
@@ -8471,6 +9221,847 @@ Zijn configuratiebestand onder &lt;configDir&gt;/vpn/ en zijn inloggegevens in d
         <location line="-17"/>
         <source>this profile carries a key ngPost has not reviewed</source>
         <translation>dit profiel bevat een sleutel die ngPost niet heeft beoordeeld</translation>
+    </message>
+</context>
+<context>
+    <name>QueuePanel</name>
+    <message>
+        <source>Posts: %1 (%2 held, %3 blocked) · %4 left · temporary files: %5</source>
+        <translation>Posts: %1 (%2 gepauzeerd, %3 geblokkeerd) · %4 resterend · tijdelijke bestanden: %5</translation>
+    </message>
+    <message>
+        <source>time left: %1</source>
+        <translation>resterende tijd: %1</translation>
+    </message>
+    <message>
+        <source>Add files…</source>
+        <translation>Bestanden toevoegen…</translation>
+    </message>
+    <message>
+        <source>Another post is already waiting to be posted now.</source>
+        <translation>Een andere post wacht al om nu geplaatst te worden.</translation>
+    </message>
+    <message>
+        <source>Detach into a window</source>
+        <translation>Losmaken in een venster</translation>
+    </message>
+    <message>
+        <source>Don&apos;t ask again</source>
+        <translation>Niet meer vragen</translation>
+    </message>
+    <message>
+        <source>Duplicate</source>
+        <translation>Dupliceren</translation>
+    </message>
+    <message>
+        <source>Edit…</source>
+        <translation>Bewerken…</translation>
+    </message>
+    <message>
+        <source>Enlarge or reduce the queue</source>
+        <translation>Wachtrij vergroten of verkleinen</translation>
+    </message>
+    <message>
+        <source>Fold the queue</source>
+        <translation>Wachtrij inklappen</translation>
+    </message>
+    <message>
+        <source>Hold</source>
+        <translation>Pauzeren</translation>
+    </message>
+    <message>
+        <source>Move</source>
+        <translation>Verplaatsen</translation>
+    </message>
+    <message>
+        <source>Move down</source>
+        <translation>Omlaag</translation>
+    </message>
+    <message>
+        <source>Move to bottom</source>
+        <translation>Naar onderen</translation>
+    </message>
+    <message>
+        <source>Move to top</source>
+        <translation>Naar boven</translation>
+    </message>
+    <message>
+        <source>Move up</source>
+        <translation>Omhoog</translation>
+    </message>
+    <message>
+        <source>Nothing goes before the post being sent: use Post now.</source>
+        <translation>Niets gaat vóór de post die wordt verzonden: gebruik Nu plaatsen.</translation>
+    </message>
+    <message>
+        <source>Part of this post is already on Usenet: only Keep Archives can change.</source>
+        <translation>Een deel van deze post staat al op Usenet: alleen Behoud archieven kan nog wijzigen.</translation>
+    </message>
+    <message>
+        <source>Post next</source>
+        <translation>Hierna plaatsen</translation>
+    </message>
+    <message>
+        <source>Post now</source>
+        <translation>Nu plaatsen</translation>
+    </message>
+    <message>
+        <source>Post now?</source>
+        <translation>Nu plaatsen?</translation>
+    </message>
+    <message>
+        <source>Queue (%1)</source>
+        <translation>Wachtrij (%1)</translation>
+    </message>
+    <message>
+        <source>Release</source>
+        <translation>Hervatten</translation>
+    </message>
+    <message>
+        <source>Remove from queue</source>
+        <translation>Uit de wachtrij verwijderen</translation>
+    </message>
+    <message>
+        <source>Remove from the queue</source>
+        <translation>Uit de wachtrij verwijderen</translation>
+    </message>
+    <message>
+        <source>Resolve…</source>
+        <translation>Oplossen…</translation>
+    </message>
+    <message>
+        <source>That place is kept for the post waiting to be posted now.</source>
+        <translation>Die plaats is gereserveerd voor de post die nu geplaatst moet worden.</translation>
+    </message>
+    <message>
+        <source>The change could not be saved; nothing was changed.</source>
+        <translation>De wijziging kon niet worden opgeslagen; er is niets gewijzigd.</translation>
+    </message>
+    <message>
+        <source>The problem is still there.</source>
+        <translation>Het probleem is er nog steeds.</translation>
+    </message>
+    <message>
+        <source>The queue changed meanwhile: check the new order and try again.</source>
+        <translation>De wachtrij is intussen gewijzigd: controleer de nieuwe volgorde en probeer het opnieuw.</translation>
+    </message>
+    <message>
+        <source>Refused (%1).</source>
+        <translation>Geweigerd (%1).</translation>
+    </message>
+    <message>
+        <source>Resume the queue</source>
+        <translation>Wachtrij hervatten</translation>
+    </message>
+    <message>
+        <source>Check</source>
+        <translation>Controleren</translation>
+    </message>
+    <message>
+        <source>Defer</source>
+        <translation>Uitstellen</translation>
+    </message>
+    <message>
+        <source>Clear…</source>
+        <translation>Leegmaken…</translation>
+    </message>
+    <message>
+        <source>Hide: the queue stays paused</source>
+        <translation>Verbergen: de wachtrij blijft gepauzeerd</translation>
+    </message>
+    <message>
+        <source>%1 posts restored from an earlier session — the queue is paused.</source>
+        <translation>%1 posts hersteld uit een eerdere sessie — de wachtrij is gepauzeerd.</translation>
+    </message>
+    <message>
+        <source>%1 to check before resuming.</source>
+        <translation>%1 te controleren voor het hervatten.</translation>
+    </message>
+    <message>
+        <source>Open</source>
+        <translation>Openen</translation>
+    </message>
+    <message>
+        <source>The &quot;Post now&quot; asked before ngPost stopped is not replayed.</source>
+        <translation>Het „Nu posten” dat vóór het stoppen van ngPost werd gevraagd, wordt niet herhaald.</translation>
+    </message>
+    <message>
+        <source>One of these posts left the queue meanwhile: nothing was changed.</source>
+        <translation>Een van deze posts heeft de wachtrij intussen verlaten: er is niets gewijzigd.</translation>
+    </message>
+    <message>
+        <source>One of these posts started or changed meanwhile: nothing was done.</source>
+        <translation>Een van deze posts is intussen gestart of gewijzigd: er is niets gedaan.</translation>
+    </message>
+    <message>
+        <source>Dropping is off while a filter or a search is on: clear it first.</source>
+        <translation>Neerzetten staat uit zolang een filter of zoekopdracht actief is: wis die eerst.</translation>
+    </message>
+    <message>
+        <source>Dragging is off while a filter or a search is on: clear it to reorder.</source>
+        <translation>Slepen staat uit zolang een filter of zoekopdracht actief is: wis die om te herschikken.</translation>
+    </message>
+    <message>
+        <source>One of these posts is hidden by the filter: nothing was done.</source>
+        <translation>Een van deze posts is verborgen door het filter: er is niets gedaan.</translation>
+    </message>
+    <message>
+        <source>Search (%1)</source>
+        <translation>Zoeken (%1)</translation>
+    </message>
+    <message>
+        <source>No post matches</source>
+        <translation>Geen post komt overeen</translation>
+    </message>
+    <message>
+        <source>%1 of %2 shown</source>
+        <translation>%1 van %2 getoond</translation>
+    </message>
+    <message>
+        <source>All</source>
+        <translation>Alles</translation>
+    </message>
+    <message>
+        <source>Tabs</source>
+        <translation>Tabbladen</translation>
+    </message>
+    <message>
+        <source>Auto</source>
+        <translation>Auto</translation>
+    </message>
+    <message>
+        <source>CLI</source>
+        <translation>CLI</translation>
+    </message>
+    <message>
+        <source>Resume</source>
+        <translation>Hervatting</translation>
+    </message>
+    <message>
+        <source>Drop</source>
+        <translation>Neergezet</translation>
+    </message>
+    <message>
+        <source>Blocked (%1)</source>
+        <translation>Geblokkeerd (%1)</translation>
+    </message>
+    <message>
+        <source>Held (%1)</source>
+        <translation>Vastgehouden (%1)</translation>
+    </message>
+    <message>
+        <source>Search (Ctrl+F)</source>
+        <translation>Zoeken (Ctrl+F)</translation>
+    </message>
+    <message>
+        <source>Restore the lot</source>
+        <translation>Partij herstellen</translation>
+    </message>
+    <message>
+        <source>Abandon the lot…</source>
+        <translation>Partij opgeven…</translation>
+    </message>
+    <message>
+        <source>This session (%1)</source>
+        <translation>Deze sessie (%1)</translation>
+    </message>
+    <message>
+        <source>Not restored (%1)</source>
+        <translation>Niet hersteld (%1)</translation>
+    </message>
+    <message>
+        <source>%1 posts kept from an earlier session (queue %2, since %3), not restored: they never run until taken up again.</source>
+        <translation>%1 posts bewaard uit een eerdere sessie (wachtrij %2, sinds %3), niet hersteld: ze lopen nooit tot ze weer worden opgenomen.</translation>
+    </message>
+    <message>
+        <source>The %1 posts not restored are back at the end of the queue.</source>
+        <translation>De %1 niet herstelde posts staan weer achteraan de wachtrij.</translation>
+    </message>
+    <message>
+        <source>Abandon the posts not restored</source>
+        <translation>Niet herstelde posts opgeven</translation>
+    </message>
+    <message>
+        <source>Abandon the %1 posts kept from an earlier session? They leave the queue for good; what they already sent stays resumable from History › Resume.</source>
+        <translation>De %1 posts uit een eerdere sessie opgeven? Ze verlaten de wachtrij definitief; wat ze al verzonden hebben blijft hervatbaar via Geschiedenis › Hervatten.</translation>
+    </message>
+    <message>
+        <source>The posts not restored changed meanwhile: nothing was abandoned.</source>
+        <translation>De niet herstelde posts zijn intussen gewijzigd: er is niets opgegeven.</translation>
+    </message>
+    <message>
+        <source>Other instances (%1)</source>
+        <translation>Andere instanties (%1)</translation>
+    </message>
+    <message>
+        <source>Auto Posting: %1 posts waiting (%2), #%3 to #%4. Click, or press → or +, to show them.</source>
+        <translation>Auto-posten: %1 wachtende posts (%2), nr. %3 t/m %4. Klik, of druk op → of +, om ze te tonen.</translation>
+    </message>
+    <message>
+        <source>Dragging is off while posts are folded: show them to reorder.</source>
+        <translation>Slepen staat uit zolang posts zijn ingeklapt: toon ze om opnieuw te ordenen.</translation>
+    </message>
+    <message>
+        <source>Show them</source>
+        <translation>Tonen</translation>
+    </message>
+    <message>
+        <source>Show and select them</source>
+        <translation>Tonen en selecteren</translation>
+    </message>
+    <message>
+        <source>One of these posts was folded meanwhile: nothing was done.</source>
+        <translation>Een van deze posts is intussen ingeklapt: er is niets gedaan.</translation>
+    </message>
+    <message>
+        <source>Held: release it first</source>
+        <translation>Gepauzeerd: eerst hervatten</translation>
+    </message>
+    <message>
+        <source>Blocked: resolve it first</source>
+        <translation>Geblokkeerd: eerst oplossen</translation>
+    </message>
+    <message>
+        <source>Being prepared</source>
+        <translation>Wordt voorbereid</translation>
+    </message>
+    <message>
+        <source>Already being sent</source>
+        <translation>Wordt al verzonden</translation>
+    </message>
+    <message>
+        <source>Being finalized</source>
+        <translation>Wordt afgerond</translation>
+    </message>
+    <message>
+        <source>Not restored: restore its lot first</source>
+        <translation>Niet hersteld: herstel eerst de partij</translation>
+    </message>
+    <message>
+        <source>Another instance&apos;s post</source>
+        <translation>Post van een andere instantie</translation>
+    </message>
+    <message>
+        <source>Being stopped or recovered</source>
+        <translation>Wordt gestopt of hersteld</translation>
+    </message>
+    <message>
+        <source>The switch to the post to post now is in progress</source>
+        <translation>De overstap naar de post die nu geplaatst wordt is bezig</translation>
+    </message>
+    <message>
+        <source>Nothing to resolve</source>
+        <translation>Niets op te lossen</translation>
+    </message>
+    <message>
+        <source>Not being finalized</source>
+        <translation>Wordt niet afgerond</translation>
+    </message>
+    <message>
+        <source>Already held</source>
+        <translation>Al gepauzeerd</translation>
+    </message>
+    <message>
+        <source>Not held</source>
+        <translation>Niet gepauzeerd</translation>
+    </message>
+    <message>
+        <source>Not possible now (%1)</source>
+        <translation>Nu niet mogelijk (%1)</translation>
+    </message>
+    <message>
+        <source>Open the NZB folder</source>
+        <translation>NZB-map openen</translation>
+    </message>
+    <message>
+        <source>Go to tab</source>
+        <translation>Naar tabblad gaan</translation>
+    </message>
+    <message>
+        <source>Select a post first</source>
+        <translation>Selecteer eerst een post</translation>
+    </message>
+    <message>
+        <source>One post at a time</source>
+        <translation>Eén post tegelijk</translation>
+    </message>
+    <message>
+        <source>Other instances&apos; posts are only shown</source>
+        <translation>Posts van andere instanties worden alleen getoond</translation>
+    </message>
+    <message>
+        <source>Not restored: restore their lot first</source>
+        <translation>Niet hersteld: herstel eerst hun partij</translation>
+    </message>
+    <message>
+        <source>%1 (“%2”)</source>
+        <translation>%1 (‘%2’)</translation>
+    </message>
+    <message>
+        <source>No NZB file for this post</source>
+        <translation>Geen NZB-bestand voor deze post</translation>
+    </message>
+    <message>
+        <source>The NZB folder does not exist yet</source>
+        <translation>De NZB-map bestaat nog niet</translation>
+    </message>
+    <message>
+        <source>This post left the list meanwhile: nothing was opened.</source>
+        <translation>Deze post heeft de lijst intussen verlaten: er is niets geopend.</translation>
+    </message>
+    <message>
+        <source>%1: nothing was opened.</source>
+        <translation>%1: er is niets geopend.</translation>
+    </message>
+    <message>
+        <source>Cancel “Post now”</source>
+        <translation>‘Nu plaatsen’ annuleren</translation>
+    </message>
+    <message>
+        <source>That “Post now” was over meanwhile: nothing was cancelled.</source>
+        <translation>Die ‘Nu plaatsen’ was intussen voorbij: er is niets geannuleerd.</translation>
+    </message>
+    <message>
+        <source>Remove “%1” from the queue?</source>
+        <translation>‘%1’ uit de wachtrij verwijderen?</translation>
+    </message>
+    <message>
+        <source>Remove %1 posts from the queue?</source>
+        <translation>%1 posts uit de wachtrij verwijderen?</translation>
+    </message>
+    <message>
+        <source>Remove</source>
+        <translation>Verwijderen</translation>
+    </message>
+    <message>
+        <source>Sending “%1” stops.</source>
+        <translation>Het verzenden van ‘%1’ stopt.</translation>
+    </message>
+    <message>
+        <source>Preparing “%1” stops.</source>
+        <translation>De voorbereiding van ‘%1’ stopt.</translation>
+    </message>
+    <message>
+        <source>at least %1</source>
+        <translation>minstens %1</translation>
+    </message>
+    <message>
+        <source>size unknown</source>
+        <translation>grootte onbekend</translation>
+    </message>
+    <message>
+        <source>Archives kept for the resume: %1</source>
+        <translation>Voor de hervatting bewaarde archieven: %1</translation>
+    </message>
+    <message>
+        <source>Archives kept (Keep Archives): %1</source>
+        <translation>Bewaarde archieven (Behoud archieven): %1</translation>
+    </message>
+    <message>
+        <source>Upload progress of “%1”: %2 %</source>
+        <translation>Voortgang van het verzenden van ‘%1’: %2 %</translation>
+    </message>
+    <message>
+        <source>What removing them does changed meanwhile: nothing was done.</source>
+        <translation>Wat het verwijderen ervan doet, is intussen veranderd: er is niets gedaan.</translation>
+    </message>
+    <message>
+        <source>Archives to delete, if still recognized as ngPost&apos;s: %1</source>
+        <translation>Te verwijderen archieven, als ngPost ze nog als eigen herkent: %1</translation>
+    </message>
+    <message>
+        <source>“%1” keeps its confirmed articles: resumed later, it does not send them again (History › Resume, while its files are unchanged).</source>
+        <translation>‘%1’ behoudt zijn bevestigde artikelen: later hervat, verzendt hij ze niet opnieuw (Geschiedenis › Hervattingen, zolang zijn bestanden ongewijzigd zijn).</translation>
+    </message>
+    <message>
+        <source>Posts that keep their confirmed articles, never sent again on a resume (History › Resume, while their files are unchanged): %1</source>
+        <translation>Posts die hun bevestigde artikelen behouden, nooit opnieuw verzonden bij hervatten (Geschiedenis › Hervattingen, zolang hun bestanden ongewijzigd zijn): %1</translation>
+    </message>
+    <message>
+        <source>The queue is paused: the switch waits for it to resume.</source>
+        <translation>De wachtrij is gepauzeerd: de wissel wacht tot ze wordt hervat.</translation>
+    </message>
+    <message>
+        <source>“Post now” cancelled: the post being sent keeps its place.</source>
+        <translation>‘Nu plaatsen’ geannuleerd: de post die wordt verzonden behoudt zijn plaats.</translation>
+    </message>
+    <message>
+        <source>“%1” goes right after the post being sent. When the switch comes, “%2” is set aside and comes back in 2nd place: it resumes later without sending its confirmed articles again.</source>
+        <translation>‘%1’ komt direct na de post die wordt verzonden. Bij de wissel wordt ‘%2’ opzijgezet en komt op de 2e plaats: hij wordt later hervat zonder zijn bevestigde artikelen opnieuw te verzenden.</translation>
+    </message>
+    <message>
+        <source>“%1” is prepared first: the switch waits until it is ready.</source>
+        <translation>‘%1’ wordt eerst voorbereid: de wissel wacht tot hij klaar is.</translation>
+    </message>
+    <message>
+        <source>If there is room for “%1”, the preparation of “%2” stops for it and starts over later.</source>
+        <translation>Als er ruimte is voor ‘%1’, stopt de voorbereiding van ‘%2’ ervoor en begint later opnieuw.</translation>
+    </message>
+    <message>
+        <source>“%1” resumes a post: if all its articles are already confirmed, no switch comes: ngPost tries to write its NZB from its history beside the post being sent, which is not set aside.</source>
+        <translation>‘%1’ hervat een post: als al zijn artikelen al bevestigd zijn, komt er geen overstap: ngPost probeert zijn NZB vanuit zijn geschiedenis te schrijven naast de post die wordt verzonden, die niet opzij wordt gezet.</translation>
+    </message>
+    <message>
+        <source>Another post waits to be posted now: cancel its “Post now” first</source>
+        <translation>Een andere post wacht om nu geplaatst te worden: annuleer eerst zijn ‘Nu plaatsen’</translation>
+    </message>
+    <message>
+        <source>The switch to the post to post now is in progress.</source>
+        <translation>De overstap naar de post die nu geplaatst wordt is bezig.</translation>
+    </message>
+    <message>
+        <source>The VPN is off now.</source>
+        <translation>De VPN staat nu uit.</translation>
+    </message>
+    <message>
+        <source>The VPN cannot be used now (%1).</source>
+        <translation>De VPN kan nu niet worden gebruikt (%1).</translation>
+    </message>
+    <message>
+        <source>The VPN is ready now.</source>
+        <translation>De VPN is nu gereed.</translation>
+    </message>
+    <message>
+        <source>The VPN is not ready now.</source>
+        <translation>De VPN is nu niet gereed.</translation>
+    </message>
+    <message>
+        <source>When the switch comes, ngPost checks the VPN again: if one is required then and cannot be used, “%1” stays in 2nd place, where it may be prepared, and the post being sent keeps its place; otherwise, the VPN may be waited for or started before “%1” is sent.</source>
+        <translation>Bij de wissel controleert ngPost de VPN opnieuw: is hij dan vereist en niet bruikbaar, dan blijft ‘%1’ op de 2e plaats, waar hij kan worden voorbereid, en behoudt de post die wordt verzonden zijn plaats; anders kan op de VPN worden gewacht of kan hij worden gestart voordat ‘%1’ wordt verzonden.</translation>
+    </message>
+    <message>
+        <source>No VPN is required now.</source>
+        <translation>Er is nu geen VPN vereist.</translation>
+    </message>
+    <message>
+        <source>1 post → position %1</source>
+        <translation>1 post → positie %1</translation>
+    </message>
+    <message>
+        <source>%1 posts → position %2</source>
+        <translation>%1 posts → positie %2</translation>
+    </message>
+    <message>
+        <source>The rows moved under the pointer: nothing was moved.</source>
+        <translation>De rijen zijn onder de aanwijzer verschoven: er is niets verplaatst.</translation>
+    </message>
+</context>
+<context>
+    <name>QueueTableModel</name>
+    <message>
+        <source>%1 % · %2/s</source>
+        <translation>%1 % · %2/s</translation>
+    </message>
+    <message>
+        <source>%1 %2 %</source>
+        <translation>%1 %2 %</translation>
+    </message>
+    <message>
+        <source>A source file is missing or changed</source>
+        <translation>Een bronbestand ontbreekt of is gewijzigd</translation>
+    </message>
+    <message>
+        <source>Added</source>
+        <translation>Toegevoegd</translation>
+    </message>
+    <message>
+        <source>Archive or PAR2 creation failed</source>
+        <translation>Aanmaken van archieven of PAR2 mislukt</translation>
+    </message>
+    <message>
+        <source>Archives ready · %1 in temp</source>
+        <translation>Archieven klaar · %1 tijdelijk</translation>
+    </message>
+    <message>
+        <source>Auto</source>
+        <translation>Auto</translation>
+    </message>
+    <message>
+        <source>Blocked</source>
+        <translation>Geblokkeerd</translation>
+    </message>
+    <message>
+        <source>CLI</source>
+        <translation>CLI</translation>
+    </message>
+    <message>
+        <source>Checking</source>
+        <translation>Controle</translation>
+    </message>
+    <message>
+        <source>Drop</source>
+        <translation>Neergezet</translation>
+    </message>
+    <message>
+        <source>Finalizing</source>
+        <translation>Afronden</translation>
+    </message>
+    <message>
+        <source>Held</source>
+        <translation>Gepauzeerd</translation>
+    </message>
+    <message>
+        <source>Held by you</source>
+        <translation>Door u gepauzeerd</translation>
+    </message>
+    <message>
+        <source>Held · ready</source>
+        <translation>Gepauzeerd · klaar</translation>
+    </message>
+    <message>
+        <source>Not enough temporary space</source>
+        <translation>Onvoldoende tijdelijke ruimte</translation>
+    </message>
+    <message>
+        <source>Origin</source>
+        <translation>Herkomst</translation>
+    </message>
+    <message>
+        <source>Password to enter again</source>
+        <translation>Wachtwoord opnieuw invoeren</translation>
+    </message>
+    <message>
+        <source>Position %1: %2, %3, %4, %5</source>
+        <translation>Positie %1: %2, %3, %4, %5</translation>
+    </message>
+    <message>
+        <source>Post</source>
+        <translation>Post</translation>
+    </message>
+    <message>
+        <source>Post now: waiting for its preparation</source>
+        <translation>Nu plaatsen: wacht op de voorbereiding</translation>
+    </message>
+    <message>
+        <source>Posting</source>
+        <translation>Plaatsen</translation>
+    </message>
+    <message>
+        <source>Preparing</source>
+        <translation>Voorbereiden</translation>
+    </message>
+    <message>
+        <source>Progress / details</source>
+        <translation>Voortgang / details</translation>
+    </message>
+    <message>
+        <source>Queued</source>
+        <translation>In wachtrij</translation>
+    </message>
+    <message>
+        <source>Quick</source>
+        <translation>Snel</translation>
+    </message>
+    <message>
+        <source>Ready</source>
+        <translation>Klaar</translation>
+    </message>
+    <message>
+        <source>Recovering</source>
+        <translation>Herstellen</translation>
+    </message>
+    <message>
+        <source>Recovering sources and archives…</source>
+        <translation>Bronnen en archieven herstellen…</translation>
+    </message>
+    <message>
+        <source>Resume</source>
+        <translation>Hervatting</translation>
+    </message>
+    <message>
+        <source>Resume · held by you</source>
+        <translation>Hervatting · door u gepauzeerd</translation>
+    </message>
+    <message>
+        <source>Resume: confirmed articles are not posted again</source>
+        <translation>Hervatting: bevestigde artikelen worden niet opnieuw geplaatst</translation>
+    </message>
+    <message>
+        <source>Size</source>
+        <translation>Grootte</translation>
+    </message>
+    <message>
+        <source>Starting…</source>
+        <translation>Starten…</translation>
+    </message>
+    <message>
+        <source>%1 left</source>
+        <translation>nog %1</translation>
+    </message>
+    <message>
+        <source>State</source>
+        <translation>Status</translation>
+    </message>
+    <message>
+        <source>Stopping</source>
+        <translation>Stoppen</translation>
+    </message>
+    <message>
+        <source>Stopping…</source>
+        <translation>Stoppen…</translation>
+    </message>
+    <message>
+        <source>Tab #%1</source>
+        <translation>Tabblad #%1</translation>
+    </message>
+    <message>
+        <source>The NZB could not be written</source>
+        <translation>Het NZB kon niet worden geschreven</translation>
+    </message>
+    <message>
+        <source>The VPN is unavailable</source>
+        <translation>De VPN is niet beschikbaar</translation>
+    </message>
+    <message>
+        <source>The stop could not be confirmed</source>
+        <translation>De stop kon niet worden bevestigd</translation>
+    </message>
+    <message>
+        <source>Waiting for its sources to be restored</source>
+        <translation>Wacht tot de bronnen zijn hersteld</translation>
+    </message>
+    <message>
+        <source>Writing the NZB…</source>
+        <translation>NZB schrijven…</translation>
+    </message>
+    <message>
+        <source>Its archive or PAR2 tool could not be confirmed stopped</source>
+        <translation>Het stoppen van het archief- of PAR2-hulpprogramma kon niet worden bevestigd</translation>
+    </message>
+    <message>
+        <source>A source file cannot be read</source>
+        <translation>Een bronbestand kan niet worden gelezen</translation>
+    </message>
+    <message>
+        <source>Its password is to be confirmed</source>
+        <translation>Het wachtwoord moet worden bevestigd</translation>
+    </message>
+    <message>
+        <source>The history no longer holds every file of this post</source>
+        <translation>De geschiedenis bevat niet meer alle bestanden van deze post</translation>
+    </message>
+    <message>
+        <source>Its temporary folder cannot be told apart</source>
+        <translation>Zijn tijdelijke map kan niet met zekerheid worden onderscheiden</translation>
+    </message>
+    <message>
+        <source>Its settings cannot be read</source>
+        <translation>De instellingen kunnen niet worden gelezen</translation>
+    </message>
+    <message>
+        <source>The free space of %1 cannot be read.</source>
+        <translation>De vrije ruimte van %1 kan niet worden gelezen.</translation>
+    </message>
+    <message>
+        <source>%1 needed with the margin of QUEUE_TMP_MARGIN, %2 free in %3.</source>
+        <translation>%1 nodig met de marge van QUEUE_TMP_MARGIN, %2 vrij in %3.</translation>
+    </message>
+    <message>
+        <source>Its archiver or PAR2 engine is missing</source>
+        <translation>Zijn archiveerder of PAR2-engine ontbreekt</translation>
+    </message>
+    <message>
+        <source>Its archiver arguments are to be entered again</source>
+        <translation>Zijn archiveerderargumenten moeten opnieuw worden ingevoerd</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Annuleren</translation>
+    </message>
+    <message>
+        <source>Post now: the post being sent is set aside…</source>
+        <translation>Nu plaatsen: de post die wordt verzonden wordt opzijgezet…</translation>
+    </message>
+    <message>
+        <source>Post now: waits for the queue to resume</source>
+        <translation>Nu plaatsen: wacht tot de wachtrij wordt hervat</translation>
+    </message>
+    <message>
+        <source>Post now: waiting to take over from the post being sent</source>
+        <translation>Nu plaatsen: wacht om de post die wordt verzonden af te lossen</translation>
+    </message>
+    <message>
+        <source>Cancel “Post now”: the post being sent keeps its place</source>
+        <translation>‘Nu plaatsen’ annuleren: de post die wordt verzonden behoudt zijn plaats</translation>
+    </message>
+</context>
+<context>
+    <name>ForeignQueuesView</name>
+    <message>
+        <source>Refresh</source>
+        <translation>Vernieuwen</translation>
+    </message>
+    <message>
+        <source>#</source>
+        <translation>Nr.</translation>
+    </message>
+    <message>
+        <source>Post</source>
+        <translation>Post</translation>
+    </message>
+    <message>
+        <source>State</source>
+        <translation>Status</translation>
+    </message>
+    <message>
+        <source>Origin</source>
+        <translation>Herkomst</translation>
+    </message>
+    <message>
+        <source>Size</source>
+        <translation>Grootte</translation>
+    </message>
+    <message>
+        <source>Added</source>
+        <translation>Toegevoegd</translation>
+    </message>
+    <message>
+        <source>the history could not be read</source>
+        <translation>de geschiedenis kon niet worden gelezen</translation>
+    </message>
+    <message>
+        <source>Reading the queues of the other ngPost instances…</source>
+        <translation>De wachtrijen van de andere ngPost-instanties worden gelezen…</translation>
+    </message>
+    <message>
+        <source>The queues of the other ngPost instances could not be read (%1): %2</source>
+        <translation>De wachtrijen van de andere ngPost-instanties konden niet worden gelezen (%1): %2</translation>
+    </message>
+    <message>
+        <source>No other ngPost instance sharing this history has a queue (read at %1).</source>
+        <translation>Geen andere ngPost-instantie die deze geschiedenis deelt heeft een wachtrij (gelezen om %1).</translation>
+    </message>
+    <message>
+        <source>Queues of the other ngPost instances sharing this history, read at %1: shown only, they run there.</source>
+        <translation>Wachtrijen van de andere ngPost-instanties die deze geschiedenis delen, gelezen om %1: alleen getoond, ze draaien daar.</translation>
+    </message>
+    <message>
+        <source>Reading them again failed (%1): %2. Shown as they were then.</source>
+        <translation>Opnieuw lezen is mislukt (%1): %2. Getoond zoals ze toen waren.</translation>
+    </message>
+    <message>
+        <source>Instance %1, running</source>
+        <translation>Instantie %1, actief</translation>
+    </message>
+    <message>
+        <source>Instance %1, ended: the next start of ngPost takes it up</source>
+        <translation>Instantie %1, beëindigd: de volgende start van ngPost neemt haar over</translation>
+    </message>
+    <message>
+        <source>Instance %1, whether it still runs is unknown</source>
+        <translation>Instantie %1, onbekend of ze nog draait</translation>
+    </message>
+    <message>
+        <source>Queue %1, held by no instance</source>
+        <translation>Wachtrij %1, door geen instantie beheerd</translation>
+    </message>
+    <message>
+        <source>%1 (posts it did not restore)</source>
+        <translation>%1 (posts die ze niet heeft hersteld)</translation>
+    </message>
+    <message>
+        <source>%1 · %2 posts since %3</source>
+        <translation>%1 · %2 posts sinds %3</translation>
     </message>
 </context>
 </TS>

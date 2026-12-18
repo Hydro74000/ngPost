@@ -6,6 +6,7 @@
 //========================================================================
 
 #include "history/PostHistoryStore.h"
+#include "queue/OwnerLock.h"
 
 #include <QFile>
 #include <QFileInfo>
@@ -15,6 +16,16 @@
 #include <QSqlError>
 #include <QSqlQuery>
 #include <QSqlRecord>
+#include <QUuid>
+
+#include <iterator>
+
+#ifdef Q_OS_WIN
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#endif
 #include <QTextStream>
 #include <QThread>
 #include <utility>
@@ -28,8 +39,13 @@ constexpr int kSqliteBusyTimeoutMs = 5000;
 int sSqliteBusyTimeoutMs = kSqliteBusyTimeoutMs;
 #endif
 
+//! A shorter wait asked for this thread's next statements (withBusyTimeout).
+thread_local int tBusyTimeoutOverrideMs = 0;
+
 int sqliteBusyTimeoutMs()
 {
+    if (tBusyTimeoutOverrideMs > 0)
+        return tBusyTimeoutOverrideMs;
 #ifdef NGPOST_TESTING
     return sSqliteBusyTimeoutMs;
 #else
@@ -57,6 +73,18 @@ void setError(QString *error, const QSqlDatabase &db)
 {
     if (error)
         *error = db.lastError().text();
+}
+
+//! The write lock first, then the schema is read (lot C6.2): two ngPost
+//! starting together never both read the old schema and migrate it, the
+//! second waits (busy_timeout) and finds it migrated.
+bool beginSchemaWrite(QSqlDatabase &db, QString *error)
+{
+    QSqlQuery begin(db);
+    if (begin.exec(QStringLiteral("BEGIN IMMEDIATE")))
+        return true;
+    setError(error, begin);
+    return false;
 }
 
 //! Restrict the history database to its owner.
@@ -129,19 +157,17 @@ QSqlDatabase dbFor(const QString &connectionName, const QString &dbPath, QString
         }
         pragma.finish();
 
-        // Under WAL, NORMAL is the durability the mode is designed around: a
-        // crash or a kill still cannot corrupt the database, only the very
-        // last transactions can be lost on a power cut. The default FULL
-        // fsyncs on every commit, and the article flush commits in batches
-        // while a post runs -- with callers of upsertFile(), deletePost() and
-        // purgePassword() blocking behind that flush. PRAGMA journal_mode may
-        // execute successfully while returning another mode (or fail under a
-        // long-lived reader), so NORMAL is safe only after checking its row.
+        // FULL in every journal mode. The queue manager commits its control
+        // transactions (admissions, order, runs) and, before renaming a
+        // source, the journal that lets it put the file back: under WAL with
+        // NORMAL, a power cut may lose the last of them, and with them the
+        // only record of where a user's file went (plan_queue.md §5.1). The
+        // article flush already commits in batches, so the extra fsync is
+        // paid per batch, not per article.
         const bool walEnabled =
             journalMode.compare(QStringLiteral("wal"), Qt::CaseInsensitive) == 0;
-        const QString synchronousMode = walEnabled ? QStringLiteral("NORMAL")
-                                                   : QStringLiteral("FULL");
-        const int expectedSynchronous = walEnabled ? 1 : 2;
+        const QString synchronousMode = QStringLiteral("FULL");
+        const int expectedSynchronous = 2;
         if (!pragma.exec(QStringLiteral("PRAGMA synchronous=%1").arg(synchronousMode))) {
             setError(error, pragma);
             db.close();
@@ -312,10 +338,196 @@ qint64 resolveArticleSizeBytes(const PostHistoryStore::PostDetails &details,
     return candidate;
 }
 
+//! SQLite's in-memory database: no file, nothing to resolve.
+bool inMemory(const QString &dbPath)
+{
+    return dbPath == QLatin1String(":memory:");
+}
+
+//! The file SQLite opens for @p configured, as SQLite itself resolves its
+//! name (links, ".." and all): asked to it on a bare connection, no pragma
+//! run, no page read (lot C6.2). The history is then always opened, and the
+//! queue's locks always live, by that one name.
+std::optional<QString> sqliteFileOf(const QString &configured, QString *error)
+{
+    const QString name = QStringLiteral("ngpost_history_probe_%1")
+                             .arg(QUuid::createUuid().toString(QUuid::WithoutBraces));
+    std::optional<QString> file;
+    {
+        QSqlDatabase probe = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), name);
+        probe.setDatabaseName(configured);
+        if (!probe.open()) {
+            setError(error, probe);
+        } else {
+            QSqlQuery list(probe);
+            if (!list.exec(QStringLiteral("PRAGMA database_list")))
+                setError(error, list);
+            while (list.isActive() && list.next())
+                if (list.value(1).toString() == QLatin1String("main"))
+                    file = list.value(2).toString();
+            if (!file && error && error->isEmpty())
+                *error = QStringLiteral("SQLite named no file for %1").arg(configured);
+        }
+        probe.close();
+    }
+    QSqlDatabase::removeDatabase(name);
+    return file;
+}
+
+//! The folder of a new database, made only when the name says plainly where:
+//! never from Qt's reading of "..", which takes "link/.." for the link's own
+//! folder where SQLite reads the target's. Whether it could be made only
+//! explains a refusal: SQLite decides (Qt may fail where SQLite does not).
+QString databaseFolderTrouble(const QString &configured)
+{
+    const QStringList names = QDir::fromNativeSeparators(configured).split(QLatin1Char('/'));
+    if (names.contains(QStringLiteral("..")) || configured.startsWith(QLatin1Char(':')))
+        return {};
+    const QFileInfo fi(configured);
+    if (fi.absoluteDir().exists() || fi.absoluteDir().mkpath(QStringLiteral(".")))
+        return {};
+    return QStringLiteral("cannot create history database directory: %1").arg(fi.absolutePath());
+}
+
+#ifdef Q_OS_WIN
+//! The final name of the file at @p path, as Win32 itself names it once open:
+//! a short 8.3 name made long, links resolved, a ".lnk" left a file. Empty
+//! when it cannot be told.
+QString finalNameOf(const QString &path)
+{
+    const HANDLE handle = ::CreateFileW(reinterpret_cast<const wchar_t *>(
+                                            QDir::toNativeSeparators(path).utf16()),
+                                        0,
+                                        FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                                        nullptr,
+                                        OPEN_EXISTING,
+                                        FILE_FLAG_BACKUP_SEMANTICS,
+                                        nullptr);
+    if (handle == INVALID_HANDLE_VALUE)
+        return {};
+    wchar_t name[32768] = {};
+    const DWORD length = ::GetFinalPathNameByHandleW(handle,
+                                                     name,
+                                                     DWORD(std::size(name)),
+                                                     FILE_NAME_NORMALIZED | VOLUME_NAME_DOS);
+    ::CloseHandle(handle);
+    if (length == 0 || length >= std::size(name))
+        return {};
+    const QString verbatim = QString::fromWCharArray(name, int(length));
+    QString final = verbatim;
+    if (final.startsWith(QLatin1String("\\\\?\\UNC\\")))
+        final = QStringLiteral("\\\\") + final.mid(8);
+    else if (final.startsWith(QLatin1String("\\\\?\\")))
+        final = final.mid(4);
+    // Without its prefix, Win32 normalizes a name again (a final dot or space
+    // dropped...): kept verbatim unless the plain name leads to this very one.
+    if (final != verbatim) {
+        const HANDLE plain = ::CreateFileW(reinterpret_cast<const wchar_t *>(final.utf16()),
+                                           0,
+                                           FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                                           nullptr,
+                                           OPEN_EXISTING,
+                                           FILE_FLAG_BACKUP_SEMANTICS,
+                                           nullptr);
+        wchar_t again[32768] = {};
+        const DWORD againLength = plain == INVALID_HANDLE_VALUE
+            ? 0
+            : ::GetFinalPathNameByHandleW(plain,
+                                          again,
+                                          DWORD(std::size(again)),
+                                          FILE_NAME_NORMALIZED | VOLUME_NAME_DOS);
+        if (plain != INVALID_HANDLE_VALUE)
+            ::CloseHandle(plain);
+        if (QString::fromWCharArray(again, int(againLength)) != verbatim)
+            return verbatim;
+    }
+    return final;
+}
+#endif
+
+//! The name a history database is opened by (lot C6.2): the file SQLite
+//! opens for @p configured, as SQLite names it, refused when that name could
+//! not be read back as it is, when the file has several hard links, or, on
+//! Windows, when it is not the file's final name (a link, a junction, a short
+//! 8.3 name). Empty for a database SQLite keeps in no file.
+std::optional<QString> databaseFileOf(const QString &configured, QString *error)
+{
+    const QString folderTrouble = databaseFolderTrouble(configured);
+    std::optional<QString> file = sqliteFileOf(configured, error);
+    if (!file) {
+        if (error && !folderTrouble.isEmpty())
+            *error = folderTrouble; // why SQLite could not open it, most likely
+        return file;
+    }
+    if (file->isEmpty())
+        return file;
+#ifdef Q_OS_WIN
+    // Win32 opens a link, a junction or a short 8.3 name as written: SQLite
+    // would then keep a journal of its own under that name, as for a hard
+    // link. Only the final name is ever opened (lot C6.2).
+    const QString final = finalNameOf(*file);
+    if (final.isEmpty()) {
+        if (error)
+            *error = QStringLiteral("cannot tell the final name of the history database %1")
+                         .arg(*file);
+        return std::nullopt;
+    }
+    // A name differing only by case is the same name (NTFS ignores case),
+    // unless it is itself a link: a case-sensitive folder may hold
+    // "history.sqlite" leading to "History.sqlite".
+    bool link = false; // the file, or any folder on its way (a junction)
+    const QStringList names = QDir::fromNativeSeparators(*file).split(QLatin1Char('/'));
+    for (qsizetype count = 2; count <= names.size() && !link; ++count) {
+        const DWORD attributes = ::GetFileAttributesW(reinterpret_cast<const wchar_t *>(
+            QDir::toNativeSeparators(names.mid(0, count).join(QLatin1Char('/'))).utf16()));
+        link = attributes != INVALID_FILE_ATTRIBUTES
+            && (attributes & FILE_ATTRIBUTE_REPARSE_POINT) != 0;
+    }
+    if (final != *file && (link || final.compare(*file, Qt::CaseInsensitive) != 0)) {
+        if (error) {
+            *error = QStringLiteral("the history database %1 is reached by another name than "
+                                    "its own: set POST_DB to %2")
+                         .arg(*file, final);
+            for (const char *suffix : { "-wal", "-journal" })
+                if (QFileInfo(*file + QLatin1String(suffix)).size() > 0)
+                    *error += QStringLiteral(" (first, with no other program using this "
+                                             "database, let the ngPost that left %1%2 open it "
+                                             "once by that name and close it, until %1%2 is "
+                                             "gone)")
+                                  .arg(*file, QLatin1String(suffix));
+        }
+        return std::nullopt;
+    }
+#endif
+    // A byte that is no UTF-8 reaches us as U+FFFD, as a real U+FFFD would:
+    // the name could then lead to another file than the one SQLite opened.
+    // Refused, whatever exists under it.
+    if (file->contains(QChar::ReplacementCharacter)) {
+        if (error)
+            *error = QStringLiteral("cannot open the history database %1: its name cannot be "
+                                    "read back as it is")
+                         .arg(configured);
+        return std::nullopt;
+    }
+    // Several names for one database (hard links): SQLite keeps a journal per
+    // name, so opening it by another name than a crashed run did can lose or
+    // damage what that journal holds, and the queue's locks of two names never
+    // meet. Never opened.
+    if (queue::OwnerLock::hardLinks(*file) > 1) {
+        if (error)
+            *error = QStringLiteral("the history database %1 has several hard links: ngPost "
+                                    "never opens it")
+                         .arg(*file);
+        return std::nullopt;
+    }
+    return file;
+}
+
 } // namespace
 
 PostHistoryStore::PostHistoryStore(const QString &dbPath, bool storePasswords)
     : _dbPath(dbPath)
+    , _configuredPath(dbPath)
     , _storePasswords(storePasswords)
     , _initialized(false)
     , _initializedDbPath()
@@ -341,12 +553,13 @@ void PostHistoryStore::resetBusyTimeoutForTest()
 
 void PostHistoryStore::configure(const QString &dbPath, bool storePasswords)
 {
-    if (_dbPath != dbPath || _storePasswords != storePasswords) {
-        closeConnection();
-        _initialized = false;
-        _initializedDbPath.clear();
-    }
-    _dbPath = dbPath;
+    if (_configuredPath == dbPath && _storePasswords == storePasswords)
+        return;
+    closeConnection();
+    _initialized = false;
+    _initializedDbPath.clear();
+    _configuredPath = dbPath;
+    _dbPath = dbPath; // until SQLite names its file (initialize())
     _storePasswords = storePasswords;
 }
 
@@ -372,6 +585,11 @@ QString PostHistoryStore::dbPath() const
     return _dbPath;
 }
 
+QString PostHistoryStore::databaseFile() const
+{
+    return _initialized && _fileBacked ? _dbPath : QString();
+}
+
 bool PostHistoryStore::storePasswords() const
 {
     return _storePasswords;
@@ -389,20 +607,36 @@ bool PostHistoryStore::initialize(QString *error)
     if (_initialized && _initializedDbPath == _dbPath)
         return true;
 
-    if (_dbPath.isEmpty()) {
+    if (_configuredPath.isEmpty()) {
         if (error)
             *error = QStringLiteral("empty history database path");
         return false;
     }
-
-    QFileInfo fi(_dbPath);
-    if (!fi.absoluteDir().exists() && !fi.absoluteDir().mkpath(QStringLiteral("."))) {
+    // From scratch: a connection a failed attempt left open, to a file the
+    // name may no longer lead to, is never used again (lot C6.2).
+    closeConnection();
+    _dbPath = _configuredPath;
+    _fileBacked = false;
+    // A path, never an SQLite URI: its options would be lost at the reopening
+    // by the file's name alone.
+    if (_configuredPath.startsWith(QLatin1String("file:"), Qt::CaseInsensitive)) {
         if (error)
-            *error = QStringLiteral("cannot create history database directory: %1")
-                         .arg(fi.absolutePath());
+            *error = QStringLiteral("POST_DB must be a file path, not an SQLite URI: %1")
+                         .arg(_configuredPath);
         return false;
     }
+    if (!inMemory(_configuredPath)) {
+        const std::optional<QString> file = databaseFileOf(_configuredPath, error);
+        if (!file)
+            return false;
+        if (!file->isEmpty()) {
+            _dbPath = *file;
+            _fileBacked = true;
+        }
+    }
 
+    // A failure leaves its connection for what it can tell (its pragmas); the
+    // next attempt closes it first.
     if (!_execSchema(error))
         return false;
 
@@ -430,8 +664,11 @@ bool PostHistoryStore::_execSchema(QString *error)
     if (!db.isOpen())
         return false;
 
-    if (!db.transaction()) {
-        setError(error, db);
+    if (!beginSchemaWrite(db, error))
+        return false;
+    // A database written by a newer ngPost is refused before any DDL touches it.
+    if (!_refuseFutureSchema(db, error)) {
+        db.rollback();
         return false;
     }
 
@@ -561,6 +798,7 @@ bool PostHistoryStore::_execSchema(QString *error)
 
     if (!db.commit()) {
         setError(error, db);
+        db.rollback(); // never a migration left open on this connection
         return false;
     }
     return true;
@@ -729,6 +967,9 @@ bool PostHistoryStore::_migrateSchema(QSqlDatabase &db, QString *error)
             }
         }
     }
+
+    if (!_migrateToV6(db, error))
+        return false;
 
     if (storedVersion != kSchemaVersion) {
         QSqlQuery q(db);
@@ -921,8 +1162,11 @@ bool PostHistoryStore::markPostStarted(qint64 postId, QString *error)
     QSqlDatabase db = dbFor(_connectionName(), _dbPath, error);
 
     QSqlQuery q(db);
-    // "AND started_at IS NULL": a resume keeps the date of the first attempt.
-    q.prepare(QStringLiteral("UPDATE posts SET started_at=? WHERE id=? AND started_at IS NULL"));
+    // "COALESCE": a resume keeps the date of the first attempt. A post admitted
+    // by the queue manager leaves 'queued' only now, when it really starts.
+    q.prepare(QStringLiteral("UPDATE posts SET started_at=COALESCE(started_at, ?),"
+                             "status=CASE WHEN status='queued' THEN 'posting' ELSE status END "
+                             "WHERE id=?"));
     q.addBindValue(nowIso());
     q.addBindValue(postId);
     if (!q.exec()) {
@@ -1482,14 +1726,16 @@ bool PostHistoryStore::markArticleUnknown(qint64 fileId,
         return false;
     QSqlDatabase db = dbFor(_connectionName(), _dbPath, error);
     QSqlQuery a(db);
-    a.prepare(QStringLiteral("INSERT INTO post_articles(file_id, part, pos, bytes,"
-                             "status, msg_id, error, updated_at)"
-                             "VALUES(?, ?, ?, ?, 'unknown', ?, ?, ?)"
-                             "ON CONFLICT(file_id, part) DO UPDATE SET "
-                             "pos=CASE WHEN excluded.bytes > 0 THEN excluded.pos ELSE pos END,"
-                             "bytes=CASE WHEN excluded.bytes > 0 THEN excluded.bytes ELSE bytes END,"
-                             "status='unknown', msg_id=excluded.msg_id, error=excluded.error,"
-                             "updated_at=excluded.updated_at"));
+    a.prepare(
+        QStringLiteral("INSERT INTO post_articles(file_id, part, pos, bytes,"
+                       "status, msg_id, error, updated_at)"
+                       "VALUES(?, ?, ?, ?, 'unknown', ?, ?, ?)"
+                       "ON CONFLICT(file_id, part) DO UPDATE SET "
+                       "pos=CASE WHEN excluded.bytes > 0 THEN excluded.pos ELSE pos END,"
+                       "bytes=CASE WHEN excluded.bytes > 0 THEN excluded.bytes ELSE bytes END,"
+                       "status='unknown', msg_id=excluded.msg_id, error=excluded.error,"
+                       "updated_at=excluded.updated_at "
+                       "WHERE post_articles.status!='posted'"));
     a.addBindValue(fileId);
     a.addBindValue(part);
     a.addBindValue(storedPayloadPos(pos, bytes));
@@ -1717,66 +1963,32 @@ bool PostHistoryStore::applyArticleEvents(const QList<ArticleEvent> &events, QSt
     return true;
 }
 
+//! Sessions whose lock is still held next to the database, this one included:
+//! their posts are theirs, whatever a crashed run left elsewhere. An owner
+//! whose vitality cannot be told is spared too.
+QStringList PostHistoryStore::liveOwners() const
+{
+    QStringList live;
+    if (!_ownerId.isEmpty())
+        live << _ownerId;
+    if (_dbPath.isEmpty())
+        return live;
+    for (const QString &owner : queue::OwnerLock::ownersOnDisk(_dbPath))
+        if (owner != _ownerId
+            && queue::OwnerLock::probe(_dbPath, owner) != queue::OwnerLock::Vitality::Dead)
+            live << owner;
+    return live;
+}
+
 bool PostHistoryStore::markPostCrashedArticlesUnknown(QString *error)
 {
-    if (!initialize(error))
-        return false;
-    QSqlDatabase db = dbFor(_connectionName(), _dbPath, error);
-    QSqlQuery q(db);
-    if (!q.exec(QStringLiteral("UPDATE post_articles SET status='unknown',"
-                               "error='application stopped before confirmation',"
-                               "updated_at=datetime('now') WHERE status='posting'"))) {
-        setError(error, q);
-        return false;
-    }
-    QSqlQuery a(db);
-    if (!a.exec(QStringLiteral("UPDATE post_article_attempts SET status='unknown',"
-                               "error='application stopped before confirmation',"
-                               "finished_at=datetime('now') WHERE status='posting'"))) {
-        setError(error, a);
-        return false;
-    }
-    QSqlQuery empty(db);
-    if (!empty.exec(QStringLiteral(
-            "UPDATE posts SET status='cancelled', resume_state=NULL,"
-            " resume_reason='posting never started; nothing to resume',"
-            " finished_at=COALESCE(finished_at, datetime('now'))"
-            " WHERE status='posting'"
-            " AND NOT EXISTS (SELECT 1 FROM post_files WHERE post_id=posts.id)"))) {
-        setError(error, empty);
-        return false;
-    }
-
-    // Posts still in 'posting' status survived a crash. They are resumable only
-    // once at least one file row exists; zero-file posts never reached upload.
-    QSqlQuery p(db);
-    if (!p.exec(QStringLiteral(
-            "UPDATE posts SET status='resumable', resume_state='resumable',"
-            " resume_reason='application stopped while posting'"
-            " WHERE status='posting'"
-            " AND EXISTS (SELECT 1 FROM post_files WHERE post_id=posts.id)"))) {
-        setError(error, p);
-        return false;
-    }
-    return true;
+    // Opened first: the locks are looked for by the file SQLite opened.
+    return initialize(error) && normalizeInterruptedPosts(liveOwners(), error);
 }
 
 bool PostHistoryStore::cleanupInvalidResumePosts(QString *error)
 {
-    if (!initialize(error))
-        return false;
-    QSqlDatabase db = dbFor(_connectionName(), _dbPath, error);
-    QSqlQuery q(db);
-    if (!q.exec(QStringLiteral(
-            "UPDATE posts SET status='cancelled', resume_state=NULL,"
-            " resume_reason='posting never started; nothing to resume',"
-            " finished_at=COALESCE(finished_at, datetime('now'))"
-            " WHERE (status IN ('posting','resumable') OR resume_state='resumable')"
-            " AND NOT EXISTS (SELECT 1 FROM post_files WHERE post_id=posts.id)"))) {
-        setError(error, q);
-        return false;
-    }
-    return true;
+    return initialize(error) && cleanupInvalidResumePosts(liveOwners(), error);
 }
 
 namespace {
@@ -1942,10 +2154,14 @@ QList<PostHistoryStore::PostSummary> PostHistoryStore::resumeCandidates(QString 
             "FROM posts p LEFT JOIN post_groups g ON g.post_id=p.id "
             "WHERE (p.resume_state='resumable' OR p.status IN ('partial','resumable','unknown')) "
             "AND EXISTS (SELECT 1 FROM post_files f WHERE f.post_id=p.id) "
-            "AND EXISTS (SELECT 1 FROM post_files f WHERE f.post_id=p.id "
+            "AND (EXISTS (SELECT 1 FROM post_files f WHERE f.post_id=p.id "
             "  AND (f.total_articles > (SELECT COUNT(*) FROM post_articles a WHERE a.file_id=f.id) "
             "       OR EXISTS (SELECT 1 FROM post_articles a WHERE a.file_id=f.id "
             "                  AND a.status!='posted'))) "
+            // Everything posted but never finalized: its NZB still to publish
+            // (lot C6.5).
+            "  OR NOT EXISTS (SELECT 1 FROM post_runs r WHERE r.post_id=p.id "
+            "                 AND r.finalization_state='complete')) "
             "GROUP BY p.id ORDER BY p.created_at DESC"))) {
         setError(error, q);
         return out;
@@ -2127,11 +2343,38 @@ bool PostHistoryStore::deletePost(qint64 postId, QString *error)
     if (!initialize(error))
         return false;
     QSqlDatabase db = dbFor(_connectionName(), _dbPath, error);
-    QSqlQuery q(db);
-    q.prepare(QStringLiteral("DELETE FROM posts WHERE id=?"));
-    q.addBindValue(postId);
-    if (!q.exec()) {
-        setError(error, q);
+    if (!db.transaction()) {
+        if (error)
+            *error = db.lastError().text();
+        return false;
+    }
+    // A post whose sources are not back in place is not forgotten. Settled
+    // journals and prepared sets go first: their rows keep their parents
+    // (ON DELETE RESTRICT). Rows only: no user file is touched.
+    const QStringList steps{
+        QStringLiteral("SELECT 1 FROM post_source_moves WHERE post_id=? AND state IN "
+                       "('planned','moved','blocked')"),
+        QStringLiteral("DELETE FROM post_source_moves WHERE post_id=?"),
+        QStringLiteral("DELETE FROM post_artifact_sets WHERE post_id=?"),
+        QStringLiteral("DELETE FROM posts WHERE id=?"),
+    };
+    for (int i = 0; i < steps.size(); ++i) {
+        QSqlQuery q(db);
+        q.prepare(steps.at(i));
+        q.addBindValue(postId);
+        const bool ok = q.exec();
+        if (!ok || (i == 0 && q.next())) {
+            if (error)
+                *error = ok ? QStringLiteral("source_journal_unsettled: post %1").arg(postId)
+                            : q.lastError().text();
+            db.rollback();
+            return false;
+        }
+    }
+    if (!db.commit()) {
+        if (error)
+            *error = db.lastError().text();
+        db.rollback();
         return false;
     }
     return true;
@@ -2196,6 +2439,33 @@ PostInfoData PostHistoryStore::PostInfoRecord::toPostInfoData() const
     return data;
 }
 
+//! Every metadata entry of @p postId; a read cut short is an error, never
+//! metadata taken for all of it (lot C6.5).
+static bool readPostMeta(QSqlDatabase &db,
+                         qint64 postId,
+                         QMap<QString, MetaValue> *meta,
+                         QString *error)
+{
+    QSqlQuery m(db);
+    m.prepare(QStringLiteral("SELECT key, value, scope FROM post_meta WHERE post_id=?"));
+    m.addBindValue(postId);
+    if (!m.exec()) {
+        setError(error, m);
+        return false;
+    }
+    while (m.next()) {
+        const MetaScope scope = m.value(2).toString() == QStringLiteral("nzb") ? MetaScope::Nzb
+                                                                               : MetaScope::Local;
+        meta->insert(m.value(0).toString(), MetaValue(m.value(1).toString(), scope));
+    }
+    if (m.lastError().isValid()) {
+        setError(error, m);
+        meta->clear();
+        return false;
+    }
+    return true;
+}
+
 bool PostHistoryStore::loadPostInfoRecord(qint64 postId, PostInfoRecord *record, QString *error)
 {
     if (!record)
@@ -2246,7 +2516,8 @@ bool PostHistoryStore::loadPostInfoRecord(qint64 postId, PostInfoRecord *record,
     record->startedAt = valueString(p, "started_at");
     record->nzbPath = valueString(p, "nzb_path");
     record->rarName = valueString(p, "rar_name");
-    record->rarPass = valueString(p, "rar_pass");
+    // As loadPostDetails(): only a password said to be this post's (lot C6.4).
+    record->rarPass = record->post.passwordStored ? valueString(p, "rar_pass") : QString();
     record->from = valueString(p, "from_addr");
     record->nbArticlesPosted = valueInt(p, "nb_articles_posted");
 
@@ -2269,19 +2540,8 @@ bool PostHistoryStore::loadPostInfoRecord(qint64 postId, PostInfoRecord *record,
     }
     p.finish();
 
-    QSqlQuery m(db);
-    m.prepare(QStringLiteral("SELECT key, value, scope FROM post_meta WHERE post_id=?"));
-    m.addBindValue(postId);
-    if (!m.exec()) {
-        setError(error, m);
+    if (!readPostMeta(db, postId, &record->meta, error))
         return false;
-    }
-    while (m.next()) {
-        const MetaScope scope = m.value(2).toString() == QStringLiteral("nzb") ? MetaScope::Nzb
-                                                                              : MetaScope::Local;
-        record->meta.insert(m.value(0).toString(), MetaValue(m.value(1).toString(), scope));
-    }
-    m.finish();
 
     QSqlQuery files(db);
     files.prepare(QStringLiteral("SELECT original_path FROM post_files WHERE post_id=? "
@@ -2313,12 +2573,15 @@ bool PostHistoryStore::loadPostDetails(qint64 postId, PostDetails *details, QStr
         return false;
     QSqlDatabase db = dbFor(_connectionName(), _dbPath, error);
     QSqlQuery p(db);
-    p.prepare(QStringLiteral("SELECT p.*, COALESCE(group_concat(g.group_name, ','), '') AS groups_text,"
-                             "i.par2_pct AS info_par2_pct,"
-                             "i.article_size_bytes AS info_article_size_bytes "
-                             "FROM posts p LEFT JOIN post_groups g ON g.post_id=p.id "
-                             "LEFT JOIN post_info i ON i.post_id=p.id "
-                             "WHERE p.id=? GROUP BY p.id"));
+    p.prepare(
+        QStringLiteral("SELECT p.*, COALESCE(group_concat(g.group_name, ','), '') AS groups_text,"
+                       "i.par2_pct AS info_par2_pct,"
+                       "i.article_size_bytes AS info_article_size_bytes,"
+                       "i.transfer_manifest_files AS info_manifest_files,"
+                       "COALESCE(i.transfer_manifest_complete, 0) AS info_manifest_engaged "
+                       "FROM posts p LEFT JOIN post_groups g ON g.post_id=p.id "
+                       "LEFT JOIN post_info i ON i.post_id=p.id "
+                       "WHERE p.id=? GROUP BY p.id"));
     p.addBindValue(postId);
     if (!p.exec()) {
         setError(error, p);
@@ -2330,6 +2593,9 @@ bool PostHistoryStore::loadPostDetails(qint64 postId, PostDetails *details, QStr
         return false;
     }
     details->post.id = postId;
+    const QVariant engaged = p.value(QStringLiteral("info_manifest_files"));
+    details->engagedFiles = engaged.isNull() ? -1 : engaged.toInt();
+    details->manifestEngaged = p.value(QStringLiteral("info_manifest_engaged")).toInt() != 0;
     details->post.nzbName = valueString(p, "nzb_name");
     details->post.status = valueString(p, "status");
     details->post.groups = valueString(p, "groups_text");
@@ -2345,7 +2611,9 @@ bool PostHistoryStore::loadPostDetails(qint64 postId, PostDetails *details, QStr
     details->post.resumeReason = valueString(p, "resume_reason");
     details->nzbPath = valueString(p, "nzb_path");
     details->rarName = valueString(p, "rar_name");
-    details->rarPass = valueString(p, "rar_pass");
+    // Only a password said to be this post's: one an edit replaced while the
+    // history kept none is never read back (lot C6.4).
+    details->rarPass = details->post.passwordStored ? valueString(p, "rar_pass") : QString();
     details->passwordOrigin = valueString(p, "password_origin");
     details->from = valueString(p, "from_addr");
     details->obfuscateArticles = valueBool(p, "obfuscate_articles");
@@ -2480,4 +2748,36 @@ bool PostHistoryStore::importLegacyCsv(const QString &path, QString *error)
         updatePostStatus(postId, QStringLiteral("success"), 0, 0, 0, 0, cols.value(3), error);
     }
     return true;
+}
+
+// --- access for PostHistoryStoreQueue.cpp ---------------------------------------------
+
+void PostHistoryStore::withBusyTimeout(int ms, const std::function<void()> &work)
+{
+    // Every connection this thread takes meanwhile waits that long, not the
+    // usual time; the next one taken after waits the usual time again.
+    const int previous = tBusyTimeoutOverrideMs;
+    tBusyTimeoutOverrideMs = ms;
+    work();
+    tBusyTimeoutOverrideMs = previous;
+    QString ignored;
+    if (_initialized) {
+        QSqlDatabase db = _database(&ignored); // sets the usual wait back
+        Q_UNUSED(db)
+    }
+}
+
+QSqlDatabase PostHistoryStore::_database(QString *error)
+{
+    return dbFor(_connectionName(), _dbPath, error);
+}
+
+QString PostHistoryStore::_now()
+{
+    return nowIso();
+}
+
+void PostHistoryStore::_setQueryError(QString *error, const QSqlQuery &q)
+{
+    setError(error, q);
 }

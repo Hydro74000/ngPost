@@ -66,6 +66,16 @@ Tool detectTool(const QString &path)
         return Tool::MultiPar;
     return Tool::Par2cmdline;
 }
+std::optional<Tool> identifyTool(const QString &path)
+{
+    // The rule --par2_path applies (externaltool::toolForFile): an engine's
+    // own file name, or nothing (review 71.1).
+    Tool tool = Tool::Auto;
+    if (parseTool(externaltool::toolForFile(path), tool) && tool != Tool::Auto)
+        return tool;
+    return std::nullopt;
+}
+
 QString findExecutable(Tool tool)
 {
     return externaltool::resolve(toolName(tool)).path;

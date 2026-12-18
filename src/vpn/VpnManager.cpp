@@ -1044,6 +1044,7 @@ void VpnManager::_setHealth(VpnHealth health)
         || health == VpnHealth::RecoveringInternally
         || health == VpnHealth::Restarting)
         _cancelAutoDisconnect();
+    emit healthChanged(health);
 }
 
 bool VpnManager::_consumeRecoveryAttempt()
@@ -2353,6 +2354,43 @@ VpnManager::admitJob(QList<NntpServerParams *> const &activeServers,
     }
 
     return _startForAdmittedJob();
+}
+
+VpnManager::Admission VpnManager::preflightJob(bool needsVpn,
+                                               bool *startsTunnel,
+                                               QString *detail) const
+{
+    if (startsTunnel)
+        *startsTunnel = false;
+    if (!needsVpn)
+        return Admission::Proceed;
+    QString why;
+    if (_diagnoseVpnBlock(&why) != JobBlockReason::None) {
+        if (detail)
+            *detail = why;
+        return Admission::Blocked;
+    }
+    if (_state == State::Connected && _health == VpnHealth::Healthy)
+        return Admission::Proceed;
+    // Down: the admission after the switch starts it, as admitJob() would.
+    if (_state == State::Disabled) {
+#ifdef Q_OS_LINUX
+        // What start() refuses is refused here, before the active post is
+        // interrupted for it (review 66c.2).
+        if (!helperPathDeclaresProtocol2(helperScriptPath())) {
+            if (detail)
+                *detail = tr("The installed VPN helper needs security revision 4. Open VPN "
+                             "settings and reinstall it with administrator authentication before "
+                             "connecting. An old helper's passwordless authorization remains "
+                             "unsafe until this migration succeeds.");
+            return Admission::Blocked;
+        }
+#endif
+        if (startsTunnel)
+            *startsTunnel = true;
+        return Admission::Proceed;
+    }
+    return Admission::Wait; // coming up, recovering or stopping
 }
 
 QStringList VpnManager::_vpnServerNames(QList<NntpServerParams *> const &servers) const
