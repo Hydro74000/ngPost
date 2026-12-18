@@ -221,6 +221,8 @@ struct Env
     }
 };
 
+// Only the tests of a proven stop use them: unused, they fail -Werror on macOS.
+#ifdef PROVEN_SUPERVISION
 qint64 readPid(const QString &path)
 {
     QFile f(path);
@@ -257,6 +259,7 @@ void killPid(qint64 pid)
     ::kill(pid_t(pid), SIGKILL);
 #endif
 }
+#endif // PROVEN_SUPERVISION
 
 //! The fake tools run as rar (lot C5.12, see FakeTools.h) while it lives.
 struct FakeRar

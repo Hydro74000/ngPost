@@ -505,6 +505,8 @@ qint64 readPid(const QString &path)
     return f.open(QIODevice::ReadOnly) ? f.readAll().trimmed().toLongLong() : 0;
 }
 
+// Only the tests of a proven stop use them: unused, they fail -Werror on macOS.
+#ifdef PROVEN_SUPERVISION
 bool alive(qint64 pid)
 {
     if (pid <= 0)
@@ -521,6 +523,7 @@ bool alive(qint64 pid)
     return ::kill(pid_t(pid), 0) == 0 || errno != ESRCH;
 #endif
 }
+#endif // PROVEN_SUPERVISION
 
 //! One value of the database at @p dbPath, through a connection of its own.
 QVariant sqlValue(const QString &dbPath, const QString &sql)
@@ -768,6 +771,7 @@ queuerestore::EntryReport restoreUntilSettled(
     return report;
 }
 
+#ifdef PROVEN_SUPERVISION // only its tests use it (-Werror on macOS)
 //! The secret a post wrote in its own NZB files, as NgPost reads it back.
 RestoreChecks::Secret secretFromItsFiles(PostHistoryStore &store, qint64 post)
 {
@@ -777,6 +781,7 @@ RestoreChecks::Secret secretFromItsFiles(PostHistoryStore &store, qint64 post)
     return nzbsecret::read(candidates) ? RestoreChecks::Secret::Available
                                        : RestoreChecks::Secret::Missing;
 }
+#endif
 
 //! Before the test application: the fake tools, or a controller that crashes.
 int beforeTests(int argc, char *argv[])
