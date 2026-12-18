@@ -37,6 +37,10 @@ The candidate is advertised as stable `v99.0` so unstable CI builds can be teste
 without violating the old client's stable-channel policy. Archive bytes remain
 unchanged. These tests use the old client's fixed temporary paths; run only
 sequentially on disposable machines. Existing fixed paths cause a refusal.
+On Windows the old client gets the system `PSModulePath`, as when started from
+Explorer: inherited from a pwsh 7.6.11 CI step, it made the old script's Windows
+PowerShell load pwsh's `Microsoft.PowerShell.Archive` 1.2.7, whose `Expand-Archive`
+fails there. On failure the check prints what the old script ran and printed.
 
 Windows release CI additionally installs the real 5.5.1 Setup, upgrades using the
 candidate Setup, checks TLS, preserved configuration, optional ParPar and the
