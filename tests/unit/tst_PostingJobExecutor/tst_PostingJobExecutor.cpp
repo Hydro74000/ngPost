@@ -254,6 +254,21 @@ struct Env
         return true;
     }
 
+    //! What the server received once what was on its way has landed (later
+    //! on Windows); -1 if it never settles.
+    int settledArticles() const
+    {
+        int count = static_cast<int>(mock.receivedArticles().size());
+        for (int tries = 0; tries < 20; ++tries) {
+            QTest::qWait(300);
+            const int now = static_cast<int>(mock.receivedArticles().size());
+            if (now == count)
+                return count;
+            count = now;
+        }
+        return -1;
+    }
+
     //! A new executor, as after a restart of ngPost: nothing of the last one
     //! is kept but what the history holds (lot C5.8).
     void renewExecutor()
@@ -4152,12 +4167,12 @@ private slots:
         QCOMPARE(first.result, QStringLiteral("failed")); // stopped before its end
         QVERIFY(first.activeMs > 0);
         const int received = env.mock.receivedArticles().size();
-        QTest::qWait(300); // the article in flight, if any, lands (slower on Windows)
-        const int landed = env.mock.receivedArticles().size();
-        QVERIFY2(landed <= received + 1,
+        // At most the article in flight lands, then nothing produces any more.
+        const int landed = env.settledArticles();
+        QVERIFY2(landed >= received && landed <= received + 1,
                  qPrintable(QStringLiteral("%1 more after the end").arg(landed - received)));
         QTest::qWait(300);
-        QCOMPARE(env.mock.receivedArticles().size(), landed); // nothing produces any more
+        QCOMPARE(env.mock.receivedArticles().size(), landed);
         const PostingJob::TransferOutcome again = job->finishTransfer();
         QCOMPARE(again.activeMs, first.activeMs); // frozen, once
         // The result belongs to the controller (F1): nothing was recorded.
@@ -4185,8 +4200,12 @@ private slots:
         QVERIFY(quiesced.first().at(4).toLongLong() > 0);
         QVERIFY(!env.executor->runtime(id));
         const int received = env.mock.receivedArticles().size();
+        // At most the article in flight lands, then nothing is sent any more.
+        const int landed = env.settledArticles();
+        QVERIFY2(landed >= received && landed <= received + 1,
+                 qPrintable(QStringLiteral("%1 more after the stop").arg(landed - received)));
         QTest::qWait(300);
-        QCOMPARE(env.mock.receivedArticles().size(), received);
+        QCOMPARE(env.mock.receivedArticles().size(), landed);
         QCOMPARE(finished.size(), 0);                               // no result...
         QCOMPARE(env.historyStatus(id), QStringLiteral("posting")); // ...recorded
         const QString name = QUuid::createUuid().toString();
