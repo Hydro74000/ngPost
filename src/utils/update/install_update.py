@@ -263,7 +263,8 @@ def replace(candidate, install, backup):
         exchange(install, candidate)
 
 
-def rollback(candidate, install, backup, failure):
+def rollback(candidate, install, backup, failure=None):
+    failure = failure or OSError('the new installation was rolled back')
     try:
         if os.name == 'nt':
             # Right after probe() ran the new executable: the same short hold.
