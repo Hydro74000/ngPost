@@ -2510,6 +2510,10 @@ De wachtrij hervatten en alle tabbladen posten, of ze toevoegen terwijl de wacht
         <source>%1 changed while this was open: look at it again before trying again.</source>
         <translation>%1 is gewijzigd terwijl dit open stond: bekijk het opnieuw voordat u het nogmaals probeert.</translation>
     </message>
+    <message>
+        <source>Managed by a newer ngPost: read only here</source>
+        <translation>Beheerd door een nieuwere ngPost: hier alleen-lezen</translation>
+    </message>
 </context>
 <context>
     <name>NgPost</name>
@@ -5111,6 +5115,14 @@ Eén ding verandert wel voor zo&apos;n script: het oude configuratiebestand heef
         <source>%1 is not posted now, the post being sent keeps its place: %2</source>
         <translation>%1 wordt nu niet verzonden, de post die wordt verzonden behoudt zijn plaats: %2</translation>
     </message>
+    <message>
+        <source>%1 is reserved by post %2, managed by a newer ngPost</source>
+        <translation>%1 is gereserveerd door post %2, beheerd door een nieuwere ngPost</translation>
+    </message>
+    <message>
+        <source>Could not export post %1: %2</source>
+        <translation>Kon post %1 niet exporteren: %2</translation>
+    </message>
 </context>
 <context>
     <name>NntpCheckCon</name>
@@ -7512,6 +7524,14 @@ Stel PAR2_SOURCE = custom in en corrigeer PAR2_PATH in de configuratie (PAR2-ins
         <source>The temporary files of %1 could not all be found again in the history; some may be left in its work folder (%2).</source>
         <translation>Niet alle tijdelijke bestanden van %1 konden in de geschiedenis worden teruggevonden; sommige kunnen in de werkmap achterblijven (%2).</translation>
     </message>
+    <message>
+        <source>Not deleting %1: the history could not tell whether a newer ngPost still needs it (%2)</source>
+        <translation>%1 wordt niet verwijderd: de geschiedenis kon niet bepalen of een nieuwere ngPost het nog nodig heeft (%2)</translation>
+    </message>
+    <message>
+        <source>Not deleting %1: post %2, managed by a newer ngPost, still needs it</source>
+        <translation>%1 wordt niet verwijderd: post %2, beheerd door een nieuwere ngPost, heeft het nog nodig</translation>
+    </message>
 </context>
 <context>
     <name>PostingWidget</name>
@@ -8046,6 +8066,10 @@ Sommige Usenet-indexen vragen erom.</translation>
     <message>
         <source>nothing remains to send: finalization only</source>
         <translation>niets meer te verzenden: alleen afronding</translation>
+    </message>
+    <message>
+        <source>managed by a newer ngPost: update ngPost to resume it</source>
+        <translation>beheerd door een nieuwere ngPost: werk ngPost bij om deze te hervatten</translation>
     </message>
 </context>
 <context>

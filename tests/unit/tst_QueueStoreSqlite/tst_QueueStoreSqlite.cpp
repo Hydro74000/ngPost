@@ -27,6 +27,7 @@
 #include <QSqlDatabase>
 #include <QSqlError>
 #include <QSqlQuery>
+#include <QSqlRecord>
 #include <QTemporaryDir>
 #include <QThread>
 #include <QtTest>
@@ -43,6 +44,7 @@
 #include <chrono>
 #include <cstdio>
 #include <cstring>
+#include <functional>
 #include <future>
 #include <memory>
 #include <thread>
@@ -5172,6 +5174,486 @@ private slots:
         QCOMPARE(OwnerLock::probe(db, gone, &guard), OwnerLock::Vitality::Dead);
         QVERIFY(guard && guard->isLocked()); // held until the claim is committed
         QCOMPARE(OwnerLock::probe(db, QStringLiteral("not-an-id")), OwnerLock::Vitality::Unknown);
+    }
+
+    // --- forward compatibility (AGENTS.md, history schema evolution) ---
+
+    //! One statement on @p db through a connection of its own, which no guard
+    //! of this version watches: what a newer ngPost writes.
+    static bool raw(const QString &db, const QString &sql, const QVariantList &values = {})
+    {
+        static int connections = 0;
+        const QString name = QStringLiteral("raw-%1").arg(++connections);
+        bool ok = false;
+        {
+            QSqlDatabase c = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), name);
+            c.setDatabaseName(db);
+            if (c.open()) {
+                QSqlQuery q(c);
+                q.prepare(sql);
+                for (const QVariant &v : values)
+                    q.addBindValue(v);
+                ok = q.exec();
+                if (!ok)
+                    qWarning("%s: %s", qPrintable(sql), qPrintable(q.lastError().text()));
+            }
+        }
+        QSqlDatabase::removeDatabase(name);
+        return ok;
+    }
+
+    //! What @p sql does on a connection of this version, its guards installed:
+    //! its error, empty when it ran.
+    static QString guarded(const QString &db, const QString &sql, const QVariantList &values)
+    {
+        QString error;
+        const QString name = QStringLiteral("guarded");
+        {
+            QSqlDatabase c = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), name);
+            c.setDatabaseName(db);
+            if (!c.open() || !PostHistoryStore::installForeignGuards(c, &error)) {
+                if (error.isEmpty())
+                    error = QStringLiteral("<not open>");
+            } else {
+                QSqlQuery q(c);
+                q.prepare(sql);
+                for (const QVariant &v : values)
+                    q.addBindValue(v);
+                if (!q.exec())
+                    error = q.lastError().text();
+            }
+        }
+        QSqlDatabase::removeDatabase(name);
+        return error;
+    }
+
+    //! The first value @p sql reads from @p db, through a connection of its own.
+    static QVariant rawValue(const QString &db, const QString &sql)
+    {
+        QVariant value;
+        const QString name = QStringLiteral("raw-value");
+        {
+            QSqlDatabase c = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), name);
+            c.setDatabaseName(db);
+            if (c.open()) {
+                QSqlQuery q(c);
+                if (q.exec(sql) && q.next())
+                    value = q.value(0);
+            }
+        }
+        QSqlDatabase::removeDatabase(name);
+        return value;
+    }
+
+    //! Every row of @p post, wherever a post has rows, as text.
+    static QString footprint(const QString &db, qint64 post)
+    {
+        static const QStringList queries = {
+            QStringLiteral("SELECT * FROM posts WHERE id=:p"),
+            QStringLiteral("SELECT * FROM post_files WHERE post_id=:p ORDER BY id"),
+            QStringLiteral("SELECT a.* FROM post_articles a JOIN post_files f ON f.id=a.file_id "
+                           "WHERE f.post_id=:p ORDER BY a.file_id, a.part"),
+            QStringLiteral("SELECT * FROM post_info WHERE post_id=:p"),
+            QStringLiteral("SELECT * FROM post_runs WHERE post_id=:p ORDER BY run_no"),
+            QStringLiteral("SELECT * FROM post_queue WHERE post_id=:p"),
+            QStringLiteral("SELECT * FROM post_queue_intents WHERE target_post_id=:p"),
+            QStringLiteral("SELECT * FROM post_queue_orders WHERE queue_id IN (SELECT queue_id "
+                           "FROM post_queue WHERE post_id=:p) ORDER BY restore_state"),
+            QStringLiteral("SELECT * FROM post_path_refs WHERE post_id=:p ORDER BY id"),
+        };
+        QString text;
+        const QString name = QStringLiteral("footprint");
+        {
+            QSqlDatabase c = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), name);
+            c.setDatabaseName(db);
+            if (!c.open())
+                return QStringLiteral("<not open>");
+            for (const QString &sql : queries) {
+                QSqlQuery q(c);
+                q.prepare(sql);
+                q.bindValue(QStringLiteral(":p"), post);
+                if (!q.exec())
+                    return q.lastError().text();
+                while (q.next())
+                    for (int i = 0; i < q.record().count(); ++i)
+                        text += q.value(i).toString() + QLatin1Char('|');
+                text += QLatin1Char('\n');
+            }
+        }
+        QSqlDatabase::removeDatabase(name);
+        return text;
+    }
+
+    //! A history a newer ngPost wrote, following the rules: a table and a
+    //! column of its own (one under a name this version reads as an alias),
+    //! its version, and the oldest one it lets write.
+    void aNewerHistoryThatLetsThisVersionInOpensUnchanged()
+    {
+        Fixture f;
+        const qint64 mine = f.add(QStringLiteral("mine"));
+        QVERIFY(mine > 0);
+        const QString db = f.dir.filePath(QStringLiteral("history.sqlite"));
+        QVERIFY(raw(db,
+                    QStringLiteral("CREATE TABLE post_future(post_id INTEGER REFERENCES "
+                                   "posts(id) ON DELETE CASCADE, detail TEXT)")));
+        QVERIFY(raw(db, QStringLiteral("ALTER TABLE posts ADD COLUMN groups_text TEXT")));
+        QVERIFY(raw(db, QStringLiteral("UPDATE posts SET groups_text='not.ours'")));
+        QVERIFY(raw(db, QStringLiteral("UPDATE schema_meta SET value='7' WHERE key='version'")));
+        QVERIFY(
+            raw(db, QStringLiteral("INSERT INTO schema_meta(key, value) VALUES('compat', '6')")));
+        const QString shapeSql = QStringLiteral(
+            "SELECT group_concat(type || name || COALESCE(sql, ''), '|') FROM sqlite_master");
+        const QString shape = f.scalar(shapeSql).toString();
+
+        PostHistoryStore later(db, true);
+        QString error;
+        QVERIFY2(later.initialize(&error), qPrintable(error));
+        later.setOwnerId(QStringLiteral("owner-L"));
+        HistoryQueueStore adapter(&later);
+        PostQueue queue(&adapter, QStringLiteral("queue-L"));
+        const qint64 added = queue.submit(makeOptions(QStringLiteral("added")), Origin::Quick)
+                                 .postIds.value(0);
+        QVERIFY(added > 0);
+        const QList<PostHistoryStore::PostSummary> posts = later.listPosts(QString(),
+                                                                           QString(),
+                                                                           false,
+                                                                           &error);
+        QCOMPARE(posts.size(), 2);
+        for (const PostHistoryStore::PostSummary &post : posts) {
+            QVERIFY(!post.foreign);
+            QVERIFY(post.groups != QStringLiteral("not.ours")); // never its column for ours
+        }
+        QCOMPARE(f.scalar(QStringLiteral("SELECT value FROM schema_meta WHERE key='version'"))
+                     .toString(),
+                 QStringLiteral("7"));
+        QCOMPARE(
+            f.scalar(QStringLiteral("SELECT value FROM schema_meta WHERE key='compat'")).toString(),
+            QStringLiteral("6"));
+        QCOMPARE(f.scalar(shapeSql).toString(), shape); // no DDL
+        QCOMPARE(f.scalar(QStringLiteral("PRAGMA integrity_check")).toString(),
+                 QStringLiteral("ok"));
+    }
+
+    //! Refused, untouched, unless the newer history lets this version in and
+    //! still holds all it needs; a v6 history of an earlier build gets its
+    //! marker column.
+    void aNewerHistoryIsWrittenOnlyWhereItSaysSo()
+    {
+        struct Case
+        {
+            const char *compat;
+            const char *change;
+            const char *refusal;
+        };
+        const Case cases[] = {
+            { nullptr, nullptr, "newer ngPost" },
+            { "7", nullptr, "newer ngPost" },
+            { "six", nullptr, "invalid history schema compatibility" },
+            { "8", nullptr, "invalid history schema compatibility" },
+            { "6", "DROP TABLE post_source_inventory", "history_shape" },
+            { "6",
+              "DROP INDEX idx_posts_min_schema;ALTER TABLE posts DROP COLUMN min_schema",
+              "history_shape" },
+            { "6", "DROP INDEX post_path_refs_live_nzb", "history_shape" },
+            { "6", "DROP INDEX idx_posts_min_schema", "history_shape" },
+        };
+        for (const Case &c : cases) {
+            QTemporaryDir dir;
+            const QString db = dir.filePath(QStringLiteral("h.sqlite"));
+            {
+                PostHistoryStore first(db, true);
+                QVERIFY(first.initialize());
+            }
+            QVERIFY(
+                raw(db, QStringLiteral("UPDATE schema_meta SET value='7' WHERE key='version'")));
+            if (c.compat)
+                QVERIFY(
+                    raw(db,
+                        QStringLiteral("INSERT INTO schema_meta(key, value) VALUES('compat', ?)"),
+                        { QString::fromLatin1(c.compat) }));
+            if (c.change)
+                for (const QString &sql : QString::fromLatin1(c.change).split(QLatin1Char(';')))
+                    QVERIFY(raw(db, sql));
+            PostHistoryStore store(db, true);
+            QString error;
+            QVERIFY2(!store.initialize(&error), c.refusal);
+            const QString what = QStringLiteral("compat %1, %2")
+                                     .arg(QLatin1String(c.compat ? c.compat : "absent"),
+                                          QLatin1String(c.change ? c.change : "unchanged"));
+            QVERIFY2(error.contains(QLatin1String(c.refusal)),
+                     qPrintable(QStringLiteral("%1: %2").arg(what, error)));
+            QCOMPARE(rawValue(db,
+                              QStringLiteral("SELECT value FROM schema_meta WHERE "
+                                             "key='version'")),
+                     QVariant(QStringLiteral("7"))); // nothing written
+        }
+        QTemporaryDir dir;
+        const QString db = dir.filePath(QStringLiteral("h.sqlite"));
+        {
+            PostHistoryStore first(db, true);
+            QVERIFY(first.initialize());
+        }
+        QVERIFY(raw(db, QStringLiteral("DROP INDEX idx_posts_min_schema")));
+        QVERIFY(raw(db, QStringLiteral("ALTER TABLE posts DROP COLUMN min_schema")));
+        PostHistoryStore store(db, true);
+        QString error;
+        QVERIFY2(store.initialize(&error), qPrintable(error));
+        QVERIFY2(store.isForeignPost(0, &error).has_value(), qPrintable(error)); // column back
+        QCOMPARE(rawValue(db,
+                          QStringLiteral("SELECT COUNT(*) FROM sqlite_master WHERE "
+                                         "name='idx_posts_min_schema'"))
+                     .toInt(),
+                 1);
+    }
+
+    //! A post a newer ngPost marked is never swept at a start, resumed,
+    //! deleted, purged or abandoned here; the same post unmarked is.
+    void postsOfANewerNgPostAreLeftAlone()
+    {
+        Fixture f;
+        const qint64 marked = f.add(QStringLiteral("marked"));
+        const qint64 plain = f.add(QStringLiteral("plain"));
+        QVERIFY(f.queue->remove({ marked, plain }, RemovePolicy::Default, f.queue->view()).ok());
+        const QString db = f.dir.filePath(QStringLiteral("history.sqlite"));
+        for (const qint64 post : { marked, plain }) {
+            QVERIFY(
+                raw(db,
+                    QStringLiteral("UPDATE posts SET status='posting', owner_id=NULL, "
+                                   "has_password=1, password_stored=1, rar_pass='s' WHERE id=?"),
+                    { post }));
+            QVERIFY(raw(db,
+                        QStringLiteral("INSERT INTO post_files(post_id, ordinal, original_path, "
+                                       "size_bytes, total_articles, status) VALUES(?, 1, "
+                                       "'/m/x.bin', 100, 2, 'posting')"),
+                        { post }));
+            QVERIFY(raw(db,
+                        QStringLiteral("INSERT INTO post_articles(file_id, part, status) SELECT "
+                                       "id, 1, 'posting' FROM post_files WHERE post_id=?"),
+                        { post }));
+        }
+        QVERIFY(raw(db, QStringLiteral("UPDATE posts SET min_schema=7 WHERE id=?"), { marked }));
+        const QString before = footprint(db, marked);
+
+        PostHistoryStore classic(db, true);
+        QString error;
+        QVERIFY2(classic.markPostCrashedArticlesUnknown(&error), qPrintable(error));
+        QVERIFY2(classic.cleanupInvalidResumePosts(&error), qPrintable(error));
+        QVERIFY2(classic.normalizeAcquiredPosts(false, &error), qPrintable(error));
+        QCOMPARE(
+            f.scalar(QStringLiteral("SELECT status FROM posts WHERE id=?"), { plain }).toString(),
+            QStringLiteral("resumable"));
+        QCOMPARE(footprint(db, marked), before);
+
+        QList<qint64> candidates;
+        for (const PostHistoryStore::PostSummary &s : classic.resumeCandidates(&error))
+            candidates << s.id;
+        QCOMPARE(candidates, QList<qint64>{ plain });
+        for (const PostHistoryStore::PostSummary &s : classic.listPosts())
+            QCOMPARE(s.foreign, s.id == marked);
+        QCOMPARE(classic.isForeignPost(marked), std::optional<bool>(true));
+        QCOMPARE(classic.isForeignPost(plain), std::optional<bool>(false));
+        QVERIFY(!classic.refuseForeignPost(marked, &error));
+        QVERIFY(error.startsWith(QStringLiteral("foreign_post:")));
+
+        // Every change of it fails in its own transaction (the guards).
+        const QList<std::function<bool(QString *)>> changes = {
+            [&](QString *e) { return classic.deletePost(marked, e); },
+            [&](QString *e) { return classic.purgePassword(marked, e); },
+            [&](QString *e) { return classic.purgeResumeData(marked, e); },
+            [&](QString *e) { return classic.setPostAbandoned(marked, e); },
+            [&](QString *e) { return classic.markPostResuming(marked, e); },
+            [&](QString *e) {
+            return classic.updatePostStatus(marked, QStringLiteral("failed"), 1, 2, 2, 0, {}, e);
+        },
+        };
+        for (const auto &change : changes) {
+            error.clear();
+            QVERIFY(!change(&error));
+            QVERIFY2(error.contains(QStringLiteral("foreign_post")), qPrintable(error));
+        }
+        QCOMPARE(footprint(db, marked), before);
+        QVERIFY2(classic.deletePost(plain, &error), qPrintable(error));
+    }
+
+    //! A queue a newer ngPost left with one of its own posts in it stays as it
+    //! is, every entry, its order and its intent: neither claimed nor swept.
+    //! Another dead owner's queue is claimed as ever.
+    void aQueueHoldingAPostOfANewerNgPostIsLeftWhole()
+    {
+        Fixture f;
+        const QString db = f.dir.filePath(QStringLiteral("history.sqlite"));
+        const QString newer = deadOwner(db);
+        const QString older = deadOwner(db);
+        PostQueue mixed(f.adapter.get(), QStringLiteral("queue-X"));
+        PostQueue plain(f.adapter.get(), QStringLiteral("queue-Y"));
+        const qint64 x1 = mixed.submit(makeOptions(QStringLiteral("x1")), Origin::Quick)
+                              .postIds.value(0);
+        const qint64 x2 = mixed.submit(makeOptions(QStringLiteral("x2")), Origin::Quick)
+                              .postIds.value(0);
+        const qint64 y1 = plain.submit(makeOptions(QStringLiteral("y1")), Origin::Quick)
+                              .postIds.value(0);
+        QVERIFY(x1 > 0 && x2 > 0 && y1 > 0);
+        QVERIFY(raw(db,
+                    QStringLiteral("UPDATE posts SET owner_id=? WHERE id IN (?, ?)"),
+                    { newer, x1, x2 }));
+        QVERIFY(raw(db, QStringLiteral("UPDATE posts SET owner_id=? WHERE id=?"), { older, y1 }));
+        QVERIFY(raw(db, QStringLiteral("UPDATE posts SET min_schema=7 WHERE id=?"), { x2 }));
+        // x1 was posting when its ngPost stopped, and wanted to go first.
+        QVERIFY(raw(db, QStringLiteral("UPDATE posts SET status='posting' WHERE id=?"), { x1 }));
+        QVERIFY(raw(db,
+                    QStringLiteral("INSERT INTO post_files(post_id, ordinal, original_path, "
+                                   "size_bytes, total_articles, status) VALUES(?, 1, '/m/x1.bin', "
+                                   "100, 1, 'posting')"),
+                    { x1 }));
+        QVERIFY(raw(db,
+                    QStringLiteral("INSERT INTO post_articles(file_id, part, status) SELECT id, "
+                                   "1, 'posting' FROM post_files WHERE post_id=?"),
+                    { x1 }));
+        QVERIFY(raw(db,
+                    QStringLiteral("INSERT INTO post_queue_intents(intent_id, queue_id, "
+                                   "target_post_id, target_recipe_revision, active_run_id, state, "
+                                   "created_at) SELECT 'intent-x', 'queue-X', post_id, 0, run_id, "
+                                   "'pending', '2026-01-01T00:00:00' FROM post_queue WHERE "
+                                   "post_id=?"),
+                    { x1 }));
+        const QString x1Before = footprint(db, x1);
+        const QString x2Before = footprint(db, x2);
+
+        PostHistoryStore claimant(db, true);
+        QString error;
+        QVERIFY2(claimant.initialize(&error), qPrintable(error));
+        OwnerLock self(claimant.databaseFile());
+        QVERIFY2(self.acquire(&error), qPrintable(error));
+        claimant.setOwnerId(self.ownerId());
+        QVERIFY2(claimant.markPostCrashedArticlesUnknown(&error), qPrintable(error));
+        const orphanclaims::Result claimed = orphanclaims::claim(claimant,
+                                                                 claimant.databaseFile(),
+                                                                 QStringLiteral("queue-S"),
+                                                                 Domain::Session);
+        QVERIFY2(claimed.error.isEmpty(), qPrintable(claimed.error));
+        QCOMPARE(claimed.queues, 1);
+        QCOMPARE(claimed.entries, 1);
+        QVERIFY2(claimant.normalizeAcquiredPosts(true, &error), qPrintable(error));
+        QCOMPARE(footprint(db, x1), x1Before);
+        QCOMPARE(footprint(db, x2), x2Before);
+        const auto recover = claimant.postsToRecover(&error);
+        QVERIFY2(recover, qPrintable(error));
+        QCOMPARE(*recover, QList<qint64>{ y1 });
+        HistoryQueueStore adapter(&claimant);
+        PostQueue session(&adapter, QStringLiteral("queue-S"));
+        QVERIFY(session.load());
+        QCOMPARE(session.order(Domain::Session), QList<qint64>{ y1 });
+        // Past every filter, a connection of this version refuses to change x1
+        // or its queue as it refuses x2, and changes the other queue.
+        const QString orders = QStringLiteral(
+            "UPDATE post_queue_orders SET order_revision=order_revision+1 WHERE "
+            "queue_id=(SELECT queue_id FROM post_queue WHERE post_id=?)");
+        const QStringList refused{
+            QStringLiteral("UPDATE posts SET status='failed' WHERE id=?"),
+            QStringLiteral("DELETE FROM posts WHERE id=?"),
+            QStringLiteral("UPDATE post_articles SET status='posted' WHERE file_id IN (SELECT id "
+                           "FROM post_files WHERE post_id=?)"),
+            QStringLiteral("UPDATE post_queue SET position=position+1 WHERE post_id=?"),
+            orders,
+        };
+        for (const QString &sql : refused)
+            QVERIFY2(guarded(db, sql, { x1 }).contains(QLatin1String("foreign_post")),
+                     qPrintable(sql));
+        QVERIFY(rawValue(db,
+                         QStringLiteral("SELECT COUNT(*) FROM post_queue_orders WHERE "
+                                        "queue_id='queue-X'"))
+                    .toInt()
+                > 0);
+        QCOMPARE(guarded(db, orders, { y1 }), QString());
+        QCOMPARE(footprint(db, x1), x1Before);
+        QCOMPARE(footprint(db, x2), x2Before);
+    }
+
+    //! A place a post of a newer ngPost holds is told, by its key, its folder
+    //! or a link to either; nothing is even resolved when no such post holds one.
+    void aPlaceHeldByANewerPostIsTold()
+    {
+        Fixture f;
+        const qint64 post = f.add(QStringLiteral("held"));
+        const QString db = f.dir.filePath(QStringLiteral("history.sqlite"));
+        const QString held = f.dir.filePath(QStringLiteral("held.bin"));
+        {
+            QFile file(held);
+            QVERIFY(file.open(QIODevice::WriteOnly));
+            file.write("x");
+        }
+        QString error;
+        const auto key = pathkey::of(held, &error, pathkey::Last::Entry);
+        QVERIFY2(key, qPrintable(error));
+        QVERIFY(raw(db,
+                    QStringLiteral("INSERT INTO post_path_refs(post_id, run_id, role, path_key, "
+                                   "scope, access) VALUES(?, NULL, 'source', ?, 'exact', 'read')"),
+                    { post, *key }));
+        QCOMPARE(f.store->placeHeldByNewer(held, false, true, &error), std::optional<qint64>(0));
+        QVERIFY(raw(db, QStringLiteral("UPDATE posts SET min_schema=7 WHERE id=?"), { post }));
+        QCOMPARE(f.store->placeHeldByNewer(held, false, true, &error), std::optional<qint64>(post));
+        QCOMPARE(f.store->placeHeldByNewer(held, false, false, &error),
+                 std::optional<qint64>(post));
+        QCOMPARE(f.store->placeHeldByNewer(f.dir.path(), true, true, &error),
+                 std::optional<qint64>(post));
+        QCOMPARE(f.store->placeHeldByNewer(f.dir.filePath(QStringLiteral("other.bin")),
+                                           false,
+                                           true,
+                                           &error),
+                 std::optional<qint64>(0));
+        // Below it: writing there would make a folder of the place it holds.
+        QCOMPARE(
+            f.store->placeHeldByNewer(held + QStringLiteral("/sheet.txt"), false, false, &error),
+            std::optional<qint64>(post));
+#ifndef Q_OS_WIN
+        // Through a link: QSaveFile writes where it leads, a recursive
+        // removal empties the folder it leads to.
+        const QString fileLink = f.dir.filePath(QStringLiteral("alias.bin"));
+        const QString folderLink = f.dir.filePath(QStringLiteral("alias-dir"));
+        QVERIFY(QFile::link(held, fileLink));
+        QVERIFY(QFile::link(f.dir.path(), folderLink));
+        QCOMPARE(f.store->placeHeldByNewer(fileLink, false, false, &error),
+                 std::optional<qint64>(post));
+        QCOMPARE(f.store->placeHeldByNewer(folderLink, true, true, &error),
+                 std::optional<qint64>(post));
+#endif
+    }
+
+    //! Every connection of this version refuses to change such a post, the
+    //! one opened before it was marked and one a later thread opens alike,
+    //! and keeps writing every other post (out of its queue: a queue holding
+    //! it is left whole, see aQueueHoldingAPostOfANewerNgPostIsLeftWhole).
+    void everyConnectionRefusesToChangeAPostOfANewerNgPost()
+    {
+        Fixture f;
+        const qint64 marked = f.add(QStringLiteral("marked"));
+        const qint64 plain = f.add(QStringLiteral("plain"));
+        QVERIFY(f.queue->remove({ marked, plain }, RemovePolicy::Default, f.queue->view()).ok());
+        const QString db = f.dir.filePath(QStringLiteral("history.sqlite"));
+        QVERIFY(raw(db, QStringLiteral("UPDATE posts SET min_schema=7 WHERE id=?"), { marked }));
+        const QString before = footprint(db, marked);
+        auto change = [&f](qint64 post) {
+            QString error;
+            const bool ok = f.store->updatePostStatus(post,
+                                                      QStringLiteral("failed"),
+                                                      1,
+                                                      1,
+                                                      1,
+                                                      0,
+                                                      QString(),
+                                                      &error);
+            return std::make_pair(ok, error);
+        };
+        const auto here = change(marked);
+        QVERIFY(!here.first);
+        QVERIFY2(here.second.contains(QStringLiteral("foreign_post")), qPrintable(here.second));
+        auto elsewhere = std::async(std::launch::async, [&] { return change(marked); }).get();
+        QVERIFY(!elsewhere.first);
+        QVERIFY2(elsewhere.second.contains(QStringLiteral("foreign_post")),
+                 qPrintable(elsewhere.second));
+        QCOMPARE(footprint(db, marked), before);
+        const auto other = change(plain);
+        QVERIFY2(other.first, qPrintable(other.second));
     }
 };
 

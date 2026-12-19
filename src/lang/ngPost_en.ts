@@ -2497,6 +2497,10 @@ Resume it and post all the tabs, or add them to the queue while it stays paused?
         <source>%1 changed while this was open: look at it again before trying again.</source>
         <translation>%1 changed while this was open: look at it again before trying again.</translation>
     </message>
+    <message>
+        <source>Managed by a newer ngPost: read only here</source>
+        <translation>Managed by a newer ngPost: read only here</translation>
+    </message>
 </context>
 <context>
     <name>NgPost</name>
@@ -5085,6 +5089,14 @@ One thing does change for such a script: the old configuration file has no POST_
         <source>%1 is not posted now, the post being sent keeps its place: %2</source>
         <translation>%1 is not posted now, the post being sent keeps its place: %2</translation>
     </message>
+    <message>
+        <source>%1 is reserved by post %2, managed by a newer ngPost</source>
+        <translation>%1 is reserved by post %2, managed by a newer ngPost</translation>
+    </message>
+    <message>
+        <source>Could not export post %1: %2</source>
+        <translation>Could not export post %1: %2</translation>
+    </message>
 </context>
 <context>
     <name>NntpCheckCon</name>
@@ -7475,6 +7487,14 @@ Set PAR2_SOURCE = custom and fix PAR2_PATH in the configuration (PAR2 Settings i
         <source>The temporary files of %1 could not all be found again in the history; some may be left in its work folder (%2).</source>
         <translation>The temporary files of %1 could not all be found again in the history; some may be left in its work folder (%2).</translation>
     </message>
+    <message>
+        <source>Not deleting %1: the history could not tell whether a newer ngPost still needs it (%2)</source>
+        <translation>Not deleting %1: the history could not tell whether a newer ngPost still needs it (%2)</translation>
+    </message>
+    <message>
+        <source>Not deleting %1: post %2, managed by a newer ngPost, still needs it</source>
+        <translation>Not deleting %1: post %2, managed by a newer ngPost, still needs it</translation>
+    </message>
 </context>
 <context>
     <name>PostingWidget</name>
@@ -8008,6 +8028,10 @@ Some Usenet indexes ask for one.</translation>
     <message>
         <source>nothing remains to send: finalization only</source>
         <translation>nothing remains to send: finalization only</translation>
+    </message>
+    <message>
+        <source>managed by a newer ngPost: update ngPost to resume it</source>
+        <translation>managed by a newer ngPost: update ngPost to resume it</translation>
     </message>
 </context>
 <context>

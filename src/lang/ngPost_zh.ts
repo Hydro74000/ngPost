@@ -2509,6 +2509,10 @@ Resume it and post all the tabs, or add them to the queue while it stays paused?
         <source>%1 changed while this was open: look at it again before trying again.</source>
         <translation>%1 在此窗口打开期间已更改：请重新查看后再重试。</translation>
     </message>
+    <message>
+        <source>Managed by a newer ngPost: read only here</source>
+        <translation>由更新版本的 ngPost 管理：此处只读</translation>
+    </message>
 </context>
 <context>
     <name>NgPost</name>
@@ -5107,6 +5111,14 @@ Your active configuration file is:
         <source>%1 is not posted now, the post being sent keeps its place: %2</source>
         <translation>%1 现在不发送，正在发送的帖子保留其位置：%2</translation>
     </message>
+    <message>
+        <source>%1 is reserved by post %2, managed by a newer ngPost</source>
+        <translation>%1 已被贴 %2 保留，该贴由更新版本的 ngPost 管理</translation>
+    </message>
+    <message>
+        <source>Could not export post %1: %2</source>
+        <translation>无法导出贴 %1：%2</translation>
+    </message>
 </context>
 <context>
     <name>NntpCheckCon</name>
@@ -7508,6 +7520,14 @@ Set PAR2_SOURCE = custom and fix PAR2_PATH in the configuration (PAR2 Settings i
         <source>The temporary files of %1 could not all be found again in the history; some may be left in its work folder (%2).</source>
         <translation>无法在历史记录中找回 %1 的全部临时文件；部分文件可能留在其工作文件夹中（%2）。</translation>
     </message>
+    <message>
+        <source>Not deleting %1: the history could not tell whether a newer ngPost still needs it (%2)</source>
+        <translation>不删除 %1：历史记录无法确定更新版本的 ngPost 是否仍需要它（%2）</translation>
+    </message>
+    <message>
+        <source>Not deleting %1: post %2, managed by a newer ngPost, still needs it</source>
+        <translation>不删除 %1：由更新版本的 ngPost 管理的贴 %2 仍需要它</translation>
+    </message>
 </context>
 <context>
     <name>PostingWidget</name>
@@ -8042,6 +8062,10 @@ Some Usenet indexes ask for one.</source>
     <message>
         <source>nothing remains to send: finalization only</source>
         <translation>没有剩余内容需要发送：仅需完成</translation>
+    </message>
+    <message>
+        <source>managed by a newer ngPost: update ngPost to resume it</source>
+        <translation>由更新版本的 ngPost 管理：请更新 ngPost 以继续</translation>
     </message>
 </context>
 <context>

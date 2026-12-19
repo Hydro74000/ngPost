@@ -230,6 +230,15 @@ Result resolveOutputPath(QString const &outputPattern,
                          QStringList const &protectedPaths,
                          QString const &outputBaseDir);
 
+//! The file renderToFile() writes for \a data: \a outputPattern expanded,
+//! made absolute from \a outputBaseDir (else the current folder) and
+//! cleaned. False, with the reason in \a error, when none can be told.
+bool destinationPath(QString const &outputPattern,
+                     PostInfoData const &data,
+                     QString const &outputBaseDir,
+                     QString *outPath,
+                     QString *error);
+
 //! Whether \a body holds one of the secrets of \a data, raw or escaped as
 //! \a escape writes it: its file must then be readable by its owner only.
 bool bodyHoldsSecret(QString const &body, PostInfoData const &data, Escape escape);

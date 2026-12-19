@@ -268,6 +268,9 @@ bool PostHistoryStore::_migrateToV6(QSqlDatabase &db, QString *error)
     };
     static const Column columns[] = {
         { "posts", "owner_id", "ALTER TABLE posts ADD COLUMN owner_id TEXT" },
+        // Set by a newer ngPost on a post that depends on what an older one
+        // does not know; never written here (docs/history-schema-evolution.md).
+        { "posts", "min_schema", "ALTER TABLE posts ADD COLUMN min_schema INTEGER" },
         { "post_info", "current_run_id", "ALTER TABLE post_info ADD COLUMN current_run_id TEXT" },
         { "post_info",
           "transfer_manifest_complete",
@@ -340,10 +343,14 @@ bool PostHistoryStore::_migrateToV6(QSqlDatabase &db, QString *error)
     _widenToolStates(db);
     _widenArtifactRoles(db);
     _widenPathRoles(db);
-    return run(db,
-               QStringLiteral("CREATE INDEX IF NOT EXISTS idx_posts_owner ON posts(owner_id)"),
-               {},
-               error);
+    // min_schema: the few posts a newer ngPost left, found without a scan by
+    // the guards every row change runs.
+    for (const char *index :
+         { "CREATE INDEX IF NOT EXISTS idx_posts_owner ON posts(owner_id)",
+           "CREATE INDEX IF NOT EXISTS idx_posts_min_schema ON posts(min_schema)" })
+        if (!run(db, QLatin1String(index), {}, error))
+            return false;
+    return true;
 }
 
 //! Lot C5.5 adds 'exited' to the tool states. A database written by an
@@ -413,22 +420,6 @@ void PostHistoryStore::_widenCheck(QSqlDatabase &db,
             run(db, QStringLiteral("PRAGMA schema_version=%1").arg(next), {}, &ignored);
         run(db, QStringLiteral("PRAGMA writable_schema=OFF"), {}, &ignored);
     }
-}
-
-bool PostHistoryStore::_refuseFutureSchema(QSqlDatabase &db, QString *error)
-{
-    QSqlQuery q(db);
-    if (!q.exec(QStringLiteral("SELECT value FROM schema_meta WHERE key='version'")))
-        return true; // no schema_meta yet: a new or very old database
-    if (!q.next() || q.value(0).toInt() <= kSchemaVersion)
-        return true;
-    if (error)
-        *error = QStringLiteral(
-                     "this history database was written by a newer ngPost (schema v%1, this "
-                     "version understands v%2); update ngPost rather than risking your history")
-                     .arg(q.value(0).toInt())
-                     .arg(kSchemaVersion);
-    return false;
 }
 
 // --- transactions --------------------------------------------------------------------------
@@ -1847,11 +1838,17 @@ bool PostHistoryStore::_writeQueueIntent(QSqlDatabase &db,
     if (!transaction.setIntent)
         return true;
     const PostNowIntent &intent = *transaction.setIntent;
+    // What INSERT OR REPLACE did, spelled out: its implicit delete fires no
+    // trigger, and the guards must see an intent of a newer ngPost go.
+    if (!run(db,
+             QStringLiteral("DELETE FROM post_queue_intents WHERE intent_id=? OR queue_id=?"),
+             { intent.intentId, intent.queueId },
+             error))
+        return false;
     return run(db,
-               QStringLiteral(
-                   "INSERT OR REPLACE INTO post_queue_intents(intent_id, queue_id, target_post_id,"
-                   "target_recipe_revision, active_run_id, state, created_at) "
-                   "VALUES(?, ?, ?, ?, ?, ?, ?)"),
+               QStringLiteral("INSERT INTO post_queue_intents(intent_id, queue_id, target_post_id,"
+                              "target_recipe_revision, active_run_id, state, created_at) "
+                              "VALUES(?, ?, ?, ?, ?, ?, ?)"),
                { intent.intentId,
                  intent.queueId,
                  intent.targetPostId,
@@ -2181,7 +2178,9 @@ bool PostHistoryStore::normalizeInterruptedPosts(const QStringList &liveOwners, 
     if (!initialize(error))
         return false;
     QSqlDatabase db = _database(error);
-    const QString posts = orphanFilter(liveOwners, QStringLiteral("p.owner_id"));
+    // Nor what a newer ngPost left: its queue is its own to settle.
+    const QString posts = orphanFilter(liveOwners, QStringLiteral("p.owner_id"))
+        + QStringLiteral(" AND NOT ") + foreignPostSql(QStringLiteral("p"));
     const QVariantList owners = asValues(liveOwners);
     const QString files =
         QStringLiteral("SELECT f.id FROM post_files f JOIN posts p ON p.id = f.post_id WHERE ")
@@ -2236,8 +2235,9 @@ bool PostHistoryStore::cleanupInvalidResumePosts(const QStringList &liveOwners, 
                    " WHERE (status IN ('posting','resumable') OR resume_state='resumable')"
                    " AND NOT EXISTS (SELECT 1 FROM post_files WHERE post_id=posts.id)"
                    " AND NOT EXISTS (SELECT 1 FROM post_queue WHERE post_id=posts.id)"
-                   " AND id IN (SELECT p.id FROM posts p WHERE %1)")
-                   .arg(orphanFilter(liveOwners, QStringLiteral("p.owner_id"))),
+                   " AND id IN (SELECT p.id FROM posts p WHERE %1 AND NOT %2)")
+                   .arg(orphanFilter(liveOwners, QStringLiteral("p.owner_id")),
+                        foreignPostSql(QStringLiteral("p"))),
                asValues(liveOwners),
                error);
 }
@@ -2254,9 +2254,11 @@ bool PostHistoryStore::normalizeAcquiredPosts(bool ownToo, QString *error)
     return _immediateTransaction([&](QSqlDatabase &db, QString *err, bool *) {
         // Out of any queue, and nobody's or this session's: the owner is read
         // in this very transaction, a post claimed meanwhile is never touched.
-        const QString acquired = QStringLiteral(
-            "SELECT p.id FROM posts p WHERE NOT EXISTS (SELECT 1 FROM post_queue q WHERE "
-            "q.post_id=p.id) AND (p.owner_id IS NULL OR (? <> '' AND p.owner_id=?))");
+        const QString acquired =
+            QStringLiteral(
+                "SELECT p.id FROM posts p WHERE NOT EXISTS (SELECT 1 FROM post_queue q WHERE "
+                "q.post_id=p.id) AND (p.owner_id IS NULL OR (? <> '' AND p.owner_id=?)) AND NOT ")
+            + foreignPostSql(QStringLiteral("p"));
         const QString own = ownToo ? _ownerId : QString();
         const QVariantList owners{ own, own };
         const QString files =
@@ -2468,24 +2470,26 @@ int PostHistoryStore::claimOrphanPosts(const QString &fromOwnerId,
         int rows = 0;
         if (!run(db,
                  QStringLiteral("UPDATE posts SET owner_id=? WHERE owner_id=? AND NOT EXISTS "
-                                "(SELECT 1 FROM post_queue q WHERE q.post_id=posts.id) AND %1")
-                     .arg(needsRecovery()),
+                                "(SELECT 1 FROM post_queue q WHERE q.post_id=posts.id) AND %1 "
+                                "AND NOT %2")
+                     .arg(needsRecovery(), foreignPostSql(QStringLiteral("posts"))),
                  { toOwnerId, fromOwnerId },
                  err,
                  &rows))
             return false;
         // The rest is nobody's, and lets its places go with its owner, as the
-        // end of its local work would have (a crash after F3, say).
+        // end of its local work would have (a crash after F3, say). What a
+        // newer ngPost left stays as it is, its places with it.
+        const QString rest = QStringLiteral("owner_id=? AND NOT EXISTS (SELECT 1 FROM post_queue "
+                                            "q WHERE q.post_id=posts.id) AND NOT ")
+            + foreignPostSql(QStringLiteral("posts"));
         const auto released = _stringsIn(db,
-                                         QStringLiteral("SELECT id FROM posts WHERE owner_id=? "
-                                                        "AND NOT EXISTS (SELECT 1 FROM post_queue "
-                                                        "q WHERE q.post_id=posts.id)"),
+                                         QStringLiteral("SELECT id FROM posts WHERE ") + rest,
                                          { fromOwnerId },
                                          err);
         if (!released
             || !run(db,
-                    QStringLiteral("UPDATE posts SET owner_id=NULL WHERE owner_id=? AND NOT "
-                                   "EXISTS (SELECT 1 FROM post_queue q WHERE q.post_id=posts.id)"),
+                    QStringLiteral("UPDATE posts SET owner_id=NULL WHERE ") + rest,
                     { fromOwnerId },
                     err))
             return false;
@@ -2513,8 +2517,8 @@ int PostHistoryStore::claimOwnerlessPosts(const QString &toOwnerId, QString *err
         if (!run(db,
                  QStringLiteral("UPDATE posts SET owner_id=? WHERE owner_id IS NULL AND NOT "
                                 "EXISTS (SELECT 1 FROM post_queue q WHERE q.post_id=posts.id) "
-                                "AND %1")
-                     .arg(needsRecovery()),
+                                "AND %1 AND NOT %2")
+                     .arg(needsRecovery(), foreignPostSql(QStringLiteral("posts"))),
                  { toOwnerId },
                  err,
                  &rows))
@@ -2534,8 +2538,8 @@ std::optional<QList<qint64>> PostHistoryStore::postsToRecover(QString *error)
     }
     const auto ids = _strings(QStringLiteral("SELECT id FROM posts WHERE owner_id=? AND (EXISTS "
                                              "(SELECT 1 FROM post_queue q WHERE "
-                                             "q.post_id=posts.id) OR %1) ORDER BY id")
-                                  .arg(needsRecovery()),
+                                             "q.post_id=posts.id) OR %1) AND NOT %2 ORDER BY id")
+                                  .arg(needsRecovery(), foreignPostSql(QStringLiteral("posts"))),
                               { _ownerId },
                               error);
     if (!ids)
@@ -2726,8 +2730,12 @@ std::optional<QString> PostHistoryStore::queueFirstEnqueued(const QString &queue
 
 std::optional<QStringList> PostHistoryStore::queuesOwnedBy(const QString &ownerId, QString *error)
 {
+    // A queue holding a post of a newer ngPost is left to it, whole: every
+    // entry of it counts as that ngPost's (foreignPostSql).
     return _strings(QStringLiteral("SELECT DISTINCT q.queue_id FROM post_queue q JOIN posts p ON "
-                                   "p.id=q.post_id WHERE p.owner_id=? ORDER BY q.queue_id"),
+                                   "p.id=q.post_id WHERE p.owner_id=? AND NOT %1 ORDER BY "
+                                   "q.queue_id")
+                        .arg(foreignPostSql(QStringLiteral("p"))),
                     { ownerId },
                     error);
 }

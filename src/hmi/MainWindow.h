@@ -518,6 +518,8 @@ private:
     //! any leaves them to the user: _fitHistoryColumns() then stands aside.
     void _restoreHistoryColumns();
     void _saveHistoryColumns();
+    //! What a post a newer ngPost left is, said where it is shown.
+    static QString _newerPostNote();
     void _showHistoryDetails(const PostHistoryStore::PostDetails &details);
     bool _startResumePost(qint64 postId, bool askConfirmation = true);
 

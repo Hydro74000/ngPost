@@ -59,6 +59,7 @@ class PostCmdRunner;
 class PostingJobExecutor;
 class ServiceQueueStore;
 struct JobExecutionContext;
+struct PostInfoData;
 namespace queue
 {
 class OwnerLock;
@@ -1561,6 +1562,9 @@ private:
     bool _handleHistoryCommand(QCommandLineParser &parser, bool *startEventLoop = nullptr);
     void _printHistory(bool jsonOutput = false);
     void _printHistoryShow(qint64 postId, bool includePassword);
+    bool _newerHistoryAllows(qint64 postId, const QString &outPath, QString *error);
+    bool _placeFreeOfNewer(const QString &path, QString *error);
+    bool _exportPlaceFree(const QString &outPath, const PostInfoData &data, QString *error);
     bool _regenerateNzbFromHistory(qint64 postId, const QString &outPath, bool includePassword);
     void _printResumeList(bool jsonOutput);
     void _printResumeCheck(qint64 postId);

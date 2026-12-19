@@ -669,6 +669,7 @@ private:
     NntpArticle *_readNextArticleIntoBufferPtr(const QString &threadName, char **bufferPtr);
 
     void _delOriginalFiles();
+    bool _neededByNewerPost(const QString &path, bool folder);
     //! _delOriginalFiles() once every article is confirmed, a refusal otherwise.
     void _delOriginalFilesOfCompletePost();
 

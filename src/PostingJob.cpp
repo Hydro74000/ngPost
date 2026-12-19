@@ -2384,6 +2384,29 @@ QSet<QString> PostingJob::_unrestoredOriginals(QMap<QString, QString> const &sti
     return paths;
 }
 
+//! A source a post of a newer ngPost still holds (posts.min_schema): not
+//! deleted, whichever engine posted it; nor when the history this post is
+//! recorded in cannot tell. A post the history does not record goes on as
+//! it always did.
+bool PostingJob::_neededByNewerPost(const QString &path, bool folder)
+{
+    // Asked even when this post has no record: its sources are no less held.
+    PostHistoryService *history = _ngPost->historyService();
+    if (!history)
+        return false;
+    QString err;
+    const std::optional<qint64> held = history->placeHeldByNewer(path, folder, true, &err);
+    if (!held)
+        _error(tr("Not deleting %1: the history could not tell whether a newer ngPost still "
+                  "needs it (%2)")
+                   .arg(path, err));
+    else if (*held)
+        _error(tr("Not deleting %1: post %2, managed by a newer ngPost, still needs it")
+                   .arg(path)
+                   .arg(*held));
+    return !held || *held;
+}
+
 void PostingJob::_delOriginalFiles()
 {
     QSet<QString> const unrestored = _unrestoredOriginals(_obfuscatedFileNames);
@@ -2395,6 +2418,8 @@ void PostingJob::_delOriginalFiles()
                        .arg(path));
             continue;
         }
+        if (_neededByNewerPost(path, fi.isDir()))
+            continue;
         _log(tr("Deleting posted %1: %2").arg(fi.isDir() ? tr("folder") : tr("file")).arg(path));
         if (fi.isDir()) {
             QDir dir(path);

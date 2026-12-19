@@ -125,6 +125,8 @@ public:
         bool passwordStored = false;
         bool resumable = false;
         QString resumeReason;
+        //! Marked by a newer ngPost (posts.min_schema): shown, never changed here.
+        bool foreign = false;
     };
 
     struct FileSummary
@@ -453,7 +455,23 @@ public:
     //! Bump when the schema changes, and add the matching step in
     //! _migrateSchema(). v1: initial. v2: post_info/post_meta. v3: the frozen
     //! article-size boundary required for a byte-identical resume.
+    //! Before any bump, read docs/history-schema-evolution.md: from v6 on, an
+    //! older ngPost keeps working on a newer history that follows it.
     static constexpr int kSchemaVersion = 6;
+
+    // --- forward compatibility, implemented in PostHistoryStoreCompat.cpp ---
+    //! SQL condition on the posts row @p alias: a newer ngPost marked it as
+    //! depending on what this version does not know (posts.min_schema).
+    static QString foreignPostSql(const QString &alias);
+    //! Whether post @p postId is such a post; nullopt on a failure.
+    std::optional<bool> isForeignPost(qint64 postId, QString *error = nullptr);
+    //! False, with a "foreign_post:" @p error, for such a post (or a failure).
+    bool refuseForeignPost(qint64 postId, QString *error);
+    //! Makes connection @p db refuse any change to such a post: TEMP triggers,
+    //! this connection's own. False when they could not all be made.
+    static bool installForeignGuards(QSqlDatabase &db, QString *error);
+    //! Whether @p db has the column the guards read (a schema at v6 at least).
+    static bool hasForeignMarker(QSqlDatabase &db);
 
     // --- queue manager (plan_queue.md §5), implemented in PostHistoryStoreQueue.cpp ---
     //! Identity of the process that owns what it admits (posts.owner_id).
@@ -724,6 +742,13 @@ public:
     //! Every live reference of @p postId released, once its work is over.
     bool releasePaths(qint64 postId, QString *error = nullptr);
     QList<PathRef> livePathRefs(qint64 postId, QString *error = nullptr);
+    //! The post a newer ngPost left (foreignPostSql) whose live place @p path
+    //! would overlap, written (or, @p destructive, deleted; a folder when
+    //! @p tree): 0 if none, nullopt on a failure.
+    std::optional<qint64> placeHeldByNewer(const QString &path,
+                                           bool tree,
+                                           bool destructive,
+                                           QString *error = nullptr);
     //! Whether two references cannot be live together.
     static bool pathRefsConflict(const PathRef &a, const PathRef &b);
     //! What a post published at @p path under @p role (nzb, metadata,
@@ -934,7 +959,24 @@ private:
     static QString _now();
     static void _setQueryError(QString *error, const QSqlQuery &q);
     bool _migrateToV6(QSqlDatabase &db, QString *error);
-    bool _refuseFutureSchema(QSqlDatabase &db, QString *error);
+
+    // Forward compatibility (PostHistoryStoreCompat.cpp).
+    //! schema_meta as found: the version that wrote the history last, and the
+    //! oldest one still allowed to write it (compat; absent, the version).
+    struct SchemaStamp
+    {
+        bool hasVersion = false;
+        int version = 0;
+        int compat = 0;
+    };
+    static bool _readSchemaStamp(QSqlDatabase &db, SchemaStamp *stamp, QString *error);
+    //! False, with the "newer ngPost" @p error, when this version may not write it.
+    static bool _refuseFutureSchema(const SchemaStamp &stamp, QString *error);
+    //! A newer history this version may write: every table, column and index
+    //! a v6 history has must be there, nothing is created or changed.
+    bool _checkCurrentShape(QSqlDatabase &db, QString *error);
+    static const QStringList &_baseStatements();
+    bool _createAndMigrate(QSqlDatabase &db, QString *error);
 
     bool _applyQueueTransaction(QSqlDatabase &db,
                                 const queue::QueueTransaction &transaction,

@@ -137,6 +137,7 @@ SOURCES += \
         $$PWD/history/PostHistoryStoreQueue.cpp \
         $$PWD/history/PostHistoryStorePreparation.cpp \
         $$PWD/history/PostHistoryStorePaths.cpp \
+        $$PWD/history/PostHistoryStoreCompat.cpp \
         $$PWD/tools/PreparationWorkspace.cpp \
         $$PWD/tools/ExternalToolProcess.cpp \
         $$PWD/tools/ToolSupervisor.cpp \
