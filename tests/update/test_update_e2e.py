@@ -94,7 +94,7 @@ class NativeUpdateTests(unittest.TestCase):
         return run_phase(INSTALLER, 'prepare', self.work, '--tag', 'v99.0',
                          '--asset', archive.name, '--install', self.install)
 
-    def commit(self, cancel=False):
+    def commit(self, cancel=False, after_exit=None):
         generation = (self.install / 'generation').read_text()
         with subprocess.Popen([str(executable(self.install)), '--hold'], cwd=self.install) as old:
             try:
@@ -110,7 +110,10 @@ class NativeUpdateTests(unittest.TestCase):
                             (self.work / 'cancelled').touch()
                         (self.install / 'exit').touch()
                         old.wait(timeout=10)  # Reap before the POSIX kill(pid, 0) check.
-                        output = installer.communicate(timeout=30)
+                        if after_exit:
+                            after_exit(installer)
+                        # The swap may wait 20 s, the check of the new executable 30 s.
+                        output = installer.communicate(timeout=90)
                         return installer.returncode, output
                     finally:
                         if installer.poll() is None:
@@ -137,6 +140,28 @@ class NativeUpdateTests(unittest.TestCase):
         self.work = self.root / 'second transaction'
         self.assertEqual(self.prepare().returncode, 0)
         self.assertEqual(self.commit()[0], 0)
+
+    @unittest.skipUnless(os.name == 'nt', 'only Windows refuses to rename a folder with an open file')
+    def test_a_file_held_a_moment_after_exit_does_not_abort_the_swap(self):
+        # As an antivirus scanning the executable that just exited: a file of
+        # the installation stays open past the old application's exit.
+        self.assertEqual(self.prepare().returncode, 0)
+        held = (self.install / 'generation').open('rb')
+        self.addCleanup(held.close)
+
+        def refused_then_released(installer):
+            # Released only once the installer says the swap was refused: it
+            # then waits, the old installation untouched, until it is closed.
+            told = installer.stderr.readline()
+            self.assertIn(b'to be released', told, 'the swap never waited for the file')
+            self.assertIsNone(installer.poll(), 'the swap gave up on a file held a moment')
+            self.assertFalse((self.work / 'previous').exists(), 'renamed with a file open')
+            held.close()
+
+        code, output = self.commit(after_exit=refused_then_released)
+        self.assertEqual(code, 0, output)
+        self.assertEqual((self.install / 'generation').read_text(), 'new')
+        self.assertTrue((self.work / 'previous').is_dir())
 
     def test_cancel_keeps_old_installation(self):
         self.assertEqual(self.prepare().returncode, 0)

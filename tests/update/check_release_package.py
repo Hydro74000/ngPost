@@ -83,7 +83,8 @@ def check_package(archive, tag, previous_installer=None):
                             raise AssertionError('replaced before the old application exited')
                         old.terminate()
                         old.wait(timeout=15)
-                        installer.wait(timeout=60)
+                        # The swap may wait 20 s, a check and a rollback 40 s more.
+                        installer.wait(timeout=120)
                         if installer.returncode:
                             raise AssertionError((work / 'commit.log').read_text())
                     finally:

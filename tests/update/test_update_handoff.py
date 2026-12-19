@@ -40,7 +40,7 @@ class HandoffTests(unittest.TestCase):
             transactions = list(root.glob('.ngpost-update-*'))
             self.assertEqual(len(transactions), 1)
             work = transactions[0]
-            for _ in range(600):
+            for _ in range(1800):  # the swap may wait 20 s, the new executable's check 30 s
                 if (work / 'error.txt').exists() or ((work / 'complete').exists()
                                                    and (install / 'restarted').exists()):
                     break
