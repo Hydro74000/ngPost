@@ -30,7 +30,7 @@ def wait_file(path, process, timeout=30):
     while not path.exists():
         if process.poll() is not None:
             error = path.parent / 'error.txt'
-            detail = error.read_text() if error.exists() else 'no error journal'
+            detail = error.read_text(encoding='utf-8') if error.exists() else 'no error journal'
             raise AssertionError(f'process exited {process.returncode} before {path.name}: {detail}')
         if time.monotonic() > end:
             raise AssertionError(f'timed out waiting for {path}')
@@ -150,10 +150,9 @@ class NativeUpdateTests(unittest.TestCase):
         self.addCleanup(held.close)
 
         def refused_then_released(installer):
-            # Released only once the installer says the swap was refused: it
+            # Released only once the installer notes the swap was refused: it
             # then waits, the old installation untouched, until it is closed.
-            told = installer.stderr.readline()
-            self.assertIn(b'to be released', told, 'the swap never waited for the file')
+            wait_file(self.work / 'waiting', installer)
             self.assertIsNone(installer.poll(), 'the swap gave up on a file held a moment')
             self.assertFalse((self.work / 'previous').exists(), 'renamed with a file open')
             held.close()
