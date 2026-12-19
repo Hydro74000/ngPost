@@ -57,8 +57,9 @@ void cleanSet(PostHistoryStore &store, qint64 postId, const QString &setId, Outc
 }
 
 //! The sets of @p postId whose tool is not proven stopped, whatever settle could
-//! read of them ("exited", no identity): -1 when the history cannot say.
-int unprovenTools(PostHistoryStore &store, qint64 postId, QString *error)
+//! read of them (no identity): -1 when the history cannot say. "exited" (macOS)
+//! goes to @p exited: ended on its own, nothing more will ever be known of it.
+int unprovenTools(PostHistoryStore &store, qint64 postId, int *exited, QString *error)
 {
     QString err;
     const QStringList sets = store.artifactSetIds(postId, &err);
@@ -68,7 +69,9 @@ int unprovenTools(PostHistoryStore &store, qint64 postId, QString *error)
                                        : std::optional<PostHistoryStore::ArtifactSetRecord>();
         if (!set)
             break;
-        if (!PostHistoryStore::toolStopProven(*set))
+        if (set->toolState == QLatin1String("exited"))
+            ++*exited;
+        else if (!PostHistoryStore::toolStopProven(*set))
             ++unproven;
     }
     if (!err.isEmpty()) {
@@ -89,9 +92,13 @@ bool settle(PostHistoryStore &store, qint64 postId, Outcome &out)
         out.blocked << QStringLiteral("tool_running");
     if (proofs.unrecorded)
         out.blocked << QStringLiteral("store_failed");
-    const int unproven = error.isEmpty() ? unprovenTools(store, postId, &error) : -1;
+    int exited = 0;
+    const int unproven = error.isEmpty() ? unprovenTools(store, postId, &exited, &error) : -1;
     if (unproven > proofs.running + proofs.unrecorded)
         out.blocked << QStringLiteral("tool_unproven");
+    // Nothing to wait for, and never cleaned (no proof): kept, its post with it.
+    if (exited > 0)
+        out.kept << QStringLiteral("tool_exited");
     if (!error.isEmpty()) {
         out.error = error;
         return false;

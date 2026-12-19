@@ -793,6 +793,8 @@ private slots:
         // First the history cannot be read at its activation: a technical
         // pause, its set kept for the next attempt (lot C5.8).
         qputenv("NGPOST_TEST_ARTIFACTS_UNREADABLE", "1");
+        // Never left set for the tests that follow, whatever fails here.
+        const auto readable = qScopeGuard([] { qunsetenv("NGPOST_TEST_ARTIFACTS_UNREADABLE"); });
         QVERIFY(queue->setHeld({ id }, false, queue->view()).ok());
         QTRY_VERIFY_WITH_TIMEOUT(env.ngPost->queueSchedulerForTest()->isTechnicallyPaused(), 10000);
         QTRY_VERIFY_WITH_TIMEOUT(queue->find(id) && queue->find(id)->lifecycle == Lifecycle::Queued,
@@ -2812,9 +2814,12 @@ private slots:
         const QString par2Named = env.root + QStringLiteral("/par2");
         QVERIFY(QFile::link(exe, rarNamed) && QFile::link(exe, par2Named));
 #endif
+        // Its folder here too, in the sandbox: where no stop is proven (macOS)
+        // it stays after the post, and never in the system's temporary folder.
         QVERIFY2(env.reboot(&error,
-                            QStringLiteral("QUEUE_RESTORE = auto\nRAR_PATH = %1\nPAR2_PATH = %2\n")
-                                .arg(rarNamed, par2Named)),
+                            QStringLiteral("QUEUE_RESTORE = auto\nRAR_PATH = %1\nPAR2_PATH = %2\n"
+                                           "TMP_DIR = %3\n")
+                                .arg(rarNamed, par2Named, env.root + QStringLiteral("/tmp"))),
                  qPrintable(error));
         env.ngPost->restorePersistedQueueForTest(false);
         QTRY_VERIFY_WITH_TIMEOUT(!env.ngPost->postQueue()->find(id), 30000);

@@ -3010,13 +3010,21 @@ private slots:
     void aToolNothingProvesStoppedKeepsItsPostToRecover_data()
     {
         QTest::addColumn<QString>("toolState");
-        QTest::newRow("exited, as where no stop is proven") << QStringLiteral("exited");
-        QTest::newRow("running, its supervision never recorded") << QStringLiteral("running");
+        QTest::addColumn<QString>("blocked");
+        QTest::addColumn<QString>("kept");
+        // Ended on its own where no stop is proven (macOS): nothing to wait for,
+        // nothing ever cleaned, the post kept with its files.
+        QTest::newRow("exited, as where no stop is proven")
+            << QStringLiteral("exited") << QString() << QStringLiteral("tool_exited");
+        QTest::newRow("running, its supervision never recorded")
+            << QStringLiteral("running") << QStringLiteral("tool_unproven") << QString();
     }
 
     void aToolNothingProvesStoppedKeepsItsPostToRecover()
     {
         QFETCH(QString, toolState);
+        QFETCH(QString, blocked);
+        QFETCH(QString, kept);
         Env env;
         QString error;
         QVERIFY2(env.start(&error), qPrintable(error));
@@ -3031,11 +3039,14 @@ private slots:
         PostHistoryStore store(env.dbPath(), false);
         store.setOwnerId(QStringLiteral("owner-test"));
         const auto out = preparationrecovery::recover(store, id);
-        QVERIFY2(out.blocked.contains(QStringLiteral("tool_unproven")),
-                 qPrintable(out.blocked.join(QLatin1Char(','))));
-        QVERIFY(!out.done());
+        if (blocked.isEmpty())
+            QVERIFY2(out.blocked.isEmpty(), qPrintable(out.blocked.join(QLatin1Char(','))));
+        else
+            QVERIFY2(out.blocked.contains(blocked), qPrintable(out.blocked.join(QLatin1Char(','))));
+        QCOMPARE(out.kept.contains(QStringLiteral("tool_exited")), !kept.isEmpty());
+        QCOMPARE(out.done(), blocked.isEmpty());
         QCOMPARE(out.setsCleaned, 0);
-        QVERIFY(!out.released);
+        QVERIFY(!out.released); // its files stay this session's
     }
 
     void aResumeNeedsOnlyTheFilesItStillPosts()
@@ -4100,7 +4111,9 @@ private slots:
                 slowest = std::max(slowest, waited.elapsed());
                 QTest::qWait(400);
             }
-            QVERIFY2(slowest < 1500, qPrintable(QString::number(slowest)));
+            // Well under the 5 s a try waiting the usual busy timeout would hold
+            // it; the macOS runners take up to about 1.6 s.
+            QVERIFY2(slowest < 2500, qPrintable(QString::number(slowest)));
             QCOMPARE(finished.size(), 0);
             QVERIFY(lock.exec(QStringLiteral("ROLLBACK")));
         }
