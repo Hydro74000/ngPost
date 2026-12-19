@@ -220,12 +220,13 @@ def exchange(left, right):
         raise OSError(ctypes.get_errno(), 'atomic directory exchange failed')
 
 
-def rename(source, target, patience):
+def rename(source, target, patience, waiting=None):
     # Windows refuses to rename a folder while a file in it is still open: an
     # antivirus scanning the executable that just exited, or the system still
-    # releasing it, holds it for a moment. Only that refusal is retried.
+    # releasing it, holds it for a moment. Only that refusal is retried. The
+    # first one is noted in the journal folder, never on an inherited stderr
+    # that may be closed or full.
     deadline = time.monotonic() + patience
-    told = False
     while True:
         try:
             os.rename(source, target)
@@ -233,9 +234,12 @@ def rename(source, target, patience):
         except PermissionError:
             if time.monotonic() >= deadline:
                 raise
-            if not told:
-                print(f'waiting for {source} to be released', file=sys.stderr, flush=True)
-                told = True
+            if waiting is not None:
+                try:
+                    waiting.write_text(str(source), encoding='utf-8', errors='backslashreplace')
+                except (OSError, ValueError):
+                    pass
+                waiting = None
             time.sleep(0.25)
 
 
@@ -249,7 +253,7 @@ def restore(install, backup, failure):
 def replace(candidate, install, backup):
     if os.name == 'nt':
         # The old installation stays in place while this waits: nothing to undo.
-        rename(install, backup, 20)
+        rename(install, backup, 20, backup.parent / 'waiting')
         try:
             os.rename(candidate, install)
         except BaseException as failure:
@@ -341,6 +345,7 @@ if __name__ == '__main__':
             os.chdir(args.work)
             commit(args.work, args.pid)
     except Exception as error:
-        (args.work / 'error.txt').write_text(str(error))
+        # Any path a message names, whatever the system's code page.
+        (args.work / 'error.txt').write_text(str(error), encoding='utf-8', errors='backslashreplace')
         print(str(error), file=sys.stderr)
         sys.exit(1)

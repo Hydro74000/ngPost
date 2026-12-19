@@ -46,7 +46,8 @@ class HandoffTests(unittest.TestCase):
                     break
                 time.sleep(0.05)
             self.assertFalse((work / 'cancelled').exists(), 'teardown must preserve successful handoff')
-            error = (work / 'error.txt').read_text() if (work / 'error.txt').exists() else 'installer timed out'
+            error = ((work / 'error.txt').read_text(encoding='utf-8') if (work / 'error.txt').exists()
+                     else 'installer timed out')
             self.assertTrue((work / 'complete').exists(), error)
             self.assertTrue((install / 'restarted').exists())
             self.assertEqual((install / 'generation').read_text(), 'new')
