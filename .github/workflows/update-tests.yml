@@ -24,8 +24,7 @@ jobs:
             arch: linux_gcc_64
           - os: windows-latest
             arch: win64_msvc2022_64
-          - os: macos-15
-            arch: clang_64
+          # macOS: in macos.yml, with the other macOS checks.
     runs-on: ${{ matrix.os }}
     env:
       QT_QPA_PLATFORM: offscreen
