@@ -793,7 +793,47 @@ private slots:
         // First the history cannot be read at its activation: a technical
         // pause, its set kept for the next attempt (lot C5.8).
         qputenv("NGPOST_TEST_ARTIFACTS_UNREADABLE", "1");
+        const auto diag = [&](const char *when) { // TEMPORARY macOS diagnostic
+            const queue::QueueEntry *e = queue->find(id);
+            const queue::QueueEntry *head = queue->headEntry();
+            const queue::QueueEntry *active = queue->activeEntry();
+            qWarning().noquote()
+                << "DIAG" << when << "entry:" << (e ? "yes" : "no")
+                << (e ? queue::lifecycleName(e->lifecycle) : QString())
+                << "slot" << (e ? int(e->slot) : -1) << "held" << (e && e->held)
+                << "blocked" << (e ? e->blocked.code : QString())
+                << "manifest" << (e && e->transferManifestEngaged)
+                << "set" << (e ? e->artifacts.id : QString()) << "ready" << (e && e->isReady())
+                << "eligible" << (e && e->isEligible()) << "runId" << (e ? e->runId : QString())
+                << "| queuePaused" << queue->isPaused() << "head" << (head ? head->postId : -1)
+                << "active" << (active ? active->postId : -1) << "| techPause"
+                << env.ngPost->queueSchedulerForTest()->isTechnicallyPaused()
+                << env.ngPost->queueSchedulerForTest()->technicalPauseReason();
+            qWarning().noquote()
+                << "DIAG" << when << "sets:"
+                << env.scalar(QStringLiteral(
+                                  "SELECT group_concat(artifact_set_id||':'||state||':'||"
+                                  "COALESCE(tool_state,'')||':'||COALESCE(supervision,''),' ; ') "
+                                  "FROM post_artifact_sets"))
+                       .toString()
+                << "| post:"
+                << env.scalar(QStringLiteral("SELECT status||':'||COALESCE(owner_id,'') FROM posts"))
+                       .toString()
+                << "| moves:"
+                << env.scalar(QStringLiteral("SELECT group_concat(state,',') FROM post_source_moves"))
+                       .toString();
+        };
+        diag("before-unhold");
         QVERIFY(queue->setHeld({ id }, false, queue->view()).ok());
+        for (int waited = 0; waited < 10000
+             && !env.ngPost->queueSchedulerForTest()->isTechnicallyPaused();
+             waited += 500) {
+            if (waited == 0 || waited == 2000 || waited == 9500)
+                diag(waited == 0 ? "unhold+0" : waited == 2000 ? "unhold+2s" : "unhold+9.5s");
+            QTest::qWait(500);
+        }
+        if (!env.ngPost->queueSchedulerForTest()->isTechnicallyPaused())
+            qunsetenv("NGPOST_TEST_ARTIFACTS_UNREADABLE"); // TEMPORARY: no cascade
         QTRY_VERIFY_WITH_TIMEOUT(env.ngPost->queueSchedulerForTest()->isTechnicallyPaused(), 10000);
         QTRY_VERIFY_WITH_TIMEOUT(queue->find(id) && queue->find(id)->lifecycle == Lifecycle::Queued,
                                  10000);

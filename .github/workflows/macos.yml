@@ -1,41 +1,18 @@
-name: macOS
+name: macOS diag (temporary)
 
-# Every macOS check in one job: the app, then the unit, integration, GUI and
-# update tests on that same build. GitHub runs at most 5 macOS jobs at a time
-# per account, and when its arm64 pool is short it cancels the jobs it cannot
-# place: five jobs per push, ten on devel, were cancelled by whole pushes.
-#
-# On devel and master, "Build and Release" calls this workflow itself, so a
-# push there does not start it a second time.
+# TEMPORARY branch tmp-macos-diag: never merged. Runs only the macOS unit
+# tests that fail, one process each, with a diagnostic printout.
 on:
   push:
-    branches-ignore:
-      - devel
-      - master
-  pull_request:
-  workflow_dispatch:
-  workflow_call:
-    inputs:
-      updates_only:
-        description: "Run only the GUI and update tests, as Build and Release does when it validates updates."
-        required: false
-        default: false
-        type: boolean
-
-# A newer push supersedes this run: finishing it only delays the result that
-# matters and holds a runner. Release publishing keeps its own group and is
-# deliberately never cancelled.
-concurrency:
-  group: macos-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+    branches:
+      - tmp-macos-diag
 
 permissions:
   contents: read
 
 jobs:
-  macos:
-    name: macOS app and tests
-    # Qt 6.8.2/qmake links AGL; the macOS 26 SDK no longer ships it.
+  diag:
+    name: macOS queue tests diagnostic
     runs-on: macos-15
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -66,126 +43,39 @@ jobs:
             lrelease "$ts" -qm "resources/lang/$(basename "$ts" .ts).qm"
           done
 
-      # In the source tree, where the test projects look for it (their
-      # RESOURCES and the locateNgPostBinary fallback).
-      - name: Build ngPost
-        id: app
+      - name: Build the two test binaries
         run: |
-          cd src
-          qmake ngPost.pro CONFIG+=release CONFIG+=ngpost_werror
-          make -j"$(sysctl -n hw.ncpu)"
+          for t in tst_NgPostQueue tst_PostingJobExecutor; do
+            (cd "tests/unit/$t" && qmake "$t.pro" CONFIG+=release CONFIG+=ngpost_werror \
+              && make -j"$(sysctl -n hw.ncpu)")
+          done
 
-      # The dialogs under test probe a PAR2 tool, and the macOS path is the one
-      # with its own hazards: a universal par2, an ad-hoc signature without
-      # which arm64 refuses to execute at all. tst_Par2Settings creates par2
-      # files with the real tools, damages a block and repairs it. Only the unit
-      # and GUI tests get them on PATH: the integration tests expect automatic
-      # discovery to find no engine.
       - name: Fetch the pinned PAR2 tools
-        id: par2
         run: ./.github/scripts/fetch-par2-tools.sh "$RUNNER_TEMP/par2-tools"
 
-      - name: Upload binary
-        if: ${{ !cancelled() && steps.app.outcome == 'success' }}
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        with:
-          name: ngPost-macos
-          path: src/ngPost.app/Contents/MacOS/ngPost
-
-      # From here on, each suite runs whatever became of the one before it: a
-      # failure in one must not hide the results of the others. Only the unit
-      # and GUI tests need the PAR2 tools.
-      - name: Build unit tests
-        id: unit_build
-        if: ${{ !cancelled() && steps.par2.outcome == 'success' && !inputs.updates_only }}
-        run: |
-          cd tests/unit
-          qmake unit.pro CONFIG+=release CONFIG+=ngpost_werror
-          make -j"$(sysctl -n hw.ncpu)"
-
-      - name: Run unit tests
-        if: ${{ !cancelled() && steps.unit_build.outcome == 'success' }}
+      - name: Run the failing tests one process each
         env:
-          NGPOST_BIN: ${{ github.workspace }}/src/ngPost.app/Contents/MacOS/ngPost
           QT_QPA_PLATFORM: offscreen
         run: |
           export PATH="$RUNNER_TEMP/par2-tools:$PATH"
-          bash .github/scripts/run-qt-tests.sh tests/unit "unit"
+          cd tests/unit/tst_NgPostQueue
+          for f in aResumeOfAPreparedSetChecksItsFilesAgain \
+                   aConfiguredPar2WrapperRunsWithItsEngineArguments \
+                   aPreparedPostTakenOutLeavesNothingBehind \
+                   aRestoredPostPreparesWithItsOwnToolsHere; do
+            echo "::group::$f"
+            ./tst_NgPostQueue "$f" 2>&1 | grep -v "QCommandLineParser: option not defined" || true
+            echo "::endgroup::"
+          done
+          cd ../tst_PostingJobExecutor
+          for _ in 1 2 3 4 5; do
+            ./tst_PostingJobExecutor aRetriedFlushNeverHoldsTheHistoryWorker 2>&1 | grep -E "FAIL|PASS.*aRetried|Totals|slowest" || true
+          done
 
-      - name: Build integration tests
-        id: integration_build
-        if: ${{ !cancelled() && steps.app.outcome == 'success' && !inputs.updates_only }}
-        run: |
-          cd tests/integration
-          qmake integration.pro CONFIG+=release CONFIG+=ngpost_werror
-          make -j"$(sysctl -n hw.ncpu)"
-
-      - name: Run integration tests
-        if: ${{ !cancelled() && steps.integration_build.outcome == 'success' }}
+      - name: Run tst_NgPostQueue whole
         env:
-          NGPOST_BIN: ${{ github.workspace }}/src/ngPost.app/Contents/MacOS/ngPost
           QT_QPA_PLATFORM: offscreen
-        run: |
-          bash .github/scripts/run-qt-tests.sh tests/integration "integration"
-
-      - name: Build GUI tests
-        id: gui_build
-        if: ${{ !cancelled() && steps.par2.outcome == 'success' }}
-        run: |
-          cd tests/gui
-          qmake gui.pro CONFIG+=release CONFIG+=ngpost_werror
-          make -j"$(sysctl -n hw.ncpu)"
-
-      - name: Run GUI tests under offscreen QPA
-        if: ${{ !cancelled() && steps.gui_build.outcome == 'success' }}
-        env:
-          QT_QPA_PLATFORM: "offscreen:configfile=.github/offscreen-config.json"
-          NGPOST_BIN: ${{ github.workspace }}/src/ngPost.app/Contents/MacOS/ngPost
         run: |
           export PATH="$RUNNER_TEMP/par2-tools:$PATH"
-          bash .github/scripts/run-qt-tests.sh tests/gui "GUI"
-
-      - name: Build update tests
-        id: update_build
-        if: ${{ !cancelled() && steps.app.outcome == 'success' }}
-        run: |
-          c++ -std=c++17 tests/update/update_fixture.cpp -o "$RUNNER_TEMP/update-fixture"
-          cd tests/unit/tst_UpdateChecker
-          qmake tst_UpdateChecker.pro CONFIG+=release CONFIG+=ngpost_werror
-          make -j2
-
-      - name: Run update tests sequentially
-        if: ${{ !cancelled() && steps.update_build.outcome == 'success' }}
-        env:
-          QT_QPA_PLATFORM: offscreen
-          NGPOST_UPDATE_FIXTURE: ${{ runner.temp }}/update-fixture
-          NGPOST_UPDATE_CLIENT: ${{ github.workspace }}/tests/unit/tst_UpdateChecker/tst_UpdateChecker
-        run: |
-          bash .github/scripts/run-qt-tests.sh tests/unit/tst_UpdateChecker update
-          python tests/update/test_update_e2e.py -v
-          python tests/update/test_update_handoff.py -v
-
-      - name: Upload test logs on failure
-        if: failure()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        with:
-          name: test-logs-macos
-          path: |
-            tests/unit/**/*.log
-            tests/unit/**/*.stdout.log
-            tests/unit/**/Testing/**/*.xml
-            tests/integration/**/*.log
-            tests/integration/**/*.stdout.log
-            tests/integration/**/Testing/**/*.xml
-            tests/gui/**/*.log
-            tests/gui/**/*.stdout.log
-            tests/gui/**/Testing/**/*.xml
-          if-no-files-found: ignore
-
-      - name: Upload update test logs
-        if: ${{ always() && steps.update_build.outcome == 'success' }}
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        with:
-          name: update-tests-macOS
-          path: tests/unit/tst_UpdateChecker/*.log
-          if-no-files-found: ignore
+          cd tests/unit/tst_NgPostQueue
+          ./tst_NgPostQueue 2>&1 | grep -E "^(FAIL|  +(Loc|Actual|Expected)|QWARN.*DIAG|Totals)" || true
