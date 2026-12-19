@@ -458,58 +458,6 @@ private slots:
                  1);
     }
 
-    void aRemovedPostStaysItsSessionsWhileNothingProvesItsToolStopped_data()
-    {
-        QTest::addColumn<QString>("capability");
-        QTest::addColumn<QString>("toolState");
-        QTest::addColumn<bool>("released");
-        // macOS: ended on its own, never a proof (review 70.1).
-        QTest::newRow("exited") << QStringLiteral("unavailable") << QStringLiteral("exited")
-                                << false;
-        QTest::newRow("unproven") << QStringLiteral("linux_subreaper") << QStringLiteral("unproven")
-                                  << false;
-        QTest::newRow("stopped_verified")
-            << QStringLiteral("linux_subreaper") << QStringLiteral("stopped_verified") << true;
-    }
-
-    //! Taken out of the queue with archives keepRar keeps, a post is nobody's
-    //! once its tool is proven stopped; until then its files stay its session's.
-    void aRemovedPostStaysItsSessionsWhileNothingProvesItsToolStopped()
-    {
-        QFETCH(QString, capability);
-        QFETCH(QString, toolState);
-        QFETCH(bool, released);
-        Fixture f;
-        QString error;
-        const qint64 post = f.add(QStringLiteral("p"), true);
-        const QString run = f.queue->find(post)->runId;
-        const QString set = QStringLiteral("set-p");
-        QVERIFY2(f.store->createArtifactSet(
-                     { set, post, run, 1, 0, QStringLiteral("/r"), QStringLiteral("/r/p"), {} },
-                     &error),
-                 qPrintable(error));
-        QVERIFY2(f.store->recordToolSupervision(post,
-                                                run,
-                                                set,
-                                                capability,
-                                                QStringLiteral("starting"),
-                                                {},
-                                                &error),
-                 qPrintable(error));
-        for (const QString &state : { QStringLiteral("running"), toolState })
-            QVERIFY2(f.store->recordToolSupervision(post, run, set, {}, state, {}, &error),
-                     qPrintable(error));
-        // Kept by keepRar: no cleanup is due, its tool alone decides.
-        f.scalar(QStringLiteral("UPDATE post_artifact_sets SET retained=1, retention_known=1 WHERE "
-                                "artifact_set_id=?"),
-                 { set });
-        QVERIFY(f.queue->remove({ post }, RemovePolicy::Default, f.queue->view()).ok());
-        QCOMPARE(f.scalar(QStringLiteral("SELECT COUNT(*) FROM post_queue")).toInt(), 0);
-        QCOMPARE(f.scalar(QStringLiteral("SELECT owner_id IS NULL FROM posts WHERE id=?"), { post })
-                     .toBool(),
-                 released);
-    }
-
     void removingANeverStartedPostCancelsIt()
     {
         Fixture f;

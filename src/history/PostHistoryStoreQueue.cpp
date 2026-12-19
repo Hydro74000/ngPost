@@ -1565,12 +1565,14 @@ bool PostHistoryStore::_retireQueueEntry(QSqlDatabase &db,
                    error))
         // Out of the queue, a post belongs to no session any more, unless its
         // sources are not back in place yet, or files of it are still to go:
-        // this session cleans them, or the next start (review 66d.5). Nor while
-        // a set's tool is not proven stopped: its files stay this session's,
-        // never cleaned where only "exited" is known (macOS, review 70.1).
+        // this session cleans them, or the next start (review 66d.5).
         && run(db,
-               QStringLiteral("UPDATE posts SET owner_id=NULL WHERE id=? AND NOT %1")
-                   .arg(needsRecovery()),
+               QStringLiteral("UPDATE posts SET owner_id=NULL WHERE id=? AND NOT EXISTS (SELECT 1 "
+                              "FROM post_source_moves WHERE post_id=posts.id AND state IN "
+                              "('planned','moved','blocked')) AND NOT EXISTS (SELECT 1 FROM "
+                              "post_artifact_sets s JOIN posts p ON p.id=s.post_id WHERE "
+                              "s.post_id=posts.id AND %1)")
+                   .arg(cleanableSet()),
                { postId },
                error)
         && run(db,

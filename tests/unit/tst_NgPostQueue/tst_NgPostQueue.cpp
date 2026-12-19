@@ -2157,11 +2157,6 @@ private slots:
         const QString setDir = QFileInfo(env.root + QStringLiteral("/tmp")).canonicalFilePath()
             + QStringLiteral("/ngpost-%1-g1").arg(id);
         QVERIFY(QFileInfo::exists(setDir));
-        // Its owner, read before it leaves: on a platform that cannot clean,
-        // the same one stays (review 71.3).
-        const QString owner =
-            env.scalar(QStringLiteral("SELECT owner_id FROM posts WHERE id=%1").arg(id)).toString();
-        QVERIFY(!owner.isEmpty());
         QVERIFY(queue->remove({ id }, RemovePolicy::Default, queue->view()).ok());
         const auto ownerless = [&env, id] {
             return env
@@ -2170,13 +2165,17 @@ private slots:
         };
         if (!ExternalToolProcess::provesStops()) {
             // Where no stop of its tool can be proven (macOS), nothing of it is
-            // deleted: the post stays this session's, to be taken up again
-            // (review 70.1).
+            // deleted (review 70.1). Out of the queue the post is nobody's, but
+            // what its tool may still read stays reserved (lot C5.9e).
+            QTRY_VERIFY_WITH_TIMEOUT(ownerless(), 10000);
             QTest::qWait(500);
             QVERIFY(QFileInfo::exists(setDir));
-            QCOMPARE(env.scalar(QStringLiteral("SELECT owner_id FROM posts WHERE id=%1").arg(id))
-                         .toString(),
-                     owner);
+            QVERIFY(
+                env.scalar(QStringLiteral("SELECT COUNT(*) FROM post_path_refs WHERE "
+                                          "post_id=%1 AND role='source' AND released_at IS NULL")
+                               .arg(id))
+                    .toInt()
+                > 0);
             env.ngPost->pause();
             return;
         }
