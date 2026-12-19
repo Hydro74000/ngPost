@@ -353,9 +353,11 @@ void PostingWidget::_armResubmission(const PostingJob *job)
     if (!_resubmittable)
         return;
     if (stopped) {
+        // Archives of a set whose tool nothing proves stopped ("exited",
+        // macOS) are never deleted from here: it may still use them.
         _stoppedAttempt = { job->historyPostId(),
                             QFileInfo(job->nzbFilePath()).absoluteFilePath(),
-                            job->archiveFolder() };
+                            job->preparedSetStopProven() ? job->archiveFolder() : QString() };
         // Ready to post again, not done: no OK/KO mark for what was cut short.
         _hmi->clearJobTab(this);
     }

@@ -4584,9 +4584,11 @@ void PostingJob::_cleanCompressDir()
     if (!_compressDir || _moveRecordFailed)
         return;
     // A queue runtime deletes only its own set, proven by its marker (lot
-    // C5.8); keepRar retains it. Without its workspace, nothing at all.
+    // C5.8); keepRar retains it. Without its workspace, nothing at all. Nor a
+    // set it took over whose tool the history does not hold proven stopped
+    // ("exited", macOS): no tool of its own proves anything of that one.
     if (_queueRuntime) {
-        if (!_toolStopProven()) {
+        if (!_toolStopProven() || !preparedSetStopProven()) {
             noticeArtifactsKept();
             return;
         }

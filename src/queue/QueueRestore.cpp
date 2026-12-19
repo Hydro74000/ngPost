@@ -18,10 +18,14 @@ bool cut(const RestoreFacts &facts)
             || facts.runState == QLatin1String("settling"));
 }
 
-bool toolProven(const RestoreFacts &facts)
+//! Nothing of its tool to wait for. "exited" (macOS) ended on its own and
+//! nothing more will ever be known of it: what it wrote is posted again, as
+//! its first activation posted it, never deleted nor renamed back.
+bool toolSettled(const RestoreFacts &facts)
 {
     return facts.setId.isEmpty() || facts.setToolState == QLatin1String("idle")
-        || facts.setToolState == QLatin1String("stopped_verified");
+        || facts.setToolState == QLatin1String("stopped_verified")
+        || facts.setToolState == QLatin1String("exited");
 }
 
 RestoreDecision blocked(const QString &code, const RestoreFacts &facts)
@@ -68,7 +72,7 @@ RestoreDecision decideRestore(const QueueEntry &entry,
     // Its sources and its tools first: nothing else while they are not settled.
     if (!checks.recoveryBlock.isEmpty())
         return blocked(checks.recoveryBlock, facts);
-    if (!checks.recoveryDone || facts.unsettledMoves || !toolProven(facts))
+    if (!checks.recoveryDone || facts.unsettledMoves || !toolSettled(facts))
         return step(RestoreStep::Recover);
     // Already over: it leaves, nothing replayed.
     if (facts.finalization == QLatin1String("complete")

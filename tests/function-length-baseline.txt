@@ -586,7 +586,7 @@
 30	src/PostingJob.cpp	PostingJob::_canGenPar2( bool checkTemporaryPath) const
 15	src/PostingJob.cpp	PostingJob::_checkTmpFolder() const
 31	src/PostingJob.cpp	PostingJob::_chooseTmpPath( bool par2Only)
-31	src/PostingJob.cpp	PostingJob::_cleanCompressDir()
+33	src/PostingJob.cpp	PostingJob::_cleanCompressDir()
 9	src/PostingJob.cpp	PostingJob::_cleanExtProc()
 12	src/PostingJob.cpp	PostingJob::_closeNzb()
 7	src/PostingJob.cpp	PostingJob::_closeNzbStream()
@@ -1729,7 +1729,7 @@
 9	src/hmi/PostingWidget.cpp	PostingWidget::_activatePosting()
 21	src/hmi/PostingWidget.cpp	PostingWidget::_applyRecipeLock()
 6	src/hmi/PostingWidget.cpp	PostingWidget::_archivePassword() const
-24	src/hmi/PostingWidget.cpp	PostingWidget::_armResubmission( const PostingJob * job)
+26	src/hmi/PostingWidget.cpp	PostingWidget::_armResubmission( const PostingJob * job)
 23	src/hmi/PostingWidget.cpp	PostingWidget::_attachResumeJob( PostingJob * job , const QFileInfoList & files , bool hasStarted)
 13	src/hmi/PostingWidget.cpp	PostingWidget::_buildFilesList( QFileInfoList & files , bool & hasFolder)
 32	src/hmi/PostingWidget.cpp	PostingWidget::_buildPostInfoRow()
@@ -2501,7 +2501,7 @@
 64	src/queue/QueueRestore.cpp	queue::decideRestore( const QueueEntry & entry , const RestoreFacts & facts , const RestoreChecks & checks)
 10	src/queue/QueueRestore.cpp	queue::isRestoreBlock( const QString & code)
 7	src/queue/QueueRestore.cpp	queue::step( RestoreStep s , bool interrupt = false)
-5	src/queue/QueueRestore.cpp	queue::toolProven( const RestoreFacts & facts)
+6	src/queue/QueueRestore.cpp	queue::toolSettled( const RestoreFacts & facts)
 13	src/queue/QueueRestore.cpp	queue::withoutSecret( const QueueEntry & entry , const RestoreFacts & facts)
 1	src/queue/QueueRestore.h	queue::RestoreFacts::operator !=( const RestoreFacts & o) const
 11	src/queue/QueueRestore.h	queue::RestoreFacts::operator ==( const RestoreFacts & o) const
@@ -2618,8 +2618,8 @@
 1	src/tools/ExternalToolResolver.h	externaltool::Resolved::available() const
 39	src/tools/PreparationRecovery.cpp	preparationrecovery::cleanSet( PostHistoryStore & store , qint64 postId , const QString & setId , Outcome & out)
 33	src/tools/PreparationRecovery.cpp	preparationrecovery::recover( PostHistoryStore & store , qint64 postId)
-32	src/tools/PreparationRecovery.cpp	preparationrecovery::settle( PostHistoryStore & store , qint64 postId , Outcome & out)
-19	src/tools/PreparationRecovery.cpp	preparationrecovery::unprovenTools( PostHistoryStore & store , qint64 postId , QString * error)
+36	src/tools/PreparationRecovery.cpp	preparationrecovery::settle( PostHistoryStore & store , qint64 postId , Outcome & out)
+21	src/tools/PreparationRecovery.cpp	preparationrecovery::unprovenTools( PostHistoryStore & store , qint64 postId , int * exited , QString * error)
 1	src/tools/PreparationRecovery.h	preparationrecovery::Outcome::done() const
 27	src/tools/PreparationWorkspace.cpp	PreparationWorkspace::containsStrictly( const QString & path) const
 34	src/tools/PreparationWorkspace.cpp	PreparationWorkspace::create( const QString & setId , NativeFileIdentity * marker , QString * error) const
