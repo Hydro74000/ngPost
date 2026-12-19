@@ -101,6 +101,7 @@
 #include "queue/OwnerLock.h"
 #include "queue/PostQueue.h"
 #include "PostingJob.h"
+#include "tools/ExternalToolProcess.h"
 #include "PostingJobExecution.h"
 #include "PostingJobExecutor.h"
 #include "PostingJobOptions.h"
@@ -10499,11 +10500,13 @@ void TestMainWindow::stop_then_post_all_restarts_stopped_tabs()
     }
     QVERIFY(ngPost.historyService()->flush(&error));
     QCOMPARE(ngPost.historyService()->listPosts({}, &error).size(), 2);
+    QStringList stoppedSets;
     if (compressed) { // kept for a resume until the tab posts again
         // The queue engine prepares in one folder per set (lot C5.8).
-        if (qEnvironmentVariable("NGPOST_QUEUE_ENGINE") == QLatin1String("1"))
-            QVERIFY(!QDir(root).entryList({ QStringLiteral("ngpost-*-g*") }, QDir::Dirs).isEmpty());
-        else
+        if (qEnvironmentVariable("NGPOST_QUEUE_ENGINE") == QLatin1String("1")) {
+            stoppedSets = QDir(root).entryList({ QStringLiteral("ngpost-*-g*") }, QDir::Dirs);
+            QVERIFY(!stoppedSets.isEmpty());
+        } else
             QVERIFY(QFileInfo::exists(root + "/restart-1"));
     }
     QVERIFY(QFileInfo::exists(posts.first()->findChild<QLineEdit *>("nzbFileEdit")->text()));
@@ -10538,6 +10541,11 @@ void TestMainWindow::stop_then_post_all_restarts_stopped_tabs()
         "the stopped post's archives blocked the new compression");
     for (const auto &source : sources)
         QVERIFY(source.first().exists());
+    // Replaced by the new posts, unless nothing proves their tool stopped
+    // (macOS): those stay where it may still use them.
+    for (const QString &set : stoppedSets)
+        QCOMPARE(QFileInfo::exists(root + "/" + set + "/archives"),
+                 !ExternalToolProcess::provesStops());
 }
 
 void TestMainWindow::queue_engine_posts_a_par2_only_tab()

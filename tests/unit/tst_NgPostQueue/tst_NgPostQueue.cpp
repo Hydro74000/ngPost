@@ -793,6 +793,8 @@ private slots:
         // First the history cannot be read at its activation: a technical
         // pause, its set kept for the next attempt (lot C5.8).
         qputenv("NGPOST_TEST_ARTIFACTS_UNREADABLE", "1");
+        // Never left set for the tests that follow, whatever fails here.
+        const auto readable = qScopeGuard([] { qunsetenv("NGPOST_TEST_ARTIFACTS_UNREADABLE"); });
         QVERIFY(queue->setHeld({ id }, false, queue->view()).ok());
         QTRY_VERIFY_WITH_TIMEOUT(env.ngPost->queueSchedulerForTest()->isTechnicallyPaused(), 10000);
         QTRY_VERIFY_WITH_TIMEOUT(queue->find(id) && queue->find(id)->lifecycle == Lifecycle::Queued,
@@ -2155,11 +2157,6 @@ private slots:
         const QString setDir = QFileInfo(env.root + QStringLiteral("/tmp")).canonicalFilePath()
             + QStringLiteral("/ngpost-%1-g1").arg(id);
         QVERIFY(QFileInfo::exists(setDir));
-        // Its owner, read before it leaves: on a platform that cannot clean,
-        // the same one stays (review 71.3).
-        const QString owner =
-            env.scalar(QStringLiteral("SELECT owner_id FROM posts WHERE id=%1").arg(id)).toString();
-        QVERIFY(!owner.isEmpty());
         QVERIFY(queue->remove({ id }, RemovePolicy::Default, queue->view()).ok());
         const auto ownerless = [&env, id] {
             return env
@@ -2168,13 +2165,19 @@ private slots:
         };
         if (!ExternalToolProcess::provesStops()) {
             // Where no stop of its tool can be proven (macOS), nothing of it is
-            // deleted: the post stays this session's, to be taken up again
-            // (review 70.1).
+            // deleted (review 70.1). Out of the queue the post is nobody's, but
+            // what its tool may still read stays reserved (lot C5.9e).
+            QTRY_VERIFY_WITH_TIMEOUT(ownerless(), 10000);
             QTest::qWait(500);
-            QVERIFY(QFileInfo::exists(setDir));
-            QCOMPARE(env.scalar(QStringLiteral("SELECT owner_id FROM posts WHERE id=%1").arg(id))
-                         .toString(),
-                     owner);
+            QVERIFY(!QDir(setDir + QStringLiteral("/archives"))
+                         .entryList({ QStringLiteral("*.rar") }, QDir::Files)
+                         .isEmpty());
+            QVERIFY(
+                env.scalar(QStringLiteral("SELECT COUNT(*) FROM post_path_refs WHERE "
+                                          "post_id=%1 AND role='source' AND released_at IS NULL")
+                               .arg(id))
+                    .toInt()
+                > 0);
             env.ngPost->pause();
             return;
         }
@@ -2812,9 +2815,12 @@ private slots:
         const QString par2Named = env.root + QStringLiteral("/par2");
         QVERIFY(QFile::link(exe, rarNamed) && QFile::link(exe, par2Named));
 #endif
+        // Its folder here too, in the sandbox: where no stop is proven (macOS)
+        // it stays after the post, and never in the system's temporary folder.
         QVERIFY2(env.reboot(&error,
-                            QStringLiteral("QUEUE_RESTORE = auto\nRAR_PATH = %1\nPAR2_PATH = %2\n")
-                                .arg(rarNamed, par2Named)),
+                            QStringLiteral("QUEUE_RESTORE = auto\nRAR_PATH = %1\nPAR2_PATH = %2\n"
+                                           "TMP_DIR = %3\n")
+                                .arg(rarNamed, par2Named, env.root + QStringLiteral("/tmp"))),
                  qPrintable(error));
         env.ngPost->restorePersistedQueueForTest(false);
         QTRY_VERIFY_WITH_TIMEOUT(!env.ngPost->postQueue()->find(id), 30000);

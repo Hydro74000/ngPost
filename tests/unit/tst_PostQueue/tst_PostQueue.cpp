@@ -800,6 +800,32 @@ private slots:
               "",
               false,
               false },
+            { "a stop that could not be proven waits",
+              [](QueueEntry &, RestoreFacts &f, RestoreChecks &c) {
+            f.setId = QStringLiteral("s");
+            f.setState = QStringLiteral("verified");
+            f.setToolState = QStringLiteral("unproven");
+            c.setIntact = true;
+        },
+              RestoreStep::Recover,
+              "",
+              false,
+              false },
+            // macOS: nothing more will ever be known of a tool that ended on its
+            // own; its set is posted again, as its first activation posted it.
+            { "a tool that only exited is no wait",
+              [](QueueEntry &e, RestoreFacts &f, RestoreChecks &c) {
+            e.held = true;
+            f.setId = QStringLiteral("s");
+            f.setState = QStringLiteral("verified");
+            f.setToolState = QStringLiteral("exited");
+            f.runState = QStringLiteral("preparing");
+            c.setIntact = true;
+        },
+              RestoreStep::Prepared,
+              "",
+              false,
+              false },
             { "finished leaves",
               [](QueueEntry &, RestoreFacts &f, RestoreChecks &) {
             f.finalization = QStringLiteral("complete");
@@ -895,6 +921,18 @@ private slots:
             { "resume of a cut transfer",
               [&whole](QueueEntry &, RestoreFacts &f, RestoreChecks &) {
             whole(f, 1);
+            f.runState = QStringLiteral("posting");
+        },
+              RestoreStep::Resume,
+              "",
+              true,
+              false },
+            { "resume of a set whose tool only exited",
+              [&whole](QueueEntry &, RestoreFacts &f, RestoreChecks &) {
+            whole(f, 1);
+            f.setId = QStringLiteral("s");
+            f.setState = QStringLiteral("verified");
+            f.setToolState = QStringLiteral("exited");
             f.runState = QStringLiteral("posting");
         },
               RestoreStep::Resume,
