@@ -923,6 +923,62 @@ QList<PostHistoryStore::PathRef> PostHistoryStore::livePathRefs(qint64 postId, Q
     return refs;
 }
 
+std::optional<qint64> PostHistoryStore::placeHeldByNewer(const QString &path,
+                                                         bool tree,
+                                                         bool destructive,
+                                                         QString *error)
+{
+    if (!initialize(error))
+        return std::nullopt;
+    QSqlDatabase db = _database(error);
+    QSqlQuery q(db);
+    q.prepare(QStringLiteral("SELECT r.post_id, r.role, r.path_key, r.scope, r.access, "
+                             "r.native_identity_json FROM post_path_refs r JOIN posts p ON "
+                             "p.id=r.post_id WHERE r.released_at IS NULL AND %1 ORDER BY r.id")
+                  .arg(foreignPostSql(QStringLiteral("p"))));
+    if (!q.exec()) {
+        fail(error, q.lastError().text());
+        return std::nullopt;
+    }
+    QList<LiveRef> held;
+    while (q.next()) {
+        LiveRef r;
+        r.postId = q.value(0).toLongLong();
+        r.ref.role = q.value(1).toString();
+        r.ref.key = q.value(2).toString();
+        r.ref.scope = q.value(3).toString();
+        r.ref.access = q.value(4).toString();
+        r.ref.identityJson = q.value(5).toString();
+        held << r;
+    }
+    if (q.lastError().isValid()) {
+        fail(error, q.lastError().text());
+        return std::nullopt;
+    }
+    // A history no newer ngPost left a place in: @p path is never even read.
+    if (held.isEmpty())
+        return 0;
+    // The name itself (what a rename replaces) and where a link there leads
+    // (what QSaveFile or a recursive removal reaches through it).
+    const auto entry = pathkey::of(path, error, pathkey::Last::Entry);
+    const auto target = entry ? pathkey::of(path, error) : std::nullopt;
+    if (!target)
+        return std::nullopt;
+    PathRef wanted;
+    wanted.scope = tree ? QStringLiteral("tree") : QStringLiteral("exact");
+    wanted.access = destructive ? QStringLiteral("destructive") : QStringLiteral("write");
+    if (const auto identity = resourceIdentity(path))
+        wanted.identityJson = identity->toJson();
+    // Below a held place too: writing there would make a folder of it.
+    for (const QString &key : { *entry, *target }) {
+        wanted.key = key;
+        for (const LiveRef &r : std::as_const(held))
+            if (pathRefsConflict(wanted, r.ref) || pathkey::covers(r.ref.key, key))
+                return r.postId;
+    }
+    return 0;
+}
+
 bool PostHistoryStore::stageNzbPublication(qint64 postId,
                                            const QString &path,
                                            const QString &identityJson,

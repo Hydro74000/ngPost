@@ -2508,6 +2508,10 @@ Retomá-la e publicar todos os separadores, ou adicioná-los à fila enquanto co
         <source>%1 changed while this was open: look at it again before trying again.</source>
         <translation>%1 mudou enquanto isto estava aberto: veja-o de novo antes de tentar novamente.</translation>
     </message>
+    <message>
+        <source>Managed by a newer ngPost: read only here</source>
+        <translation>Gerida por uma versão mais recente do ngPost: aqui só de leitura</translation>
+    </message>
 </context>
 <context>
     <name>NgPost</name>
@@ -5106,6 +5110,14 @@ O seu ficheiro de configuração activo é:
         <source>%1 is not posted now, the post being sent keeps its place: %2</source>
         <translation>%1 não é publicado agora, a publicação em envio mantém seu lugar: %2</translation>
     </message>
+    <message>
+        <source>%1 is reserved by post %2, managed by a newer ngPost</source>
+        <translation>%1 está reservado pela publicação %2, gerida por uma versão mais recente do ngPost</translation>
+    </message>
+    <message>
+        <source>Could not export post %1: %2</source>
+        <translation>Não foi possível exportar a publicação %1: %2</translation>
+    </message>
 </context>
 <context>
     <name>NntpCheckCon</name>
@@ -7507,6 +7519,14 @@ Defina PAR2_SOURCE = custom e corrija PAR2_PATH na configuração (Configuraçõ
         <source>The temporary files of %1 could not all be found again in the history; some may be left in its work folder (%2).</source>
         <translation>Nem todos os arquivos temporários de %1 puderam ser encontrados no histórico; alguns podem ficar na pasta de trabalho (%2).</translation>
     </message>
+    <message>
+        <source>Not deleting %1: the history could not tell whether a newer ngPost still needs it (%2)</source>
+        <translation>%1 não é eliminado: o histórico não conseguiu determinar se uma versão mais recente do ngPost ainda precisa dele (%2)</translation>
+    </message>
+    <message>
+        <source>Not deleting %1: post %2, managed by a newer ngPost, still needs it</source>
+        <translation>%1 não é eliminado: a publicação %2, gerida por uma versão mais recente do ngPost, ainda precisa dele</translation>
+    </message>
 </context>
 <context>
     <name>PostingWidget</name>
@@ -8041,6 +8061,10 @@ Alguns índices Usenet pedem um.</translation>
     <message>
         <source>nothing remains to send: finalization only</source>
         <translation>nada mais a enviar: apenas finalização</translation>
+    </message>
+    <message>
+        <source>managed by a newer ngPost: update ngPost to resume it</source>
+        <translation>gerida por uma versão mais recente do ngPost: atualize o ngPost para a retomar</translation>
     </message>
 </context>
 <context>

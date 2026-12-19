@@ -3590,6 +3590,11 @@ void MainWindow::_onHistoryRowSelected(int row)
     });
 }
 
+QString MainWindow::_newerPostNote()
+{
+    return tr("Managed by a newer ngPost: read only here");
+}
+
 void MainWindow::_showHistoryDetails(const PostHistoryStore::PostDetails &details)
 {
     const PostHistoryStore::PostSummary &s = details.post;
@@ -3647,15 +3652,26 @@ void MainWindow::_showHistoryDetails(const PostHistoryStore::PostDetails &detail
         html += QStringLiteral("</table>");
     }
 
+    // Left to the newer ngPost that marked it: shown, nothing done with it here.
+    const bool own = !s.foreign;
+    if (!own)
+        html = QStringLiteral("<p><b>%1</b></p>").arg(_newerPostNote().toHtmlEscaped()) + html;
+
     if (_historyDetailInfo)
         _historyDetailInfo->setText(html);
 
-    if (_histRegenNzbBtn)  _histRegenNzbBtn->setEnabled(true);
-    if (_histExportInfoBtn) _histExportInfoBtn->setEnabled(true);
-    if (_histDeleteBtn)    _histDeleteBtn->setEnabled(true);
-    if (_histCopyPassBtn)  _histCopyPassBtn->setEnabled(s.hasPassword && s.passwordStored);
-    if (_histPurgePassBtn) _histPurgePassBtn->setEnabled(s.hasPassword && s.passwordStored);
-    if (_histOpenNzbBtn)   _histOpenNzbBtn->setEnabled(!details.nzbPath.isEmpty());
+    if (_histRegenNzbBtn)
+        _histRegenNzbBtn->setEnabled(own);
+    if (_histExportInfoBtn)
+        _histExportInfoBtn->setEnabled(own);
+    if (_histDeleteBtn)
+        _histDeleteBtn->setEnabled(own);
+    if (_histCopyPassBtn)
+        _histCopyPassBtn->setEnabled(own && s.hasPassword && s.passwordStored);
+    if (_histPurgePassBtn)
+        _histPurgePassBtn->setEnabled(own && s.hasPassword && s.passwordStored);
+    if (_histOpenNzbBtn)
+        _histOpenNzbBtn->setEnabled(own && !details.nzbPath.isEmpty());
 }
 
 void MainWindow::_onHistoryRegenNzb()

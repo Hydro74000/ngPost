@@ -706,6 +706,25 @@ Result resolveOutputPath(QString const &outputPattern,
     return res;
 }
 
+bool destinationPath(QString const &outputPattern,
+                     PostInfoData const &data,
+                     QString const &outputBaseDir,
+                     QString *outPath,
+                     QString *error)
+{
+    QString rendered;
+    if (!renderedOutputPath(outputPattern, data, &rendered, error))
+        return false;
+    // A relative destination follows the same rule as the model: it is
+    // understood from the configuration, not from wherever the process happens
+    // to have been started, which for the GUI or a service means nothing.
+    QFileInfo outFi(rendered);
+    if (outFi.isRelative() && !outputBaseDir.isEmpty())
+        outFi = QFileInfo(QDir(outputBaseDir).absoluteFilePath(rendered));
+    *outPath = QDir::cleanPath(outFi.absoluteFilePath());
+    return true;
+}
+
 Result renderToFile(QString const &templatePath,
                     QString const &outputPattern,
                     PostInfoData const &data,
@@ -721,17 +740,8 @@ Result renderToFile(QString const &templatePath,
         return res;
     }
 
-    QString outPath;
-    if (!renderedOutputPath(outputPattern, data, &outPath, &res.error))
+    if (!destinationPath(outputPattern, data, outputBaseDir, &res.outPath, &res.error))
         return res;
-
-    // A relative destination follows the same rule as the model: it is
-    // understood from the configuration, not from wherever the process happens
-    // to have been started, which for the GUI or a service means nothing.
-    QFileInfo outFi(outPath);
-    if (outFi.isRelative() && !outputBaseDir.isEmpty())
-        outFi = QFileInfo(QDir(outputBaseDir).absoluteFilePath(outPath));
-    res.outPath = QDir::cleanPath(outFi.absoluteFilePath());
 
     for (QString const &protectedPath : protectedPaths) {
         if (protectedPath.isEmpty())

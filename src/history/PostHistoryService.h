@@ -98,6 +98,14 @@ public:
     //! preparationrecovery::recover() of @p postId on the worker (lot C6.5):
     //! @p released tells it is nobody's again. False when the history failed.
     bool recoverPost(qint64 postId, bool *released, QString *error = nullptr);
+    //! See PostHistoryStore::refuseForeignPost(): false for a post a newer
+    //! ngPost left, or when the history failed.
+    bool refuseForeignPost(qint64 postId, QString *error = nullptr);
+    //! See PostHistoryStore::placeHeldByNewer().
+    std::optional<qint64> placeHeldByNewer(const QString &path,
+                                           bool tree,
+                                           bool destructive,
+                                           QString *error = nullptr);
     //! See PostHistoryStore::manifestIntact() (lot C6.4).
     std::optional<bool> manifestIntact(qint64 postId, QString *error = nullptr);
     //! See PostHistoryStore::restoreFacts() (lot C6.4), read on the worker.

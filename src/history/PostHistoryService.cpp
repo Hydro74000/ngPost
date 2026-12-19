@@ -258,35 +258,35 @@ public:
 
     bool markPostResuming(qint64 postId, QString *error)
     {
-        if (!flushArticleEventsBlocking(error))
+        if (!flushArticleEventsBlocking(error) || !_store.refuseForeignPost(postId, error))
             return false;
         return _store.markPostResuming(postId, error);
     }
 
     bool setPostAbandoned(qint64 postId, QString *error)
     {
-        if (!flushArticleEventsBlocking(error))
+        if (!flushArticleEventsBlocking(error) || !_store.refuseForeignPost(postId, error))
             return false;
         return _store.setPostAbandoned(postId, error);
     }
 
     bool purgeResumeData(qint64 postId, QString *error)
     {
-        if (!flushArticleEventsBlocking(error))
+        if (!flushArticleEventsBlocking(error) || !_store.refuseForeignPost(postId, error))
             return false;
         return _store.purgeResumeData(postId, error);
     }
 
     bool purgePassword(qint64 postId, QString *error)
     {
-        if (!flushArticleEventsBlocking(error))
+        if (!flushArticleEventsBlocking(error) || !_store.refuseForeignPost(postId, error))
             return false;
         return _store.purgePassword(postId, error);
     }
 
     bool deletePost(qint64 postId, QString *error)
     {
-        if (!flushArticleEventsBlocking(error))
+        if (!flushArticleEventsBlocking(error) || !_store.refuseForeignPost(postId, error))
             return false;
         return _store.deletePost(postId, error);
     }
@@ -397,7 +397,7 @@ public:
                        QStringList *warnings,
                        QString *error)
     {
-        if (!flushArticleEventsBlocking(error))
+        if (!flushArticleEventsBlocking(error) || !_store.refuseForeignPost(postId, error))
             return false;
         NzbHistoryRegenerator regenerator(&_store);
         return regenerator.writeNzb(postId, stream, includePassword, warnings, error);
@@ -916,7 +916,7 @@ public:
                              QString *error,
                              const QString &passwordOverride)
     {
-        if (!flushArticleEventsBlocking(error))
+        if (!flushArticleEventsBlocking(error) || !_store.refuseForeignPost(postId, error))
             return false;
         QSaveFile file(outPath);
         if (!file.open(QIODevice::WriteOnly | QIODevice::Text)) {
@@ -1377,11 +1377,43 @@ bool PostHistoryService::runOnStore(const std::function<void(PostHistoryStore &)
     return _invokeBlocking([&work](PostHistoryWorker *worker) { work(worker->store()); });
 }
 
+bool PostHistoryService::refuseForeignPost(qint64 postId, QString *error)
+{
+    QString err = QStringLiteral("history store is not available");
+    bool ok = false;
+    _invokeBlocking([&](PostHistoryWorker *worker) {
+        err.clear();
+        ok = worker->store().refuseForeignPost(postId, &err);
+    });
+    if (error)
+        *error = err;
+    return ok;
+}
+
+std::optional<qint64> PostHistoryService::placeHeldByNewer(const QString &path,
+                                                           bool tree,
+                                                           bool destructive,
+                                                           QString *error)
+{
+    QString err = QStringLiteral("history store is not available");
+    std::optional<qint64> held;
+    _invokeBlocking([&](PostHistoryWorker *worker) {
+        err.clear();
+        held = worker->store().placeHeldByNewer(path, tree, destructive, &err);
+    });
+    if (error)
+        *error = err;
+    return held;
+}
+
 bool PostHistoryService::recoverPost(qint64 postId, bool *released, QString *error)
 {
     QString err;
     *released = false;
     const bool invoked = _invokeBlocking([&](PostHistoryWorker *worker) {
+        // Nothing of a post a newer ngPost left is moved back or cleaned here.
+        if (!worker->store().refuseForeignPost(postId, &err))
+            return;
         const preparationrecovery::Outcome out = preparationrecovery::recover(worker->store(),
                                                                               postId);
         *released = out.released;

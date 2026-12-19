@@ -1104,11 +1104,42 @@ void NgPost::_printHistoryShow(qint64 postId, bool includePassword)
               << file.postedName << " articles=" << file.totalArticles << "\n";
 }
 
+//! A post a newer ngPost left (posts.min_schema) is never regenerated or
+//! exported here, nor is a file written where such a post holds its place.
+bool NgPost::_newerHistoryAllows(qint64 postId, const QString &outPath, QString *error)
+{
+    return _historyService->refuseForeignPost(postId, error)
+        && (outPath.isEmpty() || _placeFreeOfNewer(outPath, error));
+}
+
+//! No post a newer ngPost left holds @p path, the file written there.
+bool NgPost::_placeFreeOfNewer(const QString &path, QString *error)
+{
+    const std::optional<qint64> held = _historyService->placeHeldByNewer(path, false, false, error);
+    if (held && *held && error)
+        *error = tr("%1 is reserved by post %2, managed by a newer ngPost").arg(path).arg(*held);
+    return held && !*held;
+}
+
+//! The same for the file an export of @p data to @p outPath writes, its name
+//! expanded. A pattern naming no file fails in renderToFile(), with why.
+bool NgPost::_exportPlaceFree(const QString &outPath, const PostInfoData &data, QString *error)
+{
+    QString destination;
+    QString unnamed;
+    return !PostInfoTemplate::destinationPath(outPath, data, QString(), &destination, &unnamed)
+        || _placeFreeOfNewer(destination, error);
+}
+
 bool NgPost::_regenerateNzbFromHistory(qint64 postId, const QString &outPath, bool includePassword)
 {
     QStringList warnings;
     QString err;
     bool ok = false;
+    if (!_newerHistoryAllows(postId, outPath, &err)) {
+        _error(tr("Could not regenerate NZB: %1").arg(err), ERROR_CODE::ERR_HISTORY);
+        return false;
+    }
     if (!outPath.isEmpty() && (!_postDbFile.isEmpty() || !_postHistoryFile.isEmpty())) {
 #if defined(Q_OS_WIN) || defined(Q_OS_MACOS)
         constexpr Qt::CaseSensitivity pathCase = Qt::CaseInsensitive;
@@ -1484,6 +1515,10 @@ bool NgPost::_exportPostInfo(qint64 postId,
 
     PostHistoryStore::PostInfoRecord record;
     QString err;
+    if (!_newerHistoryAllows(postId, QString(), &err)) {
+        _error(tr("Could not export post %1: %2").arg(postId).arg(err), ERROR_CODE::ERR_HISTORY);
+        return false;
+    }
     if (!_historyService->loadPostInfoRecord(postId, &record, &err)) {
         _error(tr("Could not load post %1: %2").arg(postId).arg(err), ERROR_CODE::ERR_HISTORY);
         return false;
@@ -1492,6 +1527,10 @@ bool NgPost::_exportPostInfo(qint64 postId,
     PostInfoData data = record.toPostInfoData();
     if (!includePassword)
         data.rarPass.clear();
+    if (!outPath.isEmpty() && !_exportPlaceFree(outPath, data, &err)) {
+        _error(tr("Could not export post %1: %2").arg(postId).arg(err), ERROR_CODE::ERR_HISTORY);
+        return false;
+    }
 
     if (data.partial) {
         _cerr << tr("Warning: post %1 was made before ngPost recorded these facts; "
@@ -1548,7 +1587,8 @@ bool NgPost::exportPostInfoGui(qint64 postId,
 
     PostHistoryStore::PostInfoRecord record;
     QString err;
-    if (!_historyService->loadPostInfoRecord(postId, &record, &err)) {
+    if (!_newerHistoryAllows(postId, QString(), &err)
+        || !_historyService->loadPostInfoRecord(postId, &record, &err)) {
         if (error)
             *error = err;
         return false;
@@ -1557,6 +1597,11 @@ bool NgPost::exportPostInfoGui(qint64 postId,
     PostInfoData data = record.toPostInfoData();
     if (!includePassword)
         data.rarPass.clear();
+    if (!_exportPlaceFree(outPath, data, &err)) {
+        if (error)
+            *error = err;
+        return false;
+    }
     if (incomplete)
         *incomplete = data.partial;
 

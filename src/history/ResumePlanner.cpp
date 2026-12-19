@@ -56,6 +56,11 @@ ResumePlanner::Decision ResumePlanner::check(qint64 postId, QString *error)
         decision.reason = error ? *error : tr("cannot load post");
         return decision;
     }
+    // Left to the newer ngPost that marked it, or queued it with such a post.
+    if (details.post.foreign) {
+        decision.reason = tr("managed by a newer ngPost: update ngPost to resume it");
+        return decision;
+    }
 
     if (details.files.isEmpty()) {
         decision.state = ResumeState::NotResumable;

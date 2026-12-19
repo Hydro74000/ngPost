@@ -118,6 +118,27 @@ void restrictHistoryDbPermissions(const QString &dbPath)
     }
 }
 
+//! synchronous=FULL (see dbFor()), then the mode SQLite reports; nullopt
+//! when it could not be set or read.
+std::optional<int> fullSynchronous(QSqlDatabase &db, QString *error)
+{
+    QSqlQuery pragma(db);
+    if (!pragma.exec(QStringLiteral("PRAGMA synchronous=FULL"))) {
+        setError(error, pragma);
+        return std::nullopt;
+    }
+    if (!pragma.exec(QStringLiteral("PRAGMA synchronous")) || !pragma.next()) {
+        if (error) {
+            const QString sqlError = pragma.lastError().text();
+            *error = sqlError.isEmpty()
+                ? QStringLiteral("SQLite did not return its synchronous mode")
+                : sqlError;
+        }
+        return std::nullopt;
+    }
+    return pragma.value(0).toInt();
+}
+
 QSqlDatabase dbFor(const QString &connectionName, const QString &dbPath, QString *error)
 {
     QSqlDatabase db;
@@ -164,27 +185,15 @@ QSqlDatabase dbFor(const QString &connectionName, const QString &dbPath, QString
         // only record of where a user's file went (plan_queue.md §5.1). The
         // article flush already commits in batches, so the extra fsync is
         // paid per batch, not per article.
-        const bool walEnabled =
-            journalMode.compare(QStringLiteral("wal"), Qt::CaseInsensitive) == 0;
-        const QString synchronousMode = QStringLiteral("FULL");
+        const bool walEnabled = journalMode.compare(QStringLiteral("wal"), Qt::CaseInsensitive)
+            == 0;
         const int expectedSynchronous = 2;
-        if (!pragma.exec(QStringLiteral("PRAGMA synchronous=%1").arg(synchronousMode))) {
-            setError(error, pragma);
+        const std::optional<int> synchronous = fullSynchronous(db, error);
+        if (!synchronous) {
             db.close();
             return db;
         }
-        if (!pragma.exec(QStringLiteral("PRAGMA synchronous")) || !pragma.next()) {
-            if (error) {
-                const QString sqlError = pragma.lastError().text();
-                *error = sqlError.isEmpty()
-                    ? QStringLiteral("SQLite did not return its synchronous mode")
-                    : sqlError;
-            }
-            db.close();
-            return db;
-        }
-        const int effectiveSynchronous = pragma.value(0).toInt();
-        pragma.finish();
+        const int effectiveSynchronous = *synchronous;
 
         restrictHistoryDbPermissions(dbPath);
         // Only a *weaker* setting breaks the durability this code reasons
@@ -219,6 +228,13 @@ QSqlDatabase dbFor(const QString &connectionName, const QString &dbPath, QString
         }
     }
     pragma.exec(QStringLiteral("PRAGMA foreign_keys=ON"));
+    pragma.finish();
+    // Every connection of this version, whichever thread opened it, refuses
+    // to change what a newer ngPost marked (before its migration, the history
+    // has no marker yet: _execSchema() installs them once it has).
+    if (openedNow && PostHistoryStore::hasForeignMarker(db)
+        && !PostHistoryStore::installForeignGuards(db, error))
+        db.close();
     return db;
 }
 
@@ -666,13 +682,42 @@ bool PostHistoryStore::_execSchema(QString *error)
 
     if (!beginSchemaWrite(db, error))
         return false;
-    // A database written by a newer ngPost is refused before any DDL touches it.
-    if (!_refuseFutureSchema(db, error)) {
+    // What wrote the history, read once before any DDL touches it: a newer
+    // ngPost's history is refused unless it says this version may write it,
+    // and then it is checked, never changed (docs/history-schema-evolution.md).
+    SchemaStamp stamp;
+    if (!_readSchemaStamp(db, &stamp, error) || !_refuseFutureSchema(stamp, error)) {
+        db.rollback();
+        return false;
+    }
+    const bool shaped = stamp.hasVersion && stamp.version > kSchemaVersion
+        ? _checkCurrentShape(db, error)
+        : _createAndMigrate(db, error);
+    if (!shaped) {
         db.rollback();
         return false;
     }
 
-    const QStringList statements = {
+    if (!db.commit()) {
+        setError(error, db);
+        db.rollback(); // never a migration left open on this connection
+        return false;
+    }
+    // This connection was opened before the marker column may have existed.
+    if (!installForeignGuards(db, error)) {
+        db.close();
+        return false;
+    }
+    return true;
+}
+
+namespace
+{
+
+//! Posts, their groups, files and articles: the tables of schema v1.
+QStringList postTables()
+{
+    return {
         QStringLiteral("CREATE TABLE IF NOT EXISTS schema_meta ("
                        "key TEXT PRIMARY KEY, value TEXT NOT NULL)"),
         QStringLiteral("CREATE TABLE IF NOT EXISTS posts ("
@@ -745,63 +790,72 @@ bool PostHistoryStore::_execSchema(QString *error)
                        "created_at TEXT NOT NULL,"
                        "finished_at TEXT,"
                        "FOREIGN KEY(file_id) REFERENCES post_files(id) ON DELETE CASCADE)"),
-        QStringLiteral("CREATE INDEX IF NOT EXISTS idx_posts_status ON posts(status)"),
-        QStringLiteral("CREATE INDEX IF NOT EXISTS idx_articles_status ON post_articles(status)"),
-        QStringLiteral("CREATE INDEX IF NOT EXISTS idx_groups_post ON post_groups(post_id)"),
-        QStringLiteral("CREATE INDEX IF NOT EXISTS idx_files_post ON post_files(post_id)"),
-        // Without this index the per-article status UPDATEs (posted/failed/unknown,
-        // keyed on file_id+part) full-scan post_article_attempts, a table that grows
-        // for the whole queue and is never pruned for successful posts. That turns
-        // finalization flushing into O(N^2) work and makes the inter-post stall grow
-        // post after post. (file_id, part) also covers the resume-purge delete.
-        QStringLiteral("CREATE INDEX IF NOT EXISTS idx_attempts_file_part "
-                       "ON post_article_attempts(file_id, part)"),
-        // Facts about a post that the aggregates of `posts` cannot express.
-        // post_size_bytes is NOT a duplicate of posts.size_bytes: the latter
-        // sums everything that was posted, this one is the archive and its
-        // parity only, without the .nfo copied next to the rar volumes.
-        QStringLiteral("CREATE TABLE IF NOT EXISTS post_info ("
-                       "post_id INTEGER PRIMARY KEY,"
-                       "par2_pct INTEGER,"
-                       "post_size_bytes INTEGER,"
-                       "active_seconds INTEGER,"
-                       "article_size_bytes INTEGER,"
-                       "source_path TEXT,"
-                       "original_name TEXT,"
-                       "app_version TEXT,"
-                       "FOREIGN KEY(post_id) REFERENCES posts(id) ON DELETE CASCADE)"),
-        // User metadata. The scope decides whether it may leave the machine:
-        // 'local' stays in the post info file, 'nzb' is also published in the
-        // <head> of the nzb, which circulates.
-        QStringLiteral("CREATE TABLE IF NOT EXISTS post_meta ("
-                       "post_id INTEGER NOT NULL,"
-                       "key TEXT NOT NULL,"
-                       "value TEXT,"
-                       "scope TEXT NOT NULL DEFAULT 'local' CHECK(scope IN ('local','nzb')),"
-                       "PRIMARY KEY(post_id, key),"
-                       "FOREIGN KEY(post_id) REFERENCES posts(id) ON DELETE CASCADE)")
     };
+}
 
-    for (const QString &sql : statements) {
+//! Their indexes, and what v2 added (post_info, post_meta).
+QStringList postIndexesAndFacts()
+{
+    return { QStringLiteral("CREATE INDEX IF NOT EXISTS idx_posts_status ON posts(status)"),
+             QStringLiteral(
+                 "CREATE INDEX IF NOT EXISTS idx_articles_status ON post_articles(status)"),
+             QStringLiteral("CREATE INDEX IF NOT EXISTS idx_groups_post ON post_groups(post_id)"),
+             QStringLiteral("CREATE INDEX IF NOT EXISTS idx_files_post ON post_files(post_id)"),
+             // Without this index the per-article status UPDATEs (posted/failed/unknown,
+             // keyed on file_id+part) full-scan post_article_attempts, a table that grows
+             // for the whole queue and is never pruned for successful posts. That turns
+             // finalization flushing into O(N^2) work and makes the inter-post stall grow
+             // post after post. (file_id, part) also covers the resume-purge delete.
+             QStringLiteral("CREATE INDEX IF NOT EXISTS idx_attempts_file_part "
+                            "ON post_article_attempts(file_id, part)"),
+             // Facts about a post that the aggregates of `posts` cannot express.
+             // post_size_bytes is NOT a duplicate of posts.size_bytes: the latter
+             // sums everything that was posted, this one is the archive and its
+             // parity only, without the .nfo copied next to the rar volumes.
+             QStringLiteral("CREATE TABLE IF NOT EXISTS post_info ("
+                            "post_id INTEGER PRIMARY KEY,"
+                            "par2_pct INTEGER,"
+                            "post_size_bytes INTEGER,"
+                            "active_seconds INTEGER,"
+                            "article_size_bytes INTEGER,"
+                            "source_path TEXT,"
+                            "original_name TEXT,"
+                            "app_version TEXT,"
+                            "FOREIGN KEY(post_id) REFERENCES posts(id) ON DELETE CASCADE)"),
+             // User metadata. The scope decides whether it may leave the machine:
+             // 'local' stays in the post info file, 'nzb' is also published in the
+             // <head> of the nzb, which circulates.
+             QStringLiteral("CREATE TABLE IF NOT EXISTS post_meta ("
+                            "post_id INTEGER NOT NULL,"
+                            "key TEXT NOT NULL,"
+                            "value TEXT,"
+                            "scope TEXT NOT NULL DEFAULT 'local' CHECK(scope IN ('local','nzb')),"
+                            "PRIMARY KEY(post_id, key),"
+                            "FOREIGN KEY(post_id) REFERENCES posts(id) ON DELETE CASCADE)") };
+}
+
+} // namespace
+
+//! The tables of the first schemas, created on a new database; later ones
+//! come with their migration.
+const QStringList &PostHistoryStore::_baseStatements()
+{
+    static const QStringList statements = postTables() + postIndexesAndFacts();
+    return statements;
+}
+
+//! A history this version may migrate: created and brought to kSchemaVersion,
+//! inside the transaction opened by _execSchema().
+bool PostHistoryStore::_createAndMigrate(QSqlDatabase &db, QString *error)
+{
+    for (const QString &sql : _baseStatements()) {
         QSqlQuery q(db);
         if (!q.exec(sql)) {
             setError(error, q);
-            db.rollback();
             return false;
         }
     }
-
-    if (!_migrateSchema(db, error)) {
-        db.rollback();
-        return false;
-    }
-
-    if (!db.commit()) {
-        setError(error, db);
-        db.rollback(); // never a migration left open on this connection
-        return false;
-    }
-    return true;
+    return _migrateSchema(db, error);
 }
 
 //! Reads the stored schema version, refuses a database written by a newer
@@ -971,7 +1025,7 @@ bool PostHistoryStore::_migrateSchema(QSqlDatabase &db, QString *error)
     if (!_migrateToV6(db, error))
         return false;
 
-    if (storedVersion != kSchemaVersion) {
+    if (storedVersion < kSchemaVersion) { // raised, never lowered
         QSqlQuery q(db);
         q.prepare(QStringLiteral("INSERT OR REPLACE INTO schema_meta(key, value) "
                                  "VALUES('version', ?)"));
@@ -2013,6 +2067,7 @@ PostHistoryStore::PostSummary summaryFromQuery(const QSqlQuery &q, bool forceRes
                          valueString(q, "resume_state") == QStringLiteral("resumable");
     s.resumeReason     = valueString(q, "resume_reason");
     s.avgSpeed         = valueString(q, "avg_speed");
+    s.foreign = valueBool(q, "left_to_newer");
     return s;
 }
 
@@ -2062,9 +2117,14 @@ QList<PostHistoryStore::PostSummary> PostHistoryStore::listPosts(const ListFilte
         return out;
     QSqlDatabase db = dbFor(_connectionName(), _dbPath, error);
 
+    // Every derived column before p.*: a column a newer ngPost adds to posts
+    // under one of their names is never read in their place (indexOf takes
+    // the first).
     QString sql = QStringLiteral(
-        "SELECT p.*, COALESCE(group_concat(DISTINCT g.group_name), '') AS groups_text "
-        "FROM posts p LEFT JOIN post_groups g ON g.post_id=p.id WHERE 1=1");
+                      "SELECT COALESCE(group_concat(DISTINCT g.group_name), '') AS groups_text, ")
+        + foreignPostSql(QStringLiteral("p"))
+        + QStringLiteral(" AS left_to_newer, p.* FROM posts p LEFT JOIN post_groups g ON "
+                         "g.post_id=p.id WHERE 1=1");
 
     appendListFilterSql(&sql, f);
 
@@ -2149,20 +2209,25 @@ QList<PostHistoryStore::PostSummary> PostHistoryStore::resumeCandidates(QString 
         return out;
     QSqlDatabase db = dbFor(_connectionName(), _dbPath, error);
     QSqlQuery q(db);
+    // Never what a newer ngPost left (foreignPostSql).
     if (!q.exec(QStringLiteral(
-            "SELECT p.*, COALESCE(group_concat(DISTINCT g.group_name), '') AS groups_text "
-            "FROM posts p LEFT JOIN post_groups g ON g.post_id=p.id "
-            "WHERE (p.resume_state='resumable' OR p.status IN ('partial','resumable','unknown')) "
-            "AND EXISTS (SELECT 1 FROM post_files f WHERE f.post_id=p.id) "
-            "AND (EXISTS (SELECT 1 FROM post_files f WHERE f.post_id=p.id "
-            "  AND (f.total_articles > (SELECT COUNT(*) FROM post_articles a WHERE a.file_id=f.id) "
-            "       OR EXISTS (SELECT 1 FROM post_articles a WHERE a.file_id=f.id "
-            "                  AND a.status!='posted'))) "
-            // Everything posted but never finalized: its NZB still to publish
-            // (lot C6.5).
-            "  OR NOT EXISTS (SELECT 1 FROM post_runs r WHERE r.post_id=p.id "
-            "                 AND r.finalization_state='complete')) "
-            "GROUP BY p.id ORDER BY p.created_at DESC"))) {
+                    "SELECT COALESCE(group_concat(DISTINCT g.group_name), '') AS groups_text, "
+                    "0 AS left_to_newer, p.* "
+                    "FROM posts p LEFT JOIN post_groups g ON g.post_id=p.id "
+                    "WHERE NOT %1 AND (p.resume_state='resumable' OR p.status IN "
+                    "('partial','resumable','unknown')) "
+                    "AND EXISTS (SELECT 1 FROM post_files f WHERE f.post_id=p.id) "
+                    "AND (EXISTS (SELECT 1 FROM post_files f WHERE f.post_id=p.id "
+                    "  AND (f.total_articles > (SELECT COUNT(*) FROM post_articles a WHERE "
+                    "a.file_id=f.id) "
+                    "       OR EXISTS (SELECT 1 FROM post_articles a WHERE a.file_id=f.id "
+                    "                  AND a.status!='posted'))) "
+                    // Everything posted but never finalized: its NZB still to publish
+                    // (lot C6.5).
+                    "  OR NOT EXISTS (SELECT 1 FROM post_runs r WHERE r.post_id=p.id "
+                    "                 AND r.finalization_state='complete')) "
+                    "GROUP BY p.id ORDER BY p.created_at DESC")
+                    .arg(foreignPostSql(QStringLiteral("p"))))) {
         setError(error, q);
         return out;
     }
@@ -2300,10 +2365,13 @@ QList<PostHistoryStore::PostSummary> PostHistoryStore::topPostsBySize(int n, QSt
     QSqlDatabase db = dbFor(_connectionName(), _dbPath, error);
     QSqlQuery q(db);
     if (!q.exec(QStringLiteral(
-            "SELECT p.*, COALESCE(group_concat(DISTINCT g.group_name), '') AS groups_text"
-            " FROM posts p LEFT JOIN post_groups g ON g.post_id=p.id"
-            " WHERE p.status != 'posting'"
-            " GROUP BY p.id ORDER BY p.size_bytes DESC LIMIT %1").arg(n))) {
+                    "SELECT COALESCE(group_concat(DISTINCT g.group_name), '') AS groups_text, "
+                    "%2 AS left_to_newer, p.*"
+                    " FROM posts p LEFT JOIN post_groups g ON g.post_id=p.id"
+                    " WHERE p.status != 'posting'"
+                    " GROUP BY p.id ORDER BY p.size_bytes DESC LIMIT %1")
+                    .arg(n)
+                    .arg(foreignPostSql(QStringLiteral("p"))))) {
         setError(error, q);
         return out;
     }
@@ -2478,13 +2546,14 @@ bool PostHistoryStore::loadPostInfoRecord(qint64 postId, PostInfoRecord *record,
     QSqlQuery p(db);
     // Deliberately no join on post_files/post_articles: describing a post does
     // not need them, and a big post has hundreds of thousands of article rows.
-    p.prepare(QStringLiteral("SELECT p.*, COALESCE(group_concat(g.group_name, ','), '') AS groups_text,"
+    // p.* last, as in listPosts().
+    p.prepare(QStringLiteral("SELECT COALESCE(group_concat(g.group_name, ','), '') AS groups_text,"
                              "(SELECT COUNT(*) FROM post_files f "
                              " JOIN post_articles a ON a.file_id=f.id "
                              " WHERE f.post_id=p.id AND a.status='posted') AS nb_articles_posted,"
                              "i.post_id AS info_id, i.par2_pct, i.post_size_bytes,"
                              "i.active_seconds, i.article_size_bytes, i.source_path,"
-                             "i.original_name, i.app_version "
+                             "i.original_name, i.app_version, p.* "
                              "FROM posts p "
                              "LEFT JOIN post_groups g ON g.post_id=p.id "
                              "LEFT JOIN post_info i ON i.post_id=p.id "
@@ -2564,6 +2633,73 @@ bool PostHistoryStore::loadPostInfoRecord(qint64 postId, PostInfoRecord *record,
     return true;
 }
 
+namespace
+{
+
+//! The files of post @p postId and their articles, into @p details.
+bool readPostFiles(QSqlDatabase &db,
+                   qint64 postId,
+                   PostHistoryStore::PostDetails *details,
+                   QString *error)
+{
+    QSqlQuery f(db);
+    f.prepare(QStringLiteral("SELECT * FROM post_files WHERE post_id=? ORDER BY ordinal"));
+    f.addBindValue(postId);
+    if (!f.exec()) {
+        setError(error, f);
+        return false;
+    }
+    while (f.next()) {
+        PostHistoryStore::FileSummary fs;
+        fs.id = valueI64(f, "id");
+        fs.ordinal = valueInt(f, "ordinal");
+        fs.originalPath = valueString(f, "original_path");
+        fs.postedName = valueString(f, "posted_name");
+        fs.sizeBytes = valueI64(f, "size_bytes");
+        fs.mtimeEpoch = valueI64(f, "mtime_epoch");
+        fs.totalArticles = valueInt(f, "total_articles");
+        fs.groups = valueString(f, "groups_text");
+        fs.status = valueString(f, "status");
+        details->files << fs;
+    }
+    if (f.lastError().isValid()) {
+        setError(error, f);
+        f.finish();
+        return false;
+    }
+    f.finish();
+
+    for (const PostHistoryStore::FileSummary &fs : std::as_const(details->files)) {
+        QSqlQuery a(db);
+        a.prepare(QStringLiteral("SELECT * FROM post_articles WHERE file_id=? ORDER BY part"));
+        a.addBindValue(fs.id);
+        if (!a.exec()) {
+            setError(error, a);
+            return false;
+        }
+        while (a.next()) {
+            PostHistoryStore::ArticleSummary as;
+            as.fileId = fs.id;
+            as.part = valueInt(a, "part");
+            as.pos = valueI64(a, "pos");
+            as.bytes = valueI64(a, "bytes");
+            as.bodyBytes = valueI64(a, "body_bytes");
+            as.msgId = valueString(a, "msg_id");
+            as.status = valueString(a, "status");
+            details->articlesByFile[fs.id] << as;
+        }
+        if (a.lastError().isValid()) {
+            setError(error, a);
+            a.finish();
+            return false;
+        }
+        a.finish();
+    }
+    return true;
+}
+
+} // namespace
+
 bool PostHistoryStore::loadPostDetails(qint64 postId, PostDetails *details, QString *error)
 {
     if (!details)
@@ -2574,14 +2710,17 @@ bool PostHistoryStore::loadPostDetails(qint64 postId, PostDetails *details, QStr
     QSqlDatabase db = dbFor(_connectionName(), _dbPath, error);
     QSqlQuery p(db);
     p.prepare(
-        QStringLiteral("SELECT p.*, COALESCE(group_concat(g.group_name, ','), '') AS groups_text,"
+        // p.* last, as in listPosts().
+        QStringLiteral("SELECT COALESCE(group_concat(g.group_name, ','), '') AS groups_text,"
                        "i.par2_pct AS info_par2_pct,"
                        "i.article_size_bytes AS info_article_size_bytes,"
                        "i.transfer_manifest_files AS info_manifest_files,"
-                       "COALESCE(i.transfer_manifest_complete, 0) AS info_manifest_engaged "
+                       "COALESCE(i.transfer_manifest_complete, 0) AS info_manifest_engaged,"
+                       "%1 AS left_to_newer, p.* "
                        "FROM posts p LEFT JOIN post_groups g ON g.post_id=p.id "
                        "LEFT JOIN post_info i ON i.post_id=p.id "
-                       "WHERE p.id=? GROUP BY p.id"));
+                       "WHERE p.id=? GROUP BY p.id")
+            .arg(foreignPostSql(QStringLiteral("p"))));
     p.addBindValue(postId);
     if (!p.exec()) {
         setError(error, p);
@@ -2609,6 +2748,7 @@ bool PostHistoryStore::loadPostDetails(qint64 postId, PostDetails *details, QStr
     details->post.passwordStored = valueBool(p, "password_stored");
     details->post.resumable = valueString(p, "resume_state") == QStringLiteral("resumable");
     details->post.resumeReason = valueString(p, "resume_reason");
+    details->post.foreign = valueBool(p, "left_to_newer");
     details->nzbPath = valueString(p, "nzb_path");
     details->rarName = valueString(p, "rar_name");
     // Only a password said to be this post's: one an edit replaced while the
@@ -2630,59 +2770,8 @@ bool PostHistoryStore::loadPostDetails(qint64 postId, PostDetails *details, QStr
     }
     p.finish();
 
-    QSqlQuery f(db);
-    f.prepare(QStringLiteral("SELECT * FROM post_files WHERE post_id=? ORDER BY ordinal"));
-    f.addBindValue(postId);
-    if (!f.exec()) {
-        setError(error, f);
+    if (!readPostFiles(db, postId, details, error))
         return false;
-    }
-    while (f.next()) {
-        FileSummary fs;
-        fs.id = valueI64(f, "id");
-        fs.ordinal = valueInt(f, "ordinal");
-        fs.originalPath = valueString(f, "original_path");
-        fs.postedName = valueString(f, "posted_name");
-        fs.sizeBytes = valueI64(f, "size_bytes");
-        fs.mtimeEpoch = valueI64(f, "mtime_epoch");
-        fs.totalArticles = valueInt(f, "total_articles");
-        fs.groups = valueString(f, "groups_text");
-        fs.status = valueString(f, "status");
-        details->files << fs;
-    }
-    if (f.lastError().isValid()) {
-        setError(error, f);
-        f.finish();
-        return false;
-    }
-    f.finish();
-
-    for (const FileSummary &fs : std::as_const(details->files)) {
-        QSqlQuery a(db);
-        a.prepare(QStringLiteral("SELECT * FROM post_articles WHERE file_id=? ORDER BY part"));
-        a.addBindValue(fs.id);
-        if (!a.exec()) {
-            setError(error, a);
-            return false;
-        }
-        while (a.next()) {
-            ArticleSummary as;
-            as.fileId = fs.id;
-            as.part = valueInt(a, "part");
-            as.pos = valueI64(a, "pos");
-            as.bytes = valueI64(a, "bytes");
-            as.bodyBytes = valueI64(a, "body_bytes");
-            as.msgId = valueString(a, "msg_id");
-            as.status = valueString(a, "status");
-            details->articlesByFile[fs.id] << as;
-        }
-        if (a.lastError().isValid()) {
-            setError(error, a);
-            a.finish();
-            return false;
-        }
-        a.finish();
-    }
     details->articleSizeBytes = resolveArticleSizeBytes(*details, details->articleSizeBytes);
     return true;
 }

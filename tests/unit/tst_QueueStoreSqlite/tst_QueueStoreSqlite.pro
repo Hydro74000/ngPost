@@ -11,6 +11,7 @@ SOURCES += tst_QueueStoreSqlite.cpp \
            ../../../src/history/PostHistoryStoreQueue.cpp \
            ../../../src/history/PostHistoryStorePreparation.cpp \
            ../../../src/history/PostHistoryStorePaths.cpp \
+           ../../../src/history/PostHistoryStoreCompat.cpp \
            ../../../src/utils/NativeFileIdentity.cpp \
            ../../../src/utils/PathKey.cpp \
            ../../../src/history/HistoryQueueStore.cpp \
