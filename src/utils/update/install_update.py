@@ -220,24 +220,57 @@ def exchange(left, right):
         raise OSError(ctypes.get_errno(), 'atomic directory exchange failed')
 
 
+def rename(source, target, patience):
+    # Windows refuses to rename a folder while a file in it is still open: an
+    # antivirus scanning the executable that just exited, or the system still
+    # releasing it, holds it for a moment. Only that refusal is retried.
+    deadline = time.monotonic() + patience
+    told = False
+    while True:
+        try:
+            os.rename(source, target)
+            return
+        except PermissionError:
+            if time.monotonic() >= deadline:
+                raise
+            if not told:
+                print(f'waiting for {source} to be released', file=sys.stderr, flush=True)
+                told = True
+            time.sleep(0.25)
+
+
+def restore(install, backup, failure):
+    try:
+        rename(backup, install, 5)
+    except OSError as error:
+        raise OSError(f'{failure}; the previous installation stayed in {backup}: {error}') from failure
+
+
 def replace(candidate, install, backup):
     if os.name == 'nt':
-        os.rename(install, backup)
+        # The old installation stays in place while this waits: nothing to undo.
+        rename(install, backup, 20)
         try:
             os.rename(candidate, install)
-        except BaseException:
-            os.rename(backup, install)
+        except BaseException as failure:
+            restore(install, backup, failure)
             raise
     else:
         exchange(install, candidate)
 
 
-def rollback(candidate, install, backup):
+def rollback(candidate, install, backup, failure):
+    try:
+        if os.name == 'nt':
+            # Right after probe() ran the new executable: the same short hold.
+            rename(install, candidate, 5)
+        else:
+            exchange(install, candidate)
+    except OSError as error:
+        kept = backup if os.name == 'nt' else candidate
+        raise OSError(f'{failure}; the previous installation stayed in {kept}: {error}') from failure
     if os.name == 'nt':
-        os.rename(install, candidate)
-        os.rename(backup, install)
-    else:
-        exchange(install, candidate)
+        restore(install, backup, failure)
 
 
 def commit(work, pid):
@@ -283,8 +316,8 @@ def commit(work, pid):
         # nosemgrep: python.lang.security.audit.dangerous-subprocess-use-audit.dangerous-subprocess-use-audit, python.lang.security.audit.dangerous-subprocess-use-tainted-env-args.dangerous-subprocess-use-tainted-env-args
         launched = subprocess.Popen([str(executable(install))], cwd=install, start_new_session=True)
         (work / 'launched.json').write_text(json.dumps({'pid': launched.pid}))
-    except BaseException:
-        rollback(candidate, install, backup)
+    except BaseException as failure:
+        rollback(candidate, install, backup, failure)
         raise
     (work / 'complete').touch()
     # Keep the previous installation and journal for recovery, never delete it.
