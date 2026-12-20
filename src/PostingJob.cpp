@@ -74,7 +74,9 @@ bool toolOver(ToolState state)
 //! backspace, nor starts a line with those words. 7-Zip starts a line with a
 //! missing "100% off.txt", and with the first measure of a line: that one is
 //! not read, the next redraw is (rar 7.23, 7-Zip 26.02, reviews 152-153).
-//! MultiPar has none here.
+//! MultiPar (par2j 1.3.3.5, on its output) names each phase as it starts it,
+//! "  0.0% : Computing file hash", then redraws its bare percentage, " 23.8%",
+//! each one after a carriage return and before the next.
 using ProgressFormat = PostingJob::ProgressFormat;
 
 const QRegularExpression *progressPattern(ProgressFormat format)
@@ -84,13 +86,37 @@ const QRegularExpression *progressPattern(ProgressFormat format)
         QStringLiteral("[\\r\\n](?:Processing|Constructing): {0,8}(\\d{1,3})(?:\\.\\d{1,3})?%"));
     static const QRegularExpression parpar(QStringLiteral(
         "[\\r\\n](?:Calculating|Finished) {0,24}: {0,8}(\\d{1,3})(?:\\.\\d{1,3})?%"));
+    // Whole once the carriage return after it has come (not taken: it starts
+    // the next one): a read cut in it waits for the next one.
+    static const QRegularExpression multipar(
+        QStringLiteral("[\\r\\n] {0,2}(\\d{1,3})\\.\\d%(?: : ([A-Za-z ]{1,40}))?(?=\\r)"));
     switch (format) {
     case ProgressFormat::Archiver: return &archiver;
     case ProgressFormat::Par2cmdline: return &par2cmdline;
     case ProgressFormat::ParPar: return &parpar;
+    case ProgressFormat::MultiPar: return &multipar;
     case ProgressFormat::None: break;
     }
     return nullptr;
+}
+
+//! MultiPar's percentage of @p phase as one of the whole run, which never goes
+//! back: its file hash then its recovery slices read all of the input, half
+//! each, the phases between them take a moment. A phase it is not known by
+//! leaves the last one as it was.
+int multiParPercent(int &phase, const QString &named, int percent)
+{
+    static const QStringList phases{ QStringLiteral("Computing file hash"),
+                                     QStringLiteral("Making index file"),
+                                     QStringLiteral("Constructing recovery file"),
+                                     QStringLiteral("Creating recovery slice") };
+    if (const qsizetype at = phases.indexOf(named.trimmed()); at >= 0)
+        phase = static_cast<int>(at);
+    switch (phase) {
+    case 0: return percent / 2;
+    case 3: return 50 + percent / 2;
+    default: return 50;
+    }
 }
 
 //! The end of a read kept with the next one: longer than any progress, so a
@@ -101,8 +127,10 @@ constexpr qsizetype kProgressCarry = 96;
 constexpr qsizetype kToolKept = qsizetype(16) * 1024;
 
 //! The last percentage @p output tells in @p format, -1 if none; @p carry
-//! holds the end of the reads before, a line start before the first.
-int readProgress(ProgressFormat format, QByteArray &carry, const QByteArray &output)
+//! holds the end of the reads before, a line start before the first, and
+//! @p phase MultiPar's phase so far. What the carry holds is read again:
+//! a phase named there names it again, in the same order.
+int readProgress(ProgressFormat format, QByteArray &carry, int &phase, const QByteArray &output)
 {
     const QRegularExpression *pattern = progressPattern(format);
     if (!pattern)
@@ -110,9 +138,15 @@ int readProgress(ProgressFormat format, QByteArray &carry, const QByteArray &out
     const QByteArray window = (carry.isEmpty() ? QByteArray("\n") : carry) + output;
     carry = window.right(kProgressCarry);
     int percent = -1;
-    for (auto it = pattern->globalMatch(QString::fromLatin1(window)); it.hasNext();)
-        if (const int value = it.next().captured(1).trimmed().toInt(); value <= 100)
-            percent = value;
+    for (auto it = pattern->globalMatch(QString::fromLatin1(window)); it.hasNext();) {
+        const QRegularExpressionMatch match = it.next();
+        const int value = match.captured(1).trimmed().toInt();
+        if (value > 100)
+            continue;
+        percent = format == ProgressFormat::MultiPar
+            ? multiParPercent(phase, match.captured(2), value)
+            : value;
+    }
     return percent;
 }
 
@@ -182,9 +216,10 @@ QString lastWords(const QStringList &lines)
     return both.size() > kMax ? last : both;
 }
 
-//! How and where @p tool ("rar", "7zip", "par2cmdline", "parpar") prints its
-//! progress, as @p args chose: rar on its output, on its error output if told
-//! -ierr; 7-Zip as its last -bsp switch says; par2cmdline on its output;
+//! How and where @p tool ("rar", "7zip", "par2cmdline", "parpar", "multipar")
+//! prints its progress, as @p args chose: rar on its output, on its error
+//! output if told -ierr; 7-Zip as its last -bsp switch says; par2cmdline and
+//! MultiPar on their output;
 //! ParPar on its error output unless told --progress stdout or none. Only
 //! that stream is read: 7-Zip names a missing "50% off.txt" on both (152.2).
 std::pair<ProgressFormat, bool> progressSource(const QString &tool, const QStringList &args)
@@ -209,6 +244,8 @@ std::pair<ProgressFormat, bool> progressSource(const QString &tool, const QStrin
     }
     if (tool == QLatin1String("par2cmdline"))
         return { ProgressFormat::Par2cmdline, false };
+    if (tool == QLatin1String("multipar"))
+        return { ProgressFormat::MultiPar, false };
     if (tool != QLatin1String("parpar"))
         return { ProgressFormat::None, false };
     QString stream = QStringLiteral("stderr");
@@ -226,9 +263,13 @@ std::pair<ProgressFormat, bool> progressSource(const QString &tool, const QStrin
 //! The name progressSource() knows @p tool by, "" for one without progress.
 QString par2ToolName(par2::Tool tool)
 {
-    if (tool == par2::Tool::ParPar)
-        return QStringLiteral("parpar");
-    return tool == par2::Tool::Par2cmdline ? QStringLiteral("par2cmdline") : QString();
+    switch (tool) {
+    case par2::Tool::ParPar: return QStringLiteral("parpar");
+    case par2::Tool::Par2cmdline: return QStringLiteral("par2cmdline");
+    case par2::Tool::MultiPar: return QStringLiteral("multipar");
+    case par2::Tool::Auto: break;
+    }
+    return {};
 }
 
 //! 7-Zip prints its progress, read for the queue, only on a terminal unless
@@ -439,9 +480,10 @@ int PostingJob::progressForTest(const QString &tool, const QList<QByteArray> &re
 {
     const ProgressFormat format = progressSource(tool, {}).first;
     QByteArray carry;
+    int phase = 0;
     int percent = -1;
     for (const QByteArray &read : reads)
-        if (const int value = readProgress(format, carry, read); value >= 0)
+        if (const int value = readProgress(format, carry, phase, read); value >= 0)
             percent = value;
     return percent;
 }
@@ -4132,9 +4174,9 @@ bool PostingJob::startGenPar2(const QString &tmpFolder, const QString &archiveNa
             else
                 args << QString("%1/%2*rar").arg(archiveTmpFolder, archiveName);
 
-            // -q (quiet) is a par2cmdline flag; MultiPar's par2j rejects it
-            // ("invalid option, -q"), so only add it for par2cmdline.
-            if (!(_par2Tool == par2::Tool::MultiPar) && _par2Args.isEmpty()
+            // -q (quiet) is par2cmdline's (par2j rejects it); never in the queue,
+            // whose tab shows the progress of every post, with a tab or without.
+            if (!_queueRuntime && !(_par2Tool == par2::Tool::MultiPar) && _par2Args.isEmpty()
                 && (_ngPost->debugMode() || !_postWidget))
                 args << "-q"; // remove the progressbar bar
         }
@@ -4282,6 +4324,7 @@ void PostingJob::_prepareLegacyProcess(void (PostingJob::*onEnd)(int, QProcess::
     _toolFormat = ProgressFormat::None;
     _toolProgressOnErrors = false;
     _toolCarry.clear();
+    _toolPhase = 0;
     _toolErrors.clear();
     _toolOutput.clear();
     _toolErrorsCut = false;
@@ -4321,7 +4364,7 @@ void PostingJob::_noteProgress(const QByteArray &output, bool errorOutput)
     // chose, in its own words: the other may name a "50% off.txt".
     if (errorOutput != _toolProgressOnErrors)
         return;
-    if (const int value = readProgress(_toolFormat, _toolCarry, output); value >= 0)
+    if (const int value = readProgress(_toolFormat, _toolCarry, _toolPhase, output); value >= 0)
         _toolPercent = value;
 }
 

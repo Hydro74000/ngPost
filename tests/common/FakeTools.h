@@ -9,7 +9,7 @@
 //   args=<path> (its arguments, one per line)   extra=<name> (a file next to its output)
 //   ignoreterm (POSIX)   sleep=<ms>   write=<bytes> (into its archive or .par2)
 //   out=<text>   err=<text> (a line on its output or its error output, \n a new
-//   line, \b a backspace)   part=<text>   errpart=<text> (the same, no line end:
+//   line, \r a carriage return, \b a backspace)   part=<text>   errpart=<text> (the same, no line end:
 //   what a read may cut)
 //   exit=<code>
 // Shared by the queue tests (lot C5.12): use NGPOST_TEST_MAIN_WITH(Test,
@@ -138,6 +138,7 @@ inline bool runAction(const QString &name,
         FILE *stream = name.startsWith(QLatin1String("err")) ? stderr : stdout;
         QByteArray line = QString(value)
                               .replace(QLatin1String("\\n"), QLatin1String("\n"))
+                              .replace(QLatin1String("\\r"), QLatin1String("\r"))
                               .replace(QLatin1String("\\b"), QLatin1String("\b"))
                               .toLocal8Bit();
         if (!name.endsWith(QLatin1String("part")))

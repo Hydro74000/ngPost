@@ -642,7 +642,7 @@
 17	src/PostingJob.cpp	PostingJob::_postInfoParentSwapForTest( const QString & path)
 6	src/PostingJob.cpp	PostingJob::_postInfoTemplatePath() const
 18	src/PostingJob.cpp	PostingJob::_postInfoWanted() const
-22	src/PostingJob.cpp	PostingJob::_prepareLegacyProcess((PostingJob::*onEnd)(int,QProcess::ExitStatus))
+23	src/PostingJob.cpp	PostingJob::_prepareLegacyProcess((PostingJob::*onEnd)(int,QProcess::ExitStatus))
 8	src/PostingJob.cpp	PostingJob::_preparePostersArticles()
 59	src/PostingJob.cpp	PostingJob::_printStats() const
 19	src/PostingJob.cpp	PostingJob::_protectedPaths() const
@@ -709,7 +709,7 @@
 21	src/PostingJob.cpp	PostingJob::pause( PauseReason reason)
 11	src/PostingJob.cpp	PostingJob::postInfoData() const
 9	src/PostingJob.cpp	PostingJob::preparedSetStopProven() const
-10	src/PostingJob.cpp	PostingJob::progressForTest( const QString & tool , const QList<QByteArray> & reads)
+11	src/PostingJob.cpp	PostingJob::progressForTest( const QString & tool , const QList<QByteArray> & reads)
 7	src/PostingJob.cpp	PostingJob::progressStreamForTest( const QString & tool , const QStringList & args)
 12	src/PostingJob.cpp	PostingJob::publishDeliverable( QString * error)
 10	src/PostingJob.cpp	PostingJob::quiescePreparation()
@@ -741,14 +741,15 @@
 5	src/PostingJob.cpp	isSeparateRedundancyArg( const QString & arg , bool useParPar)
 19	src/PostingJob.cpp	keepEnd( QByteArray & kept , bool & cut , const QByteArray & output)
 13	src/PostingJob.cpp	lastWords( const QStringList & lines)
+14	src/PostingJob.cpp	multiParPercent( int & phase , const QString & named , int percent)
 19	src/PostingJob.cpp	normalizeParParSliceSize( QStringList & args)
 12	src/PostingJob.cpp	occupyHeadForTest( const QString & path)
 8	src/PostingJob.cpp	par2RedundancyArg( bool useParPar , bool useMultiPar , uint redundancy)
-6	src/PostingJob.cpp	par2ToolName( par2 :: Tool tool)
+10	src/PostingJob.cpp	par2ToolName( par2 :: Tool tool)
 13	src/PostingJob.cpp	parParInputSlicesEndIndex( const QStringList & args)
-15	src/PostingJob.cpp	progressPattern( ProgressFormat format)
-35	src/PostingJob.cpp	progressSource( const QString & tool , const QStringList & args)
-13	src/PostingJob.cpp	readProgress( ProgressFormat format , QByteArray & carry , const QByteArray & output)
+20	src/PostingJob.cpp	progressPattern( ProgressFormat format)
+37	src/PostingJob.cpp	progressSource( const QString & tool , const QStringList & args)
+19	src/PostingJob.cpp	readProgress( ProgressFormat format , QByteArray & carry , int & phase , const QByteArray & output)
 4	src/PostingJob.cpp	renameNoReplace( QString const & from , QString const & to)
 16	src/PostingJob.cpp	repairedDeliverable( const PostHistoryStore :: DeliverableFacts & facts , bool succeeded)
 39	src/PostingJob.cpp	restoreObfuscatedPaths( QMap<QString,QString> & paths , QString & stagingPath , NgPost * ngPost , QList<QPair<QString,QString>> * failedRestores = nullptr)

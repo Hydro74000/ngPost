@@ -1181,6 +1181,28 @@ private slots:
             { "par2cmdline", "\nOpening: 15%\n", -1 },
             { "parpar", "Calculating       :  57.00%\r", 57 },
             { "parpar", "Calculating       :  57.00%\rFinished          : 100.00%\r", 100 },
+            // MultiPar (par2j 1.3.3.5, a Windows 11 user saw 0 % throughout):
+            // each phase named as it starts, its bare percentage redrawn
+            // after; the whole run's, which never goes back. Its settings'
+            // own percentage is no progress.
+            { "multipar", "\r\nRedundancy rate\t\t: 9.98%\r\n\r\n", -1 },
+            { "multipar", "\r\n  0.0% : Computing file hash\r 23.8%\r 47.8%\r", 23 },
+            { "multipar",
+              "\r\n  0.0% : Computing file hash\r 47.8%\r100.0%\r\n"
+              "  0.0% : Making index file\r100.0%\r\n"
+              "  0.0% : Constructing recovery file\r100.0%\r\n"
+              "  0.0% : Creating recovery slice\r  9.6%\r 26.9%\r",
+              63 },
+            // its phase kept past the end of a read the next one reads again
+            { "multipar",
+              "\r\n  0.0% : Creating recovery slice\r" + QByteArray("  9.6%\r").repeated(20)
+                  + " 26.9%\r",
+              63 },
+            { "multipar",
+              "  0.0% : Creating recovery slice\r 99.7%\r100.0%\r\n\r\nCreated successfully\r\n",
+              100 },
+            // a read cut in a percentage waits for the carriage return after it
+            { "multipar", "\r\n  0.0% : Computing file hash\r 47.8", 0 },
             { "rar", "\n150%", -1 },
             { "rar", "\b\b\b\b 99%\b\b\b\b100%", 100 },
             // the names 7-Zip starts a line with, after its progress or on its
@@ -1277,6 +1299,7 @@ private slots:
             { "7zip", { "a", "-bsp2", "-bsp1" }, "out" },
             { "7zip", { "a", "-bsp0" }, "none" },
             { "par2cmdline", { "c", "-r10" }, "out" },
+            { "multipar", { "c", "/rr10" }, "out" },
             { "parpar", { "-s1M" }, "err" },
             { "parpar", { "--progress", "stdout" }, "out" },
             { "parpar", { "--progress=stdout" }, "out" },
@@ -1333,6 +1356,12 @@ private slots:
             << "err=Calculating       :  12.00%;sleep=700;err=Calculating       :  57.00%;"
                "sleep=700;write=4000"
             << false;
+        // 57 = half the run, then half of its 14 % of recovery slices
+        QTest::newRow("multipar, on its output")
+            << "multipar" << QString()
+            << "part=\\r\\n  0.0% : Creating recovery slice\\r;sleep=700;part= 14.0%\\r;"
+               "sleep=700;write=4000"
+            << false;
     }
 
     void aToolsProgressReachesTheQueue()
@@ -1341,7 +1370,8 @@ private slots:
         QFETCH(QString, extraArgs);
         QFETCH(QString, script);
         QFETCH(bool, toldBsp1);
-        const bool par2 = tool.startsWith(QLatin1String("par"));
+        const bool par2 = tool.startsWith(QLatin1String("par"))
+            || tool == QLatin1String("multipar");
         Env env;
         QString error;
         const QString arguments = env.sandbox.rootPath() + QStringLiteral("/arguments");
@@ -1356,6 +1386,9 @@ private slots:
         } else if (tool == QLatin1String("parpar")) {
             options.job.par2Tool = par2::Tool::ParPar;
             options.par2Family = par2::toolName(par2::Tool::ParPar);
+        } else if (tool == QLatin1String("multipar")) {
+            options.job.par2Tool = par2::Tool::MultiPar;
+            options.par2Family = par2::toolName(par2::Tool::MultiPar);
         }
         options.job.rarArgs = extraArgs;
         const qint64 id = env.submit(options);
@@ -1394,6 +1427,28 @@ private slots:
         for (const QString &arg : QProcess::splitCommand(extraArgs))
             QVERIFY2(passed.contains(arg.toUtf8()), qPrintable(arg));
         QVERIFY(!passed.contains("-idp"));
+    }
+
+    //! par2cmdline is never told -q in the queue, which shows every post's
+    //! progress: a compressed post with no tab of its own (Auto, command line)
+    //! showed 0 % throughout its PAR2.
+    void aCompressedPostsPar2PrintsItsProgress()
+    {
+        Env env;
+        QString error;
+        const QString par2Args = env.sandbox.rootPath() + QStringLiteral("/par2-args");
+        QVERIFY2(env.start(&error, {}, {}, QStringLiteral("args=%1;write=4000").arg(par2Args)),
+                 qPrintable(error));
+        const qint64 id = env.submit(env.post(QStringLiteral("untabbed"), true, true));
+        const QString run = env.queue->find(id)->runId;
+        QVERIFY2(
+            env.prepare(id, run, env.beginSet(id), &error, { PrepStep::Compress, PrepStep::Par2 }),
+            qPrintable(error));
+        QFile args(par2Args);
+        QVERIFY(args.open(QIODevice::ReadOnly | QIODevice::Text));
+        const QList<QByteArray> given = args.readAll().split('\n');
+        QVERIFY(given.contains("c"));
+        QVERIFY(!given.contains("-q"));
     }
 
     //! A tool that fails says why in its step's error, from its error output,
