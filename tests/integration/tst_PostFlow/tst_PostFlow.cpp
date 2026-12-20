@@ -877,7 +877,7 @@ void TestPostFlow::resume_post_with_nothing_left_is_finalized_by_the_queue_engin
             store.updatePostStatus(postId, QStringLiteral("partial"), 1, 2, 0, 20000, {}, &err),
             qPrintable(err));
     }
-    const bool queueEngine = qgetenv("NGPOST_QUEUE_ENGINE") == "1";
+    const bool queueEngine = qgetenv("NGPOST_QUEUE_ENGINE") != "0";
     const QString srv = QStringLiteral("u:p@@@127.0.0.1:%1:1:nossl").arg(mock.port());
     QString checkOut;
     QCOMPARE(runNgPost(_bin,
@@ -2353,7 +2353,7 @@ void TestPostFlow::unavailable_compressor_stops_and_preserves_input()
     // the obfuscated compression itself, before any tool or rename (C5.12b).
     bool refusedUpfront = false;
 #ifdef Q_OS_MACOS
-    refusedUpfront = qgetenv("NGPOST_QUEUE_ENGINE") == "1";
+    refusedUpfront = qgetenv("NGPOST_QUEUE_ENGINE") != "0";
 #endif
     QVERIFY2(out.contains(refusedUpfront ? "Compression with obfuscated file names is not available"
                               : brokenInterpreter ? "Could not start external tool"

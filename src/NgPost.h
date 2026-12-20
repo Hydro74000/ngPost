@@ -460,7 +460,7 @@ private:
     QQueue<PostingJob *> _pendingJobs;
     PostingJob *_packingJob;
     bool _queuePaused = false;
-    const bool _queueEngine = qEnvironmentVariable("NGPOST_QUEUE_ENGINE") == QLatin1String("1");
+    const bool _queueEngine = qEnvironmentVariable("NGPOST_QUEUE_ENGINE") != QLatin1String("0");
     bool _queueLeftBlocked = false; //!< the command line run said it once
     QList<qint64> _restoredLot;     //!< restored at start-up (lot C7a.3)
     bool _restoreBanner = false;    //!< its banner not answered yet
@@ -1206,8 +1206,8 @@ public:
 
     VpnManager *vpnManager() const { return _vpnManager; }
     PostHistoryService *historyService() const { return _historyService; }
-    //! Internal switch of the queue engine (lot C3), read once per instance from
-    //! NGPOST_QUEUE_ENGINE=1. Off, posts follow the historical job queue.
+    //! The queue engine, on unless NGPOST_QUEUE_ENGINE=0 (read once per instance).
+    //! Off, posts follow the historical job queue.
     bool queueEngineEnabled() const { return _queueEngine; }
     //! What the VPN does to a "post now": read before its switch (lot C6.10)
     //! and said by its question (review 158 Q3). Changes nothing.

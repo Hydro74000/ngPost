@@ -621,7 +621,7 @@ namespace
 //! The queue engine adds its "Queue" tab, first in the bar (lot C7a.6, design 154).
 int queueTabs()
 {
-    return qEnvironmentVariable("NGPOST_QUEUE_ENGINE") == QLatin1String("1") ? 1 : 0;
+    return qEnvironmentVariable("NGPOST_QUEUE_ENGINE") != QLatin1String("0") ? 1 : 0;
 }
 
 //! Where the fixed tabs are: after the queue tab, first in the bar with the
@@ -5701,7 +5701,7 @@ void TestMainWindow::shutdown_waits_for_every_post_data()
 
 void TestMainWindow::closing_keeps_the_queue_before_the_window_goes()
 {
-    if (qEnvironmentVariable("NGPOST_QUEUE_ENGINE") != QLatin1String("1"))
+    if (qEnvironmentVariable("NGPOST_QUEUE_ENGINE") == QLatin1String("0"))
         QSKIP("only the queue engine keeps posts when the window closes");
     HomeSandbox sandbox;
     ngpost::tests::MockNntpServer mock;
@@ -5774,7 +5774,7 @@ void TestMainWindow::closing_keeps_the_queue_before_the_window_goes()
 // transfer; its commands act on that queue.
 void TestMainWindow::the_queue_drawer_shows_the_queue_that_posts()
 {
-    if (qEnvironmentVariable("NGPOST_QUEUE_ENGINE") != QLatin1String("1"))
+    if (qEnvironmentVariable("NGPOST_QUEUE_ENGINE") == QLatin1String("0"))
         QSKIP("the drawer shows the queue engine's queue");
     HomeSandbox sandbox;
     ngpost::tests::MockNntpServer mock;
@@ -5840,7 +5840,7 @@ void TestMainWindow::the_queue_drawer_shows_the_queue_that_posts()
 // (reviews 193, 194).
 void TestMainWindow::the_time_left_goes_with_the_transfer_it_is_about()
 {
-    if (qEnvironmentVariable("NGPOST_QUEUE_ENGINE") != QLatin1String("1"))
+    if (qEnvironmentVariable("NGPOST_QUEUE_ENGINE") == QLatin1String("0"))
         QSKIP("the time left is the queue engine's");
     qputenv("NGPOST_TEST_FLUSH_WAIT_MS", "300");
     const auto unset = qScopeGuard([] { qunsetenv("NGPOST_TEST_FLUSH_WAIT_MS"); });
@@ -5965,7 +5965,7 @@ void TestMainWindow::the_time_left_goes_with_the_transfer_it_is_about()
 // "Resolve…" says why again and tries it once more (lot C7a.2).
 void TestMainWindow::a_blocked_post_says_why_and_is_tried_again()
 {
-    if (qEnvironmentVariable("NGPOST_QUEUE_ENGINE") != QLatin1String("1"))
+    if (qEnvironmentVariable("NGPOST_QUEUE_ENGINE") == QLatin1String("0"))
         QSKIP("the queue engine blocks a post short of temporary space");
     HomeSandbox sandbox;
     ngpost::tests::MockNntpServer mock;
@@ -6131,7 +6131,7 @@ void TestMainWindow::a_restored_queue_asks_in_the_drawer_data()
 // question and keep the queue paused.
 void TestMainWindow::a_restored_queue_asks_in_the_drawer()
 {
-    if (qEnvironmentVariable("NGPOST_QUEUE_ENGINE") != QLatin1String("1"))
+    if (qEnvironmentVariable("NGPOST_QUEUE_ENGINE") == QLatin1String("0"))
         QSKIP("only the queue engine restores what an earlier session left");
     QFETCH(QString, answer);
     HomeSandbox sandbox;
@@ -6217,7 +6217,7 @@ void TestMainWindow::a_restored_queue_comes_before_the_pinned_tab_data()
 // in front at startup, whichever tab is pinned, and the pin stays (design 154).
 void TestMainWindow::a_restored_queue_comes_before_the_pinned_tab()
 {
-    if (qEnvironmentVariable("NGPOST_QUEUE_ENGINE") != QLatin1String("1"))
+    if (qEnvironmentVariable("NGPOST_QUEUE_ENGINE") == QLatin1String("0"))
         QSKIP("only the queue engine restores what an earlier session left");
     QFETCH(int, savedId);
     HomeSandbox sandbox;
@@ -6282,7 +6282,7 @@ void TestMainWindow::closing_follows_queue_keep_on_close_data()
 // a question; "ask" offers both, or staying open (lot C7a.4).
 void TestMainWindow::closing_follows_queue_keep_on_close()
 {
-    if (qEnvironmentVariable("NGPOST_QUEUE_ENGINE") != QLatin1String("1"))
+    if (qEnvironmentVariable("NGPOST_QUEUE_ENGINE") == QLatin1String("0"))
         QSKIP("only the queue engine keeps or clears posts when the window closes");
     QFETCH(QString, policy);
     QFETCH(QString, answer);
@@ -6376,7 +6376,7 @@ void TestMainWindow::the_stop_button_says_what_stops_data()
 // C7a.5): pausing first, the post being sent alone, or the whole queue.
 void TestMainWindow::the_stop_button_says_what_stops()
 {
-    if (qEnvironmentVariable("NGPOST_QUEUE_ENGINE") != QLatin1String("1"))
+    if (qEnvironmentVariable("NGPOST_QUEUE_ENGINE") == QLatin1String("0"))
         QSKIP("the historical engine cancels every post at once");
     QFETCH(QString, answer);
     HomeSandbox sandbox;
@@ -6470,7 +6470,7 @@ void TestMainWindow::the_stop_dialogs_act_on_what_they_showed_data()
 // queued, while they are open. What they do is what they showed (66d.1, 66d.2).
 void TestMainWindow::the_stop_dialogs_act_on_what_they_showed()
 {
-    if (qEnvironmentVariable("NGPOST_QUEUE_ENGINE") != QLatin1String("1"))
+    if (qEnvironmentVariable("NGPOST_QUEUE_ENGINE") == QLatin1String("0"))
         QSKIP("the historical engine cancels every post at once");
     QFETCH(QString, change);
     HomeSandbox sandbox;
@@ -6589,7 +6589,7 @@ void TestMainWindow::the_stop_dialogs_act_on_what_they_showed()
 // sent, it asks about that one instead of interrupting it unasked (66d.8).
 void TestMainWindow::post_now_asks_again_when_the_post_sent_changed()
 {
-    if (qEnvironmentVariable("NGPOST_QUEUE_ENGINE") != QLatin1String("1"))
+    if (qEnvironmentVariable("NGPOST_QUEUE_ENGINE") == QLatin1String("0"))
         QSKIP("only the queue engine posts a queued post now");
     HomeSandbox sandbox;
     ngpost::tests::MockNntpServer mock;
@@ -6678,7 +6678,7 @@ void TestMainWindow::post_now_asks_again_when_the_post_sent_changed()
 // a post with no tab gets one; sent, its tab goes; stopped, it comes back.
 void TestMainWindow::a_queued_post_leaves_its_tab_and_opens_again()
 {
-    if (qEnvironmentVariable("NGPOST_QUEUE_ENGINE") != QLatin1String("1"))
+    if (qEnvironmentVariable("NGPOST_QUEUE_ENGINE") == QLatin1String("0"))
         QSKIP("the historical engine keeps a tab for every post");
     HomeSandbox sandbox;
     ngpost::tests::MockNntpServer mock;
@@ -6797,7 +6797,7 @@ void TestMainWindow::a_queued_post_leaves_its_tab_and_opens_again()
 // started meanwhile, what was typed is not applied.
 void TestMainWindow::a_waiting_queued_post_is_edited_from_its_tab()
 {
-    if (qEnvironmentVariable("NGPOST_QUEUE_ENGINE") != QLatin1String("1"))
+    if (qEnvironmentVariable("NGPOST_QUEUE_ENGINE") == QLatin1String("0"))
         QSKIP("editing a queued post is the queue engine's");
     HomeSandbox sandbox;
     ngpost::tests::MockNntpServer mock;
@@ -6986,7 +6986,7 @@ void TestMainWindow::a_waiting_queued_post_is_edited_from_its_tab()
 // queue; a tab gone while its question is open is left alone.
 void TestMainWindow::a_queued_post_edit_keeps_to_what_it_holds()
 {
-    if (qEnvironmentVariable("NGPOST_QUEUE_ENGINE") != QLatin1String("1"))
+    if (qEnvironmentVariable("NGPOST_QUEUE_ENGINE") == QLatin1String("0"))
         QSKIP("editing a queued post is the queue engine's");
     HomeSandbox sandbox;
     ngpost::tests::MockNntpServer mock;
@@ -7166,7 +7166,7 @@ void TestMainWindow::a_queued_post_edit_keeps_to_what_it_holds()
 // Nothing is sent while the configuration is saved (review 85.2).
 void TestMainWindow::saving_the_config_keeps_the_nfo_default_of_a_queued_post()
 {
-    if (qEnvironmentVariable("NGPOST_QUEUE_ENGINE") != QLatin1String("1"))
+    if (qEnvironmentVariable("NGPOST_QUEUE_ENGINE") == QLatin1String("0"))
         QSKIP("a queued post's tab is the queue engine's");
     HomeSandbox sandbox;
     ngpost::tests::MockNntpServer mock;
@@ -7355,7 +7355,7 @@ void TestMainWindow::servers_replaced_while_posting_stay_until_nothing_posts()
 // refused and said; an NZB already there is never replaced.
 void TestMainWindow::files_dropped_on_the_queue_become_posts()
 {
-    if (qEnvironmentVariable("NGPOST_QUEUE_ENGINE") != QLatin1String("1"))
+    if (qEnvironmentVariable("NGPOST_QUEUE_ENGINE") == QLatin1String("0"))
         QSKIP("posts made from files dropped on the queue are the queue engine's");
     HomeSandbox sandbox;
     ngpost::tests::MockNntpServer mock;
@@ -7591,7 +7591,7 @@ void TestMainWindow::files_dropped_on_the_window_are_copied_never_moved()
 // the queue's pause left as it is, and so written in the history.
 void TestMainWindow::posts_not_restored_come_back_as_a_lot()
 {
-    if (qEnvironmentVariable("NGPOST_QUEUE_ENGINE") != QLatin1String("1"))
+    if (qEnvironmentVariable("NGPOST_QUEUE_ENGINE") == QLatin1String("0"))
         QSKIP("posts not restored are the queue engine's");
     HomeSandbox sandbox;
     ngpost::tests::MockNntpServer mock;
@@ -7673,7 +7673,7 @@ void TestMainWindow::posts_not_restored_come_back_as_a_lot()
 // confirmed, to be taken up again from there.
 void TestMainWindow::an_abandoned_lot_keeps_what_a_resume_needs()
 {
-    if (qEnvironmentVariable("NGPOST_QUEUE_ENGINE") != QLatin1String("1"))
+    if (qEnvironmentVariable("NGPOST_QUEUE_ENGINE") == QLatin1String("0"))
         QSKIP("posts not restored are the queue engine's");
     HomeSandbox sandbox;
     ngpost::tests::MockNntpServer mock;
@@ -7974,7 +7974,7 @@ void TestMainWindow::regenerating_an_nzb_keeps_the_post_asked_about()
 // read only in the queue tab, read again by Refresh, never claimed.
 void TestMainWindow::other_instances_queues_are_shown_read_only()
 {
-    if (qEnvironmentVariable("NGPOST_QUEUE_ENGINE") != QLatin1String("1"))
+    if (qEnvironmentVariable("NGPOST_QUEUE_ENGINE") == QLatin1String("0"))
         QSKIP("other instances' queues are the queue engine's");
     HomeSandbox sandbox;
     const auto root = sandbox.rootPath();
@@ -8072,7 +8072,7 @@ void TestMainWindow::post_all_with_a_restored_paused_queue_asks_once_data()
 
 void TestMainWindow::post_all_with_a_restored_paused_queue_asks_once()
 {
-    if (qEnvironmentVariable("NGPOST_QUEUE_ENGINE") != QLatin1String("1"))
+    if (qEnvironmentVariable("NGPOST_QUEUE_ENGINE") == QLatin1String("0"))
         QSKIP("a restored queue is the queue engine's");
     QFETCH(QString, answer);
     const QByteArray row(QTest::currentDataTag());
@@ -10503,7 +10503,7 @@ void TestMainWindow::stop_then_post_all_restarts_stopped_tabs()
     QStringList stoppedSets;
     if (compressed) { // kept for a resume until the tab posts again
         // The queue engine prepares in one folder per set (lot C5.8).
-        if (qEnvironmentVariable("NGPOST_QUEUE_ENGINE") == QLatin1String("1")) {
+        if (qEnvironmentVariable("NGPOST_QUEUE_ENGINE") != QLatin1String("0")) {
             stoppedSets = QDir(root).entryList({ QStringLiteral("ngpost-*-g*") }, QDir::Dirs);
             QVERIFY(!stoppedSets.isEmpty());
         } else
@@ -10550,7 +10550,7 @@ void TestMainWindow::stop_then_post_all_restarts_stopped_tabs()
 
 void TestMainWindow::queue_engine_posts_a_par2_only_tab()
 {
-    if (qEnvironmentVariable("NGPOST_QUEUE_ENGINE") != QLatin1String("1"))
+    if (qEnvironmentVariable("NGPOST_QUEUE_ENGINE") == QLatin1String("0"))
         QSKIP("only the queue engine records what a PAR2 alone posts");
     HomeSandbox sandbox;
     ngpost::tests::MockNntpServer mock;
