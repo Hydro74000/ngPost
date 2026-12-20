@@ -717,6 +717,37 @@ private slots:
         QVERIFY(other.table()->horizontalHeader()->sectionSize(QueueTableModel::StateColumn) != 99);
     }
 
+    void aDoubleClickOnAColumnEdgeFitsItsContents()
+    {
+        Fixture f;
+        f.panel->setSettingsFile(QString()); // nothing written for the other tests
+        const QString name = QStringLiteral("a.post.with.a.rather.long.name.to.fit.2026");
+        f.add(name);
+        f.panel->resize(900, 400);
+        f.panel->show();
+        QVERIFY(QTest::qWaitForWindowExposed(f.panel.get()));
+        QTableView *table = f.panel->table();
+        QHeaderView *h = table->horizontalHeader();
+        const QFontMetrics fm(table->font());
+        // A double click on the edge on its right, as in any table.
+        const auto fitByItsEdge = [h](int column) {
+            h->resizeSection(column, 30);
+            const int edge = h->sectionViewportPosition(column) + h->sectionSize(column) - 1;
+            QTest::mouseDClick(h->viewport(), Qt::LeftButton, {}, QPoint(edge, h->height() / 2));
+            return h->sectionSize(column);
+        };
+        // The name whole, past the room the cell leaves around its text.
+        QVERIFY(fitByItsEdge(QueueTableModel::PostColumn) >= fm.horizontalAdvance(name) + 14);
+        // The state chip whole: its icon, its text in bold, its margins.
+        QFont bold = table->font();
+        bold.setWeight(QFont::DemiBold);
+        const QString state =
+            f.panel->model()->index(0, QueueTableModel::StateColumn).data().toString();
+        QVERIFY(!state.isEmpty());
+        QVERIFY(fitByItsEdge(QueueTableModel::StateColumn)
+                >= QFontMetrics(bold).horizontalAdvance(state) + 53);
+    }
+
     void dontAskAgainIsKeptInTheGuiSettings()
     {
         askPostNow(true);

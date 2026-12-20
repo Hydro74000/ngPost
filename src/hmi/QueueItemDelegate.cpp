@@ -167,9 +167,52 @@ QueueItemDelegate::QueueItemDelegate(QueueTableModel *model, QObject *parent)
 QSize QueueItemDelegate::sizeHint(const QStyleOptionViewItem &option,
                                   const QModelIndex &index) const
 {
-    QSize size = QStyledItemDelegate::sizeHint(option, index);
-    size.setHeight(QFontMetrics(option.font).height() + 14);
-    return size;
+    // The width is what a double click on a column's edge fits it to.
+    return { contentWidth(option, index), QFontMetrics(option.font).height() + 14 };
+}
+
+bool QueueItemDelegate::showsCancelLink(qint64 postId) const
+{
+    const PostNowIntent &intent = _model->shownIntent();
+    return _cancelLinks && !intent.isNull() && intent.state == PostNowIntent::State::Pending
+        && intent.targetPostId == postId && !_summaries.contains(postId);
+}
+
+int QueueItemDelegate::contentWidth(const QStyleOptionViewItem &opt, const QModelIndex &index) const
+{
+    const QueueEntry *e = _model->entryAt(index.row());
+    if (!e || _summaries.contains(e->postId))
+        return QStyledItemDelegate::sizeHint(opt, index).width(); // its row spans the table
+    // Each width below is the room paint() leaves around what it draws.
+    const QFontMetrics fm(opt.font);
+    QFont bold = opt.font;
+    bold.setWeight(QFont::DemiBold);
+    switch (index.column()) {
+    case QueueTableModel::RankColumn: // icon or grip at 10..22, the rank 8 from the right
+        return 10 + 12 + 6 + fm.horizontalAdvance(QString::number(index.row() + 1)) + 8;
+    case QueueTableModel::StateColumn: // the chip, 6 from the left, as paintChip() draws it
+        return 6 + 12 + 14 + 5
+            + QFontMetrics(bold).horizontalAdvance(QueueTableModel::stateText(*e)) + 10 + 6;
+    case QueueTableModel::ProgressColumn: {
+        int link = 0;
+        if (showsCancelLink(e->postId)) {
+            QFont underlined = opt.font;
+            underlined.setUnderline(true);
+            link = QFontMetrics(underlined).horizontalAdvance(QueueTableModel::cancelLinkText()) + 2
+                + 8;
+        }
+        const int detail = fm.horizontalAdvance(index.data().toString()) + 1;
+        const bool bar = index.data(QueueTableModel::PercentRole).toInt() >= 0
+            && (e->lifecycle == Lifecycle::Posting || e->lifecycle == Lifecycle::Preparing);
+        return (bar ? 110 + 16 : 8 + 6) + detail + link; // paintBar(): its bar is 110 at most
+    }
+    default: {
+        const bool active = e->slot == Slot::Transfer
+            && index.column() == QueueTableModel::PostColumn;
+        return 8 + QFontMetrics(active ? bold : opt.font).horizontalAdvance(index.data().toString())
+            + 1 + 6;
+    }
+    }
 }
 
 void QueueItemDelegate::paint(QPainter *p,
@@ -254,10 +297,7 @@ QRect QueueItemDelegate::cancelRect(const QStyleOptionViewItem &option,
                                     const QModelIndex &index) const
 {
     const QueueEntry *e = _model->entryAt(index.row());
-    const PostNowIntent &intent = _model->shownIntent();
-    if (!_cancelLinks || !e || index.column() != QueueTableModel::ProgressColumn || intent.isNull()
-        || intent.state != PostNowIntent::State::Pending || intent.targetPostId != e->postId
-        || _summaries.contains(e->postId))
+    if (!e || index.column() != QueueTableModel::ProgressColumn || !showsCancelLink(e->postId))
         return {};
     QFont font = option.font;
     font.setUnderline(true);

@@ -1855,12 +1855,14 @@
 10	src/hmi/QueueIcons.cpp	queueicons::drawWarn( const Pen & d)
 16	src/hmi/QueueIcons.cpp	queueicons::icon( Glyph glyph , const QColor & color , int size)
 5	src/hmi/QueueItemDelegate.cpp	QueueItemDelegate::QueueItemDelegate( QueueTableModel * model , QObject * parent)
-17	src/hmi/QueueItemDelegate.cpp	QueueItemDelegate::cancelRect( const QStyleOptionViewItem & option , const QModelIndex & index) const
+14	src/hmi/QueueItemDelegate.cpp	QueueItemDelegate::cancelRect( const QStyleOptionViewItem & option , const QModelIndex & index) const
+36	src/hmi/QueueItemDelegate.cpp	QueueItemDelegate::contentWidth( const QStyleOptionViewItem & opt , const QModelIndex & index) const
 27	src/hmi/QueueItemDelegate.cpp	QueueItemDelegate::editorEvent( QEvent * event , QAbstractItemModel * model , const QStyleOptionViewItem & option , const QModelIndex & index)
 16	src/hmi/QueueItemDelegate.cpp	QueueItemDelegate::helpEvent( QHelpEvent * event , QAbstractItemView * view , const QStyleOptionViewItem & option , const QModelIndex & index)
 77	src/hmi/QueueItemDelegate.cpp	QueueItemDelegate::paint( QPainter * p , const QStyleOptionViewItem & opt , const QModelIndex & index) const
 34	src/hmi/QueueItemDelegate.cpp	QueueItemDelegate::paintSummary( QPainter * p , const QStyleOptionViewItem & opt , const QString & summary , bool current) const
-7	src/hmi/QueueItemDelegate.cpp	QueueItemDelegate::sizeHint( const QStyleOptionViewItem & option , const QModelIndex & index) const
+6	src/hmi/QueueItemDelegate.cpp	QueueItemDelegate::showsCancelLink( qint64 postId) const
+6	src/hmi/QueueItemDelegate.cpp	QueueItemDelegate::sizeHint( const QStyleOptionViewItem & option , const QModelIndex & index) const
 12	src/hmi/QueueItemDelegate.cpp	glyphOf( const QueueEntry & e)
 15	src/hmi/QueueItemDelegate.cpp	hueOf( const QueueEntry & e)
 5	src/hmi/QueueItemDelegate.cpp	isBusy( const QueueEntry & e)

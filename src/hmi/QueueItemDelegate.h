@@ -57,6 +57,11 @@ protected:
                    const QModelIndex &index) override;
 
 private:
+    //! Whether the row of @p postId shows the "Cancel" link.
+    bool showsCancelLink(qint64 postId) const;
+    //! The width @p index's cell needs for all that paint() draws in it, so
+    //! that fitting a column to its contents cuts nothing short.
+    int contentWidth(const QStyleOptionViewItem &option, const QModelIndex &index) const;
     void paintSummary(QPainter *painter,
                       const QStyleOptionViewItem &option,
                       const QString &summary,
