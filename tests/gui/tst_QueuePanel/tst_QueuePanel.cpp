@@ -50,6 +50,7 @@
 #include <QSignalSpy>
 #include <QTableView>
 #include <QTemporaryDir>
+#include <QTranslator>
 #include <QtTest>
 
 #include <functional>
@@ -753,6 +754,40 @@ private slots:
         QVERIFY(!state.isEmpty());
         QVERIFY(fitByItsEdge(QueueTableModel::StateColumn)
                 >= QFontMetrics(bold).horizontalAdvance(state) + 53);
+    }
+
+    void wordsFollowTheLanguage()
+    {
+        Fixture f;
+        f.add(QStringLiteral("a"));
+        QTranslator french;
+        QVERIFY(french.load(QStringLiteral(NGPOST_SOURCE_ROOT "/src/resources/lang/ngPost_fr.qm")));
+        const auto english = qScopeGuard([&french] { QCoreApplication::removeTranslator(&french); });
+        QCOMPARE(f.panel->action(QueuePanel::Command::PostNext)->text(), QStringLiteral("Post next"));
+        // The language changes while the panel is there: every word follows,
+        // those no update sets too (a user saw them left in English).
+        QCoreApplication::installTranslator(&french);
+        QTRY_COMPARE(f.panel->action(QueuePanel::Command::PostNext)->text(),
+                     QStringLiteral("Poster ensuite"));
+        QCOMPARE(f.panel->action(QueuePanel::Command::PostNow)->text(),
+                 QStringLiteral("Poster maintenant"));
+        QCOMPARE(f.panel->action(QueuePanel::Command::AddFiles)->text(),
+                 QStringLiteral("Ajouter des fichiers…"));
+        QVERIFY(f.panel->findChild<QLineEdit *>(QStringLiteral("queueSearch"))
+                    ->placeholderText()
+                    .startsWith(QStringLiteral("Rechercher")));
+        QCOMPARE(f.panel->findChild<QPushButton *>(QStringLiteral("queueRestoreLot"))->text(),
+                 QStringLiteral("Restaurer le lot"));
+        QVERIFY(f.panel->findChild<QToolButton *>(QStringLiteral("queueOrigin_all"))
+                    ->text()
+                    .startsWith(QStringLiteral("Tout")));
+        QCOMPARE(f.panel->model()
+                     ->headerData(QueueTableModel::StateColumn, Qt::Horizontal, Qt::DisplayRole)
+                     .toString(),
+                 QStringLiteral("État"));
+        QCoreApplication::removeTranslator(&french);
+        QTRY_COMPARE(f.panel->action(QueuePanel::Command::PostNext)->text(),
+                     QStringLiteral("Post next"));
     }
 
     void dontAskAgainIsKeptInTheGuiSettings()

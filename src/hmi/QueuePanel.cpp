@@ -744,6 +744,7 @@ QueuePanel::QueuePanel(PostQueue *queue, QueueExecutor *executor, QWidget *paren
     buildLotBar();
     buildTable();
     buildFooter(box);
+    applyTexts();
     connect(_model,
             &QueueTableModel::moveRequested,
             this,
@@ -809,15 +810,84 @@ QueuePanel::QueuePanel(PostQueue *queue, QueueExecutor *executor, QWidget *paren
 
 // --- construction --------------------------------------------------------------------------
 
+QString QueuePanel::commandText(Command command) const
+{
+    switch (command) {
+    case Command::PostNow: return tr("Post now");
+    case Command::PostNext: return tr("Post next");
+    case Command::Top: return tr("Move to top");
+    case Command::Up: return tr("Move up");
+    case Command::Down: return tr("Move down");
+    case Command::Bottom: return tr("Move to bottom");
+    case Command::Hold: return tr("Hold");
+    case Command::Edit: return tr("Open");
+    case Command::Duplicate: return tr("Duplicate");
+    case Command::Remove: return tr("Remove from queue");
+    case Command::Resolve: return tr("Resolve…");
+    case Command::OpenNzbFolder: return tr("Open the NZB folder");
+    case Command::AddFiles: return tr("Add files…");
+    }
+    return {};
+}
+
+void QueuePanel::applyTexts()
+{
+    for (auto it = _actions.cbegin(); it != _actions.cend(); ++it)
+        it.value()->setText(commandText(it.key()));
+    const QStringList drawer{ tr("Enlarge or reduce the queue"),
+                              tr("Detach into a window"),
+                              tr("Fold the queue") };
+    for (qsizetype i = 0; i < _drawerButtons.size() && i < drawer.size(); ++i) {
+        _drawerButtons.at(i)->setToolTip(drawer.at(i));
+        _drawerButtons.at(i)->setAccessibleName(drawer.at(i));
+    }
+    const QList<std::pair<const char *, QString>> buttons{
+        { "restoreResume", tr("Resume the queue") }, { "restoreCheck", tr("Check") },
+        { "restoreDefer", tr("Defer") },             { "restoreClear", tr("Clear…") },
+        { "queueRestoreLot", tr("Restore the lot") }, { "queueAbandonLot", tr("Abandon the lot…") }
+    };
+    for (const auto &[name, text] : buttons)
+        if (auto *button = findChild<QPushButton *>(QLatin1String(name)))
+            button->setText(text);
+    if (auto *close = findChild<QToolButton *>(QStringLiteral("restoreClose"))) {
+        close->setToolTip(tr("Hide: the queue stays paused"));
+        close->setAccessibleName(close->toolTip());
+    }
+#ifdef Q_OS_MACOS
+    // ⌘F there; elsewhere the translated "Ctrl+F" ("Strg+F"), Qt's own
+    // modifier names not being in ngPost's catalogs (review 108.2).
+    _search->setPlaceholderText(
+        tr("Search (%1)").arg(QKeySequence(QKeySequence::Find).toString(QKeySequence::NativeText)));
+#else
+    _search->setPlaceholderText(tr("Search (Ctrl+F)"));
+#endif
+}
+
+void QueuePanel::retranslate()
+{
+    applyTexts();
+    if (!_restoreBanner->isHidden())
+        setRestoreBanner(_bannerRestored, _bannerBlocked, _bannerIntentDropped);
+    // What updates set, set again in the new language: names, counts, states.
+    _model->retranslate();
+    updateDomains();
+    updateFilterCounts();
+    updateFooter();
+    updateActions();
+}
+
+void QueuePanel::changeEvent(QEvent *event)
+{
+    QFrame::changeEvent(event);
+    if (event->type() == QEvent::LanguageChange && _search)
+        retranslate();
+}
+
 void QueuePanel::createActions()
 {
     const QColor ink = palette().color(QPalette::ButtonText);
-    auto add = [this](Command c,
-                      Glyph g,
-                      const QColor &color,
-                      const QString &text,
-                      const QKeySequence &key) {
-        auto *a = new QAction(queueicons::icon(g, color), text, this);
+    auto add = [this](Command c, Glyph g, const QColor &color, const QKeySequence &key) {
+        auto *a = new QAction(queueicons::icon(g, color), commandText(c), this);
         a->setShortcut(key);
         // Once per keystroke: a key held down repeats no command, under a
         // menu or anywhere (review 145); moving up or down excepted, below.
@@ -831,39 +901,29 @@ void QueuePanel::createActions()
     };
     add(Command::PostNow,
         Glyph::Play,
-        QColor(0x1f, 0x6f, 0xbf),
-        tr("Post now"),
-        QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_Return));
+        QColor(0x1f, 0x6f, 0xbf), QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_Return));
     add(Command::PostNext,
         Glyph::Next,
-        ink,
-        tr("Post next"),
-        QKeySequence(Qt::SHIFT | Qt::Key_Return));
-    add(Command::Top, Glyph::Top, ink, tr("Move to top"), QKeySequence(Qt::ALT | Qt::Key_Home));
-    add(Command::Up, Glyph::Up, ink, tr("Move up"), QKeySequence(Qt::ALT | Qt::Key_Up));
-    add(Command::Down, Glyph::Down, ink, tr("Move down"), QKeySequence(Qt::ALT | Qt::Key_Down));
+        ink, QKeySequence(Qt::SHIFT | Qt::Key_Return));
+    add(Command::Top, Glyph::Top, ink, QKeySequence(Qt::ALT | Qt::Key_Home));
+    add(Command::Up, Glyph::Up, ink, QKeySequence(Qt::ALT | Qt::Key_Up));
+    add(Command::Down, Glyph::Down, ink, QKeySequence(Qt::ALT | Qt::Key_Down));
     for (Command step : { Command::Up, Command::Down })
         _actions[step]->setAutoRepeat(true); // held down: rank after rank
     add(Command::Bottom,
         Glyph::Bottom,
-        ink,
-        tr("Move to bottom"),
-        QKeySequence(Qt::ALT | Qt::Key_End));
-    add(Command::Hold, Glyph::Pause, ink, tr("Hold"), QKeySequence(Qt::Key_Space));
+        ink, QKeySequence(Qt::ALT | Qt::Key_End));
+    add(Command::Hold, Glyph::Pause, ink, QKeySequence(Qt::Key_Space));
     // Its tab, out of the bar or made for it: to follow it, or edit it while
     // it can be (D12, lot C7a.6).
-    add(Command::Edit, Glyph::Edit, ink, tr("Open"), QKeySequence(Qt::Key_F2));
-    add(Command::Duplicate, Glyph::Plus, ink, tr("Duplicate"), QKeySequence(Qt::CTRL | Qt::Key_D));
+    add(Command::Edit, Glyph::Edit, ink, QKeySequence(Qt::Key_F2));
+    add(Command::Duplicate, Glyph::Plus, ink, QKeySequence(Qt::CTRL | Qt::Key_D));
     add(Command::Remove,
         Glyph::Trash,
-        QColor(0xc2, 0x41, 0x0c),
-        tr("Remove from queue"),
-        QKeySequence(QKeySequence::Delete));
+        QColor(0xc2, 0x41, 0x0c), QKeySequence(QKeySequence::Delete));
     add(Command::Resolve,
         Glyph::Warn,
-        QColor(0xc2, 0x41, 0x0c),
-        tr("Resolve…"),
-        QKeySequence(Qt::Key_Return));
+        QColor(0xc2, 0x41, 0x0c), QKeySequence(Qt::Key_Return));
     // Enter resolves a blocked post as a double click does, and opens any
     // other: its own action, the one that knows which (review 158).
     _actions[Command::Resolve]->setShortcut(QKeySequence());
@@ -872,8 +932,8 @@ void QueuePanel::createActions()
     _activate->setShortcutContext(Qt::WidgetShortcut);
     _activate->setAutoRepeat(false);
     connect(_activate, &QAction::triggered, this, &QueuePanel::activate);
-    add(Command::OpenNzbFolder, Glyph::Folder, ink, tr("Open the NZB folder"), QKeySequence());
-    add(Command::AddFiles, Glyph::Plus, ink, tr("Add files…"), QKeySequence());
+    add(Command::OpenNzbFolder, Glyph::Folder, ink, QKeySequence());
+    add(Command::AddFiles, Glyph::Plus, ink, QKeySequence());
 }
 
 void QueuePanel::buildHeader()
@@ -893,20 +953,17 @@ void QueuePanel::buildHeader()
     _message->setWordWrap(true);
     header->addWidget(_message, 1);
     const QColor ink = palette().color(QPalette::ButtonText);
-    auto addButton =
-        [this, header](Glyph g, const QColor &c, const QString &tip, void (QueuePanel::*signal)()) {
+    auto addButton = [this, header](Glyph g, const QColor &c, void (QueuePanel::*signal)()) {
         auto *button = new QToolButton(this);
         button->setIcon(queueicons::icon(g, c));
-        button->setToolTip(tip);
-        button->setAccessibleName(tip);
-        button->setAutoRaise(true);
+        button->setAutoRaise(true); // its tooltip: applyTexts()
         connect(button, &QToolButton::clicked, this, signal);
         header->addWidget(button);
         _drawerButtons << button;
     };
-    addButton(Glyph::Expand, ink, tr("Enlarge or reduce the queue"), &QueuePanel::expandToggled);
-    addButton(Glyph::PopOut, ink, tr("Detach into a window"), &QueuePanel::detachRequested);
-    addButton(Glyph::Chevron, ink, tr("Fold the queue"), &QueuePanel::collapseRequested);
+    addButton(Glyph::Expand, ink, &QueuePanel::expandToggled);
+    addButton(Glyph::PopOut, ink, &QueuePanel::detachRequested);
+    addButton(Glyph::Chevron, ink, &QueuePanel::collapseRequested);
     static_cast<QVBoxLayout *>(layout())->addLayout(header);
 }
 
@@ -924,28 +981,21 @@ void QueuePanel::buildRestoreBanner()
     _restoreText = new QLabel(_restoreBanner);
     _restoreText->setWordWrap(true);
     row->addWidget(_restoreText, 1);
-    const auto add = [this,
-                      row](const QString &name, const QString &text, void (QueuePanel::*signal)()) {
-        auto *button = new QPushButton(text, _restoreBanner);
+    const auto add = [this, row](const QString &name, void (QueuePanel::*signal)()) {
+        auto *button = new QPushButton(_restoreBanner); // its text: applyTexts()
         button->setObjectName(name);
         connect(button, &QPushButton::clicked, this, signal);
         row->addWidget(button);
         return button;
     };
-    _restoreResume = add(QStringLiteral("restoreResume"),
-                         tr("Resume the queue"),
-                         &QueuePanel::restoreResumeRequested);
-    _restoreCheck = add(QStringLiteral("restoreCheck"),
-                        tr("Check"),
-                        &QueuePanel::restoreCheckRequested);
-    add(QStringLiteral("restoreDefer"), tr("Defer"), &QueuePanel::restoreDeferRequested);
-    add(QStringLiteral("restoreClear"), tr("Clear…"), &QueuePanel::restoreClearRequested);
+    _restoreResume = add(QStringLiteral("restoreResume"), &QueuePanel::restoreResumeRequested);
+    _restoreCheck = add(QStringLiteral("restoreCheck"), &QueuePanel::restoreCheckRequested);
+    add(QStringLiteral("restoreDefer"), &QueuePanel::restoreDeferRequested);
+    add(QStringLiteral("restoreClear"), &QueuePanel::restoreClearRequested);
     auto *close = new QToolButton(_restoreBanner);
     close->setObjectName(QStringLiteral("restoreClose"));
     close->setText(QStringLiteral("×"));
     close->setAutoRaise(true);
-    close->setToolTip(tr("Hide: the queue stays paused"));
-    close->setAccessibleName(close->toolTip());
     connect(close, &QToolButton::clicked, this, &QueuePanel::restoreBannerClosed);
     row->addWidget(close);
     _restoreBanner->hide();
@@ -960,6 +1010,9 @@ void QueuePanel::setTabbed()
 
 void QueuePanel::setRestoreBanner(int restored, int blocked, bool intentDropped)
 {
+    _bannerRestored = restored;
+    _bannerBlocked = blocked;
+    _bannerIntentDropped = intentDropped;
     if (restored <= 0) {
         _restoreBanner->hide();
         return;
@@ -1044,15 +1097,11 @@ void QueuePanel::buildFilters()
     _search = new QLineEdit(this);
     _search->setObjectName(QStringLiteral("queueSearch"));
     _search->setClearButtonEnabled(true);
-#ifdef Q_OS_MACOS
-    // ⌘F there; elsewhere the translated "Ctrl+F" ("Strg+F"), Qt's own
-    // modifier names not being in ngPost's catalogs (review 108.2).
-    _search->setPlaceholderText(
-        tr("Search (%1)").arg(QKeySequence(QKeySequence::Find).toString(QKeySequence::NativeText)));
-#else
-    _search->setPlaceholderText(tr("Search (Ctrl+F)"));
-#endif
-    _search->setMaximumWidth(QFontMetrics(font()).horizontalAdvance(QLatin1Char('x')) * 28);
+    // Its placeholder: applyTexts(). Room for a name or two words, not more
+    // than the filters beside it need (a user found it too small).
+    const int x = QFontMetrics(font()).horizontalAdvance(QLatin1Char('x'));
+    _search->setMinimumWidth(x * 34);
+    _search->setMaximumWidth(x * 56);
     connect(_search, &QLineEdit::textChanged, this, &QueuePanel::applyFilter);
     row->addWidget(_search);
     auto *find = new QShortcut(QKeySequence::Find, this);
@@ -1075,9 +1124,9 @@ void QueuePanel::buildLotBar()
     _lotText = new QLabel(_lotBar);
     _lotText->setWordWrap(true);
     row->addWidget(_lotText, 1);
-    auto *restore = new QPushButton(tr("Restore the lot"), _lotBar);
+    auto *restore = new QPushButton(_lotBar); // its text: applyTexts()
     restore->setObjectName(QStringLiteral("queueRestoreLot"));
-    auto *abandon = new QPushButton(tr("Abandon the lot…"), _lotBar);
+    auto *abandon = new QPushButton(_lotBar);
     abandon->setObjectName(QStringLiteral("queueAbandonLot"));
     row->addWidget(restore);
     row->addWidget(abandon);

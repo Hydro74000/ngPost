@@ -5,6 +5,7 @@
 #include "QueueTableModel.h"
 #include "queue/QueueEntry.h"
 
+#include <QEvent>
 #include <QHBoxLayout>
 #include <QHeaderView>
 #include <QLabel>
@@ -32,16 +33,14 @@ ForeignQueuesView::ForeignQueuesView(QWidget *parent)
     _text->setObjectName(QStringLiteral("queueForeignText"));
     _text->setWordWrap(true);
     row->addWidget(_text, 1);
-    auto *refresh = new QPushButton(tr("Refresh"), bar);
-    refresh->setObjectName(QStringLiteral("queueForeignRefresh"));
-    row->addWidget(refresh);
-    connect(refresh, &QPushButton::clicked, this, &ForeignQueuesView::refreshRequested);
+    _refresh = new QPushButton(bar);
+    _refresh->setObjectName(QStringLiteral("queueForeignRefresh"));
+    row->addWidget(_refresh);
+    connect(_refresh, &QPushButton::clicked, this, &ForeignQueuesView::refreshRequested);
     box->addWidget(bar);
     // Read only: nothing to select, drag, edit or open (lot C7b.4).
     _tree = new QTreeWidget(this);
     _tree->setObjectName(QStringLiteral("queueForeignTree"));
-    _tree->setHeaderLabels(
-        { tr("#"), tr("Post"), tr("State"), tr("Origin"), tr("Size"), tr("Added") });
     _tree->setSelectionMode(QAbstractItemView::NoSelection);
     _tree->setEditTriggers(QAbstractItemView::NoEditTriggers);
     _tree->setDragEnabled(false);
@@ -51,7 +50,25 @@ ForeignQueuesView::ForeignQueuesView(QWidget *parent)
     _tree->header()->setSectionResizeMode(1, QHeaderView::Stretch);
     _tree->header()->setStretchLastSection(false);
     box->addWidget(_tree, 1);
+    applyTexts();
     updateText();
+}
+
+void ForeignQueuesView::applyTexts()
+{
+    _refresh->setText(tr("Refresh"));
+    _tree->setHeaderLabels(
+        { tr("#"), tr("Post"), tr("State"), tr("Origin"), tr("Size"), tr("Added") });
+}
+
+void ForeignQueuesView::changeEvent(QEvent *event)
+{
+    QFrame::changeEvent(event);
+    if (event->type() == QEvent::LanguageChange && _refresh) {
+        applyTexts();
+        render(); // its rows and its text, named anew
+        updateText();
+    }
 }
 
 void ForeignQueuesView::showRead(const QList<ForeignQueue> &queues, const QDateTime &readAt)

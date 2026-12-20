@@ -158,6 +158,7 @@ signals:
 
 protected:
     void showEvent(QShowEvent *event) override;
+    void changeEvent(QEvent *event) override;
     bool eventFilter(QObject *watched, QEvent *event) override;
 
 private:
@@ -165,6 +166,12 @@ private:
     void buildRestoreBanner();
     void buildToolbar();
     void buildTable();
+    //! What a command is called, in the language of the moment.
+    QString commandText(Command command) const;
+    //! The words of the panel that no update sets: at its construction, and
+    //! whenever the language changes (a user saw them left in English).
+    void applyTexts();
+    void retranslate();
     //! Every column sized by its edge and moved by its title, # first.
     void buildColumns();
     void defaultColumnWidths();
@@ -306,6 +313,9 @@ private:
     std::function<bool(qint64)> _tabShown;
     std::function<VpnEffect(QString *)> _postNowVpn;
     QString _settingsFile;
+    int _bannerRestored = 0; //!< what the restoration banner says, said again
+    int _bannerBlocked = 0;  //!< in another language
+    bool _bannerIntentDropped = false;
     bool _asksPostNow = true;       //!< without a settings file
     bool _columnsByUser = false;    //!< sized or moved by the user: no longer fitted
     bool _layingColumns = false;    //!< ngPost sizes or moves them: not the user

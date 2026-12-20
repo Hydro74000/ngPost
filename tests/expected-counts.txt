@@ -63,7 +63,7 @@ tst_PostInfoTemplate          39  Linux
 tst_PostQueue                 37  Linux
 tst_QueueEta                  15  Linux
 tst_PostingJobOptionsCodec    28  Linux
-tst_QueuePanel                136  Linux
+tst_QueuePanel                137  Linux
 tst_QueueScheduler            74  Linux
 tst_QueueStoreSqlite         140  Linux
 tst_PostingJobExecutor       116  Linux
@@ -111,7 +111,7 @@ tst_PostInfoTemplate          39  Darwin
 tst_PostQueue                 37  Darwin
 tst_QueueEta                  15  Darwin
 tst_PostingJobOptionsCodec    28  Darwin
-tst_QueuePanel                136  Darwin
+tst_QueuePanel                137  Darwin
 tst_QueueScheduler            74  Darwin
 tst_QueueStoreSqlite         140  Darwin
 tst_PostingJobExecutor       116  Darwin
@@ -157,7 +157,7 @@ tst_PostInfoTemplate          36  Windows
 tst_PostQueue                 37  Windows
 tst_QueueEta                  15  Windows
 tst_PostingJobOptionsCodec    28  Windows
-tst_QueuePanel                136  Windows
+tst_QueuePanel                137  Windows
 tst_QueueScheduler            74  Windows
 tst_QueueStoreSqlite         135  Windows
 tst_PostingJobExecutor       112  Windows
