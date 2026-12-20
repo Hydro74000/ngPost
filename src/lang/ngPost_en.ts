@@ -9220,6 +9220,10 @@ Its config file under &lt;configDir&gt;/vpn/ and its credentials in the keychain
         <translation>time left: %1</translation>
     </message>
     <message>
+        <source>Reset columns</source>
+        <translation>Reset columns</translation>
+    </message>
+    <message>
         <source>Add files…</source>
         <translation>Add files…</translation>
     </message>

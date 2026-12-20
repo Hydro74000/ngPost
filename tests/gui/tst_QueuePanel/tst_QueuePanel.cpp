@@ -44,6 +44,7 @@
 #include <QPushButton>
 #include <QScopeGuard>
 #include <QScrollBar>
+#include <QHeaderView>
 #include <QSettings>
 #include <QRegularExpression>
 #include <QSignalSpy>
@@ -634,6 +635,88 @@ private slots:
 
     //! "Don't ask again" is kept in the GUI settings file, for every panel
     //! that reads it; a panel without one keeps it for its session only.
+    void columnsAnswerToTheMouse()
+    {
+        Fixture f;
+        f.panel->setSettingsFile(QString()); // nothing written for the other tests
+        f.add(QStringLiteral("a"));
+        f.panel->resize(900, 400);
+        f.panel->show();
+        QVERIFY(QTest::qWaitForWindowExposed(f.panel.get()));
+        QTableView *table = f.panel->table();
+        QHeaderView *h = table->horizontalHeader();
+        // Every column sized by its edge, moved by its title; # stays first.
+        for (int col = 0; col < QueueTableModel::ColumnCount; ++col)
+            QCOMPARE(h->sectionResizeMode(col), QHeaderView::Interactive);
+        QVERIFY(h->sectionsMovable());
+        QVERIFY(!h->isFirstSectionMovable());
+        QVERIFY(!h->stretchLastSection());
+        // Until the user sizes one, the post's name takes what the others leave.
+        const auto fills = [table, h] { return h->length() == table->viewport()->width(); };
+        QTRY_VERIFY(fills());
+        const int name = h->sectionSize(QueueTableModel::PostColumn);
+        f.panel->resize(1100, 400);
+        QTRY_VERIFY(fills());
+        QVERIFY(h->sectionSize(QueueTableModel::PostColumn) > name);
+        // Then each column keeps the width given to it, whatever the window does.
+        h->resizeSection(QueueTableModel::StateColumn, 211);
+        const int kept = h->sectionSize(QueueTableModel::PostColumn);
+        f.panel->resize(900, 400);
+        settle();
+        QCOMPARE(h->sectionSize(QueueTableModel::PostColumn), kept);
+        QCOMPARE(h->sectionSize(QueueTableModel::StateColumn), 211);
+        h->moveSection(h->visualIndex(QueueTableModel::SizeColumn), 1);
+        QCOMPARE(h->visualIndex(QueueTableModel::SizeColumn), 1);
+    }
+
+    void columnsAreKeptInTheGuiSettings()
+    {
+        QTemporaryDir dir;
+        const QString ini = dir.filePath(QStringLiteral("ngPost_gui.ini"));
+        const QString key = QStringLiteral("Queue/columns");
+        {
+            Fixture f;
+            f.panel->setSettingsFile(ini);
+            f.panel->resize(900, 400);
+            f.panel->show();
+            QVERIFY(QTest::qWaitForWindowExposed(f.panel.get()));
+            settle();
+            // Laid out by ngPost: nothing written.
+            QVERIFY(!QSettings(ini, QSettings::IniFormat).contains(key));
+            QHeaderView *h = f.panel->table()->horizontalHeader();
+            h->resizeSection(QueueTableModel::StateColumn, 211);
+            h->moveSection(h->visualIndex(QueueTableModel::SizeColumn), 2);
+            QTRY_VERIFY(QSettings(ini, QSettings::IniFormat).contains(key));
+        }
+        // ngPost started again: the columns as they were left, still the user's.
+        Fixture f;
+        f.panel->setSettingsFile(ini);
+        f.panel->resize(1100, 400);
+        f.panel->show();
+        QVERIFY(QTest::qWaitForWindowExposed(f.panel.get()));
+        settle();
+        QHeaderView *h = f.panel->table()->horizontalHeader();
+        QCOMPARE(h->sectionSize(QueueTableModel::StateColumn), 211);
+        QCOMPARE(h->visualIndex(QueueTableModel::SizeColumn), 2);
+        QCOMPARE(h->visualIndex(QueueTableModel::RankColumn), 0);
+        QVERIFY(h->length() != f.panel->table()->viewport()->width()); // not fitted
+        // "Reset columns": ngPost's order and widths, and the settings forget them.
+        f.panel->resetColumns();
+        QVERIFY(!QSettings(ini, QSettings::IniFormat).contains(key));
+        for (int col = 0; col < QueueTableModel::ColumnCount; ++col)
+            QCOMPARE(h->visualIndex(col), col);
+        QTRY_COMPARE(h->length(), f.panel->table()->viewport()->width());
+        // A state kept for other columns is not read back.
+        h->resizeSection(QueueTableModel::StateColumn, 99);
+        QSettings settings(ini, QSettings::IniFormat);
+        settings.setValue(key, h->saveState());
+        settings.setValue(QStringLiteral("Queue/columnCount"), 3);
+        settings.sync();
+        QueuePanel other(&f.queue, &f.executor);
+        other.setSettingsFile(ini);
+        QVERIFY(other.table()->horizontalHeader()->sectionSize(QueueTableModel::StateColumn) != 99);
+    }
+
     void dontAskAgainIsKeptInTheGuiSettings()
     {
         askPostNow(true);

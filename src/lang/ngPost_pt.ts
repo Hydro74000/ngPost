@@ -9253,6 +9253,10 @@ O seu ficheiro de configuração em &lt;configDir&gt;/vpn/ e as suas credenciais
         <translation>tempo restante: %1</translation>
     </message>
     <message>
+        <source>Reset columns</source>
+        <translation>Redefinir as colunas</translation>
+    </message>
+    <message>
         <source>Add files…</source>
         <translation>Adicionar arquivos…</translation>
     </message>

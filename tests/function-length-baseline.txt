@@ -1880,12 +1880,13 @@
 4	src/hmi/QueuePanel.cpp	QueuePanel::activate()
 38	src/hmi/QueuePanel.cpp	QueuePanel::applyFilter()
 10	src/hmi/QueuePanel.cpp	QueuePanel::asksPostNow() const
+31	src/hmi/QueuePanel.cpp	QueuePanel::buildColumns()
 69	src/hmi/QueuePanel.cpp	QueuePanel::buildFilters()
 17	src/hmi/QueuePanel.cpp	QueuePanel::buildFooter( QBoxLayout * box)
 33	src/hmi/QueuePanel.cpp	QueuePanel::buildHeader()
 22	src/hmi/QueuePanel.cpp	QueuePanel::buildLotBar()
 41	src/hmi/QueuePanel.cpp	QueuePanel::buildRestoreBanner()
-88	src/hmi/QueuePanel.cpp	QueuePanel::buildTable()
+73	src/hmi/QueuePanel.cpp	QueuePanel::buildTable()
 14	src/hmi/QueuePanel.cpp	QueuePanel::buildToolbar()
 15	src/hmi/QueuePanel.cpp	QueuePanel::cancelPostNow( const Targets & on)
 13	src/hmi/QueuePanel.cpp	QueuePanel::captured( const QList<qint64> & ids) const
@@ -1894,10 +1895,13 @@
 10	src/hmi/QueuePanel.cpp	QueuePanel::confirm( const QString & title , const QString & text) const
 17	src/hmi/QueuePanel.cpp	QueuePanel::confirmRemoval( const QList<qint64> & ids , QStringList facts)
 66	src/hmi/QueuePanel.cpp	QueuePanel::createActions()
+17	src/hmi/QueuePanel.cpp	QueuePanel::defaultColumnWidths()
 4	src/hmi/QueuePanel.cpp	QueuePanel::dragHint() const
 22	src/hmi/QueuePanel.cpp	QueuePanel::dropHiddenFromSelection()
 10	src/hmi/QueuePanel.cpp	QueuePanel::dropIndex( const QList<qint64> & ids , int targetRow) const
+6	src/hmi/QueuePanel.cpp	QueuePanel::eventFilter( QObject * watched , QEvent * event)
 9	src/hmi/QueuePanel.cpp	QueuePanel::filterButton( const QString & name , QHBoxLayout * row)
+16	src/hmi/QueuePanel.cpp	QueuePanel::fitColumns()
 12	src/hmi/QueuePanel.cpp	QueuePanel::foldSummaryAt( int row) const
 6	src/hmi/QueuePanel.cpp	QueuePanel::forgetDrop()
 4	src/hmi/QueuePanel.cpp	QueuePanel::holdShutdown() const
@@ -1916,11 +1920,15 @@
 25	src/hmi/QueuePanel.cpp	QueuePanel::removeSelected()
 4	src/hmi/QueuePanel.cpp	QueuePanel::report( const QueueCommandResult & result)
 4	src/hmi/QueuePanel.cpp	QueuePanel::requestForeignQueues()
+21	src/hmi/QueuePanel.cpp	QueuePanel::resetColumns()
+19	src/hmi/QueuePanel.cpp	QueuePanel::restoreColumns()
 13	src/hmi/QueuePanel.cpp	QueuePanel::restoreLot()
+9	src/hmi/QueuePanel.cpp	QueuePanel::saveColumns()
 25	src/hmi/QueuePanel.cpp	QueuePanel::selectPosts( const QList<qint64> & postIds)
 14	src/hmi/QueuePanel.cpp	QueuePanel::selectedPostIds() const
 10	src/hmi/QueuePanel.cpp	QueuePanel::setCommandState( Command command , const QString & refused)
 20	src/hmi/QueuePanel.cpp	QueuePanel::setRestoreBanner( int restored , int blocked , bool intentDropped)
+5	src/hmi/QueuePanel.cpp	QueuePanel::setSettingsFile( const QString & path)
 5	src/hmi/QueuePanel.cpp	QueuePanel::setTabShown( std :: function<bool(qint64)> shown)
 5	src/hmi/QueuePanel.cpp	QueuePanel::setTabbed()
 15	src/hmi/QueuePanel.cpp	QueuePanel::setUnavailable( const QList<Command> & commands)
@@ -1930,6 +1938,7 @@
 8	src/hmi/QueuePanel.cpp	QueuePanel::showEvent( QShowEvent * event)
 14	src/hmi/QueuePanel.cpp	QueuePanel::showFoldMenu( const QList<qint64> & run , const QPoint & global)
 12	src/hmi/QueuePanel.cpp	QueuePanel::showForeignQueues( int generation , const std :: optional<QList<ForeignQueue>> & queues , const QString & error)
+9	src/hmi/QueuePanel.cpp	QueuePanel::showHeaderMenu( const QPoint & pos)
 8	src/hmi/QueuePanel.cpp	QueuePanel::shownLot() const
 23	src/hmi/QueuePanel.cpp	QueuePanel::shows( const QueueEntry & entry , const QString & needle) const
 4	src/hmi/QueuePanel.cpp	QueuePanel::showsSession() const
@@ -1950,6 +1959,7 @@
 22	src/hmi/QueuePanel.cpp	QueuePanel::wireCancelLinks()
 43	src/hmi/QueuePanel.cpp	QueuePanel::wireDragHints()
 30	src/hmi/QueuePanel.cpp	QueuePanel::wireFolding()
+6	src/hmi/QueuePanel.cpp	QueuePanel::~QueuePanel()
 1	src/hmi/QueuePanel.cpp	QueueTableView::anchorInQueue() const
 8	src/hmi/QueuePanel.cpp	QueueTableView::clearHint()
 5	src/hmi/QueuePanel.cpp	QueueTableView::dragLeaveEvent( QDragLeaveEvent * event)
@@ -2005,7 +2015,6 @@
 1	src/hmi/QueuePanel.h	QueuePanel::restoreBanner() const
 1	src/hmi/QueuePanel.h	QueuePanel::setDialogGuard( std :: function<std::shared_ptr<void>()> guard)
 4	src/hmi/QueuePanel.h	QueuePanel::setPostNowVpn( std :: function<VpnEffect(QString*why)> probe)
-1	src/hmi/QueuePanel.h	QueuePanel::setSettingsFile( const QString & path)
 1	src/hmi/QueuePanel.h	QueuePanel::table() const
 4	src/hmi/QueuePanel.h	qHash( QueuePanel :: Command command , size_t seed = 0)
 14	src/hmi/QueueTableModel.cpp	QueueTableModel::QueueTableModel( PostQueue * queue , QueueExecutor * executor , QObject * parent)

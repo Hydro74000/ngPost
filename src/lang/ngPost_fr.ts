@@ -9243,6 +9243,10 @@ Son fichier de configuration sous &lt;configDir&gt;/vpn/ et ses identifiants dan
         <translation>temps restant : %1</translation>
     </message>
     <message>
+        <source>Reset columns</source>
+        <translation>Réinitialiser les colonnes</translation>
+    </message>
+    <message>
         <source>Add files…</source>
         <translation>Ajouter des fichiers…</translation>
     </message>

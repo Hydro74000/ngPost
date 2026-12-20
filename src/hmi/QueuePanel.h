@@ -60,6 +60,7 @@ public:
     };
 
     QueuePanel(queue::PostQueue *queue, queue::QueueExecutor *executor, QWidget *parent = nullptr);
+    ~QueuePanel() override;
 
     //! Called around every dialog: keeps "shut down when done" from firing.
     void setDialogGuard(std::function<std::shared_ptr<void>()> guard) { _guard = std::move(guard); }
@@ -88,9 +89,12 @@ public:
     {
         _postNowVpn = std::move(probe);
     }
-    //! The INI file that keeps the "Don't ask again" of that question
-    //! (ngPost_gui.ini); none, it holds for this session only.
-    void setSettingsFile(const QString &path) { _settingsFile = path; }
+    //! The INI file that keeps the "Don't ask again" of that question and the
+    //! columns as the user left them (ngPost_gui.ini), read back from it now;
+    //! none, both hold for this session only.
+    void setSettingsFile(const QString &path);
+    //! The columns back as ngPost lays them out, forgotten by the settings too.
+    void resetColumns();
     //! Selects the rows of these posts (tests, "show in queue").
     void selectPosts(const QList<qint64> &postIds);
     QList<qint64> selectedPostIds() const;
@@ -154,12 +158,22 @@ signals:
 
 protected:
     void showEvent(QShowEvent *event) override;
+    bool eventFilter(QObject *watched, QEvent *event) override;
 
 private:
     void buildHeader();
     void buildRestoreBanner();
     void buildToolbar();
     void buildTable();
+    //! Every column sized by its edge and moved by its title, # first.
+    void buildColumns();
+    void defaultColumnWidths();
+    //! Until the user sizes or moves one, the post's name takes what the
+    //! others leave of the table's width.
+    void fitColumns();
+    void restoreColumns();
+    void saveColumns();
+    void showHeaderMenu(const QPoint &pos);
     void buildFilters();
     void buildLotBar();
     void wireFolding();
@@ -292,7 +306,10 @@ private:
     std::function<bool(qint64)> _tabShown;
     std::function<VpnEffect(QString *)> _postNowVpn;
     QString _settingsFile;
-    bool _asksPostNow = true; //!< without a settings file
+    bool _asksPostNow = true;       //!< without a settings file
+    bool _columnsByUser = false;    //!< sized or moved by the user: no longer fitted
+    bool _layingColumns = false;    //!< ngPost sizes or moves them: not the user
+    QTimer *_columnsSave = nullptr; //!< a drag settles before it is written
     QSet<Command> _unavailable;
     std::function<std::shared_ptr<void>()> _guard;
     QHash<int, QToolButton *> _originButtons; //!< by origin, -1 for all of them

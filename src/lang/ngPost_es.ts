@@ -9254,6 +9254,10 @@ Se eliminarán su archivo de configuración bajo &lt;configDir&gt;/vpn/ y sus cr
         <translation>tiempo restante: %1</translation>
     </message>
     <message>
+        <source>Reset columns</source>
+        <translation>Restablecer las columnas</translation>
+    </message>
+    <message>
         <source>Add files…</source>
         <translation>Añadir ficheros…</translation>
     </message>

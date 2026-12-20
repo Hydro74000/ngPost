@@ -1580,22 +1580,7 @@ void QueuePanel::buildTable()
     // earlier move over a refused one (review 180.3).
     _table->setDropIndicatorShown(false);
     _table->setContextMenuPolicy(Qt::CustomContextMenu);
-    QHeaderView *h = _table->horizontalHeader();
-    h->setDefaultAlignment(Qt::AlignLeft | Qt::AlignVCenter);
-    h->setHighlightSections(false);
-    h->setSectionResizeMode(QHeaderView::Interactive);
-    h->setSectionResizeMode(QueueTableModel::PostColumn, QHeaderView::Stretch);
-    const QFontMetrics fm(font());
-    _table->setColumnWidth(QueueTableModel::RankColumn,
-                           fm.horizontalAdvance(QStringLiteral("0000")) + 34);
-    _table->setColumnWidth(QueueTableModel::OriginColumn,
-                           fm.horizontalAdvance(QStringLiteral("Onglet #00")) + 34);
-    _table->setColumnWidth(QueueTableModel::StateColumn,
-                           fm.horizontalAdvance(QStringLiteral("Suspendu · prêt")) + 48);
-    _table->setColumnWidth(QueueTableModel::ProgressColumn,
-                           fm.horizontalAdvance(QLatin1Char('x')) * 48);
-    _table->setColumnWidth(QueueTableModel::SizeColumn,
-                           fm.horizontalAdvance(QueueTableModel::sizeText(999LL << 30)) + 24);
+    buildColumns();
     connect(_table, &QWidget::customContextMenuRequested, this, &QueuePanel::showContextMenu);
     connect(_table->selectionModel(),
             &QItemSelectionModel::selectionChanged,
@@ -1610,6 +1595,164 @@ void QueuePanel::buildTable()
             this,
             &QueuePanel::requestForeignQueues);
     static_cast<QVBoxLayout *>(layout())->addWidget(_foreign, 1);
+}
+
+// --- columns -------------------------------------------------------------------------------
+
+namespace
+{
+const QString kColumnsKey = QStringLiteral("Queue/columns");
+//! Which columns that state is for: another ngPost's is never read back.
+const QString kColumnsCountKey = QStringLiteral("Queue/columnCount");
+} // namespace
+
+void QueuePanel::buildColumns()
+{
+    // Every column answers to the mouse, as in any table: its edge sizes it,
+    // its title moves it. The post's name was a Stretch section, sized by the
+    // header and never by the mouse, which made every other column's edge
+    // move it too. # stays first: a folded run's row spans from it (C7b.5).
+    QHeaderView *h = _table->horizontalHeader();
+    h->setDefaultAlignment(Qt::AlignLeft | Qt::AlignVCenter);
+    h->setHighlightSections(false);
+    h->setSectionResizeMode(QHeaderView::Interactive);
+    h->setStretchLastSection(false);
+    h->setSectionsMovable(true);
+    h->setFirstSectionMovable(false);
+    defaultColumnWidths();
+    // A drag resizes a column once per pixel: written once it has settled.
+    _columnsSave = new QTimer(this);
+    _columnsSave->setSingleShot(true);
+    _columnsSave->setInterval(500);
+    connect(_columnsSave, &QTimer::timeout, this, &QueuePanel::saveColumns);
+    const auto byUser = [this] {
+        if (_layingColumns)
+            return;
+        _columnsByUser = true;
+        _columnsSave->start();
+    };
+    connect(h, &QHeaderView::sectionResized, this, byUser);
+    connect(h, &QHeaderView::sectionMoved, this, byUser);
+    _table->viewport()->installEventFilter(this); // the name follows the width until then
+    h->setContextMenuPolicy(Qt::CustomContextMenu);
+    connect(h, &QWidget::customContextMenuRequested, this, &QueuePanel::showHeaderMenu);
+}
+
+void QueuePanel::defaultColumnWidths()
+{
+    const QFontMetrics fm(font());
+    const QScopedValueRollback<bool> laying(_layingColumns, true);
+    _table->setColumnWidth(QueueTableModel::RankColumn,
+                           fm.horizontalAdvance(QStringLiteral("0000")) + 34);
+    _table->setColumnWidth(QueueTableModel::PostColumn,
+                           fm.horizontalAdvance(QLatin1Char('x')) * 40);
+    _table->setColumnWidth(QueueTableModel::OriginColumn,
+                           fm.horizontalAdvance(QStringLiteral("Onglet #00")) + 34);
+    _table->setColumnWidth(QueueTableModel::StateColumn,
+                           fm.horizontalAdvance(QStringLiteral("Suspendu · prêt")) + 48);
+    _table->setColumnWidth(QueueTableModel::ProgressColumn,
+                           fm.horizontalAdvance(QLatin1Char('x')) * 48);
+    _table->setColumnWidth(QueueTableModel::SizeColumn,
+                           fm.horizontalAdvance(QueueTableModel::sizeText(999LL << 30)) + 24);
+}
+
+void QueuePanel::fitColumns()
+{
+    if (_columnsByUser)
+        return; // theirs from the first one they sized or moved
+    QHeaderView *h = _table->horizontalHeader();
+    int taken = 0;
+    for (int col = 0; col < QueueTableModel::ColumnCount; ++col)
+        if (col != QueueTableModel::PostColumn)
+            taken += h->sectionSize(col);
+    // A window made smaller takes the room back, never below a readable name:
+    // the scroll bar takes over there.
+    const int least = QFontMetrics(font()).horizontalAdvance(QLatin1Char('x')) * 20;
+    const QScopedValueRollback<bool> laying(_layingColumns, true);
+    h->resizeSection(QueueTableModel::PostColumn,
+                     std::max(_table->viewport()->width() - taken, least));
+}
+
+void QueuePanel::setSettingsFile(const QString &path)
+{
+    _settingsFile = path;
+    restoreColumns();
+}
+
+void QueuePanel::restoreColumns()
+{
+    if (_settingsFile.isEmpty())
+        return;
+    QSettings settings(_settingsFile, QSettings::IniFormat);
+    const QByteArray state = settings.value(kColumnsKey).toByteArray();
+    if (state.isEmpty() || settings.value(kColumnsCountKey).toInt() != QueueTableModel::ColumnCount)
+        return; // nothing kept, or another table's: ngPost lays them out
+    QHeaderView *h = _table->horizontalHeader();
+    const QScopedValueRollback<bool> laying(_layingColumns, true);
+    _columnsByUser = h->restoreState(state);
+    // What this table needs, whatever the state said: by hand, # first.
+    h->setSectionResizeMode(QHeaderView::Interactive);
+    h->setStretchLastSection(false);
+    h->setSectionsMovable(true);
+    h->setFirstSectionMovable(false);
+    if (const int rank = h->visualIndex(QueueTableModel::RankColumn); rank != 0)
+        h->moveSection(rank, 0);
+}
+
+void QueuePanel::saveColumns()
+{
+    if (_settingsFile.isEmpty() || !_columnsByUser)
+        return;
+    QSettings settings(_settingsFile, QSettings::IniFormat);
+    settings.setValue(kColumnsKey, _table->horizontalHeader()->saveState());
+    settings.setValue(kColumnsCountKey, int(QueueTableModel::ColumnCount));
+    settings.sync();
+}
+
+void QueuePanel::resetColumns()
+{
+    _columnsSave->stop();
+    _columnsByUser = false;
+    if (!_settingsFile.isEmpty()) {
+        // Or the old layout would come back at the next start.
+        QSettings settings(_settingsFile, QSettings::IniFormat);
+        settings.remove(kColumnsKey);
+        settings.remove(kColumnsCountKey);
+        settings.sync();
+    }
+    QHeaderView *h = _table->horizontalHeader();
+    {
+        const QScopedValueRollback<bool> laying(_layingColumns, true);
+        for (int col = 0; col < QueueTableModel::ColumnCount; ++col)
+            if (const int at = h->visualIndex(col); at != col)
+                h->moveSection(at, col);
+    }
+    defaultColumnWidths();
+    fitColumns();
+}
+
+void QueuePanel::showHeaderMenu(const QPoint &pos)
+{
+    const auto hold = holdShutdown();
+    QMenu menu(this);
+    QAction *reset = menu.addAction(tr("Reset columns"));
+    reset->setEnabled(_columnsByUser);
+    if (menu.exec(_table->horizontalHeader()->mapToGlobal(pos)) == reset)
+        resetColumns();
+}
+
+QueuePanel::~QueuePanel()
+{
+    // Sized or moved in the last half second: closing must not lose it.
+    if (_columnsSave && _columnsSave->isActive())
+        saveColumns();
+}
+
+bool QueuePanel::eventFilter(QObject *watched, QEvent *event)
+{
+    if (watched == _table->viewport() && event->type() == QEvent::Resize)
+        fitColumns();
+    return QFrame::eventFilter(watched, event);
 }
 
 // --- selection and state ---------------------------------------------------------------------

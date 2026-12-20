@@ -9254,6 +9254,10 @@ Its config file under &lt;configDir&gt;/vpn/ and its credentials in the keychain
         <translation>剩余时间：%1</translation>
     </message>
     <message>
+        <source>Reset columns</source>
+        <translation>重置列</translation>
+    </message>
+    <message>
         <source>Add files…</source>
         <translation>添加文件…</translation>
     </message>

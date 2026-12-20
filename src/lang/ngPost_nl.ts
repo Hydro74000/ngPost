@@ -9258,6 +9258,10 @@ Zijn configuratiebestand onder &lt;configDir&gt;/vpn/ en zijn inloggegevens in d
         <translation>resterende tijd: %1</translation>
     </message>
     <message>
+        <source>Reset columns</source>
+        <translation>Kolommen herstellen</translation>
+    </message>
+    <message>
         <source>Add files…</source>
         <translation>Bestanden toevoegen…</translation>
     </message>
