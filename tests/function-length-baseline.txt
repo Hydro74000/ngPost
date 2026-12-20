@@ -37,7 +37,7 @@
 4	src/FoldersMonitorForNewFiles.h	FoldersMonitorForNewFiles::writeLockWaitMsForTest( ushort maxRetries , ulong sleepMs)
 148	src/NgPost.cpp	NgPost::NgPost( int & argc , char * argv [ ])
 28	src/NgPost.cpp	NgPost::_addMeta( const QString & keyValue , MetaScope scope)
-58	src/NgPost.cpp	NgPost::_adoptConfigValue( QString const & key , QString const & value)
+62	src/NgPost.cpp	NgPost::_adoptConfigValue( QString const & key , QString const & value)
 28	src/NgPost.cpp	NgPost::_applyCliConfigOverrides( const QCommandLineParser & parser)
 34	src/NgPost.cpp	NgPost::_applyConfigVpnProfiles( ConfigParseState & state)
 39	src/NgPost.cpp	NgPost::_applyPar2Fallback( bool announce)
@@ -94,7 +94,7 @@
 48	src/NgPost.cpp	NgPost::_parseConfigArchiveKey( const QString & opt , QString val , ConfigParseState & state , QString & err)
 45	src/NgPost.cpp	NgPost::_parseConfigArticleKey( const QString & opt , QString val)
 57	src/NgPost.cpp	NgPost::_parseConfigAutoPostKey( const QString & opt , const QString & val , ConfigParseState & state , QString & err)
-38	src/NgPost.cpp	NgPost::_parseConfigDisplayKey( const QString & opt , QString val)
+43	src/NgPost.cpp	NgPost::_parseConfigDisplayKey( const QString & opt , QString val)
 20	src/NgPost.cpp	NgPost::_parseConfigHistoryKey( const QString & opt , const QString & val , QString & err)
 58	src/NgPost.cpp	NgPost::_parseConfigIdentityKey( const QString & opt , QString val , QString & err)
 38	src/NgPost.cpp	NgPost::_parseConfigKey( const QString & opt , const QString & val , ConfigParseState & state , QString & err)
@@ -152,7 +152,7 @@
 69	src/NgPost.cpp	NgPost::_writeConfigPar2( QTextStream & stream)
 31	src/NgPost.cpp	NgPost::_writeConfigPostCommands( QTextStream & stream)
 41	src/NgPost.cpp	NgPost::_writeConfigPostInfo( QTextStream & stream)
-62	src/NgPost.cpp	NgPost::_writeConfigPosting( QTextStream & stream)
+65	src/NgPost.cpp	NgPost::_writeConfigPosting( QTextStream & stream)
 30	src/NgPost.cpp	NgPost::_writeConfigServers( QTextStream & stream)
 53	src/NgPost.cpp	NgPost::_writeConfigTransfer( QTextStream & stream)
 14	src/NgPost.cpp	NgPost::_writeConfigVpn( QTextStream & stream)
@@ -228,6 +228,7 @@
 61	src/NgPost.cpp	NgPost::~NgPost()
 4	src/NgPost.cpp	autoPassFromName( QString const & name)
 9	src/NgPost.cpp	autoPassNames()
+6	src/NgPost.cpp	isUiTheme( const QString & value)
 17	src/NgPost.cpp	removeTopLevelLine( QString & text , QString const & key)
 47	src/NgPost.cpp	setTopLevelValue( QString & text , QString const & key , QString const & value , QString const & insertedHeader)
 38	src/NgPost.cpp	splitConfigText( QString const & text , QStringList const & serverKeys , QStringList const & profileKeys , QMap<QString,QString> * settings , QStringList * sections)
@@ -329,6 +330,7 @@
 5	src/NgPost.h	NgPost::setPostInfoTemplate( const QString & path)
 4	src/NgPost.h	NgPost::setQueueEngineUnavailableForTest( bool unavailable)
 4	src/NgPost.h	NgPost::setSessionPostInfoTemplates( const QStringList & paths)
+1	src/NgPost.h	NgPost::setUiTheme( const QString & theme)
 1	src/NgPost.h	NgPost::setUiZoom( uint zoom)
 1	src/NgPost.h	NgPost::shutdownInProgressForTest() const
 1	src/NgPost.h	NgPost::shutdownRecheckCountForTest() const
@@ -336,6 +338,7 @@
 4	src/NgPost.h	NgPost::space()
 1	src/NgPost.h	NgPost::stdoutIsData() const
 4	src/NgPost.h	NgPost::tryResumePostWhenConnectionLost() const
+1	src/NgPost.h	NgPost::uiTheme() const
 1	src/NgPost.h	NgPost::uiZoom() const
 1	src/NgPost.h	NgPost::updateChecker() const
 4	src/NgPost.h	NgPost::useMultiPar() const
@@ -1418,7 +1421,7 @@
 8	src/hmi/ForeignQueuesView.cpp	ForeignQueuesView::showRead( const QList<ForeignQueue> & queues , const QDateTime & readAt)
 22	src/hmi/ForeignQueuesView.cpp	ForeignQueuesView::updateText()
 8	src/hmi/ForeignQueuesView.cpp	ForeignQueuesView::when( const QDateTime & at)
-69	src/hmi/MainWindow.cpp	MainWindow::MainWindow( QWidget * parent)
+70	src/hmi/MainWindow.cpp	MainWindow::MainWindow( QWidget * parent)
 11	src/hmi/MainWindow.cpp	MainWindow::_addPostingControl( QHBoxLayout * layout , const char * name , const QIcon & icon)
 68	src/hmi/MainWindow.cpp	MainWindow::_addReleaseNotes( QDialog * dialog , const QString & notes)
 100	src/hmi/MainWindow.cpp	MainWindow::_addServer( NntpServerParams * serverParam)
@@ -1457,6 +1460,7 @@
 41	src/hmi/MainWindow.cpp	MainWindow::_initLogBoxToggle()
 84	src/hmi/MainWindow.cpp	MainWindow::_initPostingBox()
 19	src/hmi/MainWindow.cpp	MainWindow::_initServerBox()
+27	src/hmi/MainWindow.cpp	MainWindow::_initThemeControl()
 31	src/hmi/MainWindow.cpp	MainWindow::_initZoomControl()
 37	src/hmi/MainWindow.cpp	MainWindow::_insertBoundedLogText( const QString & text , bool startNewBlock , const QTextCharFormat & format) const
 4	src/hmi/MainWindow.cpp	MainWindow::_isLogBoxCollapsed() const
@@ -1501,16 +1505,17 @@
 12	src/hmi/MainWindow.cpp	MainWindow::_refreshNewQuickTab()
 20	src/hmi/MainWindow.cpp	MainWindow::_refreshPostingControls()
 17	src/hmi/MainWindow.cpp	MainWindow::_refreshStopOrCloseAll()
+9	src/hmi/MainWindow.cpp	MainWindow::_refreshThemeButton()
 14	src/hmi/MainWindow.cpp	MainWindow::_repositionZoomPopup()
 17	src/hmi/MainWindow.cpp	MainWindow::_resetHistoryColumns()
 21	src/hmi/MainWindow.cpp	MainWindow::_restoreHistoryColumns()
-60	src/hmi/MainWindow.cpp	MainWindow::_retranslate()
+61	src/hmi/MainWindow.cpp	MainWindow::_retranslate()
 120	src/hmi/MainWindow.cpp	MainWindow::_retranslateHistoryTab()
 9	src/hmi/MainWindow.cpp	MainWindow::_saveHistoryColumns()
 8	src/hmi/MainWindow.cpp	MainWindow::_saveLogBoxState() const
 23	src/hmi/MainWindow.cpp	MainWindow::_scaleTables( int rowHeight)
 26	src/hmi/MainWindow.cpp	MainWindow::_scaleWidgetChildren( QWidget * parent , qreal scale)
-20	src/hmi/MainWindow.cpp	MainWindow::_scaleZoomedControls( qreal scale)
+22	src/hmi/MainWindow.cpp	MainWindow::_scaleZoomedControls( qreal scale)
 15	src/hmi/MainWindow.cpp	MainWindow::_scheduleZoomSave()
 10	src/hmi/MainWindow.cpp	MainWindow::_serverRow( QObject * delButton)
 20	src/hmi/MainWindow.cpp	MainWindow::_setLogBoxCollapsed( bool collapsed , bool saveSetting)
@@ -1528,9 +1533,10 @@
 33	src/hmi/MainWindow.cpp	MainWindow::_trimLogPane() const
 9	src/hmi/MainWindow.cpp	MainWindow::_updateLogToggleBtn()
 15	src/hmi/MainWindow.cpp	MainWindow::addNewQuickTab( const QFileInfoList & files)
+12	src/hmi/MainWindow.cpp	MainWindow::applyUiTheme( const QString & theme , bool userInteractive)
 15	src/hmi/MainWindow.cpp	MainWindow::applyUiZoom( int percent , bool userInteractive)
 4	src/hmi/MainWindow.cpp	MainWindow::buildHistoryTabForTest()
-16	src/hmi/MainWindow.cpp	MainWindow::changeEvent( QEvent * event)
+26	src/hmi/MainWindow.cpp	MainWindow::changeEvent( QEvent * event)
 17	src/hmi/MainWindow.cpp	MainWindow::clearJobTab( QWidget * postWidget)
 97	src/hmi/MainWindow.cpp	MainWindow::closeEvent( QCloseEvent * event)
 26	src/hmi/MainWindow.cpp	MainWindow::closeTab( PostingWidget * postWidget)
@@ -1541,7 +1547,7 @@
 4	src/hmi/MainWindow.cpp	MainWindow::hasAutoCompress() const
 10	src/hmi/MainWindow.cpp	MainWindow::hasFinishedPosts() const
 9	src/hmi/MainWindow.cpp	MainWindow::hasUnsubmittedPosts() const
-81	src/hmi/MainWindow.cpp	MainWindow::init( NgPost * ngPost)
+82	src/hmi/MainWindow.cpp	MainWindow::init( NgPost * ngPost)
 4	src/hmi/MainWindow.cpp	MainWindow::isDarkMode() const
 8	src/hmi/MainWindow.cpp	MainWindow::log( const QString & aMsg , bool newline) const
 4	src/hmi/MainWindow.cpp	MainWindow::logBlockCountForTest() const
@@ -1611,6 +1617,8 @@
 8	src/hmi/MainWindow.cpp	selectedPostIds( const QTableWidget * table)
 21	src/hmi/MainWindow.cpp	statusColor( const QString & status)
 14	src/hmi/MainWindow.cpp	tabBarExcessOverCorner( const QTabWidget * tabs , int height)
+9	src/hmi/MainWindow.cpp	themeLabel( uitheme :: Mode mode)
+7	src/hmi/MainWindow.cpp	themeOf( const NgPost * ngPost)
 4	src/hmi/MainWindow.cpp	widgetWithin( const QWidget * area , const QWidget * widget)
 1	src/hmi/MainWindow.h	MainWindow::autoWidget() const
 7	src/hmi/MainWindow.h	MainWindow::createUpdateDialogForTest( const QString & tag , const QString & notes , const QUrl & page , bool install = true)
@@ -1627,6 +1635,7 @@
 1	src/hmi/MainWindow.h	MainWindow::setLogBoxCollapsedForTest( bool collapsed)
 1	src/hmi/MainWindow.h	MainWindow::startupTabForTest() const
 1	src/hmi/MainWindow.h	MainWindow::submittingAll() const
+1	src/hmi/MainWindow.h	MainWindow::themeButton() const
 1	src/hmi/MainWindow.h	MainWindow::toggleLogBoxForTest()
 1	src/hmi/MainWindow.h	MainWindow::zoomButton() const
 1	src/hmi/MainWindow.h	MainWindow::zoomPopup() const
@@ -2109,6 +2118,18 @@
 5	src/hmi/StartupTabBar.cpp	StartupTabWidget::tabInserted( int index)
 5	src/hmi/StartupTabBar.cpp	StartupTabWidget::tabRemoved( int index)
 1	src/hmi/StartupTabBar.h	StartupTabBar::startupTab() const
+28	src/hmi/UiTheme.cpp	uitheme::apply( Mode mode)
+9	src/hmi/UiTheme.cpp	uitheme::darkPalette()
+5	src/hmi/UiTheme.cpp	uitheme::forced()
+48	src/hmi/UiTheme.cpp	uitheme::glyph( Mode mode , const QColor & ink , qreal ratio)
+7	src/hmi/UiTheme.cpp	uitheme::icon( Mode mode , const QColor & ink)
+9	src/hmi/UiTheme.cpp	uitheme::lightPalette()
+9	src/hmi/UiTheme.cpp	uitheme::name( Mode mode)
+9	src/hmi/UiTheme.cpp	uitheme::next( Mode mode)
+34	src/hmi/UiTheme.cpp	uitheme::paletteOf( const QColor & window , const QColor & base , const QColor & text , const QColor & disabled , const QColor & highlight , const QColor & link)
+9	src/hmi/UiTheme.cpp	uitheme::parse( const QString & text , Mode & mode)
+13	src/hmi/UiTheme.cpp	uitheme::repolishStyleSheets()
+5	src/hmi/UiTheme.cpp	uitheme::systemStyle()
 35	src/hmi/VpnProfileEditDialog.cpp	VpnProfileEditDialog::VpnProfileEditDialog( VpnManager * manager , QString const & oldName , VpnProfile const & edit , QWidget * parent)
 20	src/hmi/VpnProfileEditDialog.cpp	VpnProfileEditDialog::_loadCredentialsFromKeychain()
 87	src/hmi/VpnProfileEditDialog.cpp	VpnProfileEditDialog::_persistCredentials( QString const & profileName , QString const & user , QString const & pass , QString const & configFileAbsPath , bool * wroteInlineFallback)

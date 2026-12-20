@@ -359,6 +359,10 @@ public:
     QFrame *zoomPopup() const { return _zoomPopup; }
     QSlider *zoomSlider() const { return _zoomSlider; }
     void applyUiZoom(int percent, bool userInteractive = false);
+    //! The display mode "auto", "light" or "dark" (UI_THEME), applied to the
+    //! whole application, and saved when @p userInteractive.
+    void applyUiTheme(const QString &theme, bool userInteractive = false);
+    QToolButton *themeButton() const { return _themeBtn; }
 
 
     static const QColor  sPostingColor;
@@ -564,6 +568,11 @@ private:
     void _saveLogBoxState() const;
 
     void _initZoomControl();
+    //! The display mode button, before the zoom: an icon, a click the next
+    //! mode (light, dark, auto).
+    void _initThemeControl();
+    //! Its icon and tooltip, as the mode and the palette are now.
+    void _refreshThemeButton();
     void _createZoomPopup();
     void _toggleZoomPopup();
     void _repositionZoomPopup();
@@ -644,6 +653,8 @@ private:
     QString _etaRunId;
 
     QToolButton *_zoomBtn = nullptr;
+    QToolButton *_themeBtn = nullptr;
+    bool _repolishPending = false; //!< the style sheets polished again after the turn
     QFrame *_zoomPopup = nullptr;
     QSlider *_zoomSlider = nullptr;
     QLabel *_zoomValueLabel = nullptr;

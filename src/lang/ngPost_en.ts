@@ -2501,6 +2501,22 @@ Resume it and post all the tabs, or add them to the queue while it stays paused?
         <source>Managed by a newer ngPost: read only here</source>
         <translation>Managed by a newer ngPost: read only here</translation>
     </message>
+    <message>
+        <source>Light</source>
+        <translation>Light</translation>
+    </message>
+    <message>
+        <source>Dark</source>
+        <translation>Dark</translation>
+    </message>
+    <message>
+        <source>Auto (follows the system)</source>
+        <translation>Auto (follows the system)</translation>
+    </message>
+    <message>
+        <source>Display mode: %1 (click for %2)</source>
+        <translation>Display mode: %1 (click for %2)</translation>
+    </message>
 </context>
 <context>
     <name>NgPost</name>
@@ -5096,6 +5112,14 @@ One thing does change for such a script: the old configuration file has no POST_
     <message>
         <source>Could not export post %1: %2</source>
         <translation>Could not export post %1: %2</translation>
+    </message>
+    <message>
+        <source>UI_THEME must be auto, light or dark.</source>
+        <translation>UI_THEME must be auto, light or dark.</translation>
+    </message>
+    <message>
+        <source>## User interface theme: auto (follows the system, default), light or dark</source>
+        <translation>## User interface theme: auto (follows the system, default), light or dark</translation>
     </message>
 </context>
 <context>

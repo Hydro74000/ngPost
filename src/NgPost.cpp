@@ -65,6 +65,17 @@
   #include <QStorageInfo>
 #endif
 
+namespace
+{
+//! UI_THEME's values, those hmi/UiTheme knows, in any case.
+bool isUiTheme(const QString &value)
+{
+    const QString theme = value.trimmed().toLower();
+    return theme == QLatin1String("auto") || theme == QLatin1String("light")
+        || theme == QLatin1String("dark");
+}
+} // namespace
+
 const char *NgPost::sAppName          = "ngPost";
 #ifndef APP_VERSION
 #  define APP_VERSION "0.0.0"
@@ -212,6 +223,7 @@ const QMap<NgPost::Opt, QString> NgPost::sOptionNames =
     {Opt::CHECK_FOR_UPDATES, "check_for_updates"},
     {Opt::LAST_UPDATE_CHECK, "last_update_check"},
     {Opt::UI_ZOOM, "ui_zoom"},
+    {Opt::UI_THEME, "ui_theme"},
 
     {Opt::VPN_AUTO_CONNECT,        "vpn_auto_connect"},
     {Opt::VPN_BACKEND,             "vpn_backend"},
@@ -4592,7 +4604,11 @@ bool NgPost::_adoptConfigValue(QString const &key, QString const &value)
         _lengthName = _lengthNameDefault;
     } else if (key == sOptionNames[Opt::UI_ZOOM])
         return number(_uiZoom);
-    else if (key == sOptionNames[Opt::PAR2_PCT]) {
+    else if (key == sOptionNames[Opt::UI_THEME]) {
+        if (!isUiTheme(value))
+            return false;
+        _uiTheme = value.trimmed().toLower();
+    } else if (key == sOptionNames[Opt::PAR2_PCT]) {
         uint percentage = 0;
         if (!number(percentage))
             return false;
@@ -4918,6 +4934,11 @@ bool NgPost::_parseConfigDisplayKey(const QString &opt, QString val)
         int const nb = val.toInt(&ok);
         if (ok && nb >= 80 && nb <= 150) // the range the zoom slider offers
             _uiZoom = static_cast<uint>(nb);
+    } else if (opt == sOptionNames[Opt::UI_THEME]) {
+        if (isUiTheme(val))
+            _uiTheme = val.trimmed().toLower();
+        else
+            _error(tr("UI_THEME must be auto, light or dark."));
     } else
         return false;
     return true;
@@ -6656,6 +6677,9 @@ void NgPost::_writeConfigPosting(QTextStream &stream)
            << "\n"
            << tr("## User interface zoom percentage (80 to 150, default 100)") << "\n"
            << "UI_ZOOM = " << _uiZoom << "\n"
+           << "\n"
+           << tr("## User interface theme: auto (follows the system, default), light or dark") << "\n"
+           << "UI_THEME = " << _uiTheme << "\n"
            << "\n";
     // clang-format on
 }

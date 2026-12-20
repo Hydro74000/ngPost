@@ -2512,6 +2512,22 @@ Resume it and post all the tabs, or add them to the queue while it stays paused?
         <source>Managed by a newer ngPost: read only here</source>
         <translation>Gestionada por una versión más reciente de ngPost: aquí solo lectura</translation>
     </message>
+    <message>
+        <source>Light</source>
+        <translation>Claro</translation>
+    </message>
+    <message>
+        <source>Dark</source>
+        <translation>Oscuro</translation>
+    </message>
+    <message>
+        <source>Auto (follows the system)</source>
+        <translation>Automático (sigue al sistema)</translation>
+    </message>
+    <message>
+        <source>Display mode: %1 (click for %2)</source>
+        <translation>Modo de visualización: %1 (clic para %2)</translation>
+    </message>
 </context>
 <context>
     <name>NgPost</name>
@@ -5118,6 +5134,14 @@ Su archivo de configuración activo es:
     <message>
         <source>Could not export post %1: %2</source>
         <translation>No se pudo exportar la publicación %1: %2</translation>
+    </message>
+    <message>
+        <source>UI_THEME must be auto, light or dark.</source>
+        <translation>UI_THEME debe ser auto, light o dark.</translation>
+    </message>
+    <message>
+        <source>## User interface theme: auto (follows the system, default), light or dark</source>
+        <translation>## Tema de la interfaz: auto (sigue al sistema, por defecto), light o dark</translation>
     </message>
 </context>
 <context>
