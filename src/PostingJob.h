@@ -83,7 +83,8 @@ public:
         None,
         Archiver,
         Par2cmdline,
-        ParPar
+        ParPar,
+        MultiPar
     };
     Q_ENUM(PauseReason)
 
@@ -131,6 +132,7 @@ private:
     ProgressFormat _toolFormat = ProgressFormat::None; //!< how its running tool prints it
     bool _toolProgressOnErrors = false; //!< on its error output, as its arguments chose
     QByteArray _toolCarry;   //!< the end of its tool's last read: a percentage may go on
+    int _toolPhase = 0;      //!< MultiPar: the phase its bare percentages are of
     QByteArray _toolErrors;  //!< its tool's error output, whole lines, told once it ends
     QByteArray _toolOutput;  //!< its tool's output, likewise (debug mode only)
     bool _toolErrorsCut = false; //!< cut in a line that goes on: skipped up to its end

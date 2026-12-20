@@ -2513,6 +2513,22 @@ Sie fortsetzen und alle Tabs posten, oder sie zur Warteschlange hinzufügen, wä
         <source>Managed by a newer ngPost: read only here</source>
         <translation>Von einer neueren ngPost-Version verwaltet: hier nur lesbar</translation>
     </message>
+    <message>
+        <source>Light</source>
+        <translation>Hell</translation>
+    </message>
+    <message>
+        <source>Dark</source>
+        <translation>Dunkel</translation>
+    </message>
+    <message>
+        <source>Auto (follows the system)</source>
+        <translation>Automatisch (folgt dem System)</translation>
+    </message>
+    <message>
+        <source>Display mode: %1 (click for %2)</source>
+        <translation>Darstellung: %1 (Klick für %2)</translation>
+    </message>
 </context>
 <context>
     <name>NgPost</name>
@@ -5118,6 +5134,14 @@ Ihre aktive Konfigurationsdatei ist:
     <message>
         <source>Could not export post %1: %2</source>
         <translation>Post %1 konnte nicht exportiert werden: %2</translation>
+    </message>
+    <message>
+        <source>UI_THEME must be auto, light or dark.</source>
+        <translation>UI_THEME muss auto, light oder dark sein.</translation>
+    </message>
+    <message>
+        <source>## User interface theme: auto (follows the system, default), light or dark</source>
+        <translation>## Darstellung der Oberfläche: auto (folgt dem System, Standard), light oder dark</translation>
     </message>
 </context>
 <context>
@@ -9251,6 +9275,10 @@ Seine Konfigurationsdatei unter &lt;configDir&gt;/vpn/ und seine Zugangsdaten im
     <message>
         <source>time left: %1</source>
         <translation>Restzeit: %1</translation>
+    </message>
+    <message>
+        <source>Reset columns</source>
+        <translation>Spalten zurücksetzen</translation>
     </message>
     <message>
         <source>Add files…</source>

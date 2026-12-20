@@ -604,6 +604,12 @@ private slots:
     void log_box_restores_width_after_restart();
     void ui_zoom_control_adjusts_font_and_persists_setting();
     void ui_zoom_is_saved_without_a_log_line();
+    //! An icon before the zoom goes through the display modes, light, dark and
+    //! the system's, each applied at once, fields too, and kept in the configuration.
+    void display_mode_button_sits_before_the_zoom_and_keeps_its_choice();
+    //! UI_THEME is read at start, any case; a value that names no mode is
+    //! said, and the system's mode stays.
+    void display_mode_is_read_from_the_configuration();
     void posting_widget_and_auto_post_auto_scroll_to_active_files();
     void quick_post_list_follows_the_file_in_progress();
     void quick_post_list_scrolls_only_on_the_shown_tab();
@@ -11995,6 +12001,101 @@ void TestMainWindow::ui_zoom_control_adjusts_font_and_persists_setting()
     QCOMPARE(booted->zoomButton()->text(), QStringLiteral("130%"));
     QCOMPARE(booted->zoomSlider()->value(), 130);
     // ngPost owns the window it created and deletes it.
+}
+
+void TestMainWindow::display_mode_button_sits_before_the_zoom_and_keeps_its_choice()
+{
+    HomeSandbox sandbox;
+    const QString systemStyle = QApplication::style()->name();
+    const QColor systemWindow = QApplication::palette().color(QPalette::Window);
+    int argc = 1;
+    QByteArray arg0("tst_MainWindow");
+    char *argv[] = { arg0.data(), nullptr };
+    NgPost ngPost(argc, argv);
+    QString error;
+    MainWindow *window = bootWindow(ngPost, "GROUPS = alt.binaries.test\n", &error);
+    QVERIFY2(window, qPrintable(error));
+    // Never left to the tests after this one, whatever happens here.
+    const auto systemLook = qScopeGuard([window] { window->applyUiTheme("auto"); });
+    window->show();
+    QVERIFY(QTest::qWaitForWindowExposed(window));
+    const auto savedConfiguration = [] {
+        QFile config(PathHelper::configFilePath());
+        return config.open(QIODevice::ReadOnly | QIODevice::Text) ? config.readAll() : QByteArray();
+    };
+    QToolButton *theme = window->themeButton();
+    QToolButton *zoom = window->zoomButton();
+    QVERIFY(theme && zoom);
+    // An icon, no text, in the status bar just before the zoom.
+    QCOMPARE(theme->toolButtonStyle(), Qt::ToolButtonIconOnly);
+    QVERIFY(theme->text().isEmpty());
+    QVERIFY(!theme->icon().isNull());
+    QCOMPARE(theme->parentWidget(), zoom->parentWidget());
+    QVERIFY(theme->mapTo(window, QPoint()).x() < zoom->mapTo(window, QPoint()).x());
+    QVERIFY(theme->toolTip().contains("Auto"));
+
+    // A field inside a box with a style sheet, which keeps the palette it was
+    // polished with unless polished again (a user saw the previous mode there).
+    auto *field = window->findChild<QLineEdit *>("articleSizeEdit");
+    QVERIFY(field);
+    QVERIFY(!window->findChild<QGroupBox *>("postingBox")->styleSheet().isEmpty());
+    const auto follows = [field] {
+        return field->palette().color(QPalette::Base)
+            == QApplication::palette().color(QPalette::Base);
+    };
+
+    // Each click goes to the next mode: light, dark, then the system's.
+    theme->click();
+    QCOMPARE(ngPost.uiTheme(), QStringLiteral("light"));
+    QVERIFY(QApplication::palette().color(QPalette::Window).lightness() >= 128);
+    QVERIFY(follows());
+    QVERIFY(theme->toolTip().contains("Light"));
+    QTRY_VERIFY(savedConfiguration().contains("UI_THEME = light\n"));
+
+    theme->click();
+    QCOMPARE(ngPost.uiTheme(), QStringLiteral("dark"));
+    QVERIFY(QApplication::palette().color(QPalette::Window).lightness() < 128);
+    QVERIFY(follows());
+    QTRY_VERIFY(savedConfiguration().contains("UI_THEME = dark\n"));
+
+    // Auto: the system's style and palette back, as they were.
+    theme->click();
+    QCOMPARE(ngPost.uiTheme(), QStringLiteral("auto"));
+    QCOMPARE(QApplication::style()->name(), systemStyle);
+    QCOMPARE(QApplication::palette().color(QPalette::Window), systemWindow);
+    QVERIFY(follows());
+    QTRY_VERIFY(savedConfiguration().contains("UI_THEME = auto\n"));
+}
+
+void TestMainWindow::display_mode_is_read_from_the_configuration()
+{
+    HomeSandbox sandbox;
+    int argc = 1;
+    QByteArray arg0("tst_MainWindow");
+    char *argv[] = { arg0.data(), nullptr };
+    {
+        NgPost ngPost(argc, argv);
+        QString error;
+        MainWindow *window = bootWindow(ngPost,
+                                        "GROUPS = alt.binaries.test\nUI_THEME = Dark\n",
+                                        &error);
+        QVERIFY2(window, qPrintable(error));
+        const auto systemLook = qScopeGuard([window] { window->applyUiTheme("auto"); });
+        QCOMPARE(ngPost.uiTheme(), QStringLiteral("dark"));
+        QVERIFY(QApplication::palette().color(QPalette::Window).lightness() < 128);
+        QVERIFY(window->themeButton()->toolTip().contains("Dark"));
+    }
+    NgPost ngPost(argc, argv);
+    QString error;
+    MainWindow *window = bootWindow(ngPost,
+                                    "GROUPS = alt.binaries.test\nUI_THEME = purple\n",
+                                    &error);
+    QVERIFY2(window, qPrintable(error));
+    QVERIFY(window->findChild<QTextBrowser *>("logBrowser")
+                ->toPlainText()
+                .contains("UI_THEME must be auto, light or dark."));
+    QCOMPARE(ngPost.uiTheme(), QStringLiteral("auto"));
+    QVERIFY(window->themeButton()->toolTip().contains("Auto"));
 }
 
 void TestMainWindow::ui_zoom_is_saved_without_a_log_line()

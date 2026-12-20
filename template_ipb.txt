@@ -1,0 +1,71 @@
+# Modèle de fiche de post de type IPB (.nfo) pour ngPost.
+# À configurer via POST_INFO_TEMPLATE = /chemin/vers/template_ipb.nfo
+# (ou dans l'IHM : "Informations du post..." -> "Choisir un fichier...").
+#
+# Règles du moteur de modèles (src/postinfo/PostInfoTemplate.cpp) :
+# - Toute ligne commençant par '#' en colonne 0 est un commentaire : elle n'est
+#   JAMAIS écrite dans le fichier .nfo généré.
+# - Les variables __nom__ sont remplacées automatiquement en une seule passe.
+# - Les variables __meta:cle__ sont vos champs manuels (saisis dans l'IHM ou
+#   passés avec --post_meta "cle=valeur"). Un champ non renseigné reste vide.
+# - Extension .nfo (ni .json ni .xml) : aucune valeur n'est échappée.
+# - Pas de padding à largeur fixe dans ngPost : les '*' de bordure droite sur
+#   les lignes contenant une variable ont été retirés pour éviter le décalage.
+#
+# Légende ci-dessous :
+#   [AUTO] = rempli automatiquement par ngPost
+#   [META] = donnée non calculée/exposée nativement par ngPost (saisie manuelle)
+#
+# [AUTO] Date locale de fin du post au format Qt dd/MM/yyyy (ex. 14/11/2026)
+__date:dd/MM/yyyy__
+
+================================================================================
+*                        Fichiers contenus dans le post                        *
+================================================================================
+
+--------------------------------------------------------------------------------
+# [AUTO] Nom du premier fichier ou dossier passé en entrée (__originalName__).
+#        Limitation : si vous postez un dossier, ngPost ne liste pas les
+#        fichiers qu'il contient.
+__originalName__
+--------------------------------------------------------------------------------
+# [META] Liste des fichiers contenus dans le post (non générée par ngPost)
+__meta:fichiers__
+
+# [META] Taille des fichiers sources avant RAR/PAR2 (non exposée par ngPost)
+Taille des fichiers..: __meta:taille_fichiers__
+
+================================================================================
+# [AUTO] Taille totale préparée (archives RAR + fichiers PAR2, avant yEnc, hors
+#        .nfo copié). Attention : inclut les PAR2 et utilise les unités
+#        anglaises (B, kB, MB, GB). Utilisez __postSize__ pour les octets bruts.
+*Taille totale du post ........: __postSizeHuman__
+================================================================================
+
+================================================================================
+*                           INFORMATION SUR LE POST                            *
+================================================================================
+# [META] Taille des données SANS PAR2 (non exposée séparément par ngPost)
+*Taille des donnees sans par2..: __meta:taille_sans_par2__
+# [META] Nombre de volumes RAR seuls (non exposé ; __nbFiles__ = RAR + PAR2)
+*Nombre de rar.................: __meta:nb_rar__
+# [META] Taille d'un volume RAR (non exposée par ngPost dans les fiches)
+*Taille des rar................: __meta:taille_rar__
+# [AUTO] Pourcentage PAR2 configuré (vide si PAR2 est désactivé)
+*Par2..........................: __par2Pct__%
+# [META] Nombre de blocs PAR2 générés (non collecté depuis l'outil PAR2)
+*Nombre de bloc de recup.......: __meta:nb_blocs_par2__
+# [META] Taille d'un bloc PAR2 généré (non collectée depuis l'outil PAR2)
+*Taille d'un bloc..............: __meta:taille_bloc_par2__
+# [AUTO] Nom de l'archive (celui à rechercher sur Usenet)
+*Nom a rechercher..............: __rarName__
+# [AUTO] Posteur écrit dans le NZB (et non le From: aléatoire en obfuscation)
+*Posteur.......................: __nzbPoster__
+# [AUTO] Newsgroups complets séparés par des virgules (ex. alt.binaries.ebook.french)
+*Groupes.......................: __groups__
+
+
+# [AUTO] Mot de passe de l'archive.
+#        Sécurité : lorsqu'une fiche contient __rarPass__, ngPost restreint
+#        les droits du fichier au propriétaire seul avant écriture (Linux/macOS).
+pw : __rarPass__

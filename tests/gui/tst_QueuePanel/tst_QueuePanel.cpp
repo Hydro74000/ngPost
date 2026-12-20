@@ -44,11 +44,13 @@
 #include <QPushButton>
 #include <QScopeGuard>
 #include <QScrollBar>
+#include <QHeaderView>
 #include <QSettings>
 #include <QRegularExpression>
 #include <QSignalSpy>
 #include <QTableView>
 #include <QTemporaryDir>
+#include <QTranslator>
 #include <QtTest>
 
 #include <functional>
@@ -634,6 +636,162 @@ private slots:
 
     //! "Don't ask again" is kept in the GUI settings file, for every panel
     //! that reads it; a panel without one keeps it for its session only.
+    void columnsAnswerToTheMouse()
+    {
+        Fixture f;
+        f.panel->setSettingsFile(QString()); // nothing written for the other tests
+        f.add(QStringLiteral("a"));
+        // Wide enough for the name to have room left whatever the fonts.
+        f.panel->resize(1800, 400);
+        f.panel->show();
+        QVERIFY(QTest::qWaitForWindowExposed(f.panel.get()));
+        QTableView *table = f.panel->table();
+        QHeaderView *h = table->horizontalHeader();
+        // Every column sized by its edge, moved by its title; # stays first.
+        for (int col = 0; col < QueueTableModel::ColumnCount; ++col)
+            QCOMPARE(h->sectionResizeMode(col), QHeaderView::Interactive);
+        QVERIFY(h->sectionsMovable());
+        QVERIFY(!h->isFirstSectionMovable());
+        QVERIFY(!h->stretchLastSection());
+        // Until the user sizes one, the post's name takes what the others leave,
+        // down to the header's least width.
+        const auto fitted = [table, h] {
+            const int others = h->length() - h->sectionSize(QueueTableModel::PostColumn);
+            return h->sectionSize(QueueTableModel::PostColumn)
+                == std::max(table->viewport()->width() - others, h->minimumSectionSize());
+        };
+        QTRY_VERIFY(fitted());
+        const int name = h->sectionSize(QueueTableModel::PostColumn);
+        f.panel->resize(2200, 400);
+        QTRY_VERIFY(fitted());
+        QVERIFY(h->sectionSize(QueueTableModel::PostColumn) > name);
+        // Then each column keeps the width given to it, whatever the window does.
+        h->resizeSection(QueueTableModel::StateColumn, 211);
+        const int kept = h->sectionSize(QueueTableModel::PostColumn);
+        f.panel->resize(1800, 400);
+        settle();
+        QCOMPARE(h->sectionSize(QueueTableModel::PostColumn), kept);
+        QCOMPARE(h->sectionSize(QueueTableModel::StateColumn), 211);
+        h->moveSection(h->visualIndex(QueueTableModel::SizeColumn), 1);
+        QCOMPARE(h->visualIndex(QueueTableModel::SizeColumn), 1);
+    }
+
+    void columnsAreKeptInTheGuiSettings()
+    {
+        QTemporaryDir dir;
+        const QString ini = dir.filePath(QStringLiteral("ngPost_gui.ini"));
+        const QString key = QStringLiteral("Queue/columns");
+        {
+            Fixture f;
+            f.panel->setSettingsFile(ini);
+            f.panel->resize(1800, 400);
+            f.panel->show();
+            QVERIFY(QTest::qWaitForWindowExposed(f.panel.get()));
+            settle();
+            // Laid out by ngPost: nothing written.
+            QVERIFY(!QSettings(ini, QSettings::IniFormat).contains(key));
+            QHeaderView *h = f.panel->table()->horizontalHeader();
+            h->resizeSection(QueueTableModel::StateColumn, 211);
+            h->moveSection(h->visualIndex(QueueTableModel::SizeColumn), 2);
+            QTRY_VERIFY(QSettings(ini, QSettings::IniFormat).contains(key));
+        }
+        // ngPost started again: the columns as they were left, still the user's.
+        Fixture f;
+        f.panel->setSettingsFile(ini);
+        f.panel->resize(2200, 400);
+        f.panel->show();
+        QVERIFY(QTest::qWaitForWindowExposed(f.panel.get()));
+        settle();
+        QHeaderView *h = f.panel->table()->horizontalHeader();
+        QCOMPARE(h->sectionSize(QueueTableModel::StateColumn), 211);
+        QCOMPARE(h->visualIndex(QueueTableModel::SizeColumn), 2);
+        QCOMPARE(h->visualIndex(QueueTableModel::RankColumn), 0);
+        // Not fitted to the wider window: the name kept the width it had.
+        QVERIFY(h->length() < f.panel->table()->viewport()->width());
+        // "Reset columns": ngPost's order and widths, and the settings forget them.
+        f.panel->resetColumns();
+        QVERIFY(!QSettings(ini, QSettings::IniFormat).contains(key));
+        for (int col = 0; col < QueueTableModel::ColumnCount; ++col)
+            QCOMPARE(h->visualIndex(col), col);
+        QTRY_COMPARE(h->length(), f.panel->table()->viewport()->width()); // fitted again
+        // A state kept for other columns is not read back.
+        h->resizeSection(QueueTableModel::StateColumn, 99);
+        QSettings settings(ini, QSettings::IniFormat);
+        settings.setValue(key, h->saveState());
+        settings.setValue(QStringLiteral("Queue/columnCount"), 3);
+        settings.sync();
+        QueuePanel other(&f.queue, &f.executor);
+        other.setSettingsFile(ini);
+        QVERIFY(other.table()->horizontalHeader()->sectionSize(QueueTableModel::StateColumn) != 99);
+    }
+
+    void aDoubleClickOnAColumnEdgeFitsItsContents()
+    {
+        Fixture f;
+        f.panel->setSettingsFile(QString()); // nothing written for the other tests
+        const QString name = QStringLiteral("a.post.with.a.rather.long.name.to.fit.2026");
+        f.add(name);
+        f.panel->resize(1800, 400);
+        f.panel->show();
+        QVERIFY(QTest::qWaitForWindowExposed(f.panel.get()));
+        QTableView *table = f.panel->table();
+        QHeaderView *h = table->horizontalHeader();
+        const QFontMetrics fm(table->font());
+        // A double click on the edge on its right, as in any table.
+        const auto fitByItsEdge = [h](int column) {
+            h->resizeSection(column, 30);
+            const int edge = h->sectionViewportPosition(column) + h->sectionSize(column) - 1;
+            QTest::mouseDClick(h->viewport(), Qt::LeftButton, {}, QPoint(edge, h->height() / 2));
+            return h->sectionSize(column);
+        };
+        // The name whole, past the room the cell leaves around its text.
+        QVERIFY(fitByItsEdge(QueueTableModel::PostColumn) >= fm.horizontalAdvance(name) + 14);
+        // The state chip whole: its icon, its text in bold, its margins.
+        QFont bold = table->font();
+        bold.setWeight(QFont::DemiBold);
+        const QString state =
+            f.panel->model()->index(0, QueueTableModel::StateColumn).data().toString();
+        QVERIFY(!state.isEmpty());
+        QVERIFY(fitByItsEdge(QueueTableModel::StateColumn)
+                >= QFontMetrics(bold).horizontalAdvance(state) + 53);
+    }
+
+    void wordsFollowTheLanguage()
+    {
+        Fixture f;
+        f.add(QStringLiteral("a"));
+        QTranslator french;
+        QVERIFY(french.load(QStringLiteral(NGPOST_SOURCE_ROOT "/src/resources/lang/ngPost_fr.qm")));
+        const auto english = qScopeGuard(
+            [&french] { QCoreApplication::removeTranslator(&french); });
+        QCOMPARE(f.panel->action(QueuePanel::Command::PostNext)->text(),
+                 QStringLiteral("Post next"));
+        // The language changes while the panel is there: every word follows,
+        // those no update sets too (a user saw them left in English).
+        QCoreApplication::installTranslator(&french);
+        QTRY_COMPARE(f.panel->action(QueuePanel::Command::PostNext)->text(),
+                     QStringLiteral("Poster ensuite"));
+        QCOMPARE(f.panel->action(QueuePanel::Command::PostNow)->text(),
+                 QStringLiteral("Poster maintenant"));
+        QCOMPARE(f.panel->action(QueuePanel::Command::AddFiles)->text(),
+                 QStringLiteral("Ajouter des fichiers…"));
+        QVERIFY(f.panel->findChild<QLineEdit *>(QStringLiteral("queueSearch"))
+                    ->placeholderText()
+                    .startsWith(QStringLiteral("Rechercher")));
+        QCOMPARE(f.panel->findChild<QPushButton *>(QStringLiteral("queueRestoreLot"))->text(),
+                 QStringLiteral("Restaurer le lot"));
+        QVERIFY(f.panel->findChild<QToolButton *>(QStringLiteral("queueOrigin_all"))
+                    ->text()
+                    .startsWith(QStringLiteral("Tout")));
+        QCOMPARE(f.panel->model()
+                     ->headerData(QueueTableModel::StateColumn, Qt::Horizontal, Qt::DisplayRole)
+                     .toString(),
+                 QStringLiteral("État"));
+        QCoreApplication::removeTranslator(&french);
+        QTRY_COMPARE(f.panel->action(QueuePanel::Command::PostNext)->text(),
+                     QStringLiteral("Post next"));
+    }
+
     void dontAskAgainIsKeptInTheGuiSettings()
     {
         askPostNow(true);
@@ -1075,6 +1233,7 @@ private slots:
         auto *tree = f.panel->findChild<QTreeWidget *>(QStringLiteral("queueForeignTree"));
         QVERIFY(tree && tree->isVisible());
         QVERIFY(!f.panel->table()->isVisible());
+        QCOMPARE(tree->header()->sectionResizeMode(1), QHeaderView::Stretch);
         QCOMPARE(tree->topLevelItemCount(), 2);
         const QTreeWidgetItem *running = tree->topLevelItem(0);
         QVERIFY2(running->text(0).startsWith(

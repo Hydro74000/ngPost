@@ -2512,6 +2512,22 @@ Retomá-la e publicar todos os separadores, ou adicioná-los à fila enquanto co
         <source>Managed by a newer ngPost: read only here</source>
         <translation>Gerida por uma versão mais recente do ngPost: aqui só de leitura</translation>
     </message>
+    <message>
+        <source>Light</source>
+        <translation>Claro</translation>
+    </message>
+    <message>
+        <source>Dark</source>
+        <translation>Escuro</translation>
+    </message>
+    <message>
+        <source>Auto (follows the system)</source>
+        <translation>Automático (segue o sistema)</translation>
+    </message>
+    <message>
+        <source>Display mode: %1 (click for %2)</source>
+        <translation>Modo de exibição: %1 (clique para %2)</translation>
+    </message>
 </context>
 <context>
     <name>NgPost</name>
@@ -5117,6 +5133,14 @@ O seu ficheiro de configuração activo é:
     <message>
         <source>Could not export post %1: %2</source>
         <translation>Não foi possível exportar a publicação %1: %2</translation>
+    </message>
+    <message>
+        <source>UI_THEME must be auto, light or dark.</source>
+        <translation>UI_THEME deve ser auto, light ou dark.</translation>
+    </message>
+    <message>
+        <source>## User interface theme: auto (follows the system, default), light or dark</source>
+        <translation>## Tema da interface: auto (segue o sistema, padrão), light ou dark</translation>
     </message>
 </context>
 <context>
@@ -9251,6 +9275,10 @@ O seu ficheiro de configuração em &lt;configDir&gt;/vpn/ e as suas credenciais
     <message>
         <source>time left: %1</source>
         <translation>tempo restante: %1</translation>
+    </message>
+    <message>
+        <source>Reset columns</source>
+        <translation>Redefinir as colunas</translation>
     </message>
     <message>
         <source>Add files…</source>

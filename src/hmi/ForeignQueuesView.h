@@ -17,6 +17,7 @@
 #include <QFrame>
 
 class QLabel;
+class QPushButton;
 class QTreeWidget;
 
 class ForeignQueuesView : public QFrame
@@ -36,13 +37,19 @@ public:
 signals:
     void refreshRequested();
 
+protected:
+    void changeEvent(QEvent *event) override;
+
 private:
+    //! The words no read sets, again in the language of the moment.
+    void applyTexts();
     void render();
     void updateText();
     static QString sectionText(const queue::ForeignQueue &list);
     static QString when(const QDateTime &at);
 
     QLabel *_text = nullptr;
+    QPushButton *_refresh = nullptr;
     QTreeWidget *_tree = nullptr;
     QList<queue::ForeignQueue> _queues;
     QDateTime _readAt; //!< of the lists shown; invalid before any answer

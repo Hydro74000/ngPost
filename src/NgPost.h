@@ -228,6 +228,7 @@ public:
         CHECK_FOR_UPDATES,
         LAST_UPDATE_CHECK,
         UI_ZOOM,
+        UI_THEME,
         VPN_AUTO_CONNECT,
         VPN_BACKEND,        //!< legacy, kept for migration only
         VPN_CONFIG_PATH,    //!< legacy, kept for migration only
@@ -694,6 +695,7 @@ private:
     bool _autoCloseTabs;
     bool _checkForUpdates;
     uint _uiZoom = 100;
+    QString _uiTheme = QStringLiteral("auto"); //!< UI_THEME: auto, light or dark
     bool _rarNoRootFolder;
     bool _keepNfoExtension; //!< when obfuscating file names, keep the .nfo extension visible
     bool _copyNfoWithNzb;   //!< copy the .nfo from the original files next to the generated nzb
@@ -1200,6 +1202,9 @@ public:
     uint par2DefaultPercentage() const { return _par2PctDefault; }
     uint uiZoom() const { return _uiZoom; }
     void setUiZoom(uint zoom) { _uiZoom = zoom; }
+    //! "auto", "light" or "dark" (hmi/UiTheme): the window's display mode.
+    QString uiTheme() const { return _uiTheme; }
+    void setUiTheme(const QString &theme) { _uiTheme = theme; }
     inline bool lastPostingStartCanceled() const;
 
     inline void enableAutoPacking(bool enable = true);

@@ -2513,6 +2513,22 @@ Resume it and post all the tabs, or add them to the queue while it stays paused?
         <source>Managed by a newer ngPost: read only here</source>
         <translation>由更新版本的 ngPost 管理：此处只读</translation>
     </message>
+    <message>
+        <source>Light</source>
+        <translation>浅色</translation>
+    </message>
+    <message>
+        <source>Dark</source>
+        <translation>深色</translation>
+    </message>
+    <message>
+        <source>Auto (follows the system)</source>
+        <translation>自动（跟随系统）</translation>
+    </message>
+    <message>
+        <source>Display mode: %1 (click for %2)</source>
+        <translation>显示模式：%1（点击切换为%2）</translation>
+    </message>
 </context>
 <context>
     <name>NgPost</name>
@@ -5118,6 +5134,14 @@ Your active configuration file is:
     <message>
         <source>Could not export post %1: %2</source>
         <translation>无法导出贴 %1：%2</translation>
+    </message>
+    <message>
+        <source>UI_THEME must be auto, light or dark.</source>
+        <translation>UI_THEME 必须为 auto、light 或 dark。</translation>
+    </message>
+    <message>
+        <source>## User interface theme: auto (follows the system, default), light or dark</source>
+        <translation>## 界面主题：auto（跟随系统，默认）、light 或 dark</translation>
     </message>
 </context>
 <context>
@@ -9252,6 +9276,10 @@ Its config file under &lt;configDir&gt;/vpn/ and its credentials in the keychain
     <message>
         <source>time left: %1</source>
         <translation>剩余时间：%1</translation>
+    </message>
+    <message>
+        <source>Reset columns</source>
+        <translation>重置列</translation>
     </message>
     <message>
         <source>Add files…</source>

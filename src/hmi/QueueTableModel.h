@@ -101,6 +101,8 @@ public:
     const queue::QueueView &shownView() const { return _view; }
     //! The domain shown: this session, or the posts not restored (lot C7b.3).
     void setDomain(queue::Domain domain);
+    //! Its names in the language of the moment: headers and rows drawn again.
+    void retranslate();
     queue::Domain domain() const { return _domain; }
     const queue::QueueEntry *entryAt(int row) const;
     qint64 postIdAt(int row) const;

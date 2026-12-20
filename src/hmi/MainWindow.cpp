@@ -29,6 +29,7 @@
 #include "AutoPostWidget.h"
 #include "StartupTabBar.h"
 #include "PostingControlIcon.h"
+#include "UiTheme.h"
 #include "NgPost.h"
 #include "PostingJob.h"
 #include "CompressionSettingsDialog.h"
@@ -312,6 +313,7 @@ MainWindow::MainWindow(QWidget *parent)
     _ui->postSplitter->setStretchFactor(1, 1);
     _ui->postSplitter->setCollapsible(0, false);
     _initLogBoxToggle();
+    _initThemeControl(); // first: the zoom comes after it, at the right end
     _initZoomControl();
     _initQueuePanel();
     _ui->progressBar->setRange(0, 100);
@@ -430,6 +432,7 @@ void MainWindow::init(NgPost *ngPost)
         _showQueueTab();
     if (_ngPost->uiZoom() != 100)
         applyUiZoom(_ngPost->uiZoom(), false);
+    applyUiTheme(_ngPost->uiTheme(), false);
 
     _ui->goCmdButton->hide();
     updateProgressBar(0, 0);
@@ -1138,6 +1141,16 @@ void MainWindow::changeEvent(QEvent *event)
     if (event->type() == QEvent::LanguageChange)
         _retranslate();
     if (event->type() == QEvent::PaletteChange) {
+        // A system switch, in auto: the style sheets read the palette anew,
+        // once the whole application has taken it.
+        if (!_repolishPending) {
+            _repolishPending = true;
+            QTimer::singleShot(0, this, [this] {
+                _repolishPending = false;
+                uitheme::repolishStyleSheets();
+            });
+        }
+        _refreshThemeButton();
         _refreshPostingControls();
         _refreshNewQuickTab();
         if (_autoPostTab)
@@ -1168,6 +1181,7 @@ void MainWindow::_retranslate()
     _updateLogToggleBtn();
     if (_zoomBtn)
         _zoomBtn->setToolTip(tr("UI Zoom: %1% (Click to adjust)").arg(_ngPost->uiZoom()));
+    _refreshThemeButton();
 
     const int quick = _fixedTab(FixedTab::Quick);
     tabBar->setTabText(
@@ -4413,6 +4427,79 @@ void MainWindow::_onPostSplitterMoved(int pos, int index)
     _saveLogBoxState();
 }
 
+namespace
+{
+QString themeLabel(uitheme::Mode mode)
+{
+    switch (mode) {
+    case uitheme::Mode::Light: return MainWindow::tr("Light");
+    case uitheme::Mode::Dark: return MainWindow::tr("Dark");
+    case uitheme::Mode::Auto: break;
+    }
+    return MainWindow::tr("Auto (follows the system)");
+}
+
+uitheme::Mode themeOf(const NgPost *ngPost)
+{
+    uitheme::Mode mode = uitheme::Mode::Auto;
+    if (ngPost)
+        uitheme::parse(ngPost->uiTheme(), mode);
+    return mode;
+}
+} // namespace
+
+void MainWindow::_initThemeControl()
+{
+    _themeBtn = new QToolButton(statusBar());
+    _themeBtn->setObjectName(QStringLiteral("themeBtn"));
+    _themeBtn->setToolButtonStyle(Qt::ToolButtonIconOnly);
+    _themeBtn->setIconSize(QSize(16, 16));
+    _themeBtn->setCursor(Qt::PointingHandCursor);
+    _themeBtn->setFocusPolicy(Qt::NoFocus);
+    _themeBtn->setStyleSheet(QStringLiteral("QToolButton#themeBtn {"
+                                            "  border: none;"
+                                            "  background: transparent;"
+                                            "  padding: 2px 6px;"
+                                            "  margin: 0px;"
+                                            "}"
+                                            "QToolButton#themeBtn:hover {"
+                                            "  background: rgba(128, 128, 128, 0.25);"
+                                            "  border-radius: 3px;"
+                                            "}"
+                                            "QToolButton#themeBtn:pressed {"
+                                            "  background: rgba(128, 128, 128, 0.4);"
+                                            "}"));
+    statusBar()->addPermanentWidget(_themeBtn);
+    connect(_themeBtn, &QToolButton::clicked, this, [this] {
+        applyUiTheme(uitheme::name(uitheme::next(themeOf(_ngPost))), true);
+    });
+    _refreshThemeButton();
+}
+
+
+void MainWindow::_refreshThemeButton()
+{
+    if (!_themeBtn)
+        return;
+    const uitheme::Mode mode = themeOf(_ngPost);
+    _themeBtn->setIcon(uitheme::icon(mode, _themeBtn->palette().color(QPalette::ButtonText)));
+    _themeBtn->setToolTip(tr("Display mode: %1 (click for %2)")
+                              .arg(themeLabel(mode), themeLabel(uitheme::next(mode))));
+}
+
+void MainWindow::applyUiTheme(const QString &theme, bool userInteractive)
+{
+    uitheme::Mode mode = uitheme::Mode::Auto;
+    if (!uitheme::parse(theme, mode))
+        return;
+    if (_ngPost)
+        _ngPost->setUiTheme(uitheme::name(mode));
+    uitheme::apply(mode);
+    _refreshThemeButton();
+    if (userInteractive && _ngPost)
+        _ngPost->saveConfig(true);
+}
+
 void MainWindow::_initZoomControl()
 {
     _baseFont = font();
@@ -4696,6 +4783,8 @@ void MainWindow::_scaleZoomedControls(qreal scale)
         _ui->articleSizeEdit->setMaximumWidth(qRound(80 * scale));
     if (_zoomBtn)
         _zoomBtn->setIconSize(iconSize);
+    if (_themeBtn)
+        _themeBtn->setIconSize(iconSize);
     if (_logToggleBtn)
         _logToggleBtn->setIconSize(iconSize);
     _fitPostingControls();

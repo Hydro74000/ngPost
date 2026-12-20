@@ -2514,6 +2514,22 @@ De wachtrij hervatten en alle tabbladen posten, of ze toevoegen terwijl de wacht
         <source>Managed by a newer ngPost: read only here</source>
         <translation>Beheerd door een nieuwere ngPost: hier alleen-lezen</translation>
     </message>
+    <message>
+        <source>Light</source>
+        <translation>Licht</translation>
+    </message>
+    <message>
+        <source>Dark</source>
+        <translation>Donker</translation>
+    </message>
+    <message>
+        <source>Auto (follows the system)</source>
+        <translation>Automatisch (volgt het systeem)</translation>
+    </message>
+    <message>
+        <source>Display mode: %1 (click for %2)</source>
+        <translation>Weergavemodus: %1 (klik voor %2)</translation>
+    </message>
 </context>
 <context>
     <name>NgPost</name>
@@ -5122,6 +5138,14 @@ Eén ding verandert wel voor zo&apos;n script: het oude configuratiebestand heef
     <message>
         <source>Could not export post %1: %2</source>
         <translation>Kon post %1 niet exporteren: %2</translation>
+    </message>
+    <message>
+        <source>UI_THEME must be auto, light or dark.</source>
+        <translation>UI_THEME moet auto, light of dark zijn.</translation>
+    </message>
+    <message>
+        <source>## User interface theme: auto (follows the system, default), light or dark</source>
+        <translation>## Thema van de interface: auto (volgt het systeem, standaard), light of dark</translation>
     </message>
 </context>
 <context>
@@ -9256,6 +9280,10 @@ Zijn configuratiebestand onder &lt;configDir&gt;/vpn/ en zijn inloggegevens in d
     <message>
         <source>time left: %1</source>
         <translation>resterende tijd: %1</translation>
+    </message>
+    <message>
+        <source>Reset columns</source>
+        <translation>Kolommen herstellen</translation>
     </message>
     <message>
         <source>Add files…</source>

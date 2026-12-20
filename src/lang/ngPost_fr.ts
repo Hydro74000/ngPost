@@ -2503,6 +2503,22 @@ La reprendre et poster tous les onglets, ou les ajouter à la file en la laissan
         <source>Managed by a newer ngPost: read only here</source>
         <translation>Géré par une version plus récente de ngPost : lecture seule ici</translation>
     </message>
+    <message>
+        <source>Light</source>
+        <translation>Clair</translation>
+    </message>
+    <message>
+        <source>Dark</source>
+        <translation>Sombre</translation>
+    </message>
+    <message>
+        <source>Auto (follows the system)</source>
+        <translation>Auto (suit le système)</translation>
+    </message>
+    <message>
+        <source>Display mode: %1 (click for %2)</source>
+        <translation>Mode d'affichage : %1 (clic pour %2)</translation>
+    </message>
 </context>
 <context>
     <name>NgPost</name>
@@ -5108,6 +5124,14 @@ Votre fichier de configuration actif est :
     <message>
         <source>Could not export post %1: %2</source>
         <translation>Impossible d&apos;exporter le post %1 : %2</translation>
+    </message>
+    <message>
+        <source>UI_THEME must be auto, light or dark.</source>
+        <translation>UI_THEME doit valoir auto, light ou dark.</translation>
+    </message>
+    <message>
+        <source>## User interface theme: auto (follows the system, default), light or dark</source>
+        <translation>## Thème de l'interface : auto (suit le système, par défaut), light ou dark</translation>
     </message>
 </context>
 <context>
@@ -9241,6 +9265,10 @@ Son fichier de configuration sous &lt;configDir&gt;/vpn/ et ses identifiants dan
     <message>
         <source>time left: %1</source>
         <translation>temps restant : %1</translation>
+    </message>
+    <message>
+        <source>Reset columns</source>
+        <translation>Réinitialiser les colonnes</translation>
     </message>
     <message>
         <source>Add files…</source>

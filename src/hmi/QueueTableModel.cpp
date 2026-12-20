@@ -97,6 +97,13 @@ void QueueTableModel::onTransferStopped(qint64 postId, const QString &runId)
     emit measured();
 }
 
+void QueueTableModel::retranslate()
+{
+    emit headerDataChanged(Qt::Horizontal, 0, ColumnCount - 1);
+    if (rowCount() > 0)
+        emit dataChanged(index(0, 0), index(rowCount() - 1, ColumnCount - 1));
+}
+
 void QueueTableModel::setDomain(Domain domain)
 {
     if (domain == _domain)

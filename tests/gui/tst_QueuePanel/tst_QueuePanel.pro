@@ -3,6 +3,8 @@
 TARGET = tst_QueuePanel
 include(../../unit/queue_tests.pri)
 QT += widgets
+# The translations the language test loads (src/resources/lang).
+DEFINES += NGPOST_SOURCE_ROOT=\\\"$$absolute_path($$PWD/../../..)\\\"
 SOURCES += tst_QueuePanel.cpp \
            ../../../src/hmi/ForeignQueuesView.cpp \
            ../../../src/hmi/QueueIcons.cpp \
