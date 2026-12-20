@@ -41,6 +41,10 @@
 #include "hmi/CheckBoxCenterWidget.h"
 #include "hmi/PostInfoDialog.h"
 #include "tools/ToolSupervisor.h"
+#ifdef Q_OS_MACOS
+#include <execinfo.h>
+#include <unistd.h>
+#endif
 
 #include <cstring>
 
@@ -3412,11 +3416,41 @@ void TestMainWindow::no_log_call_passes_html_markup()
                             .arg(offenders.join(QLatin1Char('\n')))));
 }
 
+#ifdef Q_OS_MACOS
+namespace
+{
+//! macOS CI prints no stack for a crash. Installed before QTest::qExec, this
+//! handler is the one QtTest chains back to once it has said which signal came:
+//! it writes the frames to stderr, then lets the crash go on.
+extern "C" void printCrashStack(int signum)
+{
+    void *frames[64];
+    const int count = ::backtrace(frames, 64);
+    static const char header[] = "----- stack of the crash -----\n";
+    [[maybe_unused]] const auto written = ::write(2, header, sizeof header - 1);
+    ::backtrace_symbols_fd(frames, count, 2);
+    ::signal(signum, SIG_DFL);
+    ::raise(signum);
+}
+
+void printStackOnCrash()
+{
+    void *warm[1];
+    ::backtrace(warm, 1); // loads what backtrace() needs before any crash
+    for (const int sig : { SIGSEGV, SIGBUS, SIGILL, SIGABRT, SIGFPE })
+        ::signal(sig, &printCrashStack);
+}
+} // namespace
+#endif
+
 int main(int argc, char **argv)
 {
     // Queue runtimes run their tools under this binary, as under ngPost (lot C5.6).
     if (argc > 1 && std::strcmp(argv[1], toolsupervisor::kSwitch) == 0)
         return toolsupervisor::run(argc, argv);
+#ifdef Q_OS_MACOS
+    printStackOnCrash();
+#endif
     QCoreApplication::setAttribute(Qt::AA_DontUseNativeDialogs);
     QApplication app(argc, argv);
     if (app.arguments().size() == 3 && app.arguments().at(1) == "--ngpost-test-shutdown") {
