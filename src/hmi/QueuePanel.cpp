@@ -1665,12 +1665,12 @@ void QueuePanel::fitColumns()
     for (int col = 0; col < QueueTableModel::ColumnCount; ++col)
         if (col != QueueTableModel::PostColumn)
             taken += h->sectionSize(col);
-    // A window made smaller takes the room back, never below a readable name:
-    // the scroll bar takes over there.
-    const int least = QFontMetrics(font()).horizontalAdvance(QLatin1Char('x')) * 20;
+    // A window made smaller takes the room back, as the Stretch section did,
+    // down to the header's least width: the scroll bar takes over there, the
+    // other columns (a "Cancel" link among them) staying in sight.
     const QScopedValueRollback<bool> laying(_layingColumns, true);
     h->resizeSection(QueueTableModel::PostColumn,
-                     std::max(_table->viewport()->width() - taken, least));
+                     std::max(_table->viewport()->width() - taken, h->minimumSectionSize()));
 }
 
 void QueuePanel::setSettingsFile(const QString &path)

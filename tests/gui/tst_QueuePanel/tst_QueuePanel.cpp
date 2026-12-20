@@ -640,7 +640,8 @@ private slots:
         Fixture f;
         f.panel->setSettingsFile(QString()); // nothing written for the other tests
         f.add(QStringLiteral("a"));
-        f.panel->resize(900, 400);
+        // Wide enough for the name to have room left whatever the fonts.
+        f.panel->resize(1800, 400);
         f.panel->show();
         QVERIFY(QTest::qWaitForWindowExposed(f.panel.get()));
         QTableView *table = f.panel->table();
@@ -651,17 +652,22 @@ private slots:
         QVERIFY(h->sectionsMovable());
         QVERIFY(!h->isFirstSectionMovable());
         QVERIFY(!h->stretchLastSection());
-        // Until the user sizes one, the post's name takes what the others leave.
-        const auto fills = [table, h] { return h->length() == table->viewport()->width(); };
-        QTRY_VERIFY(fills());
+        // Until the user sizes one, the post's name takes what the others leave,
+        // down to the header's least width.
+        const auto fitted = [table, h] {
+            const int others = h->length() - h->sectionSize(QueueTableModel::PostColumn);
+            return h->sectionSize(QueueTableModel::PostColumn)
+                == std::max(table->viewport()->width() - others, h->minimumSectionSize());
+        };
+        QTRY_VERIFY(fitted());
         const int name = h->sectionSize(QueueTableModel::PostColumn);
-        f.panel->resize(1100, 400);
-        QTRY_VERIFY(fills());
+        f.panel->resize(2200, 400);
+        QTRY_VERIFY(fitted());
         QVERIFY(h->sectionSize(QueueTableModel::PostColumn) > name);
         // Then each column keeps the width given to it, whatever the window does.
         h->resizeSection(QueueTableModel::StateColumn, 211);
         const int kept = h->sectionSize(QueueTableModel::PostColumn);
-        f.panel->resize(900, 400);
+        f.panel->resize(1800, 400);
         settle();
         QCOMPARE(h->sectionSize(QueueTableModel::PostColumn), kept);
         QCOMPARE(h->sectionSize(QueueTableModel::StateColumn), 211);
@@ -677,7 +683,7 @@ private slots:
         {
             Fixture f;
             f.panel->setSettingsFile(ini);
-            f.panel->resize(900, 400);
+            f.panel->resize(1800, 400);
             f.panel->show();
             QVERIFY(QTest::qWaitForWindowExposed(f.panel.get()));
             settle();
@@ -691,7 +697,7 @@ private slots:
         // ngPost started again: the columns as they were left, still the user's.
         Fixture f;
         f.panel->setSettingsFile(ini);
-        f.panel->resize(1100, 400);
+        f.panel->resize(2200, 400);
         f.panel->show();
         QVERIFY(QTest::qWaitForWindowExposed(f.panel.get()));
         settle();
@@ -699,13 +705,14 @@ private slots:
         QCOMPARE(h->sectionSize(QueueTableModel::StateColumn), 211);
         QCOMPARE(h->visualIndex(QueueTableModel::SizeColumn), 2);
         QCOMPARE(h->visualIndex(QueueTableModel::RankColumn), 0);
-        QVERIFY(h->length() != f.panel->table()->viewport()->width()); // not fitted
+        // Not fitted to the wider window: the name kept the width it had.
+        QVERIFY(h->length() < f.panel->table()->viewport()->width());
         // "Reset columns": ngPost's order and widths, and the settings forget them.
         f.panel->resetColumns();
         QVERIFY(!QSettings(ini, QSettings::IniFormat).contains(key));
         for (int col = 0; col < QueueTableModel::ColumnCount; ++col)
             QCOMPARE(h->visualIndex(col), col);
-        QTRY_COMPARE(h->length(), f.panel->table()->viewport()->width());
+        QTRY_COMPARE(h->length(), f.panel->table()->viewport()->width()); // fitted again
         // A state kept for other columns is not read back.
         h->resizeSection(QueueTableModel::StateColumn, 99);
         QSettings settings(ini, QSettings::IniFormat);
@@ -723,7 +730,7 @@ private slots:
         f.panel->setSettingsFile(QString()); // nothing written for the other tests
         const QString name = QStringLiteral("a.post.with.a.rather.long.name.to.fit.2026");
         f.add(name);
-        f.panel->resize(900, 400);
+        f.panel->resize(1800, 400);
         f.panel->show();
         QVERIFY(QTest::qWaitForWindowExposed(f.panel.get()));
         QTableView *table = f.panel->table();
