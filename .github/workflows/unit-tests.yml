@@ -24,7 +24,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
       - name: Install dependencies
-        run: sudo apt-get update && sudo apt-get install -y build-essential cmake libsecret-1-dev shellcheck bubblewrap
+        run: sudo apt-get update && sudo apt-get install -y build-essential cmake libsecret-1-dev shellcheck bubblewrap ccache
 
       # Ubuntu 24.04 runners restrict unprivileged user namespaces through
       # AppArmor, so bwrap fails with "setting up uid map: Permission denied".
@@ -107,6 +107,11 @@ jobs:
           cmake --build /tmp/qtkeychain/build -j"$(nproc)"
           cmake --install /tmp/qtkeychain/build
 
+      - uses: ./.github/actions/ccache-restore
+        id: ccache
+        with:
+          name: unit-linux
+
       - name: Build ngPost for CLI parser tests
         run: |
           cd src
@@ -114,14 +119,19 @@ jobs:
           for ts in lang/ngPost_*.ts; do
             lrelease "$ts" -qm "resources/lang/$(basename "$ts" .ts).qm"
           done
-          qmake ngPost.pro CONFIG+=release CONFIG+=ngpost_werror
+          qmake ngPost.pro CONFIG+=release CONFIG+=ngpost_werror CONFIG+=ccache
           make -j"$(nproc)"
 
       - name: Build unit tests
         run: |
           cd tests/unit
-          qmake unit.pro CONFIG+=release CONFIG+=ngpost_werror
+          qmake unit.pro CONFIG+=release CONFIG+=ngpost_werror CONFIG+=ccache
           make -j"$(nproc)"
+
+      - uses: ./.github/actions/ccache-save
+        if: ${{ !cancelled() && steps.ccache.outcome == 'success' }}
+        with:
+          name: unit-linux
 
       - name: Bundle the pinned PAR2 tools
         run: |

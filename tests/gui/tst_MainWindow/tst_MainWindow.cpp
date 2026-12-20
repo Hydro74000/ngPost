@@ -41,6 +41,10 @@
 #include "hmi/CheckBoxCenterWidget.h"
 #include "hmi/PostInfoDialog.h"
 #include "tools/ToolSupervisor.h"
+#ifdef Q_OS_MACOS
+#include <execinfo.h>
+#include <unistd.h>
+#endif
 
 #include <cstring>
 
@@ -621,7 +625,7 @@ namespace
 //! The queue engine adds its "Queue" tab, first in the bar (lot C7a.6, design 154).
 int queueTabs()
 {
-    return qEnvironmentVariable("NGPOST_QUEUE_ENGINE") == QLatin1String("1") ? 1 : 0;
+    return qEnvironmentVariable("NGPOST_QUEUE_ENGINE") != QLatin1String("0") ? 1 : 0;
 }
 
 //! Where the fixed tabs are: after the queue tab, first in the bar with the
@@ -1663,6 +1667,13 @@ namespace
 //! Clicks the stop of every post. With the queue engine it asks what to
 //! stop (D11, lot C7a.5): answered "clear the queue", confirmed, which is what
 //! it always did. A no-op wrapper otherwise.
+//! Under the queue engine a sent post's tab goes once its post leaves the queue
+//! (MainWindow::_settleTabOutOfBar): gone, it has finished.
+bool postingFinished(const QPointer<PostingWidget> &post)
+{
+    return !post || post->isPostingFinished();
+}
+
 void clickStopAll(QPushButton *stop)
 {
     QTimer answer;
@@ -3412,11 +3423,41 @@ void TestMainWindow::no_log_call_passes_html_markup()
                             .arg(offenders.join(QLatin1Char('\n')))));
 }
 
+#ifdef Q_OS_MACOS
+namespace
+{
+//! macOS CI prints no stack for a crash. Installed before QTest::qExec, this
+//! handler is the one QtTest chains back to once it has said which signal came:
+//! it writes the frames to stderr, then lets the crash go on.
+extern "C" void printCrashStack(int signum)
+{
+    void *frames[64];
+    const int count = ::backtrace(frames, 64);
+    static const char header[] = "----- stack of the crash -----\n";
+    [[maybe_unused]] const auto written = ::write(2, header, sizeof header - 1);
+    ::backtrace_symbols_fd(frames, count, 2);
+    ::signal(signum, SIG_DFL);
+    ::raise(signum);
+}
+
+void printStackOnCrash()
+{
+    void *warm[1];
+    ::backtrace(warm, 1); // loads what backtrace() needs before any crash
+    for (const int sig : { SIGSEGV, SIGBUS, SIGILL, SIGABRT, SIGFPE })
+        ::signal(sig, &printCrashStack);
+}
+} // namespace
+#endif
+
 int main(int argc, char **argv)
 {
     // Queue runtimes run their tools under this binary, as under ngPost (lot C5.6).
     if (argc > 1 && std::strcmp(argv[1], toolsupervisor::kSwitch) == 0)
         return toolsupervisor::run(argc, argv);
+#ifdef Q_OS_MACOS
+    printStackOnCrash();
+#endif
     QCoreApplication::setAttribute(Qt::AA_DontUseNativeDialogs);
     QApplication app(argc, argv);
     if (app.arguments().size() == 3 && app.arguments().at(1) == "--ngpost-test-shutdown") {
@@ -5701,7 +5742,7 @@ void TestMainWindow::shutdown_waits_for_every_post_data()
 
 void TestMainWindow::closing_keeps_the_queue_before_the_window_goes()
 {
-    if (qEnvironmentVariable("NGPOST_QUEUE_ENGINE") != QLatin1String("1"))
+    if (qEnvironmentVariable("NGPOST_QUEUE_ENGINE") == QLatin1String("0"))
         QSKIP("only the queue engine keeps posts when the window closes");
     HomeSandbox sandbox;
     ngpost::tests::MockNntpServer mock;
@@ -5774,7 +5815,7 @@ void TestMainWindow::closing_keeps_the_queue_before_the_window_goes()
 // transfer; its commands act on that queue.
 void TestMainWindow::the_queue_drawer_shows_the_queue_that_posts()
 {
-    if (qEnvironmentVariable("NGPOST_QUEUE_ENGINE") != QLatin1String("1"))
+    if (qEnvironmentVariable("NGPOST_QUEUE_ENGINE") == QLatin1String("0"))
         QSKIP("the drawer shows the queue engine's queue");
     HomeSandbox sandbox;
     ngpost::tests::MockNntpServer mock;
@@ -5840,7 +5881,7 @@ void TestMainWindow::the_queue_drawer_shows_the_queue_that_posts()
 // (reviews 193, 194).
 void TestMainWindow::the_time_left_goes_with_the_transfer_it_is_about()
 {
-    if (qEnvironmentVariable("NGPOST_QUEUE_ENGINE") != QLatin1String("1"))
+    if (qEnvironmentVariable("NGPOST_QUEUE_ENGINE") == QLatin1String("0"))
         QSKIP("the time left is the queue engine's");
     qputenv("NGPOST_TEST_FLUSH_WAIT_MS", "300");
     const auto unset = qScopeGuard([] { qunsetenv("NGPOST_TEST_FLUSH_WAIT_MS"); });
@@ -5965,7 +6006,7 @@ void TestMainWindow::the_time_left_goes_with_the_transfer_it_is_about()
 // "Resolve…" says why again and tries it once more (lot C7a.2).
 void TestMainWindow::a_blocked_post_says_why_and_is_tried_again()
 {
-    if (qEnvironmentVariable("NGPOST_QUEUE_ENGINE") != QLatin1String("1"))
+    if (qEnvironmentVariable("NGPOST_QUEUE_ENGINE") == QLatin1String("0"))
         QSKIP("the queue engine blocks a post short of temporary space");
     HomeSandbox sandbox;
     ngpost::tests::MockNntpServer mock;
@@ -6131,7 +6172,7 @@ void TestMainWindow::a_restored_queue_asks_in_the_drawer_data()
 // question and keep the queue paused.
 void TestMainWindow::a_restored_queue_asks_in_the_drawer()
 {
-    if (qEnvironmentVariable("NGPOST_QUEUE_ENGINE") != QLatin1String("1"))
+    if (qEnvironmentVariable("NGPOST_QUEUE_ENGINE") == QLatin1String("0"))
         QSKIP("only the queue engine restores what an earlier session left");
     QFETCH(QString, answer);
     HomeSandbox sandbox;
@@ -6217,7 +6258,7 @@ void TestMainWindow::a_restored_queue_comes_before_the_pinned_tab_data()
 // in front at startup, whichever tab is pinned, and the pin stays (design 154).
 void TestMainWindow::a_restored_queue_comes_before_the_pinned_tab()
 {
-    if (qEnvironmentVariable("NGPOST_QUEUE_ENGINE") != QLatin1String("1"))
+    if (qEnvironmentVariable("NGPOST_QUEUE_ENGINE") == QLatin1String("0"))
         QSKIP("only the queue engine restores what an earlier session left");
     QFETCH(int, savedId);
     HomeSandbox sandbox;
@@ -6282,7 +6323,7 @@ void TestMainWindow::closing_follows_queue_keep_on_close_data()
 // a question; "ask" offers both, or staying open (lot C7a.4).
 void TestMainWindow::closing_follows_queue_keep_on_close()
 {
-    if (qEnvironmentVariable("NGPOST_QUEUE_ENGINE") != QLatin1String("1"))
+    if (qEnvironmentVariable("NGPOST_QUEUE_ENGINE") == QLatin1String("0"))
         QSKIP("only the queue engine keeps or clears posts when the window closes");
     QFETCH(QString, policy);
     QFETCH(QString, answer);
@@ -6376,7 +6417,7 @@ void TestMainWindow::the_stop_button_says_what_stops_data()
 // C7a.5): pausing first, the post being sent alone, or the whole queue.
 void TestMainWindow::the_stop_button_says_what_stops()
 {
-    if (qEnvironmentVariable("NGPOST_QUEUE_ENGINE") != QLatin1String("1"))
+    if (qEnvironmentVariable("NGPOST_QUEUE_ENGINE") == QLatin1String("0"))
         QSKIP("the historical engine cancels every post at once");
     QFETCH(QString, answer);
     HomeSandbox sandbox;
@@ -6470,7 +6511,7 @@ void TestMainWindow::the_stop_dialogs_act_on_what_they_showed_data()
 // queued, while they are open. What they do is what they showed (66d.1, 66d.2).
 void TestMainWindow::the_stop_dialogs_act_on_what_they_showed()
 {
-    if (qEnvironmentVariable("NGPOST_QUEUE_ENGINE") != QLatin1String("1"))
+    if (qEnvironmentVariable("NGPOST_QUEUE_ENGINE") == QLatin1String("0"))
         QSKIP("the historical engine cancels every post at once");
     QFETCH(QString, change);
     HomeSandbox sandbox;
@@ -6589,7 +6630,7 @@ void TestMainWindow::the_stop_dialogs_act_on_what_they_showed()
 // sent, it asks about that one instead of interrupting it unasked (66d.8).
 void TestMainWindow::post_now_asks_again_when_the_post_sent_changed()
 {
-    if (qEnvironmentVariable("NGPOST_QUEUE_ENGINE") != QLatin1String("1"))
+    if (qEnvironmentVariable("NGPOST_QUEUE_ENGINE") == QLatin1String("0"))
         QSKIP("only the queue engine posts a queued post now");
     HomeSandbox sandbox;
     ngpost::tests::MockNntpServer mock;
@@ -6637,7 +6678,8 @@ void TestMainWindow::post_now_asks_again_when_the_post_sent_changed()
     connect(&reply, &QTimer::timeout, window, [&] {
         for (auto *widget : QApplication::topLevelWidgets()) {
             auto *box = qobject_cast<QMessageBox *>(widget);
-            if (!box || !box->isVisible() || box->windowTitle() != QLatin1String("Post now?"))
+            // By its name: macOS shows no title on a message box.
+            if (!box || !box->isVisible() || box->objectName() != QLatin1String("queuePostNowBox"))
                 continue;
             const queue::QueueEntry *active = queue->activeEntry();
             if (asked == 0) {
@@ -6678,7 +6720,7 @@ void TestMainWindow::post_now_asks_again_when_the_post_sent_changed()
 // a post with no tab gets one; sent, its tab goes; stopped, it comes back.
 void TestMainWindow::a_queued_post_leaves_its_tab_and_opens_again()
 {
-    if (qEnvironmentVariable("NGPOST_QUEUE_ENGINE") != QLatin1String("1"))
+    if (qEnvironmentVariable("NGPOST_QUEUE_ENGINE") == QLatin1String("0"))
         QSKIP("the historical engine keeps a tab for every post");
     HomeSandbox sandbox;
     ngpost::tests::MockNntpServer mock;
@@ -6797,7 +6839,7 @@ void TestMainWindow::a_queued_post_leaves_its_tab_and_opens_again()
 // started meanwhile, what was typed is not applied.
 void TestMainWindow::a_waiting_queued_post_is_edited_from_its_tab()
 {
-    if (qEnvironmentVariable("NGPOST_QUEUE_ENGINE") != QLatin1String("1"))
+    if (qEnvironmentVariable("NGPOST_QUEUE_ENGINE") == QLatin1String("0"))
         QSKIP("editing a queued post is the queue engine's");
     HomeSandbox sandbox;
     ngpost::tests::MockNntpServer mock;
@@ -6986,7 +7028,7 @@ void TestMainWindow::a_waiting_queued_post_is_edited_from_its_tab()
 // queue; a tab gone while its question is open is left alone.
 void TestMainWindow::a_queued_post_edit_keeps_to_what_it_holds()
 {
-    if (qEnvironmentVariable("NGPOST_QUEUE_ENGINE") != QLatin1String("1"))
+    if (qEnvironmentVariable("NGPOST_QUEUE_ENGINE") == QLatin1String("0"))
         QSKIP("editing a queued post is the queue engine's");
     HomeSandbox sandbox;
     ngpost::tests::MockNntpServer mock;
@@ -7166,7 +7208,7 @@ void TestMainWindow::a_queued_post_edit_keeps_to_what_it_holds()
 // Nothing is sent while the configuration is saved (review 85.2).
 void TestMainWindow::saving_the_config_keeps_the_nfo_default_of_a_queued_post()
 {
-    if (qEnvironmentVariable("NGPOST_QUEUE_ENGINE") != QLatin1String("1"))
+    if (qEnvironmentVariable("NGPOST_QUEUE_ENGINE") == QLatin1String("0"))
         QSKIP("a queued post's tab is the queue engine's");
     HomeSandbox sandbox;
     ngpost::tests::MockNntpServer mock;
@@ -7355,7 +7397,7 @@ void TestMainWindow::servers_replaced_while_posting_stay_until_nothing_posts()
 // refused and said; an NZB already there is never replaced.
 void TestMainWindow::files_dropped_on_the_queue_become_posts()
 {
-    if (qEnvironmentVariable("NGPOST_QUEUE_ENGINE") != QLatin1String("1"))
+    if (qEnvironmentVariable("NGPOST_QUEUE_ENGINE") == QLatin1String("0"))
         QSKIP("posts made from files dropped on the queue are the queue engine's");
     HomeSandbox sandbox;
     ngpost::tests::MockNntpServer mock;
@@ -7591,7 +7633,7 @@ void TestMainWindow::files_dropped_on_the_window_are_copied_never_moved()
 // the queue's pause left as it is, and so written in the history.
 void TestMainWindow::posts_not_restored_come_back_as_a_lot()
 {
-    if (qEnvironmentVariable("NGPOST_QUEUE_ENGINE") != QLatin1String("1"))
+    if (qEnvironmentVariable("NGPOST_QUEUE_ENGINE") == QLatin1String("0"))
         QSKIP("posts not restored are the queue engine's");
     HomeSandbox sandbox;
     ngpost::tests::MockNntpServer mock;
@@ -7673,7 +7715,7 @@ void TestMainWindow::posts_not_restored_come_back_as_a_lot()
 // confirmed, to be taken up again from there.
 void TestMainWindow::an_abandoned_lot_keeps_what_a_resume_needs()
 {
-    if (qEnvironmentVariable("NGPOST_QUEUE_ENGINE") != QLatin1String("1"))
+    if (qEnvironmentVariable("NGPOST_QUEUE_ENGINE") == QLatin1String("0"))
         QSKIP("posts not restored are the queue engine's");
     HomeSandbox sandbox;
     ngpost::tests::MockNntpServer mock;
@@ -7974,7 +8016,7 @@ void TestMainWindow::regenerating_an_nzb_keeps_the_post_asked_about()
 // read only in the queue tab, read again by Refresh, never claimed.
 void TestMainWindow::other_instances_queues_are_shown_read_only()
 {
-    if (qEnvironmentVariable("NGPOST_QUEUE_ENGINE") != QLatin1String("1"))
+    if (qEnvironmentVariable("NGPOST_QUEUE_ENGINE") == QLatin1String("0"))
         QSKIP("other instances' queues are the queue engine's");
     HomeSandbox sandbox;
     const auto root = sandbox.rootPath();
@@ -8072,7 +8114,7 @@ void TestMainWindow::post_all_with_a_restored_paused_queue_asks_once_data()
 
 void TestMainWindow::post_all_with_a_restored_paused_queue_asks_once()
 {
-    if (qEnvironmentVariable("NGPOST_QUEUE_ENGINE") != QLatin1String("1"))
+    if (qEnvironmentVariable("NGPOST_QUEUE_ENGINE") == QLatin1String("0"))
         QSKIP("a restored queue is the queue engine's");
     QFETCH(QString, answer);
     const QByteArray row(QTest::currentDataTag());
@@ -8638,13 +8680,13 @@ void TestMainWindow::shutdown_waits_during_vpn_confirmation()
     auto *window = bootWindow(ngPost, shutdownTestConfig(root, mock.port()), &error);
     QVERIFY2(window, qPrintable(error));
     auto *tabs = window->findChild<QTabWidget *>("postTabWidget");
-    auto *first = qobject_cast<PostingWidget *>(tabs->widget(quickAt()));
+    QPointer<PostingWidget> first = qobject_cast<PostingWidget *>(tabs->widget(quickAt()));
     auto *last = window->addNewQuickTab();
     QVERIFY(addShutdownTestFile(first, root + "/first.bin"));
     QVERIFY(addShutdownTestFile(last, root + "/last.bin"));
     QVERIFY(armTestShutdown(window));
     first->postFiles(true);
-    QTRY_VERIFY_WITH_TIMEOUT(first->isPostingFinished(), 15000);
+    QTRY_VERIFY_WITH_TIMEOUT(postingFinished(first), 15000);
     QCOMPARE(ngPost.shutdownStartCountForTest(), 0);
     // Fake only detection of installed prerequisites; no helper is executed.
     auto *vpn = ngPost.vpnManager();
@@ -8705,31 +8747,31 @@ void TestMainWindow::shutdown_waits_for_posts_added_after_completion()
     auto *window = bootWindow(ngPost, shutdownTestConfig(root, mock.port()), &error);
     QVERIFY2(window, qPrintable(error));
     auto *tabs = window->findChild<QTabWidget *>("postTabWidget");
-    auto *first = qobject_cast<PostingWidget *>(tabs->widget(quickAt()));
-    auto *second = window->addNewQuickTab();
+    QPointer<PostingWidget> first = qobject_cast<PostingWidget *>(tabs->widget(quickAt()));
+    QPointer<PostingWidget> second = window->addNewQuickTab();
     QVERIFY(addShutdownTestFile(first, root + "/first.bin"));
     QVERIFY(addShutdownTestFile(second, root + "/second.bin"));
     QVERIFY(armTestShutdown(window));
     first->postFiles(true);
-    QTRY_VERIFY_WITH_TIMEOUT(first->isPostingFinished(), 15000);
+    QTRY_VERIFY_WITH_TIMEOUT(postingFinished(first), 15000);
     QCOMPARE(ngPost.shutdownStartCountForTest(), 0);
     // Completion is latched, but the queue is never snapshotted at arming.
-    auto *late = window->addNewQuickTab();
+    QPointer<PostingWidget> late = window->addNewQuickTab();
     QVERIFY(addShutdownTestFile(late, root + "/late.bin"));
     second->postFiles(true);
-    QTRY_VERIFY_WITH_TIMEOUT(second->isPostingFinished(), 15000);
+    QTRY_VERIFY_WITH_TIMEOUT(postingFinished(second), 15000);
     QCOMPARE(ngPost.shutdownStartCountForTest(), 0);
     QVERIFY(late->canSubmit());
     // A further job is submitted while this last transfer is still active.
     late->postFiles(true);
-    auto *queued = window->addNewQuickTab();
+    QPointer<PostingWidget> queued = window->addNewQuickTab();
     QVERIFY(addShutdownTestFile(queued, root + "/queued.bin"));
     queued->postFiles(true);
     QCOMPARE(ngPost.shutdownStartCountForTest(), 0);
     QTRY_COMPARE_WITH_TIMEOUT(ngPost.shutdownStartCountForTest(), 1, 15000);
     QTRY_VERIFY_WITH_TIMEOUT(!ngPost.shutdownInProgressForTest(), 15000);
-    QVERIFY(late->isPostingFinished());
-    QVERIFY(queued->isPostingFinished());
+    QVERIFY(postingFinished(late));
+    QVERIFY(postingFinished(queued));
     QCOMPARE(mock.receivedArticles().size(), 4);
 }
 
@@ -8967,10 +9009,10 @@ void TestMainWindow::shutdown_ignores_requested_cancellation()
     if (previousCompletion) {
         // A finishes while B is still prepared, granting shutdown eligibility.
         post->addPath(source.fileName(), 0);
-        auto *first = window->addNewQuickTab();
+        QPointer<PostingWidget> first = window->addNewQuickTab();
         QVERIFY(addShutdownTestFile(first, root + "/first.bin"));
         first->postFiles(true);
-        QTRY_VERIFY_WITH_TIMEOUT(first->isPostingFinished(), 15000);
+        QTRY_VERIFY_WITH_TIMEOUT(postingFinished(first), 15000);
         QCOMPARE(ngPost.shutdownStartCountForTest(), 0);
         post->findChild<QPushButton *>("clearFilesButton")->click();
     }
@@ -9111,7 +9153,7 @@ void TestMainWindow::shutdown_waits_during_input_dialogs()
     auto *window = bootWindow(ngPost, shutdownTestConfig(root, mock.port()), &error);
     QVERIFY2(window, qPrintable(error));
     auto *tabs = window->findChild<QTabWidget *>("postTabWidget");
-    auto *first = qobject_cast<PostingWidget *>(tabs->widget(quickAt()));
+    QPointer<PostingWidget> first = qobject_cast<PostingWidget *>(tabs->widget(quickAt()));
     auto *empty = window->addNewQuickTab();
     QVERIFY(addShutdownTestFile(first, root + "/first.bin"));
     QVERIFY(QDir().mkpath(root + "/input"));
@@ -9125,7 +9167,7 @@ void TestMainWindow::shutdown_waits_during_input_dialogs()
     QTimer answer;
     connect(&answer, &QTimer::timeout, window, [&] {
         auto *dialog = qobject_cast<QDialog *>(QApplication::activeModalWidget());
-        if (!dialog || !first->isPostingFinished())
+        if (!dialog || !postingFinished(first))
             return;
         answer.stop();
         sawDialog = true;
@@ -9159,8 +9201,8 @@ void TestMainWindow::shutdown_waits_during_input_dialogs()
         auto *dialog = qobject_cast<QDialog *>(QApplication::activeModalWidget());
         timedOut = QString("timed out: modal dialog %1, first post finished %2, posting %3")
                        .arg(dialog ? dialog->metaObject()->className() : "none")
-                       .arg(first->isPostingFinished())
-                       .arg(first->isPosting());
+                       .arg(postingFinished(first))
+                       .arg(first && first->isPosting());
         if (dialog)
             dialog->reject();
     });
@@ -9227,7 +9269,7 @@ void TestMainWindow::shutdown_waits_during_post_all_overwrite()
     auto *window = bootWindow(ngPost, shutdownTestConfig(root, mock.port()), &error);
     QVERIFY2(window, qPrintable(error));
     auto *tabs = window->findChild<QTabWidget *>("postTabWidget");
-    auto *running = qobject_cast<PostingWidget *>(tabs->widget(quickAt()));
+    QPointer<PostingWidget> running = qobject_cast<PostingWidget *>(tabs->widget(quickAt()));
     auto *prepared = window->addNewQuickTab();
     QVERIFY(addShutdownTestFile(running, root + "/running.bin"));
     QVERIFY(addShutdownTestFile(prepared, root + "/prepared.bin"));
@@ -9250,14 +9292,14 @@ void TestMainWindow::shutdown_waits_during_post_all_overwrite()
                 continue;
             if (!waited.isValid()) {
                 waited.start();
-                askedWhileRunning = !running->isPostingFinished();
+                askedWhileRunning = !postingFinished(running);
             }
             // Let the running post end inside the question's own event loop.
-            if (!running->isPostingFinished() && waited.elapsed() < 15000)
+            if (!postingFinished(running) && waited.elapsed() < 15000)
                 return;
             QCoreApplication::sendPostedEvents(nullptr, QEvent::MetaCall);
             ngPost.maybeFinishApplication();
-            blocked = running->isPostingFinished() && ngPost.shutdownStartCountForTest() == 0;
+            blocked = postingFinished(running) && ngPost.shutdownStartCountForTest() == 0;
             answer.stop();
             question->done(overwrite ? QMessageBox::Yes : QMessageBox::No);
             return;
@@ -9422,7 +9464,12 @@ void TestMainWindow::global_post_controls_pause_resume_and_cancel()
     QVERIFY(pause->isEnabled());
     QVERIFY(stop->isEnabled());
     QVERIFY(second->isPosting());
-    QCOMPARE(mock.receivedArticles().size(), 0);
+    // Only what the stopped post had on its way may land: then nothing more
+    // while the queue is held.
+    QTest::qWait(500);
+    const qsizetype held = mock.receivedArticles().size();
+    QTest::qWait(500);
+    QCOMPARE(mock.receivedArticles().size(), held);
     pause->click();
     QVERIFY(!ngPost.isPaused());
     QVERIFY(ngPost.isPosting());
@@ -9431,7 +9478,7 @@ void TestMainWindow::global_post_controls_pause_resume_and_cancel()
              PostingControlIcon::icon(PostingControlIcon::Glyph::Pause, dark)
                  .pixmap(pause->iconSize())
                  .toImage());
-    QTRY_VERIFY_WITH_TIMEOUT(!mock.receivedArticles().isEmpty(), 10000);
+    QTRY_VERIFY_WITH_TIMEOUT(mock.receivedArticles().size() > held, 10000);
     pause->click();
     QVERIFY(ngPost.isPaused());
     clickStopAll(stop);
@@ -9822,10 +9869,10 @@ void TestMainWindow::global_pause_holds_pending_and_new_posts()
                               &error);
     QVERIFY2(window, qPrintable(error));
     auto *tabs = window->findChild<QTabWidget *>("postTabWidget");
-    auto *first = qobject_cast<PostingWidget *>(tabs->widget(quickAt()));
-    auto *second = window->addNewQuickTab();
-    auto *third = window->addNewQuickTab();
-    for (auto *post : { first, second, third })
+    QPointer<PostingWidget> first = qobject_cast<PostingWidget *>(tabs->widget(quickAt()));
+    QPointer<PostingWidget> second = window->addNewQuickTab();
+    QPointer<PostingWidget> third = window->addNewQuickTab();
+    for (PostingWidget *post : { first.data(), second.data(), third.data() })
         QVERIFY(
             addShutdownTestFile(post,
                                 sandbox.rootPath() + QString("/%1.bin").arg(post->jobNumber())));
@@ -9836,7 +9883,7 @@ void TestMainWindow::global_pause_holds_pending_and_new_posts()
     pause->click();
     // Pause retains its meaning after the current post has been canceled.
     first->onPostFiles();
-    QTRY_VERIFY(first->isPostingFinished() && !ngPost.isPosting());
+    QTRY_VERIFY(postingFinished(first) && !ngPost.isPosting());
     third->onPostFiles();
     QVERIFY(third->isPosting());
     QVERIFY(ngPost.isPaused());
@@ -9846,7 +9893,7 @@ void TestMainWindow::global_pause_holds_pending_and_new_posts()
         clickStopAll(stop);
     else
         pause->click();
-    QTRY_VERIFY_WITH_TIMEOUT(second->isPostingFinished() && third->isPostingFinished(), 10000);
+    QTRY_VERIFY_WITH_TIMEOUT(postingFinished(second) && postingFinished(third), 10000);
     QTRY_VERIFY(!ngPost.hasPostingJobs());
     QCOMPARE(mock.receivedArticles().size(), cancelPending ? 0 : 2);
     QVERIFY(!pause->isEnabled() && !stop->isEnabled());
@@ -10468,10 +10515,12 @@ void TestMainWindow::stop_then_post_all_restarts_stopped_tabs()
     auto *stop = window->findChild<QPushButton *>("stopAllTabsButton");
     auto *close = window->findChild<QPushButton *>("closeAllTabsButton");
     QVERIFY(all && stop && close);
-    const QList<PostingWidget *> posts{ qobject_cast<PostingWidget *>(tabs->widget(quickAt())),
-                                        window->addNewQuickTab() };
+    // Held by QPointer: under the queue engine a posted tab leaves the bar and goes.
+    const QList<QPointer<PostingWidget>> posts{ qobject_cast<PostingWidget *>(
+                                                    tabs->widget(quickAt())),
+                                                window->addNewQuickTab() };
     QList<QFileInfoList> sources;
-    for (auto *post : posts) {
+    for (PostingWidget *post : posts) {
         QFile source(root + QString("/restart%1.bin").arg(post->jobNumber()));
         QVERIFY(source.open(QIODevice::WriteOnly));
         QCOMPARE(source.write(QByteArray(16384, 'r')), qint64(16384));
@@ -10503,7 +10552,7 @@ void TestMainWindow::stop_then_post_all_restarts_stopped_tabs()
     QStringList stoppedSets;
     if (compressed) { // kept for a resume until the tab posts again
         // The queue engine prepares in one folder per set (lot C5.8).
-        if (qEnvironmentVariable("NGPOST_QUEUE_ENGINE") == QLatin1String("1")) {
+        if (qEnvironmentVariable("NGPOST_QUEUE_ENGINE") != QLatin1String("0")) {
             stoppedSets = QDir(root).entryList({ QStringLiteral("ngpost-*-g*") }, QDir::Dirs);
             QVERIFY(!stoppedSets.isEmpty());
         } else
@@ -10522,8 +10571,8 @@ void TestMainWindow::stop_then_post_all_restarts_stopped_tabs()
     });
     answer.start(5);
     all->click();
-    QTRY_VERIFY_WITH_TIMEOUT(!ngPost.hasPostingJobs() && !posts[0]->canSubmit()
-                                 && !posts[1]->canSubmit(),
+    QTRY_VERIFY_WITH_TIMEOUT(!ngPost.hasPostingJobs() && (!posts[0] || !posts[0]->canSubmit())
+                                 && (!posts[1] || !posts[1]->canSubmit()),
                              20000);
     answer.stop();
     QVERIFY2(questions.isEmpty(), qPrintable(questions.join('\n')));
@@ -10550,7 +10599,7 @@ void TestMainWindow::stop_then_post_all_restarts_stopped_tabs()
 
 void TestMainWindow::queue_engine_posts_a_par2_only_tab()
 {
-    if (qEnvironmentVariable("NGPOST_QUEUE_ENGINE") != QLatin1String("1"))
+    if (qEnvironmentVariable("NGPOST_QUEUE_ENGINE") == QLatin1String("0"))
         QSKIP("only the queue engine records what a PAR2 alone posts");
     HomeSandbox sandbox;
     ngpost::tests::MockNntpServer mock;
@@ -10902,7 +10951,7 @@ void TestMainWindow::preparation_retry_restores_sources_after_packing()
                                         .arg(sandbox.rootPath(), helper),
                               &error);
     QVERIFY2(window, qPrintable(error));
-    auto *post = window->addNewQuickTab();
+    QPointer<PostingWidget> post = window->addNewQuickTab();
     const QString source = sandbox.rootPath() + "/source.bin";
     QVERIFY(addShutdownTestFile(post, source));
     post->findChild<QCheckBox *>("compressCB")->setChecked(true);
@@ -10918,10 +10967,10 @@ void TestMainWindow::preparation_retry_restores_sources_after_packing()
     nzb->setText(sandbox.rootPath() + "/fixed.nzb");
     // Individual retry uses the restored sources too.
     post->findChild<QPushButton *>("postButton")->click();
-    QTRY_VERIFY_WITH_TIMEOUT(!ngPost.hasPostingJobs() && post->isPostingFinished(), 10000);
+    QTRY_VERIFY_WITH_TIMEOUT(!ngPost.hasPostingJobs() && postingFinished(post), 10000);
     QVERIFY2(!mock.receivedArticles().isEmpty(),
              qPrintable(window->findChild<QTextBrowser *>("logBrowser")->toPlainText()));
-    QVERIFY(!post->canSubmit());
+    QVERIFY(!post || !post->canSubmit());
     QVERIFY(QFile::exists(source));
 }
 

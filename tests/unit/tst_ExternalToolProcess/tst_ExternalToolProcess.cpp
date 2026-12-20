@@ -35,16 +35,19 @@
 #include <cstring>
 #include <memory>
 
-#if defined(Q_OS_LINUX) || defined(Q_OS_WIN)
+#if defined(Q_OS_LINUX) || defined(Q_OS_WIN) || defined(Q_OS_MACOS)
 #define PROVEN_SUPERVISION 1
 #endif
-#if defined(PROVEN_SUPERVISION) || defined(Q_OS_MACOS)
-#define TOOLS_RUN 1 // tools run here, proven or not (macOS: never proven)
+#if defined(PROVEN_SUPERVISION)
+#define TOOLS_RUN 1 // tools run here
 #endif
 
 #if defined(Q_OS_UNIX)
 #include <cerrno>
 #include <unistd.h>
+#if defined(Q_OS_MACOS)
+#include <sys/sysctl.h>
+#endif
 #elif defined(Q_OS_WIN)
 #ifndef NOMINMAX
 #define NOMINMAX
@@ -77,8 +80,10 @@ const QByteArray kTrue = "pass\n";
 
 //! The tool leaves at once, after starting a writer of its own that is out of
 //! its process group (a new session; detached on Windows), which the
-//! supervisor adopts (subreaper) or keeps (job). Arguments: witness file, pid
-//! file, "1" to ignore SIGTERM.
+//! supervisor adopts (subreaper) or keeps (job). macOS holds the tool's session
+//! only: there the writer takes a group of its own in that session ("group"),
+//! unless told to leave it ("session"). Arguments: witness file, pid file, "1"
+//! to ignore SIGTERM, "group" or "session".
 const QByteArray kWriter = R"(import os, subprocess, sys
 child = r'''
 import os, signal, sys, time
@@ -95,18 +100,29 @@ while True:
 options = {}
 if os.name == "nt":
     options["creationflags"] = subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP
+elif sys.argv[4] == "group":
+    options["preexec_fn"] = os.setpgrp
 else:
     options["start_new_session"] = True
 subprocess.Popen([sys.executable, "-c", child] + sys.argv[1:4], stdin=subprocess.DEVNULL,
                  stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, close_fds=True, **options)
 )";
 
-QStringList writerArgs(const QString &dir, bool ignoreTerm)
+#ifdef Q_OS_MACOS
+constexpr bool kWritersLeaveTheSession = false; // what macOS proves is its session
+#else
+constexpr bool kWritersLeaveTheSession = true;
+#endif
+
+QStringList writerArgs(const QString &dir,
+                       bool ignoreTerm,
+                       bool leaveSession = kWritersLeaveTheSession)
 {
     return { dir + QStringLiteral("/writer.py"),
              dir + QStringLiteral("/witness"),
              dir + QStringLiteral("/grandchild.pid"),
-             ignoreTerm ? QStringLiteral("1") : QStringLiteral("0") };
+             ignoreTerm ? QStringLiteral("1") : QStringLiteral("0"),
+             leaveSession ? QStringLiteral("session") : QStringLiteral("group") };
 }
 
 qint64 readPid(const QString &path)
@@ -149,6 +165,15 @@ void killQuietly(qint64 pid)
 #endif // TOOLS_RUN
 
 #ifdef PROVEN_SUPERVISION
+// A descendant a proven stop ended: reaped by the supervisor (Linux) or ended
+// with its job (Windows). On macOS launchd reaps it, a moment after: a zombie
+// writes nothing, but still answers kill(pid, 0).
+#ifdef Q_OS_MACOS
+#define QVERIFY_GONE(pid) QTRY_VERIFY_WITH_TIMEOUT(!alive(pid), 5000)
+#else
+#define QVERIFY_GONE(pid) QVERIFY(!alive(pid))
+#endif
+
 //! The start time a supervision records for the process @p pid.
 QString startTimeOfSelf()
 {
@@ -162,6 +187,15 @@ QString startTimeOfSelf()
     value.LowPart = created.dwLowDateTime;
     value.HighPart = created.dwHighDateTime;
     return QString::number(value.QuadPart);
+#elif defined(Q_OS_MACOS)
+    int mib[4] = { CTL_KERN, KERN_PROC, KERN_PROC_PID, ::getpid() };
+    struct kinfo_proc info = {};
+    size_t size = sizeof info;
+    if (::sysctl(mib, 4, &info, &size, nullptr, 0) != 0 || size == 0)
+        return {};
+    return QStringLiteral("%1.%2")
+        .arg(info.kp_proc.p_starttime.tv_sec)
+        .arg(info.kp_proc.p_starttime.tv_usec);
 #else
     QFile stat(QStringLiteral("/proc/self/stat"));
     if (!stat.open(QIODevice::ReadOnly))
@@ -248,6 +282,8 @@ private slots:
         QCOMPARE(ExternalToolProcess::capability(), QStringLiteral("linux_subreaper"));
 #elif defined(Q_OS_WIN)
         QCOMPARE(ExternalToolProcess::capability(), QStringLiteral("windows_job"));
+#elif defined(Q_OS_MACOS)
+        QCOMPARE(ExternalToolProcess::capability(), QStringLiteral("macos_session"));
 #else
         // Tools run, nothing is ever proven (lot C5.5).
         QCOMPARE(ExternalToolProcess::capability(), QStringLiteral("unavailable"));
@@ -393,7 +429,7 @@ private slots:
         r.tool.stop();
         QTRY_COMPARE_WITH_TIMEOUT(r.stopped.size(), 1, 10000);
         QVERIFY(r.verified());
-        QVERIFY(!alive(grandchild)); // proven only once it is gone
+        QVERIFY_GONE(grandchild); // proven only once it is gone
         const qint64 size = QFileInfo(r.path(QStringLiteral("witness"))).size();
         QTest::qWait(300);
         QCOMPARE(QFileInfo(r.path(QStringLiteral("witness"))).size(), size);
@@ -411,7 +447,7 @@ private slots:
         r.tool.stop();
         QTRY_COMPARE_WITH_TIMEOUT(r.stopped.size(), 1, 10000);
         QVERIFY(r.verified());
-        QVERIFY(!alive(grandchild));
+        QVERIFY_GONE(grandchild);
     }
 
     void aCrashedControllerStillGetsItsProof()
@@ -432,7 +468,7 @@ private slots:
         QTRY_COMPARE_WITH_TIMEOUT(ExternalToolProcess::proofState(identity),
                                   ExternalToolProcess::State::StoppedVerified,
                                   10000);
-        QVERIFY(!alive(grandchild));
+        QVERIFY_GONE(grandchild);
     }
 
     void aControllerDestroyedEarlyLeavesTheSupervisorItsWork()
@@ -459,7 +495,7 @@ private slots:
         QTRY_COMPARE_WITH_TIMEOUT(ExternalToolProcess::proofState(identity),
                                   ExternalToolProcess::State::StoppedVerified,
                                   10000);
-        QVERIFY(!alive(grandchild));
+        QVERIFY_GONE(grandchild);
     }
 
     void aKilledSupervisorLeavesNoProof()
@@ -574,7 +610,7 @@ private slots:
         r.tool.stop();
         QTRY_COMPARE_WITH_TIMEOUT(r.stopped.size(), 1, 10000);
         QVERIFY(r.verified()); // read from the proof itself
-        QVERIFY(!alive(grandchild));
+        QVERIFY_GONE(grandchild);
     }
 
     void nothingBreaksAwayFromTheJob()
@@ -625,151 +661,47 @@ private slots:
         r.tool.stop();
         QTRY_COMPARE_WITH_TIMEOUT(r.stopped.size(), 1, 10000);
         QVERIFY(r.verified());
-        QVERIFY(!alive(grandchild));
+        QVERIFY_GONE(grandchild);
 #endif
     }
 #endif // PROVEN_SUPERVISION
 
 #ifdef Q_OS_MACOS
-    // --- capability "unavailable" (lot C5.5): tools run, nothing is proven ------------
+    // --- capability "macos_session": the tool's session, nothing more ------------------
 
-    void macToolEndedOnItsOwnHasExited()
+    void macDescendantLeavingTheSessionIsNotWaitedFor()
     {
-        Run r;
-        QVERIFY(r.script(QStringLiteral("touch.py"), kTouch));
-        QVERIFY(r.start({ r.path(QStringLiteral("touch.py")), r.path(QStringLiteral("ran")) }));
-        QTRY_COMPARE_WITH_TIMEOUT(r.ready.size(), 1, 5000);
-        QTest::qWait(300);
-        QVERIFY(!QFile::exists(r.path(QStringLiteral("ran")))); // not before "go" either
-        r.tool.allowExecution();
-        QTRY_COMPARE_WITH_TIMEOUT(r.stopped.size(), 1, 10000);
-        QVERIFY(!r.verified());
-        QCOMPARE(r.tool.state(), ExternalToolProcess::State::Exited); // outputs usable
-        QCOMPARE(r.tool.toolStatus(), 0);
-        QVERIFY(QFile::exists(r.path(QStringLiteral("ran"))));
-        QVERIFY(!QFile::exists(r.path(QStringLiteral("proof")))); // never a proof
-        QVERIFY(ExternalToolProcess::proofState(r.tool.identityJson())
-                != ExternalToolProcess::State::StoppedVerified);
-        r.tool.stop(); // over already: still Exited
-        QCOMPARE(r.tool.state(), ExternalToolProcess::State::Exited);
-        QTest::qWait(200);
-        QCOMPARE(r.stopped.size(), 1);
-    }
-
-    void macFailedToolHasExitedWithItsStatus()
-    {
-        // Ended on its own: no more running, whatever its status (lot C5.6).
-        // Its status, not its state, says its outputs are not to be used.
-        Run r;
-        QVERIFY(r.script(QStringLiteral("fail.py"), "import sys\nsys.exit(3)\n"));
-        QVERIFY(r.start({ r.path(QStringLiteral("fail.py")) }));
-        QTRY_COMPARE_WITH_TIMEOUT(r.ready.size(), 1, 5000);
-        r.tool.allowExecution();
-        QTRY_COMPARE_WITH_TIMEOUT(r.stopped.size(), 1, 10000);
-        QVERIFY(!r.verified());
-        QCOMPARE(r.tool.state(), ExternalToolProcess::State::Exited);
-        QCOMPARE(r.tool.toolStatus(), 3);
-    }
-
-    void macUnexecutableToolIsNeverExited()
-    {
-        // Its exec failed: it never ran, so it never "ended on its own".
-        QTemporaryDir dir;
-        ExternalToolProcess tool;
-        QSignalSpy ready(&tool, &ExternalToolProcess::ready);
-        QSignalSpy failed(&tool, &ExternalToolProcess::execFailed);
-        QSignalSpy stopped(&tool, &ExternalToolProcess::stopped);
-        QVERIFY(tool.start(dir.filePath(QStringLiteral("no-such-tool")),
-                           {},
-                           dir.path(),
-                           dir.filePath(QStringLiteral("proof"))));
-        QTRY_COMPARE_WITH_TIMEOUT(ready.size(), 1, 5000);
-        tool.allowExecution();
-        QTRY_COMPARE_WITH_TIMEOUT(stopped.size(), 1, 5000);
-        QCOMPARE(failed.size(), 1);
-        QVERIFY(!stopped.at(0).at(0).toBool());
-        QCOMPARE(tool.state(), ExternalToolProcess::State::Unproven);
-        QCOMPARE(tool.toolStatus(), 127);
-    }
-
-    void macLostSupervisorIsUnprovenEvenAfterTheToolEnded()
-    {
-        // The tool ended, then its supervisor was killed: not as planned.
-        Run r;
-        QVERIFY(r.script(QStringLiteral("fail.py"), "import sys\nsys.exit(3)\n"));
-        qputenv("NGPOST_TEST_STALL_AFTER_TOOL_EXIT", "1");
-        const bool started = r.start({ r.path(QStringLiteral("fail.py")) });
-        qunsetenv("NGPOST_TEST_STALL_AFTER_TOOL_EXIT");
-        QVERIFY(started);
-        QTRY_COMPARE_WITH_TIMEOUT(r.ready.size(), 1, 5000);
-        QSignalSpy exited(&r.tool, &ExternalToolProcess::toolExited);
-        r.tool.allowExecution();
-        QTRY_COMPARE_WITH_TIMEOUT(exited.size(), 1, 10000);
-        const QJsonObject identity = QJsonDocument::fromJson(r.tool.identityJson().toUtf8())
-                                         .object();
-        ::kill(pid_t(identity.value(QStringLiteral("pid")).toString().toLongLong()), SIGKILL);
-        QTRY_COMPARE_WITH_TIMEOUT(r.stopped.size(), 1, 10000);
-        QCOMPARE(r.tool.state(), ExternalToolProcess::State::Unproven);
-    }
-
-    void macStoppedToolIsUnprovenAndItsGroupKilled()
-    {
-        Run r;
-        // Stays in its group and ignores TERM: KILL after the grace.
-        QVERIFY(r.script(QStringLiteral("stubborn.py"),
-                         "import os, signal, sys, time\n"
-                         "signal.signal(signal.SIGTERM, signal.SIG_IGN)\n"
-                         "open(sys.argv[1], 'w').write(str(os.getpid()))\n"
-                         "time.sleep(60)\n"));
-        QVERIFY(
-            r.start({ r.path(QStringLiteral("stubborn.py")), r.path(QStringLiteral("tool.pid")) }));
-        QTRY_COMPARE_WITH_TIMEOUT(r.ready.size(), 1, 5000);
-        r.tool.allowExecution();
-        QTRY_VERIFY_WITH_TIMEOUT(readPid(r.path(QStringLiteral("tool.pid"))) > 0, 10000);
-        const qint64 toolPid = readPid(r.path(QStringLiteral("tool.pid")));
-        r.tool.stop();
-        QTRY_COMPARE_WITH_TIMEOUT(r.stopped.size(), 1, 10000);
-        QCOMPARE(r.tool.state(), ExternalToolProcess::State::Unproven); // never Exited after a stop
-        QVERIFY(!alive(toolPid));
-        QCOMPARE(r.tool.toolStatus(), 128 + SIGKILL);
-    }
-
-    void macDescendantOutOfTheGroupIsNeverAProof()
-    {
+        // The limit chosen for macOS (no subreaper): a descendant that leaves
+        // the tool's session on purpose, as a daemon does, is not seen.
         Run r;
         QVERIFY(r.script(QStringLiteral("writer.py"), kWriter));
-        QVERIFY(r.start(writerArgs(r.dir.path(), false)));
+        QVERIFY(r.start(writerArgs(r.dir.path(), false, true)));
         QTRY_COMPARE_WITH_TIMEOUT(r.ready.size(), 1, 5000);
         r.tool.allowExecution();
         QTRY_VERIFY_WITH_TIMEOUT(r.grandchild() > 0, 10000);
         const qint64 grandchild = r.grandchild();
+        const auto leftBehind = qScopeGuard([grandchild] { killQuietly(grandchild); });
         QTRY_COMPARE_WITH_TIMEOUT(r.stopped.size(), 1, 10000);
-        // The tool itself ended well: usable, but nothing says its writer is gone.
-        QCOMPARE(r.tool.state(), ExternalToolProcess::State::Exited);
-        QVERIFY(!QFile::exists(r.path(QStringLiteral("proof"))));
-        killQuietly(grandchild); // out of our sight: the test ends it
-        QTRY_VERIFY_WITH_TIMEOUT(!alive(grandchild), 5000);
+        QVERIFY(r.verified());
+        QVERIFY(alive(grandchild));
     }
 
-    void macForgedProofIsNeverTaken()
+    void macDescendantInAnotherGroupOfTheSessionIsWaitedFor()
     {
+        // In a group of its own, still in the session: the tool's end proves nothing.
         Run r;
-        QVERIFY(r.script(QStringLiteral("true.py"), kTrue));
-        QVERIFY(r.start({ r.path(QStringLiteral("true.py")) }));
+        QVERIFY(r.script(QStringLiteral("writer.py"), kWriter));
+        QVERIFY(r.start(writerArgs(r.dir.path(), false, false)));
         QTRY_COMPARE_WITH_TIMEOUT(r.ready.size(), 1, 5000);
         r.tool.allowExecution();
+        QTRY_COMPARE_WITH_TIMEOUT(r.exited.size(), 1, 10000);
+        QTRY_VERIFY_WITH_TIMEOUT(r.grandchild() > 0, 10000);
+        const qint64 grandchild = r.grandchild();
+        QTest::qWait(500);
+        QCOMPARE(r.stopped.size(), 0);
+        killQuietly(grandchild); // gone on its own: then the proof
         QTRY_COMPARE_WITH_TIMEOUT(r.stopped.size(), 1, 10000);
-        const QJsonObject identity = QJsonDocument::fromJson(r.tool.identityJson().toUtf8())
-                                         .object();
-        QFile proof(r.path(QStringLiteral("proof")));
-        QVERIFY(proof.open(QIODevice::WriteOnly));
-        proof.write("ngpost-tool-proof 1\nnonce " + identity.value("nonce").toString().toUtf8()
-                    + "\nboot " + identity.value("boot").toString().toUtf8() + "\npid "
-                    + identity.value("pid").toString().toUtf8() + "\nstarttime "
-                    + identity.value("starttime").toString().toUtf8() + "\ntool_status 0\n");
-        proof.close();
-        QCOMPARE(ExternalToolProcess::proofState(r.tool.identityJson()),
-                 ExternalToolProcess::State::Unproven);
+        QVERIFY(r.verified());
     }
 #endif // Q_OS_MACOS
 };

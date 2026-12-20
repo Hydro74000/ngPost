@@ -24,6 +24,8 @@
 #if defined(__linux__)
 #include <sys/prctl.h>
 #else
+#include <libproc.h>
+#include <sys/proc.h>
 #include <sys/sysctl.h>
 #endif
 #include <sys/stat.h>
@@ -39,6 +41,16 @@ constexpr int kToController = 3;
 constexpr int kFromController = 4;
 constexpr int kTickMs = 50;
 constexpr int kTermGraceMs = 2000;
+#if !defined(__linux__)
+//! macOS: the kernel counts its processes, then lists them under its lock, cut
+//! at 20 more than it counted: newest first, launchd (pid 1) at the end of the
+//! live ones, zombies after. Without launchd the list was cut; this close to
+//! our own count, its zombies may have been.
+constexpr int kListMargin = 10;
+//! macOS: the tool ended, its session read without conclusion this many ticks
+//! in a row, no member seen: given up, never a proof.
+constexpr int kUnreadableTicks = 100;
+#endif
 
 volatile sig_atomic_t sStopSignal = 0;
 
@@ -224,6 +236,86 @@ bool leaderEnded(Tool &tool)
     }
     return true;
 }
+
+//! macOS: what the kernel says of @p pid, zombies included; false once reaped.
+bool kernelInfo(pid_t pid, struct kinfo_proc &info)
+{
+    int mib[4] = { CTL_KERN, KERN_PROC, KERN_PROC_PID, pid };
+    info = {};
+    size_t size = sizeof info;
+    return ::sysctl(mib, 4, &info, &size, nullptr, 0) == 0 && size == sizeof info;
+}
+
+//! macOS: @p pid, gone from sight (ESRCH) while its session was read, could
+//! not have started a member of the session @p sid: a zombie (it forks nothing
+//! any more, its writes are done) whose live parent is out of that session, so
+//! that it never was in it (only a member forks members). Its parent must be
+//! its own: not a debugger (p_oppid, kept until reaped), not launchd, and
+//! started before it (a later holder of a recycled pid it was handed to is not).
+bool settledOutsider(pid_t pid, pid_t sid)
+{
+    struct kinfo_proc zombie = {};
+    struct kinfo_proc parent = {};
+    if (!kernelInfo(pid, zombie))
+        return false; // reaped meanwhile: read again
+    const pid_t parentPid = zombie.kp_eproc.e_ppid;
+    if (zombie.kp_proc.p_stat != SZOMB || zombie.kp_proc.p_oppid != 0 || parentPid <= 1
+        || !kernelInfo(parentPid, parent))
+        return false; // still exiting, traced, an orphan launchd will reap, or gone
+    const timeval &born = zombie.kp_proc.p_starttime;
+    const timeval &parentBorn = parent.kp_proc.p_starttime;
+    if (parentBorn.tv_sec > born.tv_sec
+        || (parentBorn.tv_sec == born.tv_sec && parentBorn.tv_usec > born.tv_usec))
+        return false; // younger than its child: not the one that forked it
+    // Read again after getsid: the same process answered, not a later holder.
+    const pid_t parentSession = ::getsid(parentPid);
+    struct kinfo_proc again = {};
+    return parentSession >= 0 && parentSession != sid && kernelInfo(parentPid, again)
+        && again.kp_proc.p_starttime.tv_sec == parentBorn.tv_sec
+        && again.kp_proc.p_starttime.tv_usec == parentBorn.tv_usec;
+}
+
+//! macOS: the processes left in the session @p sid, the tool's own (its id is
+//! the tool's pid, which its unreaped zombie keeps), the tool itself left out.
+//! @p conclusive: the whole list was read under the kernel's lock and every
+//! process on it was seen alive (in the session or not) or settled outside it.
+//! An empty conclusive reading is final: a member alive when the list was
+//! taken is on it, and would have been seen in the session or gone; with none,
+//! nothing can join the session any more. A process that leaves the session on
+//! purpose (setsid) is not seen, nor what it started there just before: the
+//! limit chosen for macOS (no subreaper).
+std::vector<pid_t> sessionMembers(pid_t sid, bool &conclusive)
+{
+    std::vector<pid_t> members;
+    conclusive = false;
+    if (sid <= 0) {
+        conclusive = true; // never forked: no session at all
+        return members;
+    }
+    const int counted = ::proc_listallpids(nullptr, 0);
+    if (counted <= 0)
+        return members;
+    std::vector<pid_t> pids(static_cast<std::size_t>(counted) + 256);
+    const int count = ::proc_listallpids(pids.data(),
+                                         static_cast<int>(pids.size() * sizeof(pid_t)));
+    if (count <= 0 || count >= counted - kListMargin)
+        return members;   // perhaps cut: read again
+    bool settled = false; // launchd seen: no live process was cut
+    for (int i = 0; i < count && !settled; ++i)
+        settled = pids[static_cast<std::size_t>(i)] == 1;
+    for (int i = 0; i < count; ++i) {
+        const pid_t pid = pids[static_cast<std::size_t>(i)];
+        if (pid <= 0 || pid == sid)
+            continue;
+        const pid_t session = ::getsid(pid);
+        if (session == sid)
+            members.push_back(pid);
+        else if (session < 0 && !settledOutsider(pid, sid))
+            settled = false;
+    }
+    conclusive = settled;
+    return members;
+}
 #endif
 
 #if defined(__linux__)
@@ -296,7 +388,18 @@ void launch(Tool &tool, char **toolArgv)
     const pid_t pid = ::fork();
     if (pid == 0) {
         // The tool: its own group, our private channels closed, signals as usual.
+#if defined(__linux__)
         ::setpgid(0, 0);
+#else
+        // macOS: a session of its own, which holds whatever it starts, in any
+        // group. Without it nothing could be proven: the tool does not run.
+        if (::setsid() < 0) {
+            const int error = errno;
+            ssize_t written = ::write(status[1], &error, sizeof error);
+            (void)written;
+            ::_exit(127);
+        }
+#endif
         ::close(kToController);
         ::close(kFromController);
         ::signal(SIGPIPE, SIG_DFL);
@@ -319,8 +422,12 @@ void launch(Tool &tool, char **toolArgv)
         tool.status = 127;
         return;
     }
+#if defined(__linux__)
     // Also from here, before the child's own setpgid: no race on the group.
     ::setpgid(pid, pid);
+#endif
+    // macOS: no setpgid here, a group leader could not make its session. Until
+    // the child has, its group does not exist: the child itself is signalled.
     tool.pid = pid;
     tool.group = pid;
     tool.launchedPid = pid;
@@ -361,7 +468,6 @@ void readExecResult(Tool &tool, bool stopping)
     say("started " + std::to_string(tool.launchedPid));
 }
 
-#if defined(__linux__)
 //! The proof, published atomically and durably: no descendant is left.
 bool writeProof(const std::string &path,
                 const std::string &nonce,
@@ -391,7 +497,6 @@ bool writeProof(const std::string &path,
     ::close(dirFd);
     return synced;
 }
-#endif
 
 //! Reads "go" / "stop" lines; false once the controller is gone (end of file).
 bool readCommands(std::string &buffer, bool &go, bool &stop)
@@ -412,6 +517,57 @@ bool readCommands(std::string &buffer, bool &go, bool &stop)
     }
     return true;
 }
+
+#if defined(__linux__)
+//! Linux: the tree signalled while stopping; true once no child is left at all.
+bool treeGone(Tool &tool, bool stop, int sig)
+{
+    if (stop) // repeated: a child adopted meanwhile, or one that ignores TERM
+        signalTree(tool, sig);
+    // Only no child at all is a proof; an empty listing never is. Without a
+    // "go", no tool was ever started.
+    const bool childrenLeft = reap(tool);
+    return !childrenLeft && (stop || tool.launched);
+}
+#else
+struct SessionWatch
+{
+    int unreadableTicks = 0; //!< in a row, the tool ended, no member seen
+    bool unproven = false;   //!< given up: never a proof
+};
+
+//! macOS: the tool's session signalled while stopping; true once nothing is
+//! left in it (or, unproven, once it could not be read for too long).
+bool sessionGone(Tool &tool, bool stop, int sig, SessionWatch &watch)
+{
+    const bool ended = leaderEnded(tool);
+    if (stop && !tool.launched)
+        return true; // no "go": no tool, no session
+    if (!stop && !(tool.launched && ended))
+        return false; // it runs on its own: nothing to conclude nor signal
+    bool conclusive = false;
+    const std::vector<pid_t> members = sessionMembers(tool.launchedPid, conclusive);
+    if (stop) {
+        // Its unreaped zombie holds the group's and the session's id: neither
+        // can name anything else. Each member is signalled by its pid too,
+        // whatever group it took in the session.
+        if (tool.group > 0)
+            ::kill(-tool.group, sig);
+        if (!ended)
+            ::kill(tool.pid, sig); // before its setsid, the group does not exist
+        for (const pid_t member : members)
+            ::kill(member, sig);
+    }
+    if (!ended || !members.empty()) {
+        watch.unreadableTicks = 0;
+        return false;
+    }
+    if (conclusive)
+        return true;
+    watch.unproven = ++watch.unreadableTicks >= kUnreadableTicks;
+    return watch.unproven;
+}
+#endif
 
 long long nowMs()
 {
@@ -468,6 +624,9 @@ int toolsupervisor::run(int argc, char **argv)
     bool go = false;
     bool stop = false;
     long long stoppingSince = -1;
+#if !defined(__linux__)
+    SessionWatch session;
+#endif
     for (;;) {
         // Never blocked on one thing: commands, the exec answer and the tick.
         pollfd watched[2] = { { lifeline ? kFromController : -1, POLLIN, 0 },
@@ -485,24 +644,11 @@ int toolsupervisor::run(int argc, char **argv)
             stoppingSince = nowMs();
         const int sig = nowMs() - stoppingSince < kTermGraceMs ? SIGTERM : SIGKILL;
 #if defined(__linux__)
-        if (stop) // repeated: a child adopted meanwhile, or one that ignores TERM
-            signalTree(tool, sig);
-        // Only no child at all is a proof; an empty listing never is. Without a
-        // "go", no tool was ever started.
-        const bool childrenLeft = reap(tool);
-        if (!childrenLeft && (stop || tool.launched))
+        if (treeGone(tool, stop, sig))
             break;
 #else
-        const bool ended = leaderEnded(tool);
-        if (stop && tool.group > 0) {
-            // Its zombie still holds the group: one last KILL reaches what is
-            // left in it, and nothing else.
-            ::kill(-tool.group, ended ? SIGKILL : sig);
-            if (ended)
-                break;
-        } else if (stop || (tool.launched && ended)) {
+        if (sessionGone(tool, stop, sig, session))
             break;
-        }
 #endif
     }
 #if !defined(__linux__)
@@ -515,19 +661,18 @@ int toolsupervisor::run(int argc, char **argv)
     if (tool.execPipe >= 0)
         readExecResult(tool, stop);
 #if !defined(__linux__)
-    // Nothing proves that what the tool started is gone: never a proof here.
-    (void)proof;
-    (void)nonce;
-    say("unproven " + std::to_string(tool.status));
-    return kUnproven;
-#else
+    if (session.unproven) {
+        // Its session could not be read: nothing says what it started is gone.
+        say("unproven " + std::to_string(tool.status));
+        return kUnproven;
+    }
+#endif
     if (!writeProof(proof, nonce, boot, start, tool)) {
         say("proof_failed " + std::to_string(errno));
         return kProofFailed;
     }
     say("finished " + std::to_string(tool.status));
     return kProven;
-#endif
 }
 
 #elif defined(_WIN32) // ------------------------------------------------------------------

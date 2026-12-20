@@ -2288,6 +2288,7 @@ void QueuePanel::postNow(const Targets &on)
                         question.text,
                         QMessageBox::Yes | QMessageBox::Cancel,
                         this);
+        box.setObjectName(QStringLiteral("queuePostNowBox")); // macOS shows no title
         box.button(QMessageBox::Yes)->setText(tr("Post now"));
         box.setInformativeText(question.facts.join(QLatin1Char('\n')));
         showPlainText(box);

@@ -359,7 +359,7 @@ bool PostHistoryStore::_migrateToV6(QSqlDatabase &db, QString *error)
 //! (SQLite's documented procedure for changing a CHECK constraint; a rebuild
 //! would fire the foreign key actions of the tables pointing at this one).
 //! Should SQLite refuse it (defensive mode), the narrower CHECK stays: only
-//! macOS ever writes 'exited'.
+//! a supervision without proof ("unavailable", macOS before 2026-12) writes 'exited'.
 void PostHistoryStore::_widenToolStates(QSqlDatabase &db)
 {
     _widenCheck(db,

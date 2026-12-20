@@ -69,8 +69,8 @@
 #endif
 
 // Where a supervisor proves the stop of a tool and all its descendants (lot
-// C5.6); macOS runs tools without ever proving anything.
-#if defined(Q_OS_LINUX) || defined(Q_OS_WIN)
+// C5.6; macOS: all of its session).
+#if defined(Q_OS_LINUX) || defined(Q_OS_WIN) || defined(Q_OS_MACOS)
 #define PROVEN_SUPERVISION 1
 #endif
 
@@ -172,6 +172,22 @@ QByteArray contentsOf(const QString &path)
     return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray("<missing>");
 }
 
+//! What @p mock received once nothing more came for @p quietMs: an article
+//! already on its way when its poster stopped (or crashed) lands first. -1 if
+//! it never settles.
+int settledCount(const MockNntpServer &mock, int quietMs = 300)
+{
+    int count = static_cast<int>(mock.receivedArticles().size());
+    for (int tries = 0; tries < 20; ++tries) {
+        QTest::qWait(quietMs);
+        const int now = static_cast<int>(mock.receivedArticles().size());
+        if (now == count)
+            return count;
+        count = now;
+    }
+    return -1;
+}
+
 //! One NgPost with a server on the mock, its history, a queue on that history
 //! and the executor under test.
 struct Env
@@ -256,18 +272,7 @@ struct Env
 
     //! What the server received once what was on its way has landed (later
     //! on Windows); -1 if it never settles.
-    int settledArticles() const
-    {
-        int count = static_cast<int>(mock.receivedArticles().size());
-        for (int tries = 0; tries < 20; ++tries) {
-            QTest::qWait(300);
-            const int now = static_cast<int>(mock.receivedArticles().size());
-            if (now == count)
-                return count;
-            count = now;
-        }
-        return -1;
-    }
+    int settledArticles() const { return settledCount(mock); }
 
     //! A new executor, as after a restart of ngPost: nothing of the last one
     //! is kept but what the history holds (lot C5.8).
@@ -3448,7 +3453,10 @@ private slots:
                 .toString(),
             QStringLiteral("technical"));
         // Only what was not confirmed is posted again, none of those twice.
-        const qsizetype before = mock.receivedArticles().size();
+        // An article the crashed ngPost had on its way may land late: the
+        // server is slow (400 ms an article), so it is let in first.
+        const qsizetype before = settledCount(mock, 1000);
+        QVERIFY(before >= 0);
         const QStringList confirmedIds = confirmedMessageIds(db, post);
         QVERIFY(env.queue->engineActivate(post));
         QSignalSpy finished(env.executor.get(), &QueueExecutor::transferFinished);

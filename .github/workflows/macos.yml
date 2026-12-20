@@ -66,13 +66,24 @@ jobs:
             lrelease "$ts" -qm "resources/lang/$(basename "$ts" .ts).qm"
           done
 
+      - name: Install ccache
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: '1'
+          HOMEBREW_NO_INSTALL_CLEANUP: '1'
+        run: brew install ccache
+
+      - uses: ./.github/actions/ccache-restore
+        id: ccache
+        with:
+          name: macos
+
       # In the source tree, where the test projects look for it (their
       # RESOURCES and the locateNgPostBinary fallback).
       - name: Build ngPost
         id: app
         run: |
           cd src
-          qmake ngPost.pro CONFIG+=release CONFIG+=ngpost_werror
+          qmake ngPost.pro CONFIG+=release CONFIG+=ngpost_werror CONFIG+=ccache
           make -j"$(sysctl -n hw.ncpu)"
 
       # The dialogs under test probe a PAR2 tool, and the macOS path is the one
@@ -100,7 +111,7 @@ jobs:
         if: ${{ !cancelled() && steps.par2.outcome == 'success' && !inputs.updates_only }}
         run: |
           cd tests/unit
-          qmake unit.pro CONFIG+=release CONFIG+=ngpost_werror
+          qmake unit.pro CONFIG+=release CONFIG+=ngpost_werror CONFIG+=ccache
           make -j"$(sysctl -n hw.ncpu)"
 
       - name: Run unit tests
@@ -117,7 +128,7 @@ jobs:
         if: ${{ !cancelled() && steps.app.outcome == 'success' && !inputs.updates_only }}
         run: |
           cd tests/integration
-          qmake integration.pro CONFIG+=release CONFIG+=ngpost_werror
+          qmake integration.pro CONFIG+=release CONFIG+=ngpost_werror CONFIG+=ccache
           make -j"$(sysctl -n hw.ncpu)"
 
       - name: Run integration tests
@@ -133,7 +144,7 @@ jobs:
         if: ${{ !cancelled() && steps.par2.outcome == 'success' }}
         run: |
           cd tests/gui
-          qmake gui.pro CONFIG+=release CONFIG+=ngpost_werror
+          qmake gui.pro CONFIG+=release CONFIG+=ngpost_werror CONFIG+=ccache
           make -j"$(sysctl -n hw.ncpu)"
 
       - name: Run GUI tests under offscreen QPA
@@ -151,7 +162,7 @@ jobs:
         run: |
           c++ -std=c++17 tests/update/update_fixture.cpp -o "$RUNNER_TEMP/update-fixture"
           cd tests/unit/tst_UpdateChecker
-          qmake tst_UpdateChecker.pro CONFIG+=release CONFIG+=ngpost_werror
+          qmake tst_UpdateChecker.pro CONFIG+=release CONFIG+=ngpost_werror CONFIG+=ccache
           make -j2
 
       - name: Run update tests sequentially
@@ -189,3 +200,9 @@ jobs:
           name: update-tests-macOS
           path: tests/unit/tst_UpdateChecker/*.log
           if-no-files-found: ignore
+
+      # Last, after every build of the job, whichever tests failed.
+      - uses: ./.github/actions/ccache-save
+        if: ${{ !cancelled() && steps.ccache.outcome == 'success' }}
+        with:
+          name: macos

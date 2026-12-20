@@ -36,8 +36,8 @@ struct Outcome
     QStringList blocked;
     //! Why something stays for good, nothing left to do about it:
     //! retention_unknown (an earlier build did not say what keepRar wanted),
-    //! tool_exited (a tool that ended on its own where no stop is proven, macOS:
-    //! its set is posted again by a resume, never deleted).
+    //! tool_exited (a tool that ended on its own where no stop was proven, macOS
+    //! before 2026-12: its set is posted again by a resume, never deleted).
     QStringList kept;
     QString error; //!< the history could not be read or written
     bool done() const { return blocked.isEmpty() && error.isEmpty(); }

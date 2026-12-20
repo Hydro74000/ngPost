@@ -147,6 +147,8 @@ QString ExternalToolProcess::capability()
     return QStringLiteral("linux_subreaper");
 #elif defined(Q_OS_WIN)
     return QStringLiteral("windows_job");
+#elif defined(Q_OS_MACOS)
+    return QStringLiteral("macos_session");
 #else
     return QStringLiteral("unavailable");
 #endif
@@ -421,7 +423,7 @@ void ExternalToolProcess::onSupervisorFinished()
         // It ended before being able to run anything: the tool never existed.
         verified = true;
     } else if (capability() == QStringLiteral("unavailable")) {
-        // No proof here (macOS, lots C5.5, C5.6). A tool that ran and ended on
+        // No proof here ("unavailable", lots C5.5, C5.6). A tool that ran and ended on
         // its own, untouched by any stop, its supervisor ending as planned,
         // runs no more: its status says whether its outputs may be used.
         // Nothing about its descendants is ever concluded. One whose exec

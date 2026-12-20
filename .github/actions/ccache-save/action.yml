@@ -1,0 +1,22 @@
+name: Save the compiler cache
+description: >-
+  Saves what this run compiled or reused, after ccache-restore with the same
+  name. Entries the run did not use are dropped first, so the cache never grows.
+inputs:
+  name:
+    description: The name given to ccache-restore.
+    required: true
+runs:
+  using: composite
+  steps:
+    - name: Keep only what this run used
+      shell: bash
+      run: |
+        ccache --show-stats
+        ccache --evict-older-than "$(( $(date +%s) - CCACHE_START + 600 ))s"
+
+    - name: Save the cache
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ runner.temp }}/ccache
+        key: ccache-${{ inputs.name }}-${{ github.sha }}

@@ -34,7 +34,7 @@ jobs:
                                   libxcb-image0 libxcb-keysyms1 \
                                   libxcb-randr0 libxcb-render-util0 \
                                   libxcb-shape0 libxcb-sync1 \
-                                  libxcb-xfixes0 libxcb-xkb1 libxcb-cursor0
+                                  libxcb-xfixes0 libxcb-xkb1 libxcb-cursor0 ccache
 
       - name: Install Qt
         uses: jurplel/install-qt-action@48d3ad6db93f3627c8ee7a0454bc6f3744f7e730 # v4
@@ -63,17 +63,27 @@ jobs:
             lrelease "$ts" -qm "resources/lang/${base}.qm"
           done
 
+      - uses: ./.github/actions/ccache-restore
+        id: ccache
+        with:
+          name: gui-linux
+
       - name: Build ngPost (needed by tests' RESOURCES + locateNgPostBinary fallback)
         run: |
           cd src
-          qmake ngPost.pro CONFIG+=release CONFIG+=ngpost_werror
+          qmake ngPost.pro CONFIG+=release CONFIG+=ngpost_werror CONFIG+=ccache
           make -j"$(nproc)"
 
       - name: Build GUI tests
         run: |
           cd tests/gui
-          qmake gui.pro CONFIG+=release CONFIG+=ngpost_werror
+          qmake gui.pro CONFIG+=release CONFIG+=ngpost_werror CONFIG+=ccache
           make -j"$(nproc)"
+
+      - uses: ./.github/actions/ccache-save
+        if: ${{ !cancelled() && steps.ccache.outcome == 'success' }}
+        with:
+          name: gui-linux
 
       - name: Run GUI tests under offscreen QPA
         env:

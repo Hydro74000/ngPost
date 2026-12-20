@@ -24,7 +24,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
       - name: Install dependencies
-        run: sudo apt-get update && sudo apt-get install -y build-essential cmake libsecret-1-dev python3
+        run: sudo apt-get update && sudo apt-get install -y build-essential cmake libsecret-1-dev python3 ccache
 
       - name: Install Qt
         uses: jurplel/install-qt-action@48d3ad6db93f3627c8ee7a0454bc6f3744f7e730 # v4
@@ -44,6 +44,11 @@ jobs:
           cmake --build /tmp/qtkeychain/build -j"$(nproc)"
           cmake --install /tmp/qtkeychain/build
 
+      - uses: ./.github/actions/ccache-restore
+        id: ccache
+        with:
+          name: integration-linux
+
       - name: Build ngPost
         run: |
           cd src
@@ -51,14 +56,19 @@ jobs:
           for ts in lang/ngPost_*.ts; do
             lrelease "$ts" -qm "resources/lang/$(basename "$ts" .ts).qm"
           done
-          qmake ngPost.pro CONFIG+=release CONFIG+=ngpost_werror
+          qmake ngPost.pro CONFIG+=release CONFIG+=ngpost_werror CONFIG+=ccache
           make -j"$(nproc)"
 
       - name: Build integration tests
         run: |
           cd tests/integration
-          qmake integration.pro CONFIG+=release CONFIG+=ngpost_werror
+          qmake integration.pro CONFIG+=release CONFIG+=ngpost_werror CONFIG+=ccache
           make -j"$(nproc)"
+
+      - uses: ./.github/actions/ccache-save
+        if: ${{ !cancelled() && steps.ccache.outcome == 'success' }}
+        with:
+          name: integration-linux
 
       - name: Run integration tests
         env:

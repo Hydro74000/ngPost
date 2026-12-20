@@ -51,7 +51,7 @@
 tst_CliParser                 68  Linux
 tst_FoldersMonitor            10  Linux
 tst_GoldenNzb                  4  Linux
-tst_MainWindow               257  Linux
+tst_MainWindow               293  Linux
 tst_MockNntp                   8  Linux
 tst_NntpFile                  29  Linux
 tst_OpenVpnConfigPolicy       74  Linux
@@ -93,18 +93,19 @@ tst_Yenc                      30  Linux
 # Lower than Linux where the platform decides: tst_CliParser skips the five
 # cases that isolate the Qt TLS plugins with bwrap, tst_MainWindow skips the
 # GPU probe and the bundled-tool case, tst_VpnProfile skips one install check.
-# tst_PostingJobExecutor skips what needs a proven stop of a tool: crashes,
-# stops, and every compression with obfuscated names, refused there (C5.12b).
+# Since 2026-12-20 macOS proves the stop of a tool by its session: the tool
+# supervision tests run there as on Linux (tst_ExternalToolProcess skips the
+# three hooks of the Linux supervisor and adds two of its own).
 tst_CliParser                 63  Darwin
 tst_FoldersMonitor            10  Darwin
 tst_GoldenNzb                  4  Darwin
-tst_MainWindow               210  Darwin
+tst_MainWindow               292  Darwin
 tst_MockNntp                   8  Darwin
 tst_NntpFile                  29  Darwin
 tst_OpenVpnConfigPolicy       74  Darwin
 tst_Par2Settings              18  Darwin
 tst_PathHelper                45  Darwin
-tst_PostFlow                  35  Darwin
+tst_PostFlow                  40  Darwin
 tst_PostHistory               65  Darwin
 tst_PostInfoTemplate          39  Darwin
 tst_PostQueue                 37  Darwin
@@ -113,13 +114,13 @@ tst_PostingJobOptionsCodec    28  Darwin
 tst_QueuePanel                133  Darwin
 tst_QueueScheduler            74  Darwin
 tst_QueueStoreSqlite         140  Darwin
-tst_PostingJobExecutor        73  Darwin
+tst_PostingJobExecutor       114  Darwin
 tst_PreparationWorkspace      14  Darwin
 tst_SourceMoves               24  Darwin
 tst_PathKey                   11  Darwin
 tst_AtomicPublish             11  Darwin
-tst_ExternalToolProcess       10  Darwin
-tst_NgPostQueue               92  Darwin
+tst_ExternalToolProcess       17  Darwin
+tst_NgPostQueue               95  Darwin
 tst_RandomToken                3  Darwin
 tst_SecretMasker              25  Darwin
 tst_UpdateChecker             46  Darwin
@@ -144,7 +145,7 @@ tst_Yenc                      30  Darwin
 tst_CliParser                 65  Windows
 tst_FoldersMonitor            10  Windows
 tst_GoldenNzb                  4  Windows
-tst_MainWindow               234  Windows
+tst_MainWindow               280  Windows
 tst_MockNntp                   8  Windows
 tst_NntpFile                  29  Windows
 tst_OpenVpnConfigPolicy       74  Windows
