@@ -237,24 +237,42 @@ bool leaderEnded(Tool &tool)
     return true;
 }
 
+//! macOS: what the kernel says of @p pid, zombies included; false once reaped.
+bool kernelInfo(pid_t pid, struct kinfo_proc &info)
+{
+    int mib[4] = { CTL_KERN, KERN_PROC, KERN_PROC_PID, pid };
+    info = {};
+    size_t size = sizeof info;
+    return ::sysctl(mib, 4, &info, &size, nullptr, 0) == 0 && size == sizeof info;
+}
+
 //! macOS: @p pid, gone from sight (ESRCH) while its session was read, could
 //! not have started a member of the session @p sid: a zombie (it forks nothing
 //! any more, its writes are done) whose live parent is out of that session, so
-//! that it never was in it (only a member forks members). Not one a debugger
-//! took as its child (p_oppid, kept until reaped): that parent says nothing of
-//! its session, nor launchd's orphans.
+//! that it never was in it (only a member forks members). Its parent must be
+//! its own: not a debugger (p_oppid, kept until reaped), not launchd, and
+//! started before it (a later holder of a recycled pid it was handed to is not).
 bool settledOutsider(pid_t pid, pid_t sid)
 {
-    int mib[4] = { CTL_KERN, KERN_PROC, KERN_PROC_PID, pid };
-    struct kinfo_proc info = {};
-    size_t size = sizeof info;
-    if (::sysctl(mib, 4, &info, &size, nullptr, 0) != 0 || size != sizeof info)
+    struct kinfo_proc zombie = {};
+    struct kinfo_proc parent = {};
+    if (!kernelInfo(pid, zombie))
         return false; // reaped meanwhile: read again
-    const pid_t parent = info.kp_eproc.e_ppid;
-    if (info.kp_proc.p_stat != SZOMB || info.kp_proc.p_oppid != 0 || parent <= 1)
-        return false; // still exiting, traced, or an orphan launchd will reap
-    const pid_t parentSession = ::getsid(parent);
-    return parentSession >= 0 && parentSession != sid;
+    const pid_t parentPid = zombie.kp_eproc.e_ppid;
+    if (zombie.kp_proc.p_stat != SZOMB || zombie.kp_proc.p_oppid != 0 || parentPid <= 1
+        || !kernelInfo(parentPid, parent))
+        return false; // still exiting, traced, an orphan launchd will reap, or gone
+    const timeval &born = zombie.kp_proc.p_starttime;
+    const timeval &parentBorn = parent.kp_proc.p_starttime;
+    if (parentBorn.tv_sec > born.tv_sec
+        || (parentBorn.tv_sec == born.tv_sec && parentBorn.tv_usec > born.tv_usec))
+        return false; // younger than its child: not the one that forked it
+    // Read again after getsid: the same process answered, not a later holder.
+    const pid_t parentSession = ::getsid(parentPid);
+    struct kinfo_proc again = {};
+    return parentSession >= 0 && parentSession != sid && kernelInfo(parentPid, again)
+        && again.kp_proc.p_starttime.tv_sec == parentBorn.tv_sec
+        && again.kp_proc.p_starttime.tv_usec == parentBorn.tv_usec;
 }
 
 //! macOS: the processes left in the session @p sid, the tool's own (its id is
