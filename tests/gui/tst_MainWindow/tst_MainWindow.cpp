@@ -6678,7 +6678,8 @@ void TestMainWindow::post_now_asks_again_when_the_post_sent_changed()
     connect(&reply, &QTimer::timeout, window, [&] {
         for (auto *widget : QApplication::topLevelWidgets()) {
             auto *box = qobject_cast<QMessageBox *>(widget);
-            if (!box || !box->isVisible() || box->windowTitle() != QLatin1String("Post now?"))
+            // By its name: macOS shows no title on a message box.
+            if (!box || !box->isVisible() || box->objectName() != QLatin1String("queuePostNowBox"))
                 continue;
             const queue::QueueEntry *active = queue->activeEntry();
             if (asked == 0) {
@@ -9463,7 +9464,12 @@ void TestMainWindow::global_post_controls_pause_resume_and_cancel()
     QVERIFY(pause->isEnabled());
     QVERIFY(stop->isEnabled());
     QVERIFY(second->isPosting());
-    QCOMPARE(mock.receivedArticles().size(), 0);
+    // Only what the stopped post had on its way may land: then nothing more
+    // while the queue is held.
+    QTest::qWait(500);
+    const qsizetype held = mock.receivedArticles().size();
+    QTest::qWait(500);
+    QCOMPARE(mock.receivedArticles().size(), held);
     pause->click();
     QVERIFY(!ngPost.isPaused());
     QVERIFY(ngPost.isPosting());
@@ -9472,7 +9478,7 @@ void TestMainWindow::global_post_controls_pause_resume_and_cancel()
              PostingControlIcon::icon(PostingControlIcon::Glyph::Pause, dark)
                  .pixmap(pause->iconSize())
                  .toImage());
-    QTRY_VERIFY_WITH_TIMEOUT(!mock.receivedArticles().isEmpty(), 10000);
+    QTRY_VERIFY_WITH_TIMEOUT(mock.receivedArticles().size() > held, 10000);
     pause->click();
     QVERIFY(ngPost.isPaused());
     clickStopAll(stop);

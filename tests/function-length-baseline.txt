@@ -1908,7 +1908,7 @@
 4	src/hmi/QueuePanel.cpp	QueuePanel::moveTo( const QList<qint64> & ids , int targetRow , const QueueView & seen)
 13	src/hmi/QueuePanel.cpp	QueuePanel::nzbFolderOf( qint64 postId , QString * why) const
 23	src/hmi/QueuePanel.cpp	QueuePanel::openNzbFolder( const Targets & on)
-55	src/hmi/QueuePanel.cpp	QueuePanel::postNow( const Targets & on)
+56	src/hmi/QueuePanel.cpp	QueuePanel::postNow( const Targets & on)
 47	src/hmi/QueuePanel.cpp	QueuePanel::postNowQuestion( const QueueEntry & target , const QueueEntry & active) const
 10	src/hmi/QueuePanel.cpp	QueuePanel::preparationStoppedFor( const QueueEntry & target) const
 12	src/hmi/QueuePanel.cpp	QueuePanel::refusal( Action action , const QList<qint64> & ids) const
