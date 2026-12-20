@@ -1262,7 +1262,7 @@ bool PostingJob::runPreparationStep(queue::PrepStep step)
     return false;
 }
 
-//! Where no stop of a tool can be proven (macOS, lot C5.12), what a set's
+//! Where no stop of a tool can be proven ("unavailable", lot C5.12), what a set's
 //! tools wrote stays: said once, with the folder to delete by hand once that
 //! tool is known to have stopped.
 void PostingJob::noticeArtifactsKept()
@@ -4373,7 +4373,7 @@ bool PostingJob::holdsUnprovenTool() const
 
 bool PostingJob::_toolStopProven() const
 {
-    // Exited (macOS) says nothing of descendants; Unproven, nothing at all.
+    // Exited ("unavailable") says nothing of descendants; Unproven, nothing at all.
     if (_toolEndedUnproven || _toolEndedExited)
         return false;
     if (!_tool || _tool->state() == ToolState::Idle)
@@ -4586,7 +4586,7 @@ void PostingJob::_cleanCompressDir()
     // A queue runtime deletes only its own set, proven by its marker (lot
     // C5.8); keepRar retains it. Without its workspace, nothing at all. Nor a
     // set it took over whose tool the history does not hold proven stopped
-    // ("exited", macOS): no tool of its own proves anything of that one.
+    // ("exited": macOS before 2026-12): no tool of its own proves anything of that one.
     if (_queueRuntime) {
         if (!_toolStopProven() || !preparedSetStopProven()) {
             noticeArtifactsKept();

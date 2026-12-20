@@ -48,8 +48,8 @@
 #include <thread>
 
 // Where a supervisor proves the stop of a tool and all its descendants (lot
-// C5.6); macOS runs tools without ever proving anything.
-#if defined(Q_OS_LINUX) || defined(Q_OS_WIN)
+// C5.6; macOS: all of its session).
+#if defined(Q_OS_LINUX) || defined(Q_OS_WIN) || defined(Q_OS_MACOS)
 #define PROVEN_SUPERVISION 1
 #endif
 

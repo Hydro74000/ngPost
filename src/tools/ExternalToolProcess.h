@@ -5,7 +5,8 @@
 // proves its stop (plan_queue.md §6.3, lot C5.3): Started -> Quiescing ->
 // StoppedVerified. The tool runs only once the controller allowed it, i.e.
 // once it recorded how the tool is supervised; its files may be renamed back
-// or deleted only once it is StoppedVerified. Linux for now (tools/ToolSupervisor).
+// or deleted only once it is StoppedVerified (tools/ToolSupervisor: Linux and
+// macOS; a Windows job).
 //
 //========================================================================
 
@@ -34,19 +35,21 @@ public:
         Quiescing,       //!< asked to stop
         StoppedVerified, //!< nothing it started can write any more
         Unproven,        //!< ended without proof: its files are left alone
-        //! Capability "unavailable" (macOS): the tool ran and ended on its own,
-        //! no stop asked, its supervisor ending as planned. With status 0 its outputs may
-        //! be used; nothing proves its descendants gone, so nothing is renamed
-        //! back or deleted on that basis, whatever the status.
+        //! Capability "unavailable" (macOS until 2026-12: histories still hold
+        //! such sets): the tool ran and ended on its own, no stop asked, its
+        //! supervisor ending as planned. With status 0 its outputs may be used;
+        //! nothing proves its descendants gone, so nothing is renamed back or
+        //! deleted on that basis, whatever the status.
         Exited
     };
     Q_ENUM(State)
 
-    //! How this platform proves a stop: "linux_subreaper", "windows_job", or
-    //! "unavailable" (macOS: tools run, nothing is ever proven, see Exited).
+    //! How this platform proves a stop: "linux_subreaper", "windows_job",
+    //! "macos_session" (no process left in the tool's session: one that leaves
+    //! it on purpose is not seen), or "unavailable" (nothing is ever proven, see Exited).
     static QString capability();
     //! Whether a stop can be proven here: any capability but "unavailable".
-    //! Test builds: NGPOST_TEST_UNPROVEN_TOOLS says no, as on macOS (lot C5.12).
+    //! Test builds: NGPOST_TEST_UNPROVEN_TOOLS says no, as "unavailable" would (lot C5.12).
     static bool provesStops();
 
     explicit ExternalToolProcess(QObject *parent = nullptr);

@@ -221,7 +221,7 @@ bool NgPost::_openQueue(std::optional<Domain> claimInto, orphanclaims::Result *c
         _queueStore = nullptr;
         return false;
     }
-    // Where no stop of a tool can be proven (macOS), a compression renaming its
+    // Where no stop of a tool can be proven ("unavailable"), a compression renaming its
     // sources aside could never give them back: refused before anything is
     // written (lot C5.12).
     _postQueue->setRecipeGuard([](const PersistedQueueOptions &options) {
