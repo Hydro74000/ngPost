@@ -92,7 +92,7 @@ jobs:
           sudo apt-get install -y build-essential cmake libsecret-1-dev bubblewrap \
             libxkbcommon-x11-0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 \
             libxcb-randr0 libxcb-render-util0 libxcb-shape0 libxcb-sync1 \
-            libxcb-xfixes0 libxcb-xkb1 libxcb-cursor0
+            libxcb-xfixes0 libxcb-xkb1 libxcb-cursor0 ccache
 
       # tst_CliParser isolates the Qt TLS plugins with bwrap: see unit-tests.yml.
       - name: Allow unprivileged user namespaces for bwrap
@@ -116,16 +116,26 @@ jobs:
           cmake --build /tmp/qtkeychain/build -j"$(nproc)"
           cmake --install /tmp/qtkeychain/build
 
+      - uses: ./.github/actions/ccache-restore
+        id: ccache
+        with:
+          name: sanitizers
+
       # qmake's own sanitizer support. The ngPost binary the CLI and
       # integration tests start is instrumented as well, so a leak or an
       # overflow in the application fails the test that ran it.
       - name: Build ngPost and the tests with sanitizers
         run: |
-          flags=('CONFIG+=release' 'CONFIG+=sanitizer' 'CONFIG+=sanitize_address' 'CONFIG+=sanitize_undefined')
+          flags=('CONFIG+=release' 'CONFIG+=sanitizer' 'CONFIG+=sanitize_address' 'CONFIG+=sanitize_undefined' 'CONFIG+=ccache')
           (cd src && qmake ngPost.pro "${flags[@]}" && make -j"$(nproc)")
           (cd tests/unit && qmake unit.pro "${flags[@]}" && make -j"$(nproc)")
           (cd tests/integration && qmake integration.pro "${flags[@]}" && make -j"$(nproc)")
           (cd tests/gui && qmake gui.pro "${flags[@]}" && make -j"$(nproc)")
+
+      - uses: ./.github/actions/ccache-save
+        if: ${{ !cancelled() && steps.ccache.outcome == 'success' }}
+        with:
+          name: sanitizers
 
       - name: Bundle the pinned PAR2 tools
         run: |

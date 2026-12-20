@@ -1,0 +1,33 @@
+name: Restore the compiler cache
+description: >-
+  Every test binary compiles the same core sources (tests/common/common.pri):
+  with qmake's CONFIG+=ccache each is compiled once a run, and not at all when
+  a push left it unchanged. ccache must be installed. Release builds do not use it.
+inputs:
+  name:
+    description: One cache per job and platform, e.g. unit-linux.
+    required: true
+runs:
+  using: composite
+  steps:
+    - name: Set up ccache
+      shell: bash
+      run: |
+        {
+          echo "CCACHE_DIR=$RUNNER_TEMP/ccache"
+          echo "CCACHE_BASEDIR=$GITHUB_WORKSPACE"
+          echo "CCACHE_MAXSIZE=2G"
+          echo "CCACHE_START=$(date +%s)"
+        } >> "$GITHUB_ENV"
+
+    # A branch restores its own latest cache, else master's.
+    - name: Restore the cache
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ runner.temp }}/ccache
+        key: ccache-${{ inputs.name }}-${{ github.sha }}
+        restore-keys: ccache-${{ inputs.name }}-
+
+    - name: Reset the statistics
+      shell: bash
+      run: ccache --zero-stats

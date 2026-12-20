@@ -84,7 +84,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
       - name: Install dependencies
-        run: sudo apt-get update && sudo apt-get install -y build-essential cmake libsecret-1-dev
+        run: sudo apt-get update && sudo apt-get install -y build-essential cmake libsecret-1-dev ccache
 
       - name: Install Qt
         uses: jurplel/install-qt-action@48d3ad6db93f3627c8ee7a0454bc6f3744f7e730 # v4
@@ -112,11 +112,16 @@ jobs:
             lrelease "$ts" -qm "resources/lang/$(basename "$ts" .ts).qm"
           done
 
+      - uses: ./.github/actions/ccache-restore
+        id: ccache
+        with:
+          name: build-linux
+
       - name: Build
         run: |
           mkdir -p build/linux
           cd build/linux
-          qmake ../../src/ngPost.pro CONFIG+=release CONFIG+=ngpost_werror
+          qmake ../../src/ngPost.pro CONFIG+=release CONFIG+=ngpost_werror CONFIG+=ccache
           make -j"$(nproc)"
 
       # The headless build is a documented mode -- qmake CONFIG+=no_hmi -- and
@@ -126,8 +131,13 @@ jobs:
         run: |
           mkdir -p build/headless
           cd build/headless
-          qmake ../../src/ngPost.pro CONFIG+=release CONFIG+=ngpost_werror CONFIG+=no_hmi
+          qmake ../../src/ngPost.pro CONFIG+=release CONFIG+=ngpost_werror CONFIG+=no_hmi CONFIG+=ccache
           make -j"$(nproc)"
+
+      - uses: ./.github/actions/ccache-save
+        if: ${{ !cancelled() && steps.ccache.outcome == 'success' }}
+        with:
+          name: build-linux
 
       - name: Headless build links no GUI and runs with no display
         run: |
