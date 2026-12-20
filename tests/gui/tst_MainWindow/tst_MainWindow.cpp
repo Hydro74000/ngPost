@@ -9269,7 +9269,7 @@ void TestMainWindow::shutdown_waits_during_post_all_overwrite()
     auto *window = bootWindow(ngPost, shutdownTestConfig(root, mock.port()), &error);
     QVERIFY2(window, qPrintable(error));
     auto *tabs = window->findChild<QTabWidget *>("postTabWidget");
-    auto *running = qobject_cast<PostingWidget *>(tabs->widget(quickAt()));
+    QPointer<PostingWidget> running = qobject_cast<PostingWidget *>(tabs->widget(quickAt()));
     auto *prepared = window->addNewQuickTab();
     QVERIFY(addShutdownTestFile(running, root + "/running.bin"));
     QVERIFY(addShutdownTestFile(prepared, root + "/prepared.bin"));
@@ -9292,14 +9292,14 @@ void TestMainWindow::shutdown_waits_during_post_all_overwrite()
                 continue;
             if (!waited.isValid()) {
                 waited.start();
-                askedWhileRunning = !running->isPostingFinished();
+                askedWhileRunning = !postingFinished(running);
             }
             // Let the running post end inside the question's own event loop.
-            if (!running->isPostingFinished() && waited.elapsed() < 15000)
+            if (!postingFinished(running) && waited.elapsed() < 15000)
                 return;
             QCoreApplication::sendPostedEvents(nullptr, QEvent::MetaCall);
             ngPost.maybeFinishApplication();
-            blocked = running->isPostingFinished() && ngPost.shutdownStartCountForTest() == 0;
+            blocked = postingFinished(running) && ngPost.shutdownStartCountForTest() == 0;
             answer.stop();
             question->done(overwrite ? QMessageBox::Yes : QMessageBox::No);
             return;
