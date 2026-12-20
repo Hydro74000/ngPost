@@ -47,10 +47,10 @@ ForeignQueuesView::ForeignQueuesView(QWidget *parent)
     _tree->setAcceptDrops(false);
     _tree->setContextMenuPolicy(Qt::NoContextMenu);
     _tree->setUniformRowHeights(true);
+    applyTexts(); // creates the header sections before configuring them
     _tree->header()->setSectionResizeMode(1, QHeaderView::Stretch);
     _tree->header()->setStretchLastSection(false);
     box->addWidget(_tree, 1);
-    applyTexts();
     updateText();
 }
 

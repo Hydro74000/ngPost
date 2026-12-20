@@ -1906,7 +1906,7 @@
 43	src/hmi/QueuePanel.cpp	QueuePanel::computeFolds() const
 10	src/hmi/QueuePanel.cpp	QueuePanel::confirm( const QString & title , const QString & text) const
 17	src/hmi/QueuePanel.cpp	QueuePanel::confirmRemoval( const QList<qint64> & ids , QStringList facts)
-66	src/hmi/QueuePanel.cpp	QueuePanel::createActions()
+48	src/hmi/QueuePanel.cpp	QueuePanel::createActions()
 17	src/hmi/QueuePanel.cpp	QueuePanel::defaultColumnWidths()
 4	src/hmi/QueuePanel.cpp	QueuePanel::dragHint() const
 22	src/hmi/QueuePanel.cpp	QueuePanel::dropHiddenFromSelection()
@@ -1939,7 +1939,7 @@
 25	src/hmi/QueuePanel.cpp	QueuePanel::selectPosts( const QList<qint64> & postIds)
 14	src/hmi/QueuePanel.cpp	QueuePanel::selectedPostIds() const
 10	src/hmi/QueuePanel.cpp	QueuePanel::setCommandState( Command command , const QString & refused)
-20	src/hmi/QueuePanel.cpp	QueuePanel::setRestoreBanner( int restored , int blocked , bool intentDropped)
+16	src/hmi/QueuePanel.cpp	QueuePanel::setRestoreBanner( int restored , int blocked , bool intentDropped)
 5	src/hmi/QueuePanel.cpp	QueuePanel::setSettingsFile( const QString & path)
 5	src/hmi/QueuePanel.cpp	QueuePanel::setTabShown( std :: function<bool(qint64)> shown)
 5	src/hmi/QueuePanel.cpp	QueuePanel::setTabbed()

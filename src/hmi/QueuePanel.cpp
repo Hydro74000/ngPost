@@ -774,8 +774,7 @@ QueuePanel::QueuePanel(PostQueue *queue, QueueExecutor *executor, QWidget *paren
     for (auto signal : { &QAbstractItemModel::rowsInserted, &QAbstractItemModel::rowsRemoved })
         connect(_model, signal, this, &QueuePanel::applyFilter);
     connect(_model, &QAbstractItemModel::layoutChanged, this, &QueuePanel::applyFilter);
-    // A progress tick changes no filter, fold or command: only its row is
-    // drawn again (lot C7b.7c). Any other change: filter, then commands.
+    // Progress ticks only repaint their row. Other changes update filters and actions.
     connect(_model,
             &QAbstractItemModel::dataChanged,
             this,
@@ -842,9 +841,12 @@ void QueuePanel::applyTexts()
         _drawerButtons.at(i)->setAccessibleName(drawer.at(i));
     }
     const QList<std::pair<const char *, QString>> buttons{
-        { "restoreResume", tr("Resume the queue") }, { "restoreCheck", tr("Check") },
-        { "restoreDefer", tr("Defer") },             { "restoreClear", tr("Clear…") },
-        { "queueRestoreLot", tr("Restore the lot") }, { "queueAbandonLot", tr("Abandon the lot…") }
+        { "restoreResume", tr("Resume the queue") },
+        { "restoreCheck", tr("Check") },
+        { "restoreDefer", tr("Defer") },
+        { "restoreClear", tr("Clear…") },
+        { "queueRestoreLot", tr("Restore the lot") },
+        { "queueAbandonLot", tr("Abandon the lot…") }
     };
     for (const auto &[name, text] : buttons)
         if (auto *button = findChild<QPushButton *>(QLatin1String(name)))
@@ -901,18 +903,15 @@ void QueuePanel::createActions()
     };
     add(Command::PostNow,
         Glyph::Play,
-        QColor(0x1f, 0x6f, 0xbf), QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_Return));
-    add(Command::PostNext,
-        Glyph::Next,
-        ink, QKeySequence(Qt::SHIFT | Qt::Key_Return));
+        QColor(0x1f, 0x6f, 0xbf),
+        QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_Return));
+    add(Command::PostNext, Glyph::Next, ink, QKeySequence(Qt::SHIFT | Qt::Key_Return));
     add(Command::Top, Glyph::Top, ink, QKeySequence(Qt::ALT | Qt::Key_Home));
     add(Command::Up, Glyph::Up, ink, QKeySequence(Qt::ALT | Qt::Key_Up));
     add(Command::Down, Glyph::Down, ink, QKeySequence(Qt::ALT | Qt::Key_Down));
     for (Command step : { Command::Up, Command::Down })
         _actions[step]->setAutoRepeat(true); // held down: rank after rank
-    add(Command::Bottom,
-        Glyph::Bottom,
-        ink, QKeySequence(Qt::ALT | Qt::Key_End));
+    add(Command::Bottom, Glyph::Bottom, ink, QKeySequence(Qt::ALT | Qt::Key_End));
     add(Command::Hold, Glyph::Pause, ink, QKeySequence(Qt::Key_Space));
     // Its tab, out of the bar or made for it: to follow it, or edit it while
     // it can be (D12, lot C7a.6).
@@ -920,10 +919,9 @@ void QueuePanel::createActions()
     add(Command::Duplicate, Glyph::Plus, ink, QKeySequence(Qt::CTRL | Qt::Key_D));
     add(Command::Remove,
         Glyph::Trash,
-        QColor(0xc2, 0x41, 0x0c), QKeySequence(QKeySequence::Delete));
-    add(Command::Resolve,
-        Glyph::Warn,
-        QColor(0xc2, 0x41, 0x0c), QKeySequence(Qt::Key_Return));
+        QColor(0xc2, 0x41, 0x0c),
+        QKeySequence(QKeySequence::Delete));
+    add(Command::Resolve, Glyph::Warn, QColor(0xc2, 0x41, 0x0c), QKeySequence(Qt::Key_Return));
     // Enter resolves a blocked post as a double click does, and opens any
     // other: its own action, the one that knows which (review 158).
     _actions[Command::Resolve]->setShortcut(QKeySequence());
@@ -1017,6 +1015,16 @@ void QueuePanel::setRestoreBanner(int restored, int blocked, bool intentDropped)
         _restoreBanner->hide();
         return;
     }
+    _restoreText->setText(restoreBannerText(restored, blocked, intentDropped));
+    // "Check" leads when something is blocked, "Resume" otherwise.
+    _restoreCheck->setVisible(blocked > 0);
+    _restoreCheck->setDefault(blocked > 0);
+    _restoreResume->setDefault(blocked == 0);
+    _restoreBanner->show();
+}
+
+QString QueuePanel::restoreBannerText(int restored, int blocked, bool intentDropped) const
+{
     QString text = tr("%1 posts restored from an earlier session — the queue is paused.")
                        .arg(restored);
     if (blocked > 0)
@@ -1024,12 +1032,7 @@ void QueuePanel::setRestoreBanner(int restored, int blocked, bool intentDropped)
     if (intentDropped)
         text += QLatin1Char(' ')
             + tr("The \"Post now\" asked before ngPost stopped is not replayed.");
-    _restoreText->setText(text);
-    // "Check" leads when something is blocked, "Resume" otherwise.
-    _restoreCheck->setVisible(blocked > 0);
-    _restoreCheck->setDefault(blocked > 0);
-    _restoreResume->setDefault(blocked == 0);
-    _restoreBanner->show();
+    return text;
 }
 
 void QueuePanel::buildToolbar()

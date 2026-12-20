@@ -164,6 +164,7 @@ protected:
 private:
     void buildHeader();
     void buildRestoreBanner();
+    QString restoreBannerText(int restored, int blocked, bool intentDropped) const;
     void buildToolbar();
     void buildTable();
     //! What a command is called, in the language of the moment.

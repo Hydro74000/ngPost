@@ -762,8 +762,10 @@ private slots:
         f.add(QStringLiteral("a"));
         QTranslator french;
         QVERIFY(french.load(QStringLiteral(NGPOST_SOURCE_ROOT "/src/resources/lang/ngPost_fr.qm")));
-        const auto english = qScopeGuard([&french] { QCoreApplication::removeTranslator(&french); });
-        QCOMPARE(f.panel->action(QueuePanel::Command::PostNext)->text(), QStringLiteral("Post next"));
+        const auto english = qScopeGuard(
+            [&french] { QCoreApplication::removeTranslator(&french); });
+        QCOMPARE(f.panel->action(QueuePanel::Command::PostNext)->text(),
+                 QStringLiteral("Post next"));
         // The language changes while the panel is there: every word follows,
         // those no update sets too (a user saw them left in English).
         QCoreApplication::installTranslator(&french);
@@ -1231,6 +1233,7 @@ private slots:
         auto *tree = f.panel->findChild<QTreeWidget *>(QStringLiteral("queueForeignTree"));
         QVERIFY(tree && tree->isVisible());
         QVERIFY(!f.panel->table()->isVisible());
+        QCOMPARE(tree->header()->sectionResizeMode(1), QHeaderView::Stretch);
         QCOMPARE(tree->topLevelItemCount(), 2);
         const QTreeWidgetItem *running = tree->topLevelItem(0);
         QVERIFY2(running->text(0).startsWith(
