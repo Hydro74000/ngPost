@@ -141,6 +141,21 @@ jobs:
               exit 1
             fi
 
+            # An unstable tag sorts below the stable release of its own number
+            # (v5.7 supersedes v5.7-unstable.*): with VERSION already reached by
+            # a stable release, every unstable build offered that older stable as
+            # an update. devel carries the next version; refuse to publish otherwise.
+            if [ "$GITHUB_EVENT_NAME" != workflow_dispatch ] || [ "$PUBLISH_REQUESTED" = true ]; then
+              latest_stable="$(git ls-remote --tags --refs origin 'refs/tags/v*' \
+                | sed -nE 's#^.*refs/tags/v([0-9]+([.][0-9]+){1,2})$#\1#p' | sort -V | tail -1)"
+              if [ -n "$latest_stable" ] \
+                && [ "$(printf '%s\n' "$base_version" "$latest_stable" | sort -V | head -1)" = "$base_version" ]; then
+                echo "VERSION ${base_version} (src/ngPost_core.pri) is not ahead of the stable v${latest_stable}:" >&2
+                echo "its unstable builds would offer v${latest_stable} as an update. Raise VERSION first." >&2
+                exit 1
+              fi
+            fi
+
             date_id="$(date -u +%Y%m%d)"
             short_sha="$(git rev-parse --short=7 HEAD)"
             tag="v${base_version}-unstable.${date_id}.${GITHUB_RUN_NUMBER}.${short_sha}"
