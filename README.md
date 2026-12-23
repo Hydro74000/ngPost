@@ -7,8 +7,11 @@
 	<img alt="GitHub License" src="https://img.shields.io/github/license/Hydro74000/ngPost?style=for-the-badge&color=%23c20083">
 	<img alt="GitHub Issues or Pull Requests" src="https://img.shields.io/github/issues-pr-raw/Hydro74000/ngPost?style=for-the-badge&color=%238575a8">
 	<img alt="GitHub Issues or Pull Requests" src="https://img.shields.io/github/issues-raw/Hydro74000/ngPost?style=for-the-badge">
+	<a href="https://discord.gg/qPcJ9KcYka"><img alt="Discord" src="https://img.shields.io/badge/Discord-join%20the%20server-5865F2?style=for-the-badge&logo=discord&logoColor=white"></a>
 
 </div>
+
+[Here is an invite to the ngPost Discord server](https://discord.gg/qPcJ9KcYka), feel free to join if you have questions or if you want to try the new features of the unstable builds before they're released ;)
 
 # About The Project
 
@@ -359,6 +362,7 @@ ngPost is free, open-source, and ad-free software maintained with passion. If ng
 - [Buy me a coffee via PayPal](https://paypal.me/ngpost) to encourage future versions and fuel active development.
 - Star the repository ⭐ on GitHub to help more people discover it.
 - Share your feedback, bug reports, or feature suggestions in the [issues](https://github.com/Hydro74000/ngPost/issues).
+- Come and chat on the [ngPost Discord server](https://discord.gg/qPcJ9KcYka).
 
 ### Thanks
 - Matthieu Bruel for the base project
