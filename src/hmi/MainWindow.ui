@@ -710,29 +710,6 @@ The Auto Posting tab keeps its own options. Unlike the per post box, this choice
        <item alignment="Qt::AlignmentFlag::AlignRight|Qt::AlignmentFlag::AlignVCenter">
         <widget class="QLabel" name="uploadLbl"/>
        </item>
-       <item alignment="Qt::AlignmentFlag::AlignRight|Qt::AlignmentFlag::AlignVCenter">
-        <widget class="QPushButton" name="goCmdButton">
-         <property name="toolTip">
-          <string>go command line (close the GUI and continue in the shell)</string>
-         </property>
-         <property name="text">
-          <string/>
-         </property>
-         <property name="icon">
-          <iconset resource="../resources/resources.qrc">
-           <normaloff>:/icons/cmd.png</normaloff>:/icons/cmd.png</iconset>
-         </property>
-         <property name="iconSize">
-          <size>
-           <width>32</width>
-           <height>24</height>
-          </size>
-         </property>
-         <property name="flat">
-          <bool>true</bool>
-         </property>
-        </widget>
-       </item>
       </layout>
      </widget>
     </item>

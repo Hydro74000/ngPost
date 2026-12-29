@@ -108,7 +108,7 @@
 54	src/NgPost.cpp	NgPost::_parseServerKey( const QString & opt , QString val , ConfigParseState & state)
 20	src/NgPost.cpp	NgPost::_parseVpnProfileKey( const QString & opt , QString val , ConfigParseState & state)
 7	src/NgPost.cpp	NgPost::_placeFreeOfNewer( const QString & path , QString * error)
-88	src/NgPost.cpp	NgPost::_post( const QFileInfo & fileInfo , const QString & monitorFolder , quint64 arrival , const std :: optional<PathIdentity> & arrived)
+94	src/NgPost.cpp	NgPost::_post( const QFileInfo & fileInfo , const QString & monitorFolder , quint64 arrival , const std :: optional<PathIdentity> & arrived , std :: optional<bool> delFiles)
 35	src/NgPost.cpp	NgPost::_prepareCliOutput( const QCommandLineParser & parser)
 10	src/NgPost.cpp	NgPost::_prepareNextPacking()
 34	src/NgPost.cpp	NgPost::_printHistory( bool jsonOutput)
@@ -116,7 +116,7 @@
 15	src/NgPost.cpp	NgPost::_printResumeCheck( qint64 postId)
 44	src/NgPost.cpp	NgPost::_printResumeList( bool jsonOutput)
 11	src/NgPost.cpp	NgPost::_queueRestoreLine() const
-67	src/NgPost.cpp	NgPost::_readConfigFile( const QFileInfo & fileInfo , ConfigParseState & state , QString & err)
+70	src/NgPost.cpp	NgPost::_readConfigFile( const QFileInfo & fileInfo , ConfigParseState & state , QString & err)
 62	src/NgPost.cpp	NgPost::_readConfigToolPath( const QString & key , const QString & sourceKey , const QStringList & kinds , QString & tool , externaltool :: PathMode & mode , QString & path , bool explicitMode , const QString & toolArgs , bool requested)
 36	src/NgPost.cpp	NgPost::_recordFinishedJob( PostingJob * job)
 52	src/NgPost.cpp	NgPost::_regenerateNzbFromHistory( qint64 postId , const QString & outPath , bool includePassword)
@@ -174,7 +174,9 @@
 6	src/NgPost.cpp	NgPost::implicitAutoPass() const
 5	src/NgPost.cpp	NgPost::isKnownSetting( QString const & key)
 7	src/NgPost.cpp	NgPost::isPaused() const
+6	src/NgPost.cpp	NgPost::isProxyWithoutKey( const QString & line)
 13	src/NgPost.cpp	NgPost::isSecretSetting( QString const & key)
+9	src/NgPost.cpp	NgPost::keepFilesOfCurrentPosts()
 91	src/NgPost.cpp	NgPost::maybeFinishApplication()
 7	src/NgPost.cpp	NgPost::monitoredPostOptionsForTest( const QFileInfo & file)
 4	src/NgPost.cpp	NgPost::nbMissingArticles() const
@@ -187,7 +189,7 @@
 6	src/NgPost.cpp	NgPost::onErrorConnecting( const QString & err)
 4	src/NgPost.cpp	NgPost::onLog( const QString & msg , bool newline)
 21	src/NgPost.cpp	NgPost::onNetworkAccessibleChanged( QNetworkAccessManager :: NetworkAccessibility accessible)
-52	src/NgPost.cpp	NgPost::onNewFileArrived( const QFileInfo & fileInfo , const PathIdentity & identity)
+58	src/NgPost.cpp	NgPost::onNewFileArrived( const QFileInfo & fileInfo , const PathIdentity & identity)
 4	src/NgPost.cpp	NgPost::onNewFileToProcess( const QFileInfo & fileInfo)
 35	src/NgPost.cpp	NgPost::onPackingDone()
 46	src/NgPost.cpp	NgPost::onPostingJobFinished()
@@ -212,7 +214,6 @@
 8	src/NgPost.cpp	NgPost::retireNntpServers( const QList<NntpServerParams*> & servers)
 71	src/NgPost.cpp	NgPost::saveConfig( bool silent)
 6	src/NgPost.cpp	NgPost::sectionsText( QString const & text)
-8	src/NgPost.cpp	NgPost::setDelFilesAfterPosted( bool delFiles)
 23	src/NgPost.cpp	NgPost::setNzbName( const QFileInfo & fileInfo)
 21	src/NgPost.cpp	NgPost::setPackingDefaults( bool enabled , const QStringList & keywords)
 5	src/NgPost.cpp	NgPost::setShutdownWhenDone( bool enabled)
@@ -231,7 +232,7 @@
 6	src/NgPost.cpp	isUiTheme( const QString & value)
 17	src/NgPost.cpp	removeTopLevelLine( QString & text , QString const & key)
 47	src/NgPost.cpp	setTopLevelValue( QString & text , QString const & key , QString const & value , QString const & insertedHeader)
-38	src/NgPost.cpp	splitConfigText( QString const & text , QStringList const & serverKeys , QStringList const & profileKeys , QMap<QString,QString> * settings , QStringList * sections)
+40	src/NgPost.cpp	splitConfigText( QString const & text , QStringList const & serverKeys , QStringList const & profileKeys , QMap<QString,QString> * settings , QStringList * sections)
 7	src/NgPost.h	NgPost::allowShutdownCommandForTest( const QString & expected)
 4	src/NgPost.h	NgPost::appName()
 4	src/NgPost.h	NgPost::articleSize()
@@ -323,6 +324,7 @@
 4	src/NgPost.h	NgPost::runtimeToolsForTest( const PersistedQueueOptions & recipe , PostingJobOptions & job) const
 1	src/NgPost.h	NgPost::sessionPostInfoTemplates() const
 1	src/NgPost.h	NgPost::setAdmissionRetryBaseMsForTest( int ms)
+1	src/NgPost.h	NgPost::setAutoDeleteForTest( bool delFiles)
 4	src/NgPost.h	NgPost::setBeforeQueueCommitForTest( std :: function<void()> work)
 4	src/NgPost.h	NgPost::setDebug( ushort level)
 4	src/NgPost.h	NgPost::setDuringAdmissionQuestionForTest( std :: function<void()> work)
@@ -384,7 +386,7 @@
 30	src/NgPostQueue.cpp	NgPost::_removeQueuedPosts( bool monitoredOnly)
 19	src/NgPostQueue.cpp	NgPost::_restoreHooks() const
 54	src/NgPostQueue.cpp	NgPost::_restorePersistedQueue( bool gui)
-31	src/NgPostQueue.cpp	NgPost::_retryMonitoredAdmission( const QFileInfo & fileInfo , const QString & monitorFolder , quint64 arrival , const PathIdentity & arrived)
+44	src/NgPostQueue.cpp	NgPost::_retryMonitoredAdmission( const QFileInfo & fileInfo , const QString & monitorFolder , quint64 arrival , const PathIdentity & arrived , bool delFiles)
 33	src/NgPostQueue.cpp	NgPost::_runtimeTools( const PersistedQueueOptions & recipe , PostingJobOptions & job) const
 21	src/NgPostQueue.cpp	NgPost::_sayResourcesBlock( const QueueEntry & entry)
 23	src/NgPostQueue.cpp	NgPost::_secretFiles( qint64 postId , bool * unread) const
@@ -1361,7 +1363,7 @@
 9	src/hmi/AutoPostWidget.cpp	AutoPostWidget::newFileToProcess( const QFileInfo & fileInfo , quint64 arrival)
 18	src/hmi/AutoPostWidget.cpp	AutoPostWidget::onAddMonitoringFolder()
 6	src/hmi/AutoPostWidget.cpp	AutoPostWidget::onCompressToggled( bool checked)
-8	src/hmi/AutoPostWidget.cpp	AutoPostWidget::onDelFilesToggled( bool checked)
+12	src/hmi/AutoPostWidget.cpp	AutoPostWidget::onDelFilesToggled( bool checked)
 48	src/hmi/AutoPostWidget.cpp	AutoPostWidget::onEditPostInfo()
 6	src/hmi/AutoPostWidget.cpp	AutoPostWidget::onGenPar2Toggled( bool checked)
 62	src/hmi/AutoPostWidget.cpp	AutoPostWidget::onGenQuickPosts()
@@ -1413,7 +1415,9 @@
 9	src/hmi/ExternalToolPathWidget.cpp	ExternalToolPathWidget::selectTool( const QString & tool)
 5	src/hmi/ExternalToolPathWidget.cpp	ExternalToolPathWidget::setTool( const QString & tool)
 1	src/hmi/ExternalToolPathWidget.h	ExternalToolPathWidget::editor() const
-37	src/hmi/ForeignQueuesView.cpp	ForeignQueuesView::ForeignQueuesView( QWidget * parent)
+36	src/hmi/ForeignQueuesView.cpp	ForeignQueuesView::ForeignQueuesView( QWidget * parent)
+6	src/hmi/ForeignQueuesView.cpp	ForeignQueuesView::applyTexts()
+9	src/hmi/ForeignQueuesView.cpp	ForeignQueuesView::changeEvent( QEvent * event)
 7	src/hmi/ForeignQueuesView.cpp	ForeignQueuesView::postCount() const
 31	src/hmi/ForeignQueuesView.cpp	ForeignQueuesView::render()
 25	src/hmi/ForeignQueuesView.cpp	ForeignQueuesView::sectionText( const ForeignQueue & list)
@@ -1424,7 +1428,7 @@
 70	src/hmi/MainWindow.cpp	MainWindow::MainWindow( QWidget * parent)
 11	src/hmi/MainWindow.cpp	MainWindow::_addPostingControl( QHBoxLayout * layout , const char * name , const QIcon & icon)
 68	src/hmi/MainWindow.cpp	MainWindow::_addReleaseNotes( QDialog * dialog , const QString & notes)
-100	src/hmi/MainWindow.cpp	MainWindow::_addServer( NntpServerParams * serverParam)
+97	src/hmi/MainWindow.cpp	MainWindow::_addServer( NntpServerParams * serverParam)
 12	src/hmi/MainWindow.cpp	MainWindow::_applyLogCapacity( int debugLevel)
 8	src/hmi/MainWindow.cpp	MainWindow::_applyStartupTab()
 9	src/hmi/MainWindow.cpp	MainWindow::_applyVpnPlatformVisibility()
@@ -1495,6 +1499,7 @@
 122	src/hmi/MainWindow.cpp	MainWindow::_onStatsRefresh()
 59	src/hmi/MainWindow.cpp	MainWindow::_onStopAll()
 4	src/hmi/MainWindow.cpp	MainWindow::_onToggleLogBox()
+6	src/hmi/MainWindow.cpp	MainWindow::_pinTab( int index)
 8	src/hmi/MainWindow.cpp	MainWindow::_postingWidgets() const
 9	src/hmi/MainWindow.cpp	MainWindow::_preparedTabs()
 17	src/hmi/MainWindow.cpp	MainWindow::_promptUpdate()
@@ -1547,7 +1552,7 @@
 4	src/hmi/MainWindow.cpp	MainWindow::hasAutoCompress() const
 10	src/hmi/MainWindow.cpp	MainWindow::hasFinishedPosts() const
 9	src/hmi/MainWindow.cpp	MainWindow::hasUnsubmittedPosts() const
-82	src/hmi/MainWindow.cpp	MainWindow::init( NgPost * ngPost)
+83	src/hmi/MainWindow.cpp	MainWindow::init( NgPost * ngPost)
 4	src/hmi/MainWindow.cpp	MainWindow::isDarkMode() const
 8	src/hmi/MainWindow.cpp	MainWindow::log( const QString & aMsg , bool newline) const
 4	src/hmi/MainWindow.cpp	MainWindow::logBlockCountForTest() const
@@ -1611,10 +1616,12 @@
 4	src/hmi/MainWindow.cpp	isDarkMode()
 5	src/hmi/MainWindow.cpp	isLogLineBreak( QChar ch)
 5	src/hmi/MainWindow.cpp	makeDismissable( QWidget * popup , QWidget * button)
+7	src/hmi/MainWindow.cpp	portOf( QLineEdit * portEdit)
 7	src/hmi/MainWindow.cpp	readStartupTab()
 10	src/hmi/MainWindow.cpp	resizedFont( QFont font , const QFont & sized)
 13	src/hmi/MainWindow.cpp	scaledFont( const QFont & base , qreal scale)
 8	src/hmi/MainWindow.cpp	selectedPostIds( const QTableWidget * table)
+12	src/hmi/MainWindow.cpp	setUpPortEdit( QLineEdit * portEdit , ushort port)
 21	src/hmi/MainWindow.cpp	statusColor( const QString & status)
 14	src/hmi/MainWindow.cpp	tabBarExcessOverCorner( const QTabWidget * tabs , int height)
 9	src/hmi/MainWindow.cpp	themeLabel( uitheme :: Mode mode)
@@ -1646,7 +1653,7 @@
 23	src/hmi/MainWindowQueue.cpp	MainWindow::_buildQueueEtaLabels()
 25	src/hmi/MainWindowQueue.cpp	MainWindow::_clearRestoredLot()
 31	src/hmi/MainWindowQueue.cpp	MainWindow::_connectRestoreBanner()
-25	src/hmi/MainWindowQueue.cpp	MainWindow::_ensureQueueTab()
+22	src/hmi/MainWindowQueue.cpp	MainWindow::_ensureQueueTab()
 65	src/hmi/MainWindowQueue.cpp	MainWindow::_initEngineQueuePanel()
 6	src/hmi/MainWindowQueue.cpp	MainWindow::_initQueuePanel()
 13	src/hmi/MainWindowQueue.cpp	MainWindow::_insertQuickTab( PostingWidget * post)
@@ -1654,7 +1661,7 @@
 11	src/hmi/MainWindowQueue.cpp	MainWindow::_onQueueCounts( int total , int blocked)
 7	src/hmi/MainWindowQueue.cpp	MainWindow::_onQueueEta( const QString & queueLeft)
 40	src/hmi/MainWindowQueue.cpp	MainWindow::_openQueuedPost( qint64 postId)
-19	src/hmi/MainWindowQueue.cpp	MainWindow::_replaceDefaultQuickTab()
+20	src/hmi/MainWindowQueue.cpp	MainWindow::_replaceDefaultQuickTab()
 49	src/hmi/MainWindowQueue.cpp	MainWindow::_resolveQueuePost( qint64 postId , const queue :: QueueView & seen)
 19	src/hmi/MainWindowQueue.cpp	MainWindow::_retranslateQueueTab()
 6	src/hmi/MainWindowQueue.cpp	MainWindow::_setQueuePanelShown( bool shown)
@@ -1891,18 +1898,21 @@
 20	src/hmi/QueuePanel.cpp	QueuePanel::abandonLot()
 4	src/hmi/QueuePanel.cpp	QueuePanel::activate()
 38	src/hmi/QueuePanel.cpp	QueuePanel::applyFilter()
+35	src/hmi/QueuePanel.cpp	QueuePanel::applyTexts()
 10	src/hmi/QueuePanel.cpp	QueuePanel::asksPostNow() const
 31	src/hmi/QueuePanel.cpp	QueuePanel::buildColumns()
-69	src/hmi/QueuePanel.cpp	QueuePanel::buildFilters()
+65	src/hmi/QueuePanel.cpp	QueuePanel::buildFilters()
 17	src/hmi/QueuePanel.cpp	QueuePanel::buildFooter( QBoxLayout * box)
-33	src/hmi/QueuePanel.cpp	QueuePanel::buildHeader()
+30	src/hmi/QueuePanel.cpp	QueuePanel::buildHeader()
 22	src/hmi/QueuePanel.cpp	QueuePanel::buildLotBar()
-41	src/hmi/QueuePanel.cpp	QueuePanel::buildRestoreBanner()
+34	src/hmi/QueuePanel.cpp	QueuePanel::buildRestoreBanner()
 73	src/hmi/QueuePanel.cpp	QueuePanel::buildTable()
 14	src/hmi/QueuePanel.cpp	QueuePanel::buildToolbar()
 15	src/hmi/QueuePanel.cpp	QueuePanel::cancelPostNow( const Targets & on)
 13	src/hmi/QueuePanel.cpp	QueuePanel::captured( const QList<qint64> & ids) const
+6	src/hmi/QueuePanel.cpp	QueuePanel::changeEvent( QEvent * event)
 19	src/hmi/QueuePanel.cpp	QueuePanel::checkDrop( const QList<qint64> & ids , int row , const QueueView & seen)
+19	src/hmi/QueuePanel.cpp	QueuePanel::commandText( Command command) const
 43	src/hmi/QueuePanel.cpp	QueuePanel::computeFolds() const
 10	src/hmi/QueuePanel.cpp	QueuePanel::confirm( const QString & title , const QString & text) const
 17	src/hmi/QueuePanel.cpp	QueuePanel::confirmRemoval( const QList<qint64> & ids , QStringList facts)
@@ -1933,8 +1943,10 @@
 4	src/hmi/QueuePanel.cpp	QueuePanel::report( const QueueCommandResult & result)
 4	src/hmi/QueuePanel.cpp	QueuePanel::requestForeignQueues()
 21	src/hmi/QueuePanel.cpp	QueuePanel::resetColumns()
+11	src/hmi/QueuePanel.cpp	QueuePanel::restoreBannerText( int restored , int blocked , bool intentDropped) const
 19	src/hmi/QueuePanel.cpp	QueuePanel::restoreColumns()
 13	src/hmi/QueuePanel.cpp	QueuePanel::restoreLot()
+12	src/hmi/QueuePanel.cpp	QueuePanel::retranslate()
 9	src/hmi/QueuePanel.cpp	QueuePanel::saveColumns()
 25	src/hmi/QueuePanel.cpp	QueuePanel::selectPosts( const QList<qint64> & postIds)
 14	src/hmi/QueuePanel.cpp	QueuePanel::selectedPostIds() const
@@ -2057,6 +2069,7 @@
 33	src/hmi/QueueTableModel.cpp	QueueTableModel::refresh()
 18	src/hmi/QueueTableModel.cpp	QueueTableModel::removeRowsGone( const QSet<qint64> & kept)
 28	src/hmi/QueueTableModel.cpp	QueueTableModel::reorderRowsKept( const QList<QueueEntry> & next)
+6	src/hmi/QueueTableModel.cpp	QueueTableModel::retranslate()
 4	src/hmi/QueueTableModel.cpp	QueueTableModel::rowCount( const QModelIndex & parent) const
 12	src/hmi/QueueTableModel.cpp	QueueTableModel::rowOf( qint64 postId) const
 7	src/hmi/QueueTableModel.cpp	QueueTableModel::scheduleRefresh()

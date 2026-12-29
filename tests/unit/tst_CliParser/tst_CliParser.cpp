@@ -536,6 +536,9 @@ void TestCliParser::cli_server_replacements_data()
         << QStringList{ "-S", "127.0.0.1:119:1:nossl", "-h", "127.0.0.2" } << 0;
     QTest::newRow("invalid-second-server")
         << QStringList{ "-S", "127.0.0.1:119:1:nossl", "-S", "invalid" } << 14; // ERR_SERVER_REGEX
+    QTest::newRow("port above 65535")
+        << QStringList{ "-S", "demo:s3cret@@@127.0.0.1:70000:1:nossl" } << 14;
+    QTest::newRow("no-separator") << QStringList{ "-S", "demo:s3cret:127.0.0.1:119:1:ssl" } << 14;
     QTest::newRow("invalid-host-port")
         << QStringList{ "-h", "127.0.0.1", "-P", "invalid" } << 15; // ERR_SERVER_PORT
 }
@@ -570,6 +573,7 @@ void TestCliParser::cli_server_replacements()
     QVERIFY2(!result.stderrText.contains(QStringLiteral("Sanitizer")),
              qPrintable(result.stderrText));
     QCOMPARE(result.exitCode, expectedExit);
+    QVERIFY(!(result.stdoutText + result.stderrText).contains(QStringLiteral("s3cret")));
     if (expectedExit == 0) {
         const QJsonDocument history = QJsonDocument::fromJson(result.stdoutText.toUtf8());
         QVERIFY2(history.isArray(), qPrintable(result.stdoutText));

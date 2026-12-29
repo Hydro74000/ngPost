@@ -967,11 +967,6 @@ The Auto Posting tab keeps its own options. Unlike the per post box, this choice
         <translation>文字标签</translation>
     </message>
     <message>
-        <location line="+40"/>
-        <source>go command line (close the GUI and continue in the shell)</source>
-        <translation>转到命令行（关闭图形化界面并在命令行环境中继续）</translation>
-    </message>
-    <message>
         <location filename="../hmi/MainWindow.cpp" line="-1310"/>
         <source>on</source>
         <translation>启用</translation>

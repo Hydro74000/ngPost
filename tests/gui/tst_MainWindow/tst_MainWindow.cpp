@@ -55,6 +55,7 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
+#include <QNetworkProxy>
 #include <QPushButton>
 #include <QPlainTextEdit>
 #include <QAction>
@@ -117,6 +118,7 @@
 
 #include <QBoxLayout>
 #include <QTreeWidget>
+#include <QValidator>
 
 using ngpost::tests::HomeSandbox;
 
@@ -616,6 +618,18 @@ private slots:
     void quick_post_files_are_locked_until_the_post_is_stopped();
     void quick_post_files_stay_locked_once_posted();
     void auto_post_list_follows_the_started_job();
+
+    //! The proxy used to be saved without its key: the next start posted
+    //! without it. A file saved that way gets it back.
+    void a_saved_proxy_is_still_there_at_the_next_start_data();
+    void a_saved_proxy_is_still_there_at_the_next_start();
+    //! Ticking "delete files once posted" is for the files the Auto Posting tab
+    //! posts next, never for the post another tab has under way.
+    void deleting_posted_files_spares_the_posts_under_way();
+    void a_server_port_stays_a_valid_one();
+    //! The extensions and folders let through are those the tab shows.
+    void a_new_file_meets_the_filters_the_tab_shows();
+    void only_tabs_that_close_have_a_close_button();
 
     //! Phase 4 follow-up: a click-driven "delete row" test belongs here but
     //! requires the row's QPushButton to receive a real mouse event;
@@ -9439,12 +9453,17 @@ void TestMainWindow::global_post_controls_pause_resume_and_cancel()
     // The queue engine starts the transfer at the next turn of the event loop.
     QTRY_COMPARE(tabs->tabBar()->tabTextColor(tabs->indexOf(first)),
                  dark ? QColor(0x4c, 0xff, 0x4c) : QColor(Qt::darkGreen));
-    const auto textIsRendered = [tabs, first](QColor color) {
+    // Antialiased, a thin glyph may hold no pixel of the very colour.
+    const auto isClose = [](const QColor &a, const QColor &b) {
+        return qAbs(a.red() - b.red()) < 32 && qAbs(a.green() - b.green()) < 32
+            && qAbs(a.blue() - b.blue()) < 32;
+    };
+    const auto textIsRendered = [tabs, first, isClose](QColor color) {
         const QImage image = tabs->tabBar()->grab().toImage();
         const QRect area = tabs->tabBar()->tabRect(tabs->indexOf(first)).intersected(image.rect());
         for (int y = area.top(); y <= area.bottom(); ++y)
             for (int x = area.left(); x <= area.right(); ++x)
-                if (image.pixelColor(x, y) == color)
+                if (isClose(image.pixelColor(x, y), color))
                     return true;
         return false;
     };
@@ -12905,4 +12924,212 @@ void TestMainWindow::compression_settings_choose_what_new_posts_start_with()
     dlg.findChild<QCheckBox *>(QStringLiteral("rarPassCB"))->setChecked(true);
     QVERIFY(!drawn->isEnabled());
     QVERIFY(dlg.findChild<QSpinBox *>(QStringLiteral("passLengthDefaultSB"))->isEnabled());
+}
+
+void TestMainWindow::a_saved_proxy_is_still_there_at_the_next_start_data()
+{
+    QTest::addColumn<QString>("line");
+    QTest::addColumn<QString>("proxy");
+    const QString plain = QStringLiteral("demo:secret@127.0.0.1:5999");
+    const QString equal = QStringLiteral("demo:sec=ret@127.0.0.1:5999");
+    QTest::newRow("kept") << "PROXY_SOCKS5 = " + plain << plain;
+    QTest::newRow("repaired") << plain << plain;
+    QTest::newRow("repaired, '=' in its password") << equal << equal;
+    QTest::newRow("repaired, no login") << "127.0.0.1:5999" << "127.0.0.1:5999";
+}
+
+void TestMainWindow::a_saved_proxy_is_still_there_at_the_next_start()
+{
+    QFETCH(QString, line);
+    QFETCH(QString, proxy);
+    HomeSandbox sandbox;
+    // Application wide: the next tests connect without it.
+    const auto noProxy = qScopeGuard(
+        [] { QNetworkProxy::setApplicationProxy(QNetworkProxy(QNetworkProxy::NoProxy)); });
+    int argc = 1;
+    QByteArray arg0("tst_MainWindow");
+    char *argv[] = { arg0.data(), nullptr };
+    QString conf = "GROUPS = alt.binaries.test\n" + line + "\n[server]\nhost = 127.0.0.1\n";
+    for (int start = 0; start < 2; ++start) {
+        QNetworkProxy::setApplicationProxy(QNetworkProxy(QNetworkProxy::NoProxy));
+        NgPost ngPost(argc, argv);
+        QString error;
+        QVERIFY2(bootWindow(ngPost, conf, &error), qPrintable(error));
+        QCOMPARE(QNetworkProxy::applicationProxy().type(), QNetworkProxy::Socks5Proxy);
+        QCOMPARE(QNetworkProxy::applicationProxy().port(), quint16(5999));
+        ngPost.saveConfig();
+        ngPost.saveConfig();
+        conf = savedConfiguration();
+        QVERIFY(conf.contains("\nPROXY_SOCKS5 = " + proxy + "\n"));
+        QCOMPARE(conf.count(QStringLiteral("127.0.0.1:5999")), 1);
+        conf.remove(QRegularExpression("(?m)^SHUTDOWN_CMD = .*\n"));
+    }
+}
+
+void TestMainWindow::deleting_posted_files_spares_the_posts_under_way()
+{
+    HomeSandbox sandbox;
+    ngpost::tests::MockNntpServer mock;
+    QVERIFY(mock.start({ "--slow-mode-ms", "150" }));
+    const QString root = sandbox.rootPath();
+    const QString helper = root + "/ngpost-recording-delete"
+#ifdef Q_OS_WIN
+        + ".exe"
+#endif
+        ;
+    QVERIFY(QFile::copy(QCoreApplication::applicationFilePath(), helper));
+    int argc = 1;
+    QByteArray arg0("tst_MainWindow");
+    char *argv[] = { arg0.data(), nullptr };
+    NgPost ngPost(argc, argv);
+    // ARTICLE_SIZE lands in a static that every later test of this process reads.
+    const qint64 articleSize = NgPost::articleSize();
+    const auto restoreArticleSize = qScopeGuard([&ngPost, articleSize] {
+        QFile conf(PathHelper::configFilePath());
+        if (conf.open(QIODevice::WriteOnly | QIODevice::Text))
+            conf.write("ARTICLE_SIZE = " + QByteArray::number(articleSize) + "\n");
+        conf.close();
+        ngPost.parseDefaultConfig();
+    });
+    QString error;
+    auto *window = bootWindow(ngPost,
+                              shutdownTestConfig(root, mock.port())
+                                  + QString("ARTICLE_SIZE = 1024\nTMP_DIR = %1\nRAR_SOURCE = "
+                                            "custom\nRAR_PATH = %2\nAUTO_PACK = COMPRESS\n")
+                                        .arg(root, helper),
+                              &error);
+    QVERIFY2(window, qPrintable(error));
+    auto *tabs = window->findChild<QTabWidget *>("postTabWidget");
+    QPointer<PostingWidget> post = qobject_cast<PostingWidget *>(tabs->widget(quickAt()));
+    const QString source = root + "/family/photo.bin", watched = root + "/watched.bin";
+    QVERIFY(QDir().mkpath(root + "/family"));
+    for (const QString &path : { source, watched }) {
+        QFile file(path);
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        QCOMPARE(file.write(QByteArray(4096, 'p')), qint64(4096));
+    }
+    post->addPath(root + "/family", 0, true);
+    post->findChild<QLineEdit *>("compressNameEdit")->setText("family-archive");
+    post->findChild<QCheckBox *>("compressCB")->setChecked(true);
+    post->findChild<QCheckBox *>("par2CB")->setChecked(false);
+    post->findChild<QPushButton *>("postButton")->click();
+    QTRY_VERIFY_WITH_TIMEOUT(!mock.receivedArticles().isEmpty(), 15000);
+
+    QTimer answer;
+    connect(&answer, &QTimer::timeout, window, [] {
+        if (auto *box = qobject_cast<QMessageBox *>(QApplication::activeModalWidget()))
+            box->accept();
+    });
+    answer.start(5);
+    window->autoWidget()->findChild<QCheckBox *>("delFilesCB")->setChecked(true);
+    answer.stop();
+    QVERIFY(ngPost.hasPostingJobs()); // ticked while it was still posting
+    QTRY_VERIFY_WITH_TIMEOUT(!ngPost.hasPostingJobs() && postingFinished(post), 20000);
+    QTest::qWait(300);
+    QVERIFY(QFileInfo::exists(source));
+
+    // The next file the Auto Posting tab posts goes, as the box says.
+    QVERIFY(QMetaObject::invokeMethod(&ngPost,
+                                      "onNewFileToProcess",
+                                      Qt::DirectConnection,
+                                      Q_ARG(QFileInfo, QFileInfo(watched))));
+    QTRY_VERIFY_WITH_TIMEOUT(!QFileInfo::exists(watched), 20000);
+    QTRY_VERIFY_WITH_TIMEOUT(!ngPost.hasPostingJobs(), 20000);
+    QVERIFY(QFileInfo::exists(source));
+    // The default tab, replaced once its post was queued, still never closes.
+    QVERIFY(!tabs->tabBar()->tabButton(quickAt(), QTabBar::RightSide)
+            && !tabs->tabBar()->tabButton(quickAt(), QTabBar::LeftSide));
+}
+
+void TestMainWindow::a_server_port_stays_a_valid_one()
+{
+    HomeSandbox sandbox;
+    int argc = 1;
+    QByteArray arg0("tst_MainWindow");
+    char *argv[] = { arg0.data(), nullptr };
+    NgPost ngPost(argc, argv);
+    QString error;
+    auto *window = bootWindow(
+        ngPost,
+        "GROUPS = alt.binaries.test\n[server]\nhost = 127.0.0.1\nport = 563\n",
+        &error);
+    QVERIFY2(window, qPrintable(error));
+    auto *port = window->findChild<QLineEdit *>(QStringLiteral("serverPortEdit_0"));
+    QVERIFY(port);
+    const auto savedWith = [&](const QString &text) {
+        port->setText(text);
+        window->updateServers();
+        ngPost.saveConfig();
+        const auto match = QRegularExpression("(?m)^port\\s*=\\s*(\\d+)$")
+                               .match(savedConfiguration());
+        return match.captured(1);
+    };
+    int at = 0;
+    for (QString refused : { "1,119", "70000" })
+        QVERIFY(port->validator()->validate(refused, at) != QValidator::Acceptable);
+    QCOMPARE(savedWith("119"), QString("119"));
+    // Emptied, or above what a port can be: the last valid one, never 0.
+    QCOMPARE(savedWith(""), QString("119"));
+    QCOMPARE(savedWith("70000"), QString("119"));
+    QCOMPARE(savedWith("65535"), QString("65535"));
+}
+
+void TestMainWindow::a_new_file_meets_the_filters_the_tab_shows()
+{
+    HomeSandbox sandbox;
+    int argc = 1;
+    QByteArray arg0("tst_MainWindow");
+    char *argv[] = { arg0.data(), nullptr };
+    NgPost ngPost(argc, argv);
+    const QString root = sandbox.rootPath();
+    QString error;
+    auto *window = bootWindow(ngPost,
+                              QString("GROUPS = alt.binaries.test\nTMP_DIR = %1\nnzbPath = %1\n"
+                                      "MONITOR_EXTENSIONS = mkv\nAUTO_PACK = COMPRESS\n"
+                                      "RAR_SOURCE = custom\nRAR_PATH = %1/missing-rar\n")
+                                  .arg(root),
+                              &error);
+    QVERIFY2(window, qPrintable(error));
+    auto *list = window->autoWidget()->findChild<QListWidget *>("filesList");
+    list->addItem(QString("Monitoring %1").arg(root));
+    const auto arrives = [&](const QString &name) {
+        QFile file(root + '/' + name);
+        const bool written = file.open(QIODevice::WriteOnly) && file.write("content") == 7;
+        file.close();
+        return written
+            && QMetaObject::invokeMethod(&ngPost,
+                                         "onNewFileToProcess",
+                                         Qt::DirectConnection,
+                                         Q_ARG(QFileInfo, QFileInfo(file.fileName())));
+    };
+    QVERIFY(arrives("first.iso"));
+    QCOMPARE(list->count(), 1); // filtered out
+    window->autoWidget()->findChild<QLineEdit *>("extensionFilterEdit")->setText("iso");
+    QVERIFY(arrives("second.iso"));
+    QCOMPARE(list->count(), 2);
+    QVERIFY(arrives("third.mkv"));
+    QCOMPARE(list->count(), 2);
+    ngPost.cancelAllPostingJobs();
+    QTRY_VERIFY_WITH_TIMEOUT(!ngPost.hasPostingJobs(), 10000);
+}
+
+void TestMainWindow::only_tabs_that_close_have_a_close_button()
+{
+    HomeSandbox sandbox;
+    int argc = 1;
+    QByteArray arg0("tst_MainWindow");
+    char *argv[] = { arg0.data(), nullptr };
+    NgPost ngPost(argc, argv);
+    QString error;
+    auto *window = bootWindow(ngPost, "GROUPS = alt.binaries.test\n", &error);
+    QVERIFY2(window, qPrintable(error));
+    auto *tabs = window->findChild<QTabWidget *>("postTabWidget");
+    window->addNewQuickTab();
+    const auto closes = [tabs](int index) {
+        QTabBar *bar = tabs->tabBar();
+        return bar->tabButton(index, QTabBar::LeftSide)
+            || bar->tabButton(index, QTabBar::RightSide);
+    };
+    for (int index = 0; index < tabs->count(); ++index)
+        QVERIFY2(closes(index) == (index > quickAt()), qPrintable(tabs->tabText(index)));
 }

@@ -627,6 +627,7 @@ private:
     //! dropped, or kept as they are; true unless canceled or refused.
     bool _settleQueueEdits(PostingWidget *post);
     void _replaceDefaultQuickTab();
+    void _pinTab(int index);
     void _insertQuickTab(PostingWidget *post);
     QWidget *_queueTab = nullptr;
     QHash<qint64, QPointer<PostingWidget>> _tabsOutOfBar; //!< queued posts' views

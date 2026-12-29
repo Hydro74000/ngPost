@@ -969,11 +969,6 @@ Het Auto Posting-tabblad houdt zijn eigen opties. Anders dan het vakje per post 
         <translation>Tekst label</translation>
     </message>
     <message>
-        <location line="+40"/>
-        <source>go command line (close the GUI and continue in the shell)</source>
-        <translation>go command line (close the GUI and continue in the shell)</translation>
-    </message>
-    <message>
         <location filename="../hmi/MainWindow.cpp" line="-1310"/>
         <source>on</source>
         <translation>aan</translation>

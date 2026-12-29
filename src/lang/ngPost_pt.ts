@@ -967,11 +967,6 @@ O separador Postagem Automática mantém as suas próprias opções. Ao contrár
         <translation>EtiquetadeTexto</translation>
     </message>
     <message>
-        <location line="+40"/>
-        <source>go command line (close the GUI and continue in the shell)</source>
-        <translation>vá por linha de comando (feche o GUI e continue no shell)</translation>
-    </message>
-    <message>
         <location filename="../hmi/MainWindow.cpp" line="-1310"/>
         <source>on</source>
         <translation>on</translation>

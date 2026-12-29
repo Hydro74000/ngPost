@@ -1629,7 +1629,8 @@ void NgPost::_onQueueRuntimeEnded(qint64 postId, PostingJob *job)
 void NgPost::_retryMonitoredAdmission(const QFileInfo &fileInfo,
                                       const QString &monitorFolder,
                                       quint64 arrival,
-                                      const PathIdentity &arrived)
+                                      const PathIdentity &arrived,
+                                      bool delFiles)
 {
     const QString path = fileInfo.absoluteFilePath();
     const int attempt = ++_admissionRetries[arrival];
@@ -1645,7 +1646,14 @@ void NgPost::_retryMonitoredAdmission(const QFileInfo &fileInfo,
     const quint64 generation = _monitorGeneration;
     QTimer::singleShot(delayMs,
                        this,
-                       [this, fileInfo, monitorFolder, generation, arrival, arrived] {
+                       [this,
+                        fileInfo,
+                        monitorFolder,
+                        generation,
+                        arrival,
+                        arrived,
+                        delFiles,
+                        withdrawals = _delWithdrawals] {
         if (generation != _monitorGeneration || !QFileInfo::exists(fileInfo.absoluteFilePath())) {
             // Monitoring stopped, or the file left: only this arrival's
             // attempts end, not another's at the same path (review 74.3).
@@ -1654,7 +1662,12 @@ void NgPost::_retryMonitoredAdmission(const QFileInfo &fileInfo,
             return;
         }
         // Checked again against what arrived, not what is there now (74.2).
-        _post(fileInfo, monitorFolder, arrival, arrived);
+        // Deleted once posted only if asked then, and never taken back since.
+        _post(fileInfo,
+              monitorFolder,
+              arrival,
+              arrived,
+              delFiles && withdrawals == _delWithdrawals);
     });
 }
 

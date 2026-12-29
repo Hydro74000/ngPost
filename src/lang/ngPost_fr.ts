@@ -960,11 +960,6 @@ L&apos;onglet Post Auto garde ses propres options. Contrairement à la case du p
         <translation></translation>
     </message>
     <message>
-        <location line="+40"/>
-        <source>go command line (close the GUI and continue in the shell)</source>
-        <translation>allez en mode Terminal (fermeture de l&apos;IHM et passage en ligne de commande)</translation>
-    </message>
-    <message>
         <location filename="../hmi/MainWindow.cpp" line="-1309"/>
         <source>Host (name or IP)</source>
         <translation>Serveur (DNS ou IP)</translation>

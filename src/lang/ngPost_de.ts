@@ -968,11 +968,6 @@ Der Auto-Posting-Tab behält seine eigenen Optionen. Anders als das Kästchen pr
         <translation>TextKennzeichnung</translation>
     </message>
     <message>
-        <location line="+40"/>
-        <source>go command line (close the GUI and continue in the shell)</source>
-        <translation>Zur Befehlszeile wechseln (GUI schliessen und das Program in der Shell weiterführen)</translation>
-    </message>
-    <message>
         <location filename="../hmi/MainWindow.cpp" line="-1309"/>
         <source>Host (name or IP)</source>
         <translation>Host (Name oder IP)</translation>

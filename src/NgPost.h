@@ -511,6 +511,7 @@ private:
     FoldersMonitorForNewFiles *_folderMonitor;
     QThread *_monitorThread;
     bool _delAuto;
+    quint64 _delWithdrawals = 0; //!< times "delete once posted" was taken back
 
     bool _monitor_nzb_folders;
     QStringList _monitorExtensions;
@@ -671,7 +672,8 @@ private:
     void _retryMonitoredAdmission(const QFileInfo &fileInfo,
                                   const QString &monitorFolder,
                                   quint64 arrival,
-                                  const PathIdentity &arrived);
+                                  const PathIdentity &arrived,
+                                  bool delFiles);
     //! Something will still happen without the user: not only blocked or held.
     bool _queueCanProgress() const;
     //! The arguments parseCommandLine() reads: the process's own.
@@ -921,6 +923,7 @@ public:
     void restorePersistedQueueForTest(bool gui) { _restorePersistedQueue(gui); }
     bool queueRestorePausedForTest() const { return _queueRestorePaused; }
     void postMonitoredForTest(const QFileInfo &file) { _post(file, QString()); }
+    void setAutoDeleteForTest(bool delFiles) { _delAuto = delFiles; }
     //! As the watcher reports @p file, @p identity being what it saw then.
     void reportArrivalForTest(const QFileInfo &file, const PathIdentity &identity)
     {
@@ -1068,7 +1071,9 @@ public:
 
     UpdateChecker *updateChecker() const { return _updateChecker; }
 
-    void setDelFilesAfterPosted(bool delFiles);
+    //! No post under way or waiting deletes its files any more.
+    void keepFilesOfCurrentPosts();
+    static bool isProxyWithoutKey(const QString &line);
     void addMonitoringFolder(const QString &dirPath);
 
     void changeLanguage(const QString &lang);
@@ -1374,11 +1379,13 @@ private:
 
     //! @p arrival: its line in the Auto Posting tab, 0 when it has none.
     //! Posts a monitored file; @p arrived is what its path named when it was
-    //! reported (now when not given).
+    //! reported (now when not given). Another attempt gives @p delFiles, what
+    //! was asked when it arrived.
     void _post(const QFileInfo &fileInfo,
                const QString &monitorFolder = "",
                quint64 arrival = 0,
-               const std::optional<PathIdentity> &arrived = std::nullopt);
+               const std::optional<PathIdentity> &arrived = std::nullopt,
+               std::optional<bool> delFiles = std::nullopt);
     //! The packing of a monitored post: the Auto Posting tab's in the GUI, the
     //! command line's otherwise.
     void _packMonitoredPost(PostingJobOptions &options);

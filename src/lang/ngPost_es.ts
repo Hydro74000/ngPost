@@ -967,11 +967,6 @@ La pestaña de Publicación Automática conserva sus propias opciones. A diferen
         <translation>Etiqueta de texto</translation>
     </message>
     <message>
-        <location line="+40"/>
-        <source>go command line (close the GUI and continue in the shell)</source>
-        <translation>ir a línea de comandos (cerrar el GUI y continuar en el shell)</translation>
-    </message>
-    <message>
         <location filename="../hmi/MainWindow.cpp" line="-1309"/>
         <source>Host (name or IP)</source>
         <translation>Host (nombre o IP)</translation>

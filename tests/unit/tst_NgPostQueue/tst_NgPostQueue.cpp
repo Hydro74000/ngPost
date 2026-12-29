@@ -363,6 +363,41 @@ private slots:
         QCOMPARE(env.scalar(QStringLiteral("SELECT COUNT(*) FROM posts")).toInt(), 1);
     }
 
+    void aRetriedFileIsDeletedOnlyIfAskedWhenItArrived_data()
+    {
+        QTest::addColumn<bool>("onArrival");
+        QTest::addColumn<bool>("takenBack"); // then asked again, for the next files
+        QTest::newRow("asked since") << false << false;
+        QTest::newRow("taken back since") << true << true;
+        QTest::newRow("asked all along") << true << false;
+    }
+
+    void aRetriedFileIsDeletedOnlyIfAskedWhenItArrived()
+    {
+        QFETCH(bool, onArrival);
+        QFETCH(bool, takenBack);
+        Env env;
+        QString error;
+        QVERIFY2(env.start(&error), qPrintable(error));
+        QVERIFY(env.sql(QStringLiteral("CREATE TRIGGER refuse_posts BEFORE INSERT ON posts "
+                                       "BEGIN SELECT RAISE(ABORT, 'injected'); END")));
+        env.ngPost->setAdmissionRetryBaseMsForTest(100);
+        const QFileInfo file = env.source(QStringLiteral("watched"));
+        env.ngPost->setAutoDeleteForTest(onArrival);
+        env.ngPost->postMonitoredForTest(file);
+        QCOMPARE(env.ngPost->pendingAdmissionRetriesForTest(), 1);
+        if (takenBack)
+            env.ngPost->keepFilesOfCurrentPosts();
+        env.ngPost->setAutoDeleteForTest(true);
+        QVERIFY(env.sql(QStringLiteral("DROP TRIGGER refuse_posts")));
+        QTRY_COMPARE_WITH_TIMEOUT(env.scalar(QStringLiteral("SELECT status FROM posts")).toString(),
+                                  QStringLiteral("success"),
+                                  20000);
+        QTRY_VERIFY_WITH_TIMEOUT(!env.ngPost->hasPostingJobs(), 10000);
+        QTest::qWait(300);
+        QCOMPARE(QFileInfo::exists(file.absoluteFilePath()), !onArrival || takenBack);
+    }
+
     //! A monitored file replaced while it waited for another attempt, even by
     //! one of the same size and time, is not what its line stands for: never
     //! posted for it (review 73.1).

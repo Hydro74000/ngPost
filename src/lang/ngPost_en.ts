@@ -958,11 +958,6 @@ The Auto Posting tab keeps its own options. Unlike the per post box, this choice
         <translation></translation>
     </message>
     <message>
-        <location line="+40"/>
-        <source>go command line (close the GUI and continue in the shell)</source>
-        <translation>Switch to the command line (close the GUI and continue the program in the shell)</translation>
-    </message>
-    <message>
         <location filename="../hmi/MainWindow.cpp" line="-1309"/>
         <source>Host (name or IP)</source>
         <translation></translation>

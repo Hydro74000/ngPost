@@ -125,7 +125,6 @@ void MainWindow::_ensureQueueTab()
     waiting->setObjectName(QStringLiteral("queueTabWaiting"));
     waiting->setAlignment(Qt::AlignCenter);
     box->addWidget(waiting);
-    QTabBar *bar = _ui->postTabWidget->tabBar();
     // First in the bar, before History (design 154): the fixed tabs move one
     // place right (_fixedTab).
     const int index = _ui->postTabWidget->insertTab(
@@ -133,9 +132,7 @@ void MainWindow::_ensureQueueTab()
         _queueTab,
         queueicons::icon(queueicons::Glyph::List, palette().color(QPalette::ButtonText)),
         QString());
-    // Pinned: it never closes.
-    bar->setTabButton(index, QTabBar::LeftSide, nullptr);
-    bar->setTabButton(index, QTabBar::RightSide, nullptr);
+    _pinTab(index);
     _retranslateQueueTab();
 }
 
@@ -240,6 +237,7 @@ void MainWindow::_replaceDefaultQuickTab()
         QString("%1 #%2").arg(_ngPost->quickJobName()).arg(fresh->displayNumber()));
     _ui->postTabWidget->tabBar()->setTabToolTip(defaultAt,
                                                 tr("Default %1").arg(_ngPost->quickJobName()));
+    _pinTab(defaultAt);
     _quickJobTab = fresh;
 }
 

@@ -1807,6 +1807,12 @@ void NgPost::onNewFileToProcess(const QFileInfo &fileInfo)
 
 void NgPost::onNewFileArrived(const QFileInfo &fileInfo, const PathIdentity &identity)
 {
+#ifdef __USE_HMI__
+    // The filters below as the Auto Posting tab shows them now, not as they
+    // were at the last file that passed them.
+    if (_hmi)
+        _hmi->autoWidget()->udatePostingParams();
+#endif
     if (fileInfo.isDir())
     {
         if (_monitorIgnoreDir)
@@ -2234,7 +2240,8 @@ qint64 NgPost::recursiveSize(const QFileInfo &fi)
 void NgPost::_post(const QFileInfo &fileInfo,
                    const QString &monitorFolder,
                    quint64 arrival,
-                   const std::optional<PathIdentity> &arrived)
+                   const std::optional<PathIdentity> &arrived,
+                   std::optional<bool> delFiles)
 {
     if (!arrival)
         arrival = ++_arrivals; // a scan at startup: its attempts are its own too
@@ -2264,10 +2271,11 @@ void NgPost::_post(const QFileInfo &fileInfo,
 
     PostingJobOptions options = _baseJobOptions();
     _packMonitoredPost(options);
+    options.delFilesAfterPost = delFiles.value_or(_delAuto);
 
     qDebug() << "Start posting job for " << _nzbName << " with rar_name: " << options.rarName
              << " and archive password set: " << !options.rarPass.isEmpty()
-             << " (auto delete: " << _delAuto << ")";
+             << " (auto delete: " << options.delFilesAfterPost << ")";
 
     QFileInfoList postFiles{fileInfo};
     QFileInfo nfo = _autoSiblingNfo(fileInfo);
@@ -2305,7 +2313,11 @@ void NgPost::_post(const QFileInfo &fileInfo,
         if (!_lastPostingStartCanceled) {
             // The watcher will not report it again; its line goes on with it.
             retrying = true;
-            _retryMonitoredAdmission(fileInfo, monitorFolder, arrival, seen);
+            _retryMonitoredAdmission(fileInfo,
+                                     monitorFolder,
+                                     arrival,
+                                     seen,
+                                     options.delFilesAfterPost);
             return;
         }
         break;
@@ -4049,7 +4061,7 @@ bool NgPost::_parseCliServerList(const QCommandLineParser &parser)
         for (const QString &serverParam : parser.values(sOptionNames[Opt::SERVER]))
         {
             QRegularExpressionMatch match = regExp.match(serverParam);
-            if (match.hasMatch())
+            if (match.hasMatch() && match.captured(5).toUShort() > 0) // 0 above 65535 too
             {
                 bool    auth  = !match.captured(1).isEmpty();
                 QString user  = match.captured(2);
@@ -4071,11 +4083,11 @@ bool NgPost::_parseCliServerList(const QCommandLineParser &parser)
                                                                 nbCon,
                                                                 ssl);
                 _nntpServers << server;
-            }
-            else
-            {
-                _error(tr("Syntax error on server details for %1, the format should be: %2").arg(
-                           serverParam).arg("(<user>:<pass>@@@)?<host>:<port>:<nbCons>:(no)?ssl"),
+            } else {
+                // Its rank, not its text: that may hold a password.
+                _error(tr("Syntax error on server details for %1, the format should be: %2")
+                           .arg(QStringLiteral("#%1").arg(_nntpServers.size() + 1),
+                                "(<user>:<pass>@@@)?<host>:<port>:<nbCons>:(no)?ssl"),
                        ERROR_CODE::ERR_SERVER_REGEX);
                 return false;
             }
@@ -4453,7 +4465,9 @@ static void splitConfigText(QString const &text,
             continue;
         }
         int const equal = line.indexOf(QLatin1Char('='));
-        if (equal <= 0)
+        // A proxy without its key is no setting to keep, nor to name in the
+        // log: read as the proxy, it is written back with it.
+        if (equal <= 0 || NgPost::isProxyWithoutKey(line))
             continue;
         QString const key = line.left(equal).trimmed().toLower();
         bool const owned = (area != Area::Settings && serverKeys.contains(key))
@@ -5601,6 +5615,17 @@ void NgPost::_scanConfigLanguage(QFile &file)
 }
 
 
+//! A proxy as saveConfig() wrote it up to 5.7: its value alone, without the
+//! "PROXY_SOCKS5 = " that names it, so the next start went without the proxy.
+//! The key of a "key = value" line holds no ':', which tells it from a value
+//! whose password has a '='.
+bool NgPost::isProxyWithoutKey(const QString &line)
+{
+    const qsizetype equal = line.indexOf('='), colon = line.indexOf(':');
+    return (equal < 0 || (colon >= 0 && colon < equal))
+        && QRegularExpression(sProxyStrRegExp).match(line).hasMatch();
+}
+
 void NgPost::_readConfigFile(const QFileInfo &fileInfo, ConfigParseState &state, QString &err)
 {
     QFile file(fileInfo.absoluteFilePath());
@@ -5644,6 +5669,9 @@ void NgPost::_readConfigFile(const QFileInfo &fileInfo, ConfigParseState &state,
                 state.inVpnProfile = true;
                 state.currentVpn = VpnProfile();
                 state.currentVpn.configBaseDir = _loadedConfigDir;
+            } else if (_proxyUrl.isEmpty() && !state.serverParams && !state.inVpnProfile
+                       && isProxyWithoutKey(line)) {
+                _parseConfigKey(sOptionNames[Opt::PROXY_SOCKS5], line, state, err);
             } else {
                 const int equalIdx = line.indexOf('=');
                 if (equalIdx > 0) {
@@ -6479,7 +6507,7 @@ void NgPost::_writeConfigGeneral(QTextStream &stream)
            << "lang = " << _lang.toUpper() << "\n"
            << "\n"
            << tr("## use Proxy (only Socks5 type!)") << "\n"
-           << (_proxyUrl.isEmpty()  ? "#PROXY_SOCKS5 = user:pass@192.168.1.1:5555" : _proxyUrl)  << "\n"
+           << (_proxyUrl.isEmpty() ? QStringLiteral("#PROXY_SOCKS5 = user:pass@192.168.1.1:5555") : "PROXY_SOCKS5 = " + _proxyUrl) << "\n"
            << "\n"
            << tr("## destination folder for all your nzb") << "\n"
            << tr("## if you don't put anything, the nzb will be generated in the folder of ngPost on Windows and in /tmp on Linux") << "\n"
@@ -7063,13 +7091,14 @@ void NgPost::saveConfig(bool silent)
         _log(tr("the config '%1' file has been updated").arg(conf));
 }
 
-void NgPost::setDelFilesAfterPosted(bool delFiles)
+void NgPost::keepFilesOfCurrentPosts()
 {
+    ++_delWithdrawals; // nor a file still waiting for another attempt to queue it
     // Thread safe, only main thread is using this (NgPost or HMI)
     if (_activeJob)
-        _activeJob->setDelFilesAfterPosted(delFiles);
+        _activeJob->setDelFilesAfterPosted(false);
     for (PostingJob *job : _pendingJobs)
-        job->setDelFilesAfterPosted(delFiles);
+        job->setDelFilesAfterPosted(false);
 }
 
 void NgPost::addMonitoringFolder(const QString &dirPath)
