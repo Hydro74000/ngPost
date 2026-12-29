@@ -280,6 +280,10 @@ private slots:
     //! quits at once; a GUI run closes without a dialog.
     void queue_engine_stop_signal_keeps_the_post();
     void queue_engine_stop_signal_waits_for_post_commands();
+    //! --queue_restore goes on with a transfer cut short, nothing confirmed
+    //! sent again, then ends; what it cannot send is said and kept (lot C8d).
+    void queue_restore_goes_on_with_what_was_sent();
+    void queue_restore_says_what_it_leaves();
     //! A stop to ngPost's whole process group, as Ctrl+C in a terminal (lot
     //! C5.6): its post commands are out of reach and end their work.
     void stop_to_the_whole_group_spares_the_post_commands();
@@ -1875,6 +1879,121 @@ void TestPostFlow::queue_engine_stop_signal_keeps_the_post()
     QVERIFY2(posted >= received - 1 && posted <= received,
              qPrintable(QStringLiteral("%1 recorded for %2 received").arg(posted).arg(received)));
     QVERIFY(!nzbPublished(root));
+}
+
+namespace
+{
+QStringList restoreArgs(const QString &root)
+{
+    return { "--queue_restore", "-c", root + QStringLiteral("/ngPost.conf"), "-l", "en" };
+}
+} // namespace
+
+void TestPostFlow::queue_restore_goes_on_with_what_was_sent()
+{
+    HomeSandbox sandbox;
+    MockNntpServer mock;
+    QVERIFY(mock.start({ "--slow-mode-ms", "20" }));
+    const QString root = sandbox.rootPath();
+    const QString db = root + QStringLiteral("/history.sqlite");
+    QVERIFY(writeSignalConfig(root, mock.port(), "ARTICLE_SIZE = 16384\n"));
+    QProcess cut;
+    QVERIFY(startForSignal(cut,
+                           _bin,
+                           root,
+                           postArgs(root, writeInput(root, "long.bin", 1024 * 1024)),
+                           true));
+    QTRY_VERIFY_WITH_TIMEOUT(mock.receivedArticles().size() > 5, 20000);
+    QVERIFY(stopProcess(cut.processId()) && cut.waitForFinished(15000));
+    QTest::qWait(500);
+    const int before = mock.receivedArticles().size();
+    const int posted = dbScalar(db, "SELECT COUNT(*) FROM post_articles WHERE status='posted'")
+                           .toInt();
+    const int total = dbScalar(db, "SELECT SUM(total_articles) FROM post_files").toInt();
+    QVERIFY(posted > 0 && posted < total);
+
+    QProcess p;
+    QVERIFY(startForSignal(p, _bin, root, restoreArgs(root), true));
+    QVERIFY2(p.waitForFinished(60000), "the restoration did not end");
+    const QString out = finishedOutput(p);
+    QVERIFY2(p.exitCode() == 0, qPrintable(out));
+    QVERIFY2(out.contains("Taken over from the queue: 1") && out.contains("Sent: 1"),
+             qPrintable(out));
+    QCOMPARE(mock.receivedArticles().size() - before, total - posted);
+    QVERIFY(nzbPublished(root));
+    QCOMPARE(dbScalar(db, "SELECT COUNT(*) FROM post_queue").toInt(), 0);
+    QCOMPARE(dbScalar(db, "SELECT status FROM posts").toString(), QStringLiteral("success"));
+}
+
+void TestPostFlow::queue_restore_says_what_it_leaves()
+{
+    HomeSandbox sandbox;
+    MockNntpServer mock;
+    QVERIFY(mock.start());
+    const QString root = sandbox.rootPath();
+    const QString db = root + QStringLiteral("/history.sqlite");
+    const auto ngPost = [&](const QStringList &args, int *code) {
+        QProcess p;
+        if (!startForSignal(p, _bin, root, args, true) || !p.waitForFinished(30000))
+            return QStringLiteral("did not run, or did not end");
+        *code = p.exitCode();
+        return finishedOutput(p);
+    };
+    // Queued, never sent: the server they need goes through a VPN there is none of.
+    QVERIFY(writeSignalConfig(root, mock.port(), {}));
+    QFile conf(root + QStringLiteral("/ngPost.conf"));
+    QVERIFY(conf.open(QIODevice::Append | QIODevice::Text) && conf.write("useVpn = true\n") > 0);
+    conf.close();
+    int code = -1;
+    for (const char *name : { "one.bin", "two.bin", "three.bin", "four.bin" })
+        ngPost(postArgs(root, writeInput(root, QLatin1String(name), 5000)), &code);
+    QCOMPARE(dbScalar(db, "SELECT COUNT(*) FROM post_queue").toInt(), 4);
+    QVERIFY(mock.receivedArticles().isEmpty());
+    QCOMPARE(dbScalar(db, "SELECT COUNT(*) FROM post_queue WHERE blocked_reason='vpn_unavailable'")
+                 .toInt(),
+             4);
+    // Queued in turn, even when all within one second.
+    dbScalar(db, "UPDATE post_queue SET enqueued_at='2026-01-01T00:00:0' || post_id || 'Z'");
+    // Held by the user; its source gone; its owner nobody can tell.
+    dbScalar(db, "UPDATE post_queue SET held=1 WHERE post_id=2");
+    QVERIFY(QFile::remove(root + "/three.bin"));
+    dbScalar(db, "UPDATE posts SET owner_id='' WHERE id=4");
+
+    QVERIFY(writeSignalConfig(root, mock.port(), {}));
+    QString out = ngPost(restoreArgs(root), &code);
+    QVERIFY2(code == 1, qPrintable(out));
+    for (const char *said : { "Taken over from the queue: 1, 2, 3",
+                              "is left as it is: whether its ngPost still runs is unknown",
+                              "Sent: 1",
+                              "Held, still in the queue: 2",
+                              "Post 3 stays in the queue, blocked: sources_changed" })
+        QVERIFY2(out.contains(QLatin1String(said)), qPrintable(out));
+    QCOMPARE(mock.receivedArticles().size(), 1);
+    QCOMPARE(dbScalar(db,
+                      "SELECT group_concat(post_id) FROM (SELECT post_id FROM post_queue "
+                      "ORDER BY post_id)")
+                 .toString(),
+             QStringLiteral("2,3,4"));
+
+    // All it took is sent, one nobody can tell stays: no success yet.
+    dbScalar(db, "UPDATE post_queue SET held=0");
+    ngPost({ "--queue_drop", "3", "--yes", "-c", root + "/ngPost.conf" }, &code);
+    QCOMPARE(code, 0);
+    out = ngPost(restoreArgs(root), &code);
+    QVERIFY2(code == 1 && out.contains("Sent: 2"), qPrintable(out));
+    // All it could take, but held: no success either.
+    dbScalar(db, "UPDATE posts SET owner_id=NULL WHERE id=4");
+    dbScalar(db, "UPDATE post_queue SET held=1");
+    out = ngPost(restoreArgs(root), &code);
+    QVERIFY2(code == 1 && out.contains("Held, still in the queue: 4"), qPrintable(out));
+    QCOMPARE(mock.receivedArticles().size(), 2);
+    // Nothing keeps anything any more: a success.
+    dbScalar(db, "UPDATE post_queue SET held=0");
+    out = ngPost(restoreArgs(root), &code);
+    QVERIFY2(code == 0 && out.contains("Sent: 4"), qPrintable(out));
+    QCOMPARE(mock.receivedArticles().size(), 3);
+    out = ngPost(restoreArgs(root), &code);
+    QVERIFY2(code == 0 && out.contains("No post is queued."), qPrintable(out));
 }
 
 void TestPostFlow::queue_engine_stop_signal_waits_for_post_commands()

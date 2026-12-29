@@ -239,8 +239,8 @@ private slots:
     //! --queue_move and --queue_drop change the queue a run left, or say why
     //! not and change nothing; a queue held is never touched (lot C8c).
     void queue_edits_change_what_was_left();
-    //! The help shows a queue command only once it runs.
-    void queue_commands_are_left_out_of_the_help_until_they_run();
+    //! The help shows every queue command.
+    void queue_commands_are_in_the_help();
 
     //! `--vpn --no_vpn` together is contradictory and must be rejected with a
     //! "mutually exclusive" message.
@@ -2170,8 +2170,6 @@ void TestCliParser::queue_commands_are_checked_before_anything_is_written()
     QVERIFY2(!r.timedOut && !r.crashed, qPrintable(r.stderrText));
     QCOMPARE(r.exitCode, 3); // ERR_WRONG_ARG
     QVERIFY2(r.stderrText.contains(said), qPrintable(r.stderrText));
-    QVERIFY2(!r.stderrText.contains(QStringLiteral("is not available yet")),
-             qPrintable(r.stderrText));
     QVERIFY2(!r.stderrText.contains(QStringLiteral("QCommandLineParser")),
              qPrintable(r.stderrText));
     // Nothing read that writes: no configuration read or adopted, no database.
@@ -2184,13 +2182,12 @@ void TestCliParser::queue_commands_take_their_options_data()
     QTest::addColumn<bool>("engine");
     QTest::addColumn<QString>("said");
     QTest::addColumn<int>("expectedExit");
-    const QString later = QStringLiteral(" is not available yet");
     const QString unknown = QStringLiteral(": post %1 is in no queue");
     QTest::newRow("restore") << QStringList{ "--queue-restore",
                                              "--disp_progress",
                                              "BAR",
                                              "--fulldebug" }
-                             << true << "--queue_restore" + later << 3;
+                             << true << "" << 0;
     QTest::newRow("drop") << QStringList{ "--queue_drop", "3,1,3", "--yes", "--debug" } << true
                           << "--queue_drop 3,1" + unknown.arg(3) << 3;
     QTest::newRow("drop all") << QStringList{ "-q", "--queue-drop", "all", "--yes" } << true << ""
@@ -2224,7 +2221,8 @@ void TestCliParser::queue_commands_take_their_options()
     QVERIFY2(r.stderrText.contains(said), qPrintable(r.stderrText));
     QVERIFY2(!r.stderrText.contains(QStringLiteral("QCommandLineParser")),
              qPrintable(r.stderrText));
-    QVERIFY(unchanged);
+    // The one that posts starts as a run that posts does (its VPN cleaned up).
+    QVERIFY(unchanged || args.first() == QLatin1String("--queue-restore"));
 }
 
 void TestCliParser::queue_list_tells_what_was_left()
@@ -2441,18 +2439,15 @@ void TestCliParser::queue_edits_change_what_was_left()
     QVERIFY(QFileInfo::exists(root + QStringLiteral("/one.bin")));
 }
 
-void TestCliParser::queue_commands_are_left_out_of_the_help_until_they_run()
+void TestCliParser::queue_commands_are_in_the_help()
 {
     HomeSandbox sandbox;
     const RunResult r = run(_bin, { "--help" }, sandbox.rootPath());
     QVERIFY2(!r.timedOut && !r.crashed, qPrintable(r.stderrText));
     const QString help = r.stdoutText + r.stderrText;
     QVERIFY2(help.contains(QStringLiteral("--resume_all")), qPrintable(help));
-    QVERIFY2(help.contains(QStringLiteral("--queue_list")), qPrintable(help));
-    QVERIFY2(help.contains(QStringLiteral("--queue_drop")), qPrintable(help));
-    QVERIFY2(help.contains(QStringLiteral("--queue_move")), qPrintable(help));
-    for (const char *command : { "queue_restore", "queue-restore" })
-        QVERIFY2(!help.contains(QStringLiteral("--") + QLatin1String(command)), command);
+    for (const char *command : { "queue_list", "queue_restore", "queue_drop", "queue_move" })
+        QVERIFY2(help.contains(QStringLiteral("--") + QLatin1String(command)), command);
 }
 
 void TestCliParser::vpn_and_no_vpn_mutually_exclusive()

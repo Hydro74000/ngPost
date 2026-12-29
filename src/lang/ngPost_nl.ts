@@ -3335,6 +3335,30 @@ Gebruik --par2_pct of stel PAR2_PCT of PAR2_ARGS in het configuratiebestand in.<
         <translation>Er staat geen post in de wachtrij.</translation>
     </message>
     <message>
+        <source>Taken over from the queue: %1</source>
+        <translation>Overgenomen uit de wachtrij: %1</translation>
+    </message>
+    <message>
+        <source>Post %1 stays in the queue, blocked: %2</source>
+        <translation>Post %1 blijft geblokkeerd in de wachtrij: %2</translation>
+    </message>
+    <message>
+        <source>Sent: %1</source>
+        <translation>Verzonden: %1</translation>
+    </message>
+    <message>
+        <source>Not sent whole: %1</source>
+        <translation>Niet volledig verzonden: %1</translation>
+    </message>
+    <message>
+        <source>Held, still in the queue: %1</source>
+        <translation>Opgeschort, nog in de wachtrij: %1</translation>
+    </message>
+    <message>
+        <source>Interrupted, still in the queue: %1</source>
+        <translation>Onderbroken, nog in de wachtrij: %1</translation>
+    </message>
+    <message>
         <source>a newer ngPost left it</source>
         <translation>een nieuwere ngPost heeft deze achtergelaten</translation>
     </message>

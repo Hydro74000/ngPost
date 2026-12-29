@@ -1652,6 +1652,15 @@ private slots:
         env.ngPost->restorePersistedQueueForTest(true);
         QCOMPARE(env.ngPost->postQueue()->find(ids.last())->blocked.code,
                  QStringLiteral("options_unreadable"));
+        // Tried again, it stays so: the defaults never written in their place.
+        QCOMPARE(env.ngPost->postQueue()
+                     ->revalidate(ids.last(), env.ngPost->postQueue()->view())
+                     .errorCode,
+                 QStringLiteral("options_unreadable"));
+        QCOMPARE(env.scalar(QStringLiteral("SELECT options_json FROM post_queue WHERE post_id=%1")
+                                .arg(ids.last()))
+                     .toString(),
+                 QStringLiteral("{"));
         QString why;
         QVERIFY(!env.ngPost->deferRestoredLot(&why));
         QVERIFY2(why.contains(QStringLiteral("cannot be read")), qPrintable(why));
@@ -2612,6 +2621,129 @@ private slots:
         // NgPost::ERROR_CODE::ERR_HISTORY (private), the exit code of a history failure.
         constexpr int kErrHistory = 18;
         QCOMPARE(env.ngPost->errCode(), kErrHistory);
+    }
+
+    //! --queue_restore, whose history then refuses what was sent: it ends on
+    //! its own, its error said, never waiting for good (review 223.1).
+    void aRestorationEndsWhenTheHistoryCannotHoldWhatWasSent()
+    {
+        qputenv("NGPOST_TEST_FLUSH_WAIT_MS", "300");
+        const auto unset = qScopeGuard([] { qunsetenv("NGPOST_TEST_FLUSH_WAIT_MS"); });
+        Env env;
+        QString error;
+        QVERIFY2(env.start(&error), qPrintable(error));
+        QList<qint64> ids;
+        queuedThenGone(env, { QStringLiteral("w0"), QStringLiteral("w1") }, &ids);
+        if (QTest::currentTestFailed())
+            return;
+        // A first post sent, its command failed: the history failing the
+        // second outweighs that (review 225.1).
+        QVERIFY2(env.reboot(&error,
+                            QStringLiteral("NZB_POST_CMD = \"%1\" --no-such-option\n"
+                                           "POST_CMD_FAIL_IS_ERROR = true\n")
+                                .arg(QCoreApplication::applicationFilePath())),
+                 qPrintable(error));
+        for (const char *when : { "INSERT", "UPDATE" })
+            QVERIFY(env.sql(QStringLiteral("CREATE TRIGGER refuse_posted_%1 BEFORE %1 ON "
+                                           "post_articles WHEN NEW.status='posted' AND (SELECT "
+                                           "post_id FROM post_files WHERE id=NEW.file_id)=%2 "
+                                           "BEGIN SELECT RAISE(ABORT, 'injected'); END")
+                                .arg(QLatin1String(when))
+                                .arg(ids.last())));
+        env.ngPost->setLeftRunWaitMsForTest(3000);
+        QVERIFY(env.ngPost->parseCommandLineForTest({ QStringLiteral("tst_NgPostQueue"),
+                                                      QStringLiteral("--queue_restore"),
+                                                      QStringLiteral("--conf"),
+                                                      PathHelper::configFilePath() }));
+        QSignalSpy closed(env.ngPost.get(), &NgPost::queueClosed);
+        QTRY_COMPARE_WITH_TIMEOUT(env.ngPost->errCode(), 1, 20000); // the command
+        QCOMPARE(closed.count(), 0);
+        QTRY_COMPARE_WITH_TIMEOUT(closed.count(), 1, 20000);
+        QVERIFY(!closed.at(0).at(0).toBool());
+        constexpr int kErrHistory = 18; // NgPost::ERROR_CODE::ERR_HISTORY (private)
+        QCOMPARE(env.ngPost->errCode(), kErrHistory);
+        QCOMPARE(env.scalar(QStringLiteral("SELECT COUNT(*) FROM post_queue")).toInt(), 1);
+    }
+
+    //! Two posts blocked before, the history refusing to have them tried
+    //! again: said, nothing runs, both stay as they were (review 223.2).
+    void aRestorationStopsAtTheFirstRetryTheHistoryRefuses()
+    {
+        Env env;
+        QString error;
+        QVERIFY2(env.start(&error), qPrintable(error));
+        QList<qint64> ids;
+        queuedThenGone(env, { QStringLiteral("b1"), QStringLiteral("b2") }, &ids);
+        if (QTest::currentTestFailed())
+            return;
+        QVERIFY2(env.reboot(&error), qPrintable(error));
+        QVERIFY(env.sql(QStringLiteral("UPDATE post_queue SET blocked_reason='vpn_unavailable'")));
+        QVERIFY(
+            env.sql(QStringLiteral("CREATE TRIGGER refuse_retry BEFORE UPDATE OF blocked_reason "
+                                   "ON post_queue WHEN NEW.blocked_reason IS NULL AND "
+                                   "OLD.blocked_reason IS NOT NULL BEGIN SELECT RAISE(ABORT, "
+                                   "'injected'); END")));
+        QVERIFY(!env.ngPost->parseCommandLineForTest({ QStringLiteral("tst_NgPostQueue"),
+                                                       QStringLiteral("--queue_restore"),
+                                                       QStringLiteral("--conf"),
+                                                       PathHelper::configFilePath() }));
+        constexpr int kErrHistory = 18; // NgPost::ERROR_CODE::ERR_HISTORY (private)
+        QCOMPARE(env.ngPost->errCode(), kErrHistory);
+        QCOMPARE(orderOf(env, Domain::Session), ids);
+        for (const qint64 id : std::as_const(ids))
+            QVERIFY(env.ngPost->postQueue()->find(id)->blocked.isBlocked());
+        QCOMPARE(env.settledArticles(), 0);
+    }
+
+    //! A preparation that fails under --queue_restore leaves its post in the
+    //! queue, for the next one (lot C8d).
+    void aRestorationKeepsAPostItCannotPrepare()
+    {
+        Env env;
+        QString error;
+        QVERIFY2(env.start(&error), qPrintable(error));
+        env.ngPost->pause();
+        const NgPost::QueueAdmission admission = env.ngPost->admitPost(
+            packedPost(env, QStringLiteral("unprepared")),
+            Origin::Cli);
+        QVERIFY2(admission.accepted, qPrintable(admission.error));
+        env.ngPost->pause(); // nothing starts
+        const FakeRar rar(QStringLiteral("exit=3"));
+        QVERIFY2(env.reboot(&error,
+                            QStringLiteral("RAR_TOOL = rar\nRAR_SOURCE = custom\nRAR_PATH = %1\n")
+                                .arg(QCoreApplication::applicationFilePath())),
+                 qPrintable(error));
+        QVERIFY(env.ngPost->parseCommandLineForTest({ QStringLiteral("tst_NgPostQueue"),
+                                                      QStringLiteral("--queue_restore"),
+                                                      QStringLiteral("--conf"),
+                                                      PathHelper::configFilePath() }));
+        QTRY_COMPARE_WITH_TIMEOUT(env.ngPost->errCode(), 1, 20000);
+        const queue::QueueEntry *entry = env.ngPost->postQueue()->find(admission.postId);
+        QVERIFY(entry && entry->blocked.isBlocked());
+        QCOMPARE(env.scalar(QStringLiteral("SELECT COUNT(*) FROM post_queue")).toInt(), 1);
+    }
+
+    //! Taken over, then not read back: said and left queued, whole (225.3).
+    void aRestorationThatCannotReadItsQueueSaysWhatItTook()
+    {
+        Env env;
+        QString error;
+        QVERIFY2(env.start(&error), qPrintable(error));
+        QList<qint64> ids;
+        queuedThenGone(env, { QStringLiteral("t1"), QStringLiteral("t2") }, &ids);
+        if (QTest::currentTestFailed())
+            return;
+        QVERIFY2(env.reboot(&error), qPrintable(error));
+        env.ngPost->failNextQueueLoadForTest();
+        QVERIFY(!env.ngPost->parseCommandLineForTest({ QStringLiteral("tst_NgPostQueue"),
+                                                       QStringLiteral("--queue_restore"),
+                                                       QStringLiteral("--conf"),
+                                                       PathHelper::configFilePath() }));
+        constexpr int kErrHistory = 18; // NgPost::ERROR_CODE::ERR_HISTORY (private)
+        QCOMPARE(env.ngPost->errCode(), kErrHistory);
+        QCOMPARE(env.ngPost->interruptedLeftPostsForTest(), ids);
+        QCOMPARE(env.scalar(QStringLiteral("SELECT COUNT(*) FROM post_queue")).toInt(), 2);
+        QCOMPARE(env.settledArticles(), 0);
     }
 
     void aFatalExitLetsTheTransferItWaitsForEnd()

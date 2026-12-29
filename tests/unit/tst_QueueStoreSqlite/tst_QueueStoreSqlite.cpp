@@ -319,6 +319,20 @@ private slots:
         QVERIFY(reloaded.load());
         QVERIFY(reloaded.find(a));
         QCOMPARE(reloaded.find(a)->blocked.code, QStringLiteral("options_unreadable"));
+        // Its options in memory are not its own: neither changed, copied nor
+        // tried, and never written over what the history holds.
+        for (const auto action : { Action::Edit, Action::Duplicate, Action::Revalidate })
+            QCOMPARE(reloaded.capabilityOf(action, a).reason, QStringLiteral("options_unreadable"));
+        // Whatever its life cycle (review 223.4).
+        QueueEntry ending = *reloaded.find(a);
+        ending.lifecycle = Lifecycle::Finalizing;
+        for (const auto action : { Action::Duplicate, Action::RetryFinalization })
+            QVERIFY(!capability(action, ending).allowed);
+        ending.lifecycle = Lifecycle::Recovering;
+        QVERIFY(!capability(Action::Revalidate, ending).allowed);
+        QVERIFY(!reloaded.setHeld({ a }, true, reloaded.view()).ok());
+        QCOMPARE(f.scalar(QStringLiteral("SELECT options_json FROM post_queue")).toString(),
+                 QStringLiteral("{\"version\":999}"));
         QCOMPARE(reloaded.order(), QList<qint64>{ a });
     }
 
@@ -4138,6 +4152,72 @@ private slots:
                                             "name='idx_posts_min_schema'"))
                      .toInt(),
                  0);
+    }
+
+    //! Asked for everything, what gone owners set aside comes too, each list
+    //! by its first post, in one go; a list held stays where it is (lot C8d).
+    void everythingLeftComesInOldestFirst()
+    {
+        Fixture f;
+        const auto left = [&](const QString &queueId, const char *name) {
+            PostQueue queue(f.adapter.get(), queueId);
+            queue.load();
+            return queue.submit(makeOptions(QLatin1String(name)), Origin::Cli).postIds.value(0);
+        };
+        const qint64 n1 = left(QStringLiteral("queue-N"), "n1");
+        const qint64 aside = left(QStringLiteral("queue-N"), "aside");
+        const qint64 aside2 = left(QStringLiteral("queue-N"), "aside2");
+        const qint64 o1 = left(QStringLiteral("queue-O"), "o1");
+        const qint64 held = left(QStringLiteral("queue-R"), "held");
+        const QString file = f.store->databaseFile();
+        OwnerLock running(file);
+        QVERIFY(running.acquire());
+        f.scalar(QStringLiteral("UPDATE posts SET owner_id=?"), { deadOwner(file) });
+        f.scalar(QStringLiteral("UPDATE posts SET owner_id=? WHERE id=?"),
+                 { running.ownerId(), held });
+        f.scalar(QStringLiteral("UPDATE posts SET owner_id=? WHERE id=?"), { deadOwner(file), o1 });
+        f.scalar(QStringLiteral("INSERT INTO post_queue_orders VALUES('queue-N', 'deferred', 0)"));
+        f.scalar(QStringLiteral(
+                     "UPDATE post_queue SET restore_state='deferred', position=position-1 "
+                     "WHERE post_id IN (?, ?)"),
+                 { aside, aside2 });
+        const auto queuedAt = [&f](qint64 post, const char *when) {
+            f.scalar(QStringLiteral("UPDATE post_queue SET enqueued_at=? WHERE post_id=?"),
+                     { QLatin1String(when), post });
+        };
+        queuedAt(aside, "2026-01-01T00:00:00");
+        queuedAt(o1, "2026-01-02T00:00:00");
+        queuedAt(n1, "2026-01-03T00:00:00");
+        queuedAt(aside2, "2026-01-04T00:00:00");
+        f.scalar(QStringLiteral("INSERT INTO post_queue_intents(intent_id, queue_id, "
+                                "target_post_id, target_recipe_revision, active_run_id, state, "
+                                "created_at) SELECT 'i', 'queue-O', post_id, recipe_revision, "
+                                "run_id, 'pending', '2026' FROM post_queue WHERE post_id=?"),
+                 { o1 });
+
+        PostHistoryStore next(file, true);
+        QString error;
+        QVERIFY2(next.initialize(&error), qPrintable(error));
+        OwnerLock self(next.databaseFile());
+        QVERIFY(self.acquire());
+        next.setOwnerId(self.ownerId());
+        const orphanclaims::Result claimed = orphanclaims::claimEverything(next,
+                                                                           next.databaseFile(),
+                                                                           QStringLiteral("own"));
+        QVERIFY2(claimed.error.isEmpty(), qPrintable(claimed.error));
+        QCOMPARE(claimed.posts, (QList<qint64>{ aside, aside2, o1, n1 }));
+        QCOMPARE(claimed.queues, 2);
+        QCOMPARE(claimed.abandonedIntents, 1); // never replayed
+        QCOMPARE(claimed.left.size(), 1);
+        QCOMPARE(claimed.left.first().queueId, QStringLiteral("queue-R"));
+        QCOMPARE(claimed.left.first().reason, QueueEditReport::Reason::Alive);
+        HistoryQueueStore adapter(&next);
+        PostQueue session(&adapter, QStringLiteral("own"));
+        QVERIFY(session.load());
+        QCOMPARE(session.order(Domain::Session), claimed.posts);
+        QCOMPARE(session.order(Domain::Deferred), QList<qint64>());
+        QCOMPARE(f.scalar(QStringLiteral("SELECT COUNT(*) FROM post_queue_orders")).toInt(), 2);
+        QVERIFY(next.postStatuses({ n1, 999 }, &error).value().size() == 1);
     }
 
     //! The queue engine's start normalizes only posts out of any queue that

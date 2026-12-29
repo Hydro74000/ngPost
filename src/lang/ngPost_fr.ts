@@ -2977,6 +2977,30 @@ Pour obtenir la liste des options disponibles : %2 --help
         <translation>Aucun post en file.</translation>
     </message>
     <message>
+        <source>Taken over from the queue: %1</source>
+        <translation>Repris de la file : %1</translation>
+    </message>
+    <message>
+        <source>Post %1 stays in the queue, blocked: %2</source>
+        <translation>Le post %1 reste en file, bloqué : %2</translation>
+    </message>
+    <message>
+        <source>Sent: %1</source>
+        <translation>Envoyés : %1</translation>
+    </message>
+    <message>
+        <source>Not sent whole: %1</source>
+        <translation>Pas envoyés en entier : %1</translation>
+    </message>
+    <message>
+        <source>Held, still in the queue: %1</source>
+        <translation>Suspendus, toujours en file : %1</translation>
+    </message>
+    <message>
+        <source>Interrupted, still in the queue: %1</source>
+        <translation>Interrompus, toujours en file : %1</translation>
+    </message>
+    <message>
         <source>a newer ngPost left it</source>
         <translation>un ngPost plus récent l'a laissée</translation>
     </message>

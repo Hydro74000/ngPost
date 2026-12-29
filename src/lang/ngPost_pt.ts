@@ -3051,6 +3051,30 @@ Configuração: Botão &apos;VPN...&apos; -&gt; &apos;Profiles&apos; &amp; &apos
         <translation>Nenhum post na fila.</translation>
     </message>
     <message>
+        <source>Taken over from the queue: %1</source>
+        <translation>Retomados da fila: %1</translation>
+    </message>
+    <message>
+        <source>Post %1 stays in the queue, blocked: %2</source>
+        <translation>O post %1 continua na fila, bloqueado: %2</translation>
+    </message>
+    <message>
+        <source>Sent: %1</source>
+        <translation>Enviados: %1</translation>
+    </message>
+    <message>
+        <source>Not sent whole: %1</source>
+        <translation>Não enviados por completo: %1</translation>
+    </message>
+    <message>
+        <source>Held, still in the queue: %1</source>
+        <translation>Suspensos, ainda na fila: %1</translation>
+    </message>
+    <message>
+        <source>Interrupted, still in the queue: %1</source>
+        <translation>Interrompidos, ainda na fila: %1</translation>
+    </message>
+    <message>
         <source>a newer ngPost left it</source>
         <translation>foi deixada por um ngPost mais recente</translation>
     </message>

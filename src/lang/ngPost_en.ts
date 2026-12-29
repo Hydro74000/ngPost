@@ -3320,6 +3320,30 @@ Either use --par2_pct or set PAR2_PCT or PAR2_ARGS in the config file.</source>
         <translation>No post is queued.</translation>
     </message>
     <message>
+        <source>Taken over from the queue: %1</source>
+        <translation>Taken over from the queue: %1</translation>
+    </message>
+    <message>
+        <source>Post %1 stays in the queue, blocked: %2</source>
+        <translation>Post %1 stays in the queue, blocked: %2</translation>
+    </message>
+    <message>
+        <source>Sent: %1</source>
+        <translation>Sent: %1</translation>
+    </message>
+    <message>
+        <source>Not sent whole: %1</source>
+        <translation>Not sent whole: %1</translation>
+    </message>
+    <message>
+        <source>Held, still in the queue: %1</source>
+        <translation>Held, still in the queue: %1</translation>
+    </message>
+    <message>
+        <source>Interrupted, still in the queue: %1</source>
+        <translation>Interrupted, still in the queue: %1</translation>
+    </message>
+    <message>
         <source>a newer ngPost left it</source>
         <translation>a newer ngPost left it</translation>
     </message>

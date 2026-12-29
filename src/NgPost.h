@@ -894,6 +894,8 @@ public:
     void checkForNewVersion() override;
     bool checkSupportSSL();
     void reportNzbCheckSslUnavailable();
+    //! A command line run ended before its first post: never a success.
+    void reportNothingSentWithoutSsl();
 #ifdef __USE_HMI__
     int startHMI() override;
 #endif
@@ -935,6 +937,11 @@ public:
         onNewFileArrived(file, identity);
     }
     void setAdmissionRetryBaseMsForTest(int ms) { _admissionRetryBaseMs = ms; }
+    void setLeftRunWaitMsForTest(int ms) { _leftRunWaitMs = ms; }
+    QList<qint64> interruptedLeftPostsForTest() const
+    {
+        return _leftRun ? _leftRun->interrupted : QList<qint64>();
+    }
     int pendingAdmissionRetriesForTest() const { return int(_admissionRetries.size()); }
     bool cancelingAllForTest() const { return _cancelingAll; }
     bool hasPendingReleasesForTest() const { return !_pendingReleases.isEmpty(); }
@@ -1637,6 +1644,29 @@ private:
     QString _queueEditRefusal(const queue::QueueEditReport &report) const;
     void _tellQueueEdit(const queue::QueueEditReport &report) const;
     static QString _leftText(queue::QueueEditReport::Reason reason);
+    //! --queue_restore (lot C8d): every queue other ngPost left, what they set
+    //! aside too, taken over at once, then sent as this run's. True when there
+    //! is something to run. What appears in the history later is not its own.
+    bool _restoreLeftQueues();
+    //! What blocked them before is looked at again; false when the history fails.
+    bool _retryLeftBlocks();
+    //! What became of each post it took, said once, and the exit code with it.
+    void _endLeftRun();
+    //! What --queue_restore took, as it took it, and what it left to others.
+    struct LeftRun
+    {
+        QList<qint64> posts;
+        QList<queue::QueueEditReport::Left> left;
+        bool ended = false;
+        QList<qint64> interrupted; //!< told as such when it ended
+        int waits = 0;             //!< the queue's waits on its history, begun and over
+    };
+    std::optional<LeftRun> _leftRun;
+    //! A one-shot run never waits for good on a history that refuses what was
+    //! sent: past this, it ends as a stop signal would.
+    int _leftRunWaitMs = 60 * 1000;
+    void _limitLeftRunWait(bool waiting);
+    void _historyFailedLeftRun(); //!< the exit code of a history that failed it
     QueueCommand _queueCommand; //!< of the command line, if any (lot C8)
     void _printHistory(bool jsonOutput = false);
     void _printHistoryShow(qint64 postId, bool includePassword);

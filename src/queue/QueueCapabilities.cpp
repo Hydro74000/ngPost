@@ -131,6 +131,12 @@ Capability capability(Action action, const QueueEntry &entry, const QueueFacts &
         return Capability::no(QStringLiteral("foreign"));
     if (facts.intentSwitching)
         return Capability::no(QStringLiteral("intent_switching"));
+    // Its options in memory are not its own: neither changed, copied nor
+    // tried, whatever its life cycle.
+    if (entry.blocked.code == QLatin1String(kOptionsUnreadable)
+        && (action == Action::Edit || action == Action::Duplicate || action == Action::Revalidate
+            || action == Action::RetryFinalization))
+        return Capability::no(QLatin1String(kOptionsUnreadable));
     if (entry.domain == Domain::Deferred)
         return deferredCapability(action, entry);
 

@@ -9,6 +9,7 @@
 
 #include <algorithm>
 #include <memory>
+#include <optional>
 #include <vector>
 
 namespace orphanclaims
@@ -100,12 +101,28 @@ bool claimLots(PostHistoryStore &store,
     return true;
 }
 
-} // namespace
+//! Every queue left behind, those set aside too, as one lot.
+bool takeEverything(PostHistoryStore &store,
+                    const QStringList &gone,
+                    const QString &toQueueId,
+                    Result &result)
+{
+    queue::LeftQueuesTaken taken;
+    if (!store.takeLeftQueues(gone, result.alive, toQueueId, &taken, &result.error))
+        return false;
+    result.queues = taken.queues;
+    result.entries = static_cast<int>(taken.posts.size());
+    result.abandonedIntents = taken.abandonedIntents;
+    result.posts = taken.posts;
+    result.left = taken.left;
+    return true;
+}
 
-Result claim(PostHistoryStore &store,
-             const QString &lockSpace,
-             const QString &toQueueId,
-             queue::Domain sessionDomain)
+//! claim(), or claimEverything() without a @p sessionDomain.
+Result claimLeft(PostHistoryStore &store,
+                 const QString &lockSpace,
+                 const QString &toQueueId,
+                 std::optional<queue::Domain> sessionDomain)
 {
     Result result;
     const QString self = store.ownerId();
@@ -131,7 +148,8 @@ Result claim(PostHistoryStore &store,
     std::vector<std::unique_ptr<QLockFile>> guards;
     QStringList gone;
     probeOwners(*owners, self, lockSpace, result, guards, gone);
-    if (!claimLots(store, gone, toQueueId, sessionDomain, result))
+    if (!(sessionDomain ? claimLots(store, gone, toQueueId, *sessionDomain, result)
+                        : takeEverything(store, gone, toQueueId, result)))
         return result;
     for (const QString &owner : std::as_const(gone)) {
         const int journals = store.claimOrphanPosts(owner, self, &error);
@@ -156,6 +174,21 @@ Result claim(PostHistoryStore &store,
     }
     result.retentionUnknown = *unknown;
     return result;
+}
+
+} // namespace
+
+Result claim(PostHistoryStore &store,
+             const QString &lockSpace,
+             const QString &toQueueId,
+             queue::Domain sessionDomain)
+{
+    return claimLeft(store, lockSpace, toQueueId, sessionDomain);
+}
+
+Result claimEverything(PostHistoryStore &store, const QString &lockSpace, const QString &toQueueId)
+{
+    return claimLeft(store, lockSpace, toQueueId, std::nullopt);
 }
 
 queue::QueueEditReport edit(const QString &database, const queue::QueueEdit &edit)

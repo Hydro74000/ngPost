@@ -303,10 +303,11 @@ bool NgPost::_startQueue()
         [this](const QueueEntry &entry) { return _finalizeIfNothingLeft(entry); });
     // With a window, a failed preparation stays in the queue, blocked, its tab
     // and its Auto line saying so, for "Resolve…" (lot F5, reviews 66b.3,
-    // 66d.7); a command line run ends it as failed, as it always did.
-    _queueScheduler->setPreparationFailurePolicy(useHMI()
-                                                     ? QueueScheduler::PreparationFailure::Block
-                                                     : QueueScheduler::PreparationFailure::Retire);
+    // 66d.7); a command line run ends it as failed, as it always did, but for
+    // --queue_restore, that finds it there the next time (lot C8d).
+    const bool kept = useHMI() || _queueCommand.kind == QueueCommand::Kind::Restore;
+    _queueScheduler->setPreparationFailurePolicy(kept ? QueueScheduler::PreparationFailure::Block
+                                                      : QueueScheduler::PreparationFailure::Retire);
     _connectQueueVpn();
     _connectQueueEvents();
     emit queueStarted();
@@ -461,7 +462,9 @@ void NgPost::_claimAtStart(Domain into, orphanclaims::Result *claimed)
     const QString lockSpace = _queueLockSpace;
     const QString queueId = _sessionQueueId;
     const bool ran = _historyService->runOnStore([&](PostHistoryStore &store) {
-        *claimed = orphanclaims::claim(store, lockSpace, queueId, into);
+        *claimed = _queueCommand.kind == QueueCommand::Kind::Restore
+            ? orphanclaims::claimEverything(store, lockSpace, queueId)
+            : orphanclaims::claim(store, lockSpace, queueId, into);
         QString err;
         if (!store.normalizeAcquiredPosts(true, &err) && claimed->error.isEmpty())
             claimed->error = err;
@@ -579,7 +582,7 @@ bool NgPost::deferRestoredLot(QString *why)
     int unreadable = 0;
     for (qint64 id : lot)
         if (const QueueEntry *entry = _postQueue->find(id);
-            entry && entry->blocked.code == QLatin1String("options_unreadable"))
+            entry && entry->blocked.code == QLatin1String(queue::kOptionsUnreadable))
             ++unreadable;
     if (unreadable > 0) {
         if (why)
@@ -740,6 +743,8 @@ void NgPost::_connectQueueEvents()
             &QueueScheduler::technicalPauseChanged,
             this,
             [this](bool paused, const QString &reason) {
+        if (_leftRun)
+            _limitLeftRunWait(paused);
         if (paused) {
             // An unproven stop is no database error: the queue waits for a restart.
             if (reason == QLatin1String("quiesce_failed")
@@ -1766,7 +1771,7 @@ void NgPost::_checkQueueClosed()
                 _err = ERROR_CODE::ERR_HISTORY;
             _error(tr("Exiting without the queue saved: the interrupted posts can be resumed "
                       "from the history."));
-        } else if (!useHMI() && queueHasEntries() && !_queueLeftBlocked) {
+        } else if (!useHMI() && queueHasEntries() && !_queueLeftBlocked && !_leftRun) {
             // A command line run that leaves posts behind did not complete.
             _queueLeftBlocked = true;
             if (_err == ERROR_CODE::NONE)

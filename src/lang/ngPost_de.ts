@@ -3017,6 +3017,30 @@ Einstellung: Button &apos;VPN...&apos; -&gt; &apos;Profiles&apos; &amp; &apos;Ro
         <translation>Kein Post in der Warteschlange.</translation>
     </message>
     <message>
+        <source>Taken over from the queue: %1</source>
+        <translation>Aus der Warteschlange übernommen: %1</translation>
+    </message>
+    <message>
+        <source>Post %1 stays in the queue, blocked: %2</source>
+        <translation>Post %1 bleibt blockiert in der Warteschlange: %2</translation>
+    </message>
+    <message>
+        <source>Sent: %1</source>
+        <translation>Gesendet: %1</translation>
+    </message>
+    <message>
+        <source>Not sent whole: %1</source>
+        <translation>Nicht vollständig gesendet: %1</translation>
+    </message>
+    <message>
+        <source>Held, still in the queue: %1</source>
+        <translation>Angehalten, noch in der Warteschlange: %1</translation>
+    </message>
+    <message>
+        <source>Interrupted, still in the queue: %1</source>
+        <translation>Unterbrochen, noch in der Warteschlange: %1</translation>
+    </message>
+    <message>
         <source>a newer ngPost left it</source>
         <translation>ein neueres ngPost hat sie hinterlassen</translation>
     </message>

@@ -10,7 +10,11 @@
 #include "NgPost.h"
 #include "PostingJob.h"
 #include "history/OrphanClaims.h"
+#include "history/PostHistoryService.h"
 #include "history/PostHistoryStore.h"
+#include "queue/PostQueue.h"
+#include "queue/QueueRestore.h"
+#include "queue/QueueScheduler.h"
 #include "utils/PathHelper.h"
 
 #include <QCommandLineParser>
@@ -21,6 +25,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QTextStream>
+#include <QTimer>
 
 #include <algorithm>
 #include <limits>
@@ -172,6 +177,16 @@ QString oneLine(QString name)
         if (c.category() == QChar::Other_Control)
             c = QLatin1Char('?');
     return name;
+}
+
+//! "<what>: 3, 4", for the ids there are.
+void tellPosts(QTextStream &out, const QString &what, const QList<qint64> &posts)
+{
+    QStringList ids;
+    for (const qint64 id : posts)
+        ids << QString::number(id);
+    if (!ids.isEmpty())
+        out << what.arg(ids.join(QStringLiteral(", "))) << "\n";
 }
 
 } // namespace
@@ -431,19 +446,14 @@ void NgPost::_tellQueueEdit(const queue::QueueEditReport &report) const
         out << said.arg(_queueCommand.position) << "\n";
         return;
     }
-    const auto tell = [&out](const QString &what, const QList<qint64> &posts) {
-        QStringList ids;
-        for (const qint64 id : posts)
-            ids << QString::number(id);
-        if (!ids.isEmpty())
-            out << what.arg(ids.join(QStringLiteral(", "))) << "\n";
-    };
     if (report.removed.isEmpty() && report.left.isEmpty())
         out << tr("No post is queued.") << "\n";
-    tell(tr("Removed from the queue: %1"), report.removed);
-    tell(tr("Can be resumed from the history: %1"), report.resumable);
-    tell(tr("Posted, their NZB may be missing: %1"), report.withoutNzb);
-    tell(tr("Files left to put back or clean at the next start of ngPost: %1"), report.recovering);
+    tellPosts(out, tr("Removed from the queue: %1"), report.removed);
+    tellPosts(out, tr("Can be resumed from the history: %1"), report.resumable);
+    tellPosts(out, tr("Posted, their NZB may be missing: %1"), report.withoutNzb);
+    tellPosts(out,
+              tr("Files left to put back or clean at the next start of ngPost: %1"),
+              report.recovering);
     for (const queue::QueueEditReport::Left &left : report.left)
         out << tr("Queue %1 is left as it is: %2").arg(left.queueId, _leftText(left.reason))
             << "\n";
@@ -479,18 +489,180 @@ void NgPost::_editQueues(const QCommandLineParser &parser)
     _error(_queueEditRefusal(report), asked ? ERROR_CODE::ERR_WRONG_ARG : ERROR_CODE::ERR_HISTORY);
 }
 
-bool NgPost::_runQueueCommand(const QCommandLineParser &parser)
+bool NgPost::_restoreLeftQueues()
 {
-    if (_queueCommand.kind == QueueCommand::Kind::List) {
-        _listQueues(parser);
-        return false; // nothing to post: main() returns the code of what was said
-    }
-    if (_queueCommand.kind != QueueCommand::Kind::Restore) {
-        _editQueues(parser);
+    using Reason = queue::QueueEditReport::Reason;
+    // Read first, writing nothing: without a queue, the history is not even
+    // opened to be written.
+    QString error;
+    const auto listing = PostHistoryStore::readAllQueues(_historyDbPath(), &error);
+    if (!listing) {
+        _error(tr("History database error: %1").arg(error), ERROR_CODE::ERR_HISTORY);
         return false;
     }
-    // Lot C8d runs it; until then, it is refused.
-    _error(QStringLiteral("%1 is not available yet.").arg(_queueCommand.describe()),
-           ERROR_CODE::ERR_WRONG_ARG);
-    return false;
+    if (listing->lists.isEmpty()) {
+        if (!_quiet)
+            QTextStream(stdout) << tr("No post is queued.") << "\n";
+        return false;
+    }
+    orphanclaims::Result claimed;
+    const bool opened = _openQueue(queue::Domain::Session, &claimed); // said if not
+    // What it took is told, and what becomes of it, even where it stops here.
+    _leftRun.emplace();
+    _leftRun->posts = claimed.posts;
+    _leftRun->left = claimed.left;
+    if (!_quiet) {
+        QTextStream out(stdout);
+        tellPosts(out, tr("Taken over from the queue: %1"), claimed.posts);
+        for (const auto &left : std::as_const(claimed.left))
+            out << tr("Queue %1 is left as it is: %2").arg(left.queueId, _leftText(left.reason))
+                << "\n";
+    }
+    if (!claimed.error.isEmpty())
+        _error(tr("The posts an earlier session left could not all be taken over: %1")
+                   .arg(claimed.error),
+               ERROR_CODE::ERR_HISTORY);
+    // Said once all of it is done, never halfway (a write refused meanwhile
+    // asks whether this run is over). Never run on part of the history: what
+    // was taken is left behind again as this run ends.
+    const auto ending = holdShutdown();
+    if (!opened || !claimed.error.isEmpty() || !_rebuildRestoredQueue() || !_startQueue()
+        || !_retryLeftBlocks()) {
+        _endLeftRun();
+        return false;
+    }
+    if (claimed.posts.isEmpty()) {
+        const bool untold = std::any_of(claimed.left.cbegin(),
+                                        claimed.left.cend(),
+                                        [](const auto &l) { return l.reason != Reason::Alive; });
+        if (untold)
+            _err = ERROR_CODE::COMPLETED_WITH_ERRORS;
+        return false;
+    }
+    QMetaObject::invokeMethod(_queueScheduler,
+                              &queue::QueueScheduler::reevaluate,
+                              Qt::QueuedConnection);
+    QMetaObject::invokeMethod(this, &NgPost::maybeFinishApplication, Qt::QueuedConnection);
+    return true;
+}
+
+bool NgPost::_retryLeftBlocks()
+{
+    using queue::Action;
+    // Asked for by name, like "Try again" on each: a VPN that was down, room
+    // that was missing... are looked at now. What the restoration itself just
+    // blocked is not asked twice, and a post held by the user stays held.
+    for (const qint64 id : std::as_const(_leftRun->posts)) {
+        const queue::QueueEntry *entry = _postQueue->find(id);
+        if (!entry || !entry->blocked.isBlocked() || queue::isRestoreBlock(entry->blocked.code)
+            || entry->lifecycle == queue::Lifecycle::Recovering)
+            continue;
+        const queue::QueueView seen = _postQueue->view(entry->domain);
+        queue::QueueCommandResult result;
+        if (_postQueue->capabilityOf(Action::RetryFinalization, id).allowed)
+            result = _postQueue->retryFinalization(id, seen);
+        else if (_postQueue->capabilityOf(Action::Revalidate, id).allowed)
+            result = _postQueue->revalidate(id, seen);
+        else
+            continue; // told as blocked when this run ends
+        if (result.errorCode == QLatin1String("store_failed"))
+            _error(tr("History database error: %1").arg(result.message), ERROR_CODE::ERR_HISTORY);
+        // Refused by the scheduler's own write, it is said there.
+        if (result.errorCode == QLatin1String("store_failed") || queueTechnicallyPaused())
+            return false;
+    }
+    return true;
+}
+
+void NgPost::_historyFailedLeftRun()
+{
+    // It outweighs posts left behind, no other error.
+    if (_err == ERROR_CODE::NONE || _err == ERROR_CODE::COMPLETED_WITH_ERRORS)
+        _err = ERROR_CODE::ERR_HISTORY;
+}
+
+void NgPost::_limitLeftRunWait(bool waiting)
+{
+    const int wait = ++_leftRun->waits;
+    if (waiting)
+        QTimer::singleShot(_leftRunWaitMs, this, [this, wait] {
+            if (_leftRun->waits != wait || isExiting())
+                return;
+            _historyFailedLeftRun();
+            _requestExit(ERROR_CODE::ERR_HISTORY);
+        });
+}
+
+void NgPost::_endLeftRun()
+{
+    if (!_leftRun || _leftRun->ended)
+        return;
+    _leftRun->ended = true;
+    QString error;
+    std::optional<QHash<qint64, QString>> statuses;
+    const bool read = _historyService && _historyService->runOnStore([&](PostHistoryStore &store) {
+        statuses = store.postStatuses(_leftRun->posts, &error);
+    });
+    if (!read && error.isEmpty())
+        error = QStringLiteral("history store is not available");
+    QList<qint64> sent;
+    QList<qint64> failed;
+    QList<qint64> held;
+    QList<qint64> interrupted;
+    QStringList waiting;
+    for (const qint64 id : std::as_const(_leftRun->posts)) {
+        const queue::QueueEntry *entry = _postQueue ? _postQueue->find(id) : nullptr;
+        if (!_postQueue) {
+            interrupted << id; // taken over, its queue not even read
+        } else if (!entry) {
+            const QString status = statuses ? statuses->value(id) : QString();
+            if (!status.isEmpty())
+                (status == QLatin1String("success") ? sent : failed) << id;
+            else if (error.isEmpty()) // what became of it cannot be told
+                error = QStringLiteral("post %1 is not in the history any more").arg(id);
+        } else if (entry->blocked.isBlocked()) {
+            waiting
+                << tr("Post %1 stays in the queue, blocked: %2").arg(id).arg(entry->blocked.code);
+        } else if (entry->held) {
+            held << id;
+        } else if (entry->lifecycle == queue::Lifecycle::Recovering) {
+            waiting << tr("Post %1 stays in the queue, blocked: %2")
+                           .arg(id)
+                           .arg(QStringLiteral("recovering"));
+        } else {
+            interrupted << id;
+        }
+    }
+    const bool leftOut = std::any_of(_leftRun->left.cbegin(),
+                                     _leftRun->left.cend(),
+                                     [](const queue::QueueEditReport::Left &left) {
+        return left.reason != queue::QueueEditReport::Reason::Alive;
+    });
+    if (!error.isEmpty())
+        _error(tr("History database error: %1").arg(error));
+    if (!error.isEmpty())
+        _historyFailedLeftRun();
+    else if (_err == ERROR_CODE::NONE && (sent.size() < _leftRun->posts.size() || leftOut))
+        _err = ERROR_CODE::COMPLETED_WITH_ERRORS;
+    _leftRun->interrupted = interrupted;
+    if (_quiet)
+        return;
+    QTextStream out(stdout);
+    if (statuses) {
+        tellPosts(out, tr("Sent: %1"), sent);
+        tellPosts(out, tr("Not sent whole: %1"), failed);
+    }
+    tellPosts(out, tr("Held, still in the queue: %1"), held);
+    tellPosts(out, tr("Interrupted, still in the queue: %1"), interrupted);
+    for (const QString &line : std::as_const(waiting))
+        out << line << "\n";
+}
+
+bool NgPost::_runQueueCommand(const QCommandLineParser &parser)
+{
+    if (_queueCommand.kind == QueueCommand::Kind::List)
+        _listQueues(parser);
+    else
+        _editQueues(parser);
+    return false; // nothing to post: main() returns the code of what was said
 }

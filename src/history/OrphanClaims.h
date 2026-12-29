@@ -42,6 +42,10 @@ struct Result
     QStringList alive;     //!< owners still running: their lots are theirs
     QStringList uncertain; //!< owners whose state cannot be told: left as they are
     QString error;         //!< a claim or a read the history refused
+    //! Asked for everything (lot C8d): the posts taken, in the order they are
+    //! sent, and the queues left to others.
+    QList<qint64> posts;
+    QList<queue::QueueEditReport::Left> left;
 };
 
 //! Claims for @p store's session (its owner id) what owners proven gone left,
@@ -53,6 +57,9 @@ Result claim(PostHistoryStore &store,
              const QString &lockSpace,
              const QString &toQueueId,
              queue::Domain sessionDomain);
+//! The same, asked by the user (--queue_restore, lot C8d): what was set aside
+//! comes with the rest, all of it in the session list, all of it or nothing.
+Result claimEverything(PostHistoryStore &store, const QString &lockSpace, const QString &toQueueId);
 
 //! Does @p edit in the history at @p database, a file as readAllQueues() names
 //! it, on the queues of owners proven gone alone (lot C8c): whole, or nothing.

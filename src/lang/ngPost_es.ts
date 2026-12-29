@@ -3041,6 +3041,30 @@ Ajuste: Botón &apos;VPN...&apos; -&gt; &apos;Profiles&apos; &amp; &apos;Route a
         <translation>No hay ningún post en cola.</translation>
     </message>
     <message>
+        <source>Taken over from the queue: %1</source>
+        <translation>Retomados de la cola: %1</translation>
+    </message>
+    <message>
+        <source>Post %1 stays in the queue, blocked: %2</source>
+        <translation>El post %1 sigue en la cola, bloqueado: %2</translation>
+    </message>
+    <message>
+        <source>Sent: %1</source>
+        <translation>Enviados: %1</translation>
+    </message>
+    <message>
+        <source>Not sent whole: %1</source>
+        <translation>No enviados por completo: %1</translation>
+    </message>
+    <message>
+        <source>Held, still in the queue: %1</source>
+        <translation>Suspendidos, aún en la cola: %1</translation>
+    </message>
+    <message>
+        <source>Interrupted, still in the queue: %1</source>
+        <translation>Interrumpidos, aún en la cola: %1</translation>
+    </message>
+    <message>
         <source>a newer ngPost left it</source>
         <translation>la dejó un ngPost más reciente</translation>
     </message>

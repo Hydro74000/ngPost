@@ -262,16 +262,6 @@ const QMap<NgPost::Opt, QString> NgPost::sOptionNames =
 };
 // clang-format on
 
-namespace
-{
-//! An option the help leaves out, until what it asks for runs (lot C8).
-QCommandLineOption hiddenOption(QCommandLineOption option)
-{
-    option.setFlags(QCommandLineOption::HiddenFromHelp);
-    return option;
-}
-} // namespace
-
 // Predates .clang-format, which would rewrap the whole list around any edit.
 // clang-format off
 const QList<QCommandLineOption> NgPost::sCmdOptions = {
@@ -306,7 +296,7 @@ const QList<QCommandLineOption> NgPost::sCmdOptions = {
     { QStringList{sOptionNames[Opt::JSON]}, tr("emit JSON output for script usage")},
     // Queue commands (lot C8): shown in the help as each one comes to run.
     { QStringList{sOptionNames[Opt::QUEUE_LIST], "queue-list"}, tr("list the posts queued in this database, with their owner and state (--json: a machine readable document)")},
-    hiddenOption({ QStringList{sOptionNames[Opt::QUEUE_RESTORE], "queue-restore"}, tr("take up the queues ended ngPost sessions left, post what can be posted, then report and exit")}),
+    { QStringList{sOptionNames[Opt::QUEUE_RESTORE], "queue-restore"}, tr("take up the queues ended ngPost sessions left, post what can be posted, then report and exit")},
     { QStringList{sOptionNames[Opt::QUEUE_DROP], "queue-drop"}, tr("remove posts from the queues ended sessions left: post ids separated by commas, or all; needs --yes"), QStringLiteral("ids|all")},
     { QStringList{sOptionNames[Opt::QUEUE_MOVE], "queue-move"}, tr("move a post of a queue an ended session left to a position of its list: --queue_move <id> <position>"), QStringLiteral("id")},
     { sOptionNames[Opt::POST_DB],            tr("structured SQLite history database path"), sOptionNames[Opt::POST_DB]},
@@ -1959,6 +1949,13 @@ void NgPost::reportNzbCheckSslUnavailable()
         _nzbCheck->reportUnusable(tr("SSL support is unavailable"));
 }
 
+void NgPost::reportNothingSentWithoutSsl()
+{
+    _endLeftRun();
+    if (_err == ERROR_CODE::NONE)
+        _err = ERROR_CODE::COMPLETED_WITH_ERRORS;
+}
+
 bool NgPost::doNzbPostCMD(PostingJob *job)
 {
     if (!_postCmdRunner)
@@ -2071,6 +2068,7 @@ void NgPost::maybeFinishApplication()
 #ifdef NGPOST_TESTING
         ++_exitRequestCount;
 #endif
+        _endLeftRun();
         QCoreApplication::exit(_pendingExitCode);
         return;
     }
@@ -2084,7 +2082,7 @@ void NgPost::maybeFinishApplication()
         // a command line run ends in error and leaves them in the queue.
         if (useHMI())
             return;
-        if (!_queueLeftBlocked) {
+        if (!_queueLeftBlocked && !_leftRun) {
             _queueLeftBlocked = true;
             if (_err == ERROR_CODE::NONE)
                 _err = ERROR_CODE::COMPLETED_WITH_ERRORS;
@@ -2099,6 +2097,15 @@ void NgPost::maybeFinishApplication()
         return;
     }
     _waitingForPostCmds = false;
+    if (_leftRun) {
+        // --queue_restore: a one-shot run, that says what became of each post
+        // and never powers off on one left behind.
+        _endLeftRun();
+        if (_err != ERROR_CODE::NONE || !_transferEndedSinceShutdownArmed) {
+            QCoreApplication::quit();
+            return;
+        }
+    }
 
     if (_doShutdownWhenDone && !_shutdownCmd.isEmpty()) {
         // UI changes only re-evaluate an already eligible shutdown. Arming
@@ -3239,7 +3246,9 @@ bool NgPost::parseCommandLine(int argc, char *argv[])
     // Checked whole before anything else is done, --help included (lot C8a).
     if (!_parseQueueCommand(parser, args, &_queueCommand))
         return false;
-    if (_queueCommand.kind != QueueCommand::Kind::None)
+    // --queue_restore posts: with the whole configuration, further down.
+    if (_queueCommand.kind != QueueCommand::Kind::None
+        && _queueCommand.kind != QueueCommand::Kind::Restore)
         return _runQueueCommand(parser);
 
     // Inspection commands must stay read-only. In particular, a renamed
@@ -3278,6 +3287,8 @@ bool NgPost::parseCommandLine(int argc, char *argv[])
 
     _parseCliDisplayOptions(parser);
 
+    if (_queueCommand.kind == QueueCommand::Kind::Restore)
+        return _restoreLeftQueues();
     if (parser.isSet(sOptionNames[Opt::CHECK]))
         return _startCliNzbCheck(parser);
 
@@ -6030,8 +6041,6 @@ void NgPost::_syntax(char *appName)
     for (const QCommandLineOption & opt : sCmdOptions)
     {
         if (!VpnManager::vpnPlatformSupported() && _isVpnOverrideOption(opt))
-            continue;
-        if (opt.flags().testFlag(QCommandLineOption::HiddenFromHelp))
             continue;
         if (opt.valueName() == sOptionNames[Opt::SERVER])
             _cout << "\n// " << tr("you can provide servers in one string using -S and/or split the parameters for ONE SINGLE server (this will overwrite the configuration file)") << "\n";

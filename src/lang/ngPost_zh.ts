@@ -3052,6 +3052,30 @@ Setting: Button &apos;VPN...&apos; -&gt; &apos;Profiles&apos; &amp; &apos;Route 
         <translation>队列中没有帖子。</translation>
     </message>
     <message>
+        <source>Taken over from the queue: %1</source>
+        <translation>已从队列接管：%1</translation>
+    </message>
+    <message>
+        <source>Post %1 stays in the queue, blocked: %2</source>
+        <translation>帖子 %1 仍在队列中，已受阻：%2</translation>
+    </message>
+    <message>
+        <source>Sent: %1</source>
+        <translation>已发送：%1</translation>
+    </message>
+    <message>
+        <source>Not sent whole: %1</source>
+        <translation>未完整发送：%1</translation>
+    </message>
+    <message>
+        <source>Held, still in the queue: %1</source>
+        <translation>已暂停，仍在队列中：%1</translation>
+    </message>
+    <message>
+        <source>Interrupted, still in the queue: %1</source>
+        <translation>已中断，仍在队列中：%1</translation>
+    </message>
+    <message>
         <source>a newer ngPost left it</source>
         <translation>由更新版本的 ngPost 留下</translation>
     </message>

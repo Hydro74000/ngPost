@@ -58,6 +58,15 @@ struct QueueEditReport
     QList<qint64> withoutNzb; //!< posted, their NZB maybe never written
 };
 
+//! Every queue left behind that could be taken over, taken at once (lot C8d).
+struct LeftQueuesTaken
+{
+    int queues = 0;
+    int abandonedIntents = 0; //!< "Post now" requests they held, never replayed
+    QList<qint64> posts;      //!< in the order they are sent
+    QList<QueueEditReport::Left> left;
+};
+
 } // namespace queue
 
 #endif // QUEUE_QUEUEEDITS_H

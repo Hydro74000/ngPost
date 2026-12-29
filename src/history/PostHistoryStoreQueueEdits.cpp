@@ -22,6 +22,7 @@
 
 #include <algorithm>
 #include <optional>
+#include <tuple>
 
 using namespace queue;
 using historysql::run;
@@ -34,6 +35,7 @@ struct PostHistoryStore::LeftEntry
     bool deferred = false;
     bool resultRecorded = false;
     QString finalization;
+    QString enqueuedAt;
 };
 
 //! A queue left behind, in order, and why it may not be changed, if so.
@@ -134,6 +136,91 @@ bool PostHistoryStore::editLeftQueues(const QueueEdit &edit,
     }, error);
 }
 
+bool PostHistoryStore::takeLeftQueues(const QStringList &gone,
+                                      const QStringList &alive,
+                                      const QString &toQueueId,
+                                      LeftQueuesTaken *taken,
+                                      QString *error)
+{
+    //! A queue's session list, or what it set aside.
+    struct LeftList
+    {
+        QString first; //!< when its first post was enqueued
+        QString queueId;
+        bool deferred = false;
+        QList<qint64> posts;
+    };
+    return _immediateWrite([&](QSqlDatabase &db, QString *err, bool *) {
+        *taken = {};
+        QMap<QString, LeftQueue> queues;
+        if (!_readLeftQueues(db, gone, alive, &queues, err))
+            return false;
+        QList<LeftList> lists;
+        for (auto it = queues.cbegin(); it != queues.cend(); ++it) {
+            if (it->kept) {
+                taken->left << Report::Left{ it.key(), *it->kept };
+                continue;
+            }
+            for (const LeftEntry &entry : it->entries) {
+                if (lists.isEmpty() || lists.last().queueId != it.key()
+                    || lists.last().deferred != entry.deferred)
+                    lists << LeftList{ entry.enqueuedAt, it.key(), entry.deferred, {} };
+                lists.last().first = std::min(lists.last().first, entry.enqueuedAt);
+                lists.last().posts << entry.postId;
+            }
+            if (!_takeLeftQueue(db, it.key(), *it, err))
+                return false;
+            ++taken->queues;
+        }
+        std::sort(lists.begin(), lists.end(), [](const LeftList &a, const LeftList &b) {
+            return std::tie(a.first, a.queueId, a.deferred)
+                < std::tie(b.first, b.queueId, b.deferred);
+        });
+        for (const LeftList &list : std::as_const(lists)) {
+            if (!_appendToQueue(db, toQueueId, Domain::Session, list.posts, err))
+                return false;
+            taken->posts << list.posts;
+        }
+        for (auto it = queues.cbegin(); it != queues.cend(); ++it) {
+            int intents = 0;
+            if (it->kept)
+                continue;
+            if (!run(db,
+                     QStringLiteral("DELETE FROM post_queue_intents WHERE queue_id=?"),
+                     { it.key() },
+                     err,
+                     &intents)
+                || !run(db,
+                        QStringLiteral("DELETE FROM post_queue_orders WHERE queue_id=?"),
+                        { it.key() },
+                        err))
+                return false;
+            taken->abandonedIntents += intents;
+        }
+        return true;
+    }, error);
+}
+
+std::optional<QHash<qint64, QString>> PostHistoryStore::postStatuses(const QList<qint64> &posts,
+                                                                     QString *error)
+{
+    QStringList ids;
+    for (const qint64 id : posts)
+        ids << QString::number(id);
+    const auto rows = _strings(QStringLiteral("SELECT id || ':' || status FROM posts WHERE id IN "
+                                              "(%1)")
+                                   .arg(ids.join(QLatin1Char(','))),
+                               {},
+                               error);
+    if (!rows)
+        return std::nullopt;
+    QHash<qint64, QString> statuses;
+    for (const QString &row : *rows)
+        statuses.insert(row.section(QLatin1Char(':'), 0, 0).toLongLong(),
+                        row.section(QLatin1Char(':'), 1));
+    return statuses;
+}
+
 //! Every queue of the history. One may be changed only when all its posts are
 //! nobody's or of owners proven gone (@p gone, their locks held by the caller):
 //! an owner nobody probed, come since, is not one of them.
@@ -144,11 +231,12 @@ bool PostHistoryStore::_readLeftQueues(QSqlDatabase &db,
                                        QString *error)
 {
     QSqlQuery q(db);
-    if (!q.exec(QStringLiteral("SELECT q.queue_id, q.restore_state, q.post_id, p.owner_id, %1, "
-                               "COALESCE(r.result_recorded, 0), COALESCE(r.finalization_state, "
-                               "'none') FROM post_queue q JOIN posts p ON p.id=q.post_id LEFT "
-                               "JOIN post_runs r ON r.run_id=q.run_id ORDER BY q.queue_id, "
-                               "q.restore_state DESC, q.position, q.post_id")
+    if (!q.exec(QStringLiteral(
+                    "SELECT q.queue_id, q.restore_state, q.post_id, p.owner_id, %1, "
+                    "COALESCE(r.result_recorded, 0), COALESCE(r.finalization_state, "
+                    "'none'), q.enqueued_at FROM post_queue q JOIN posts p ON p.id=q.post_id LEFT "
+                    "JOIN post_runs r ON r.run_id=q.run_id ORDER BY q.queue_id, "
+                    "q.restore_state DESC, q.position, q.post_id")
                     .arg(foreignPostSql(QStringLiteral("p"))))) {
         _setQueryError(error, q);
         return false;
@@ -158,7 +246,8 @@ bool PostHistoryStore::_readLeftQueues(QSqlDatabase &db,
         queue.entries << LeftEntry{ q.value(2).toLongLong(),
                                     q.value(1).toString() == QLatin1String("deferred"),
                                     q.value(5).toInt() == 1,
-                                    q.value(6).toString() };
+                                    q.value(6).toString(),
+                                    q.value(7).toString() };
         const QString owner = q.value(3).toString();
         if (q.value(4).toBool())
             queue.kept = Report::Reason::Newer;

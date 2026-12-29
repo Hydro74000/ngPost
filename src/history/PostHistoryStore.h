@@ -36,6 +36,7 @@ struct SwitchGuard;
 struct QueueSnapshot;
 struct QueueEdit;
 struct QueueEditReport;
+struct LeftQueuesTaken;
 struct RunOutcome;
 struct AttemptResult;
 struct FinalizationStep;
@@ -623,6 +624,18 @@ public:
                         const QStringList &alive,
                         queue::QueueEditReport *report,
                         QString *error = nullptr);
+    //! Takes over, for this session, every queue that may be (as above), what
+    //! was set aside too, at the end of its list @p toQueueId: each list in its
+    //! own order, the one whose first post was enqueued first before the
+    //! others (plan_queue.md §5.1). All of them, or none.
+    bool takeLeftQueues(const QStringList &gone,
+                        const QStringList &alive,
+                        const QString &toQueueId,
+                        queue::LeftQueuesTaken *taken,
+                        QString *error = nullptr);
+    //! posts.status of each of @p posts the history holds.
+    std::optional<QHash<qint64, QString>> postStatuses(const QList<qint64> &posts,
+                                                       QString *error = nullptr);
 
     // --- recoverable preparation (plan_queue.md §5.5, lot C5), PostHistoryStorePreparation.cpp ---
     //! Where a set of archives is prepared: recorded before anything is created
