@@ -897,6 +897,8 @@ QueueCommandResult PostQueue::deferEntries(const QList<qint64> &ids)
 
 QueueCommandResult PostQueue::restoreDeferred(const QList<qint64> &ids, const QueueView &seen)
 {
+    if (_refusesRestores)
+        return QueueCommandResult::rejected(QStringLiteral("closing"));
     if (seen.domain != Domain::Deferred)
         return QueueCommandResult::rejected(QStringLiteral("other_domain"));
     QString error = checkView(ids, seen, true); // the lot as it was shown

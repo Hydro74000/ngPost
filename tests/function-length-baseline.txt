@@ -199,7 +199,7 @@
 13	src/NgPost.cpp	NgPost::onShutdownProcFinished( int exitCode , QProcess :: ExitStatus exitStatus)
 6	src/NgPost.cpp	NgPost::onShutdownProcReadyReadStandardError()
 6	src/NgPost.cpp	NgPost::onShutdownProcReadyReadStandardOutput()
-158	src/NgPost.cpp	NgPost::parseCommandLine( int argc , char * argv [ ])
+160	src/NgPost.cpp	NgPost::parseCommandLine( int argc , char * argv [ ])
 127	src/NgPost.cpp	NgPost::parseDefaultConfig()
 13	src/NgPost.cpp	NgPost::pause()
 14	src/NgPost.cpp	NgPost::postInfoTemplatePath() const
@@ -354,6 +354,7 @@
 10	src/NgPostQueue.cpp	NgPost::_abandonFinalizationsForCancel()
 38	src/NgPostQueue.cpp	NgPost::_checkQueueClosed()
 22	src/NgPostQueue.cpp	NgPost::_claimAtStart( Domain into , orphanclaims :: Result * claimed)
+24	src/NgPostQueue.cpp	NgPost::_clearQueueThenExit()
 27	src/NgPostQueue.cpp	NgPost::_completeRestoration()
 116	src/NgPostQueue.cpp	NgPost::_connectQueueEvents()
 30	src/NgPostQueue.cpp	NgPost::_connectQueueExecutor()
@@ -416,7 +417,7 @@
 4	src/NgPostQueue.cpp	NgPost::queueHasEntries() const
 4	src/NgPostQueue.cpp	NgPost::queueTechnicallyPaused() const
 9	src/NgPostQueue.cpp	NgPost::queueViewOf( qint64 postId) const
-12	src/NgPostQueue.cpp	NgPost::requestGracefulExit()
+17	src/NgPostQueue.cpp	NgPost::requestGracefulExit()
 4	src/NgPostQueue.cpp	NgPost::restoreBannerWanted() const
 11	src/NgPostQueue.cpp	NgPost::restoredLot() const
 8	src/NgPostQueue.cpp	NgPost::startQueuedWork()
@@ -444,6 +445,7 @@
 56	src/NgPostQueueCli.cpp	NgPost::_restoreLeftQueues()
 27	src/NgPostQueueCli.cpp	NgPost::_retryLeftBlocks()
 8	src/NgPostQueueCli.cpp	NgPost::_runQueueCommand( const QCommandLineParser & parser)
+14	src/NgPostQueueCli.cpp	NgPost::_tellLeftPosts()
 24	src/NgPostQueueCli.cpp	NgPost::_tellQueueEdit( const queue :: QueueEditReport & report) const
 12	src/NgPostQueueCli.cpp	blockJson( const queue :: BlockReason & block)
 7	src/NgPostQueueCli.cpp	oneLine( QString name)
@@ -2458,7 +2460,7 @@
 4	src/queue/OwnerLock.cpp	queue::OwnerLock::lockPath( const QString & lockSpace , const QString & ownerId)
 15	src/queue/OwnerLock.cpp	queue::OwnerLock::ownersOnDisk( const QString & lockSpace)
 19	src/queue/OwnerLock.cpp	queue::OwnerLock::peek( const QString & lockSpace , const QString & ownerId)
-15	src/queue/OwnerLock.cpp	queue::OwnerLock::probe( const QString & dbPath , const QString & ownerId , std :: unique_ptr<QLockFile> * guard)
+19	src/queue/OwnerLock.cpp	queue::OwnerLock::probe( const QString & dbPath , const QString & ownerId , std :: unique_ptr<QLockFile> * guard)
 10	src/queue/OwnerLock.cpp	queue::extendedPath( const QString & path)
 19	src/queue/OwnerLock.cpp	queue::isThisMachine( const LockInfo & info)
 16	src/queue/OwnerLock.cpp	queue::processExists( qint64 pid)
@@ -2523,7 +2525,7 @@
 30	src/queue/PostQueue.cpp	queue::PostQueue::remove( const QList<qint64> & ids , RemovePolicy policy , const QueueView & seen)
 21	src/queue/PostQueue.cpp	queue::PostQueue::removeData( const QList<qint64> & ids , RemovePolicy policy , const QHash<qint64,RunOutcome> & outcomes)
 4	src/queue/PostQueue.cpp	queue::PostQueue::resolve( Domain domain , const QString & queueId) const
-28	src/queue/PostQueue.cpp	queue::PostQueue::restoreDeferred( const QList<qint64> & ids , const QueueView & seen)
+30	src/queue/PostQueue.cpp	queue::PostQueue::restoreDeferred( const QList<qint64> & ids , const QueueView & seen)
 10	src/queue/PostQueue.cpp	queue::PostQueue::retryFinalization( qint64 postId , const QueueView & seen)
 33	src/queue/PostQueue.cpp	queue::PostQueue::revalidate( qint64 postId , const QueueView & seen)
 9	src/queue/PostQueue.cpp	queue::PostQueue::setHeld( const QList<qint64> & ids , bool held , const QueueView & seen)
@@ -2544,6 +2546,7 @@
 25	src/queue/PostQueue.cpp	queue::restoredEntry( QueueEntry & entry , const RestoreDecision & decision , QueueTransaction & tx)
 1	src/queue/PostQueue.h	queue::PostQueue::intent() const
 1	src/queue/PostQueue.h	queue::PostQueue::isPaused() const
+1	src/queue/PostQueue.h	queue::PostQueue::refuseRestores()
 1	src/queue/PostQueue.h	queue::PostQueue::sessionQueueId() const
 39	src/queue/QueueCapabilities.cpp	queue::capability( Action action , const QueueEntry & entry , const QueueFacts & facts)
 13	src/queue/QueueCapabilities.cpp	queue::deferredCapability( Action action , const QueueEntry & entry)

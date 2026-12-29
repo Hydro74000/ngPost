@@ -34,7 +34,7 @@
 # -----------------------------
 # Linux measured 2026-09-14 (Qt 6.11.1, NGPOST_BIN set), refreshed 2026-09-17
 # from CI run 2f55212 — the three suites that had grown well past their floor
-# (tst_MainWindow 72 -> 140, tst_PostFlow 16 -> 22, tst_Par2Settings 10 -> 17).
+# (tst_MainWindow 72 -> 140, tst_PostFlow 19 -> 22, tst_Par2Settings 10 -> 17).
 # Darwin and Windows come from that same run: macos-15 and windows-latest, Qt
 # 6.8.2, where the Windows job runs elevated enough for the ACL fixtures.
 #
@@ -57,7 +57,7 @@ tst_NntpFile                  29  Linux
 tst_OpenVpnConfigPolicy       74  Linux
 tst_Par2Settings              18  Linux
 tst_PathHelper                45  Linux
-tst_PostFlow                  42  Linux
+tst_PostFlow                  45  Linux
 tst_PostHistory               65  Linux
 tst_PostInfoTemplate          39  Linux
 tst_PostQueue                 37  Linux
@@ -72,7 +72,7 @@ tst_SourceMoves               24  Linux
 tst_PathKey                   11  Linux
 tst_AtomicPublish             11  Linux
 tst_ExternalToolProcess       18  Linux
-tst_NgPostQueue               103  Linux
+tst_NgPostQueue               104  Linux
 tst_RandomToken                3  Linux
 tst_SecretMasker              25  Linux
 tst_UpdateChecker             46  Linux
@@ -105,7 +105,7 @@ tst_NntpFile                  29  Darwin
 tst_OpenVpnConfigPolicy       74  Darwin
 tst_Par2Settings              18  Darwin
 tst_PathHelper                45  Darwin
-tst_PostFlow                  42  Darwin
+tst_PostFlow                  45  Darwin
 tst_PostHistory               65  Darwin
 tst_PostInfoTemplate          39  Darwin
 tst_PostQueue                 37  Darwin
@@ -120,7 +120,7 @@ tst_SourceMoves               24  Darwin
 tst_PathKey                   11  Darwin
 tst_AtomicPublish             11  Darwin
 tst_ExternalToolProcess       17  Darwin
-tst_NgPostQueue               103  Darwin
+tst_NgPostQueue               104  Darwin
 tst_RandomToken                3  Darwin
 tst_SecretMasker              25  Darwin
 tst_UpdateChecker             46  Darwin
@@ -151,7 +151,7 @@ tst_NntpFile                  29  Windows
 tst_OpenVpnConfigPolicy       74  Windows
 tst_Par2Settings              19  Windows
 tst_PathHelper                38  Windows
-tst_PostFlow                  33  Windows
+tst_PostFlow                  35  Windows
 tst_PostHistory               65  Windows
 tst_PostInfoTemplate          36  Windows
 tst_PostQueue                 37  Windows
@@ -166,7 +166,7 @@ tst_SourceMoves               23  Windows
 tst_PathKey                    7  Windows
 tst_AtomicPublish              8  Windows
 tst_ExternalToolProcess       17  Windows
-tst_NgPostQueue               95  Windows
+tst_NgPostQueue               96  Windows
 tst_RandomToken                3  Windows
 tst_SecretMasker              25  Windows
 tst_UpdateChecker             46  Windows

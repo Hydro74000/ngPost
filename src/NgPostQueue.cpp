@@ -49,6 +49,7 @@
 #include <QUuid>
 
 #include <limits>
+#include <memory>
 #include <utility>
 
 using namespace queue;
@@ -1740,7 +1741,37 @@ void NgPost::requestGracefulExit()
         QCoreApplication::quit();
         return;
     }
-    _requestExit(ERROR_CODE::NONE, false);
+    // Asked for by the configuration, but never of posts other sessions left:
+    // a restoration interrupted leaves them queued (lot C8e).
+    if (_queueKeepOnClose == QLatin1String("clear") && !_leftRun && queueHasEntries())
+        _clearQueueThenExit();
+    else
+        _requestExit(ERROR_CODE::NONE, false);
+}
+
+void NgPost::_clearQueueThenExit()
+{
+    // What "Clear the queue and quit" does, with nobody to ask: what a post
+    // sent stays resumable from the history.
+    _log(tr("QUEUE_KEEP_ON_CLOSE = clear: the queue is cleared before exiting."));
+    if (!useHMI() && _err == ERROR_CODE::NONE)
+        _err = ERROR_CODE::COMPLETED_WITH_ERRORS; // the posts asked for were not sent
+    auto watch = std::make_shared<QMetaObject::Connection>();
+    auto settled = std::make_shared<bool>(false);
+    const auto check = [this, watch, settled] {
+        // Clearing until the cancel says it is over, done or refused.
+        if (*settled || (_cancelingAll && !queueTechnicallyPaused()))
+            return;
+        *settled = true;
+        disconnect(*watch);
+        if (queueHasEntries())
+            _error(tr("The queue could not be cleared: what is left of it is kept."));
+        _requestExit(ERROR_CODE::NONE, false);
+    };
+    *watch = connect(this, &NgPost::postingStateChanged, this, check);
+    _postQueue->refuseRestores();
+    cancelAllPostingJobs();
+    check();
 }
 
 void NgPost::_checkQueueClosed()

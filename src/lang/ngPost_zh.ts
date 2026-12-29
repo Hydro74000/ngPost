@@ -3116,6 +3116,18 @@ Setting: Button &apos;VPN...&apos; -&gt; &apos;Profiles&apos; &amp; &apos;Route 
         <translation>下次启动 ngPost 时需还原或清理的文件：%1</translation>
     </message>
     <message>
+        <source>QUEUE_KEEP_ON_CLOSE = clear: the queue is cleared before exiting.</source>
+        <translation>QUEUE_KEEP_ON_CLOSE = clear：退出前清空队列。</translation>
+    </message>
+    <message>
+        <source>The queue could not be cleared: what is left of it is kept.</source>
+        <translation>无法清空队列：剩余内容会保留。</translation>
+    </message>
+    <message>
+        <source>Posts an earlier session left in the queue, not sent by this run: %1 (see --queue_list and --queue_restore).</source>
+        <translation>之前的会话留在队列中、本次运行未发送的帖子：%1（参见 --queue_list 和 --queue_restore）。</translation>
+    </message>
+    <message>
         <source>Queue %1 is left as it is: %2</source>
         <translation>队列 %1 保持原样：%2</translation>
     </message>

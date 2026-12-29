@@ -3115,6 +3115,18 @@ Configuração: Botão &apos;VPN...&apos; -&gt; &apos;Profiles&apos; &amp; &apos
         <translation>Ficheiros a repor ou a limpar no próximo arranque do ngPost: %1</translation>
     </message>
     <message>
+        <source>QUEUE_KEEP_ON_CLOSE = clear: the queue is cleared before exiting.</source>
+        <translation>QUEUE_KEEP_ON_CLOSE = clear: a fila é esvaziada antes de sair.</translation>
+    </message>
+    <message>
+        <source>The queue could not be cleared: what is left of it is kept.</source>
+        <translation>Não foi possível esvaziar a fila: o que resta é mantido.</translation>
+    </message>
+    <message>
+        <source>Posts an earlier session left in the queue, not sent by this run: %1 (see --queue_list and --queue_restore).</source>
+        <translation>Posts que uma sessão anterior deixou na fila, não enviados por esta execução: %1 (ver --queue_list e --queue_restore).</translation>
+    </message>
+    <message>
         <source>Queue %1 is left as it is: %2</source>
         <translation>A fila %1 fica como está: %2</translation>
     </message>

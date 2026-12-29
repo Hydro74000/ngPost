@@ -3105,6 +3105,18 @@ Ajuste: Botón &apos;VPN...&apos; -&gt; &apos;Profiles&apos; &amp; &apos;Route a
         <translation>Archivos por devolver a su sitio o limpiar en el próximo inicio de ngPost: %1</translation>
     </message>
     <message>
+        <source>QUEUE_KEEP_ON_CLOSE = clear: the queue is cleared before exiting.</source>
+        <translation>QUEUE_KEEP_ON_CLOSE = clear: la cola se vacía antes de salir.</translation>
+    </message>
+    <message>
+        <source>The queue could not be cleared: what is left of it is kept.</source>
+        <translation>No se pudo vaciar la cola: lo que queda se conserva.</translation>
+    </message>
+    <message>
+        <source>Posts an earlier session left in the queue, not sent by this run: %1 (see --queue_list and --queue_restore).</source>
+        <translation>Posts que una sesión anterior dejó en la cola, no enviados en esta ejecución: %1 (véase --queue_list y --queue_restore).</translation>
+    </message>
+    <message>
         <source>Queue %1 is left as it is: %2</source>
         <translation>La cola %1 se deja como está: %2</translation>
     </message>

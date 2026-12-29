@@ -3344,9 +3344,11 @@ bool NgPost::parseCommandLine(int argc, char *argv[])
 
     // A daemon of the queue engine: what an earlier session left is restored,
     // as QUEUE_RESTORE says, before its first scan or watch; a classic command
-    // line run claims nothing (lot C6.6b).
+    // line run claims nothing (lot C6.6b), and says so (lot C8e).
     if (_queueEngine && (isMonitoring || !_autoDirs.isEmpty()))
         _restorePersistedQueue(false);
+    else if (_queueEngine && !_quiet)
+        _tellLeftPosts();
     for (const QString &folder : std::exchange(_monitorFoldersAfterRestore, {})) {
         if (_folderMonitor)
             _folderMonitor->addFolder(folder);

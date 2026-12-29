@@ -483,6 +483,8 @@ private:
     bool _queueExitRequested = false; //!< a fatal exit already closed the queue
     bool _stopRequested = false;      //!< requestGracefulExit() ran
     void _checkQueueClosed();
+    //! A stop asked for under QUEUE_KEEP_ON_CLOSE = clear (lot C8e).
+    void _clearQueueThenExit();
     void _connectQueueExecutor(); //!< runtimes and post actions, for _ensureQueueEngine()
     void _connectQueueEvents();   //!< scheduler and queue, for _ensureQueueEngine()
     //! Some queue entry still has a runtime (transfer, preparation, finalization).
@@ -1666,6 +1668,8 @@ private:
     //! sent: past this, it ends as a stop signal would.
     int _leftRunWaitMs = 60 * 1000;
     void _limitLeftRunWait(bool waiting);
+    //! A classic command line run says what it leaves alone (lot C8e).
+    void _tellLeftPosts();
     void _historyFailedLeftRun(); //!< the exit code of a history that failed it
     QueueCommand _queueCommand; //!< of the command line, if any (lot C8)
     void _printHistory(bool jsonOutput = false);

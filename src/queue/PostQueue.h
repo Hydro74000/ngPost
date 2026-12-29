@@ -122,6 +122,9 @@ public:
     //! session in their order, held and blocked as they were, in one
     //! transaction; the session's pause is left as it is.
     QueueCommandResult restoreDeferred(const QList<qint64> &ids, const QueueView &seen);
+    //! From now on, what was set aside stays so: the session is being cleared
+    //! before an exit, and would take it along (review 227.3).
+    void refuseRestores() { _refusesRestores = true; }
     QueueCommandResult retryFinalization(qint64 postId, const QueueView &seen);
     QueueCommandResult abandonPlanning(qint64 postId, const QueueView &seen);
     void setPaused(bool paused);
@@ -242,6 +245,7 @@ private:
     std::function<void(PersistedQueueOptions &)> _reroll;
     std::function<QString(const PersistedQueueOptions &)> _recipeGuard;
     std::function<BlockReason(const QueueEntry &)> _revalidate;
+    bool _refusesRestores = false;
     std::function<bool(qint64)> _restore;
 };
 

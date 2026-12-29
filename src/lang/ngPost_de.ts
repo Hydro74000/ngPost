@@ -3081,6 +3081,18 @@ Einstellung: Button &apos;VPN...&apos; -&gt; &apos;Profiles&apos; &amp; &apos;Ro
         <translation>Dateien, die beim nächsten Start von ngPost zurückgelegt oder aufgeräumt werden: %1</translation>
     </message>
     <message>
+        <source>QUEUE_KEEP_ON_CLOSE = clear: the queue is cleared before exiting.</source>
+        <translation>QUEUE_KEEP_ON_CLOSE = clear: Die Warteschlange wird vor dem Beenden geleert.</translation>
+    </message>
+    <message>
+        <source>The queue could not be cleared: what is left of it is kept.</source>
+        <translation>Die Warteschlange konnte nicht geleert werden: Was übrig ist, bleibt erhalten.</translation>
+    </message>
+    <message>
+        <source>Posts an earlier session left in the queue, not sent by this run: %1 (see --queue_list and --queue_restore).</source>
+        <translation>Von einer früheren Sitzung in der Warteschlange hinterlassene Posts, von diesem Lauf nicht gesendet: %1 (siehe --queue_list und --queue_restore).</translation>
+    </message>
+    <message>
         <source>Queue %1 is left as it is: %2</source>
         <translation>Warteschlange %1 bleibt unverändert: %2</translation>
     </message>

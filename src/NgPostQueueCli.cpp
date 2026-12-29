@@ -581,6 +581,21 @@ void NgPost::_historyFailedLeftRun()
         _err = ERROR_CODE::ERR_HISTORY;
 }
 
+void NgPost::_tellLeftPosts()
+{
+    // Only read, like --queue_list; a history that cannot be is said by the
+    // post itself.
+    const auto listing = PostHistoryStore::readAllQueues(_historyDbPath());
+    qsizetype left = 0;
+    for (const queue::ForeignQueue &list : listing ? listing->lists : QList<queue::ForeignQueue>())
+        if (list.owner != queue::ForeignQueue::Owner::Alive)
+            left += list.rows.size();
+    if (left > 0)
+        _log(tr("Posts an earlier session left in the queue, not sent by this run: %1 (see "
+                "--queue_list and --queue_restore).")
+                 .arg(left));
+}
+
 void NgPost::_limitLeftRunWait(bool waiting)
 {
     const int wait = ++_leftRun->waits;

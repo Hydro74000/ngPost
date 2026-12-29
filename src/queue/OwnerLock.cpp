@@ -119,7 +119,11 @@ OwnerLock::Vitality OwnerLock::probe(const QString &dbPath,
             *guard = std::move(lock);
         return Vitality::Dead;
     }
-    return lock->error() == QLockFile::LockFailedError ? Vitality::Alive : Vitality::Unknown;
+    // Held, as far as QLockFile tells: it says so of another machine's process
+    // too, which it cannot look for (review 227.2).
+    return lock->error() == QLockFile::LockFailedError && peek(dbPath, ownerId) != Vitality::Unknown
+        ? Vitality::Alive
+        : Vitality::Unknown;
 }
 
 namespace

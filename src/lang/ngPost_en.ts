@@ -3384,6 +3384,18 @@ Either use --par2_pct or set PAR2_PCT or PAR2_ARGS in the config file.</source>
         <translation>Files left to put back or clean at the next start of ngPost: %1</translation>
     </message>
     <message>
+        <source>QUEUE_KEEP_ON_CLOSE = clear: the queue is cleared before exiting.</source>
+        <translation>QUEUE_KEEP_ON_CLOSE = clear: the queue is cleared before exiting.</translation>
+    </message>
+    <message>
+        <source>The queue could not be cleared: what is left of it is kept.</source>
+        <translation>The queue could not be cleared: what is left of it is kept.</translation>
+    </message>
+    <message>
+        <source>Posts an earlier session left in the queue, not sent by this run: %1 (see --queue_list and --queue_restore).</source>
+        <translation>Posts an earlier session left in the queue, not sent by this run: %1 (see --queue_list and --queue_restore).</translation>
+    </message>
+    <message>
         <source>Queue %1 is left as it is: %2</source>
         <translation>Queue %1 is left as it is: %2</translation>
     </message>

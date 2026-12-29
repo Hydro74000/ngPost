@@ -3041,6 +3041,18 @@ Pour obtenir la liste des options disponibles : %2 --help
         <translation>Fichiers à remettre en place ou à nettoyer au prochain démarrage de ngPost : %1</translation>
     </message>
     <message>
+        <source>QUEUE_KEEP_ON_CLOSE = clear: the queue is cleared before exiting.</source>
+        <translation>QUEUE_KEEP_ON_CLOSE = clear : la file est vidée avant de quitter.</translation>
+    </message>
+    <message>
+        <source>The queue could not be cleared: what is left of it is kept.</source>
+        <translation>La file n&apos;a pas pu être vidée : ce qu&apos;il en reste est conservé.</translation>
+    </message>
+    <message>
+        <source>Posts an earlier session left in the queue, not sent by this run: %1 (see --queue_list and --queue_restore).</source>
+        <translation>Posts laissés dans la file par une session précédente, non envoyés par cette exécution : %1 (voir --queue_list et --queue_restore).</translation>
+    </message>
+    <message>
         <source>Queue %1 is left as it is: %2</source>
         <translation>La file %1 est laissée telle quelle : %2</translation>
     </message>

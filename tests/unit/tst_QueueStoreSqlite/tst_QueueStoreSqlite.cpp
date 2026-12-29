@@ -5782,6 +5782,14 @@ private slots:
         QCOMPARE(OwnerLock::probe(db, gone, &guard), OwnerLock::Vitality::Dead);
         QVERIFY(guard && guard->isLocked()); // held until the claim is committed
         QCOMPARE(OwnerLock::probe(db, QStringLiteral("not-an-id")), OwnerLock::Vitality::Unknown);
+        // Another machine's: neither gone nor known to run, and left as it is.
+        const QString elsewhere = QStringLiteral("0123abcd-0000-4000-8000-000000000001");
+        QFile lock(OwnerLock::lockPath(db, elsewhere));
+        QVERIFY(lock.open(QIODevice::WriteOnly)
+                && lock.write("1\nngPost\nanother-host-name\nnot-this-machine\n") > 0);
+        lock.close();
+        QCOMPARE(OwnerLock::probe(db, elsewhere), OwnerLock::Vitality::Unknown);
+        QVERIFY(lock.exists());
     }
 
     // --- forward compatibility (AGENTS.md, history schema evolution) ---

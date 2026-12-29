@@ -3399,6 +3399,18 @@ Gebruik --par2_pct of stel PAR2_PCT of PAR2_ARGS in het configuratiebestand in.<
         <translation>Bestanden die bij de volgende start van ngPost worden teruggezet of opgeruimd: %1</translation>
     </message>
     <message>
+        <source>QUEUE_KEEP_ON_CLOSE = clear: the queue is cleared before exiting.</source>
+        <translation>QUEUE_KEEP_ON_CLOSE = clear: de wachtrij wordt geleegd voor het afsluiten.</translation>
+    </message>
+    <message>
+        <source>The queue could not be cleared: what is left of it is kept.</source>
+        <translation>De wachtrij kon niet worden geleegd: wat overblijft, blijft bewaard.</translation>
+    </message>
+    <message>
+        <source>Posts an earlier session left in the queue, not sent by this run: %1 (see --queue_list and --queue_restore).</source>
+        <translation>Posts die een eerdere sessie in de wachtrij achterliet, niet verzonden door deze uitvoering: %1 (zie --queue_list en --queue_restore).</translation>
+    </message>
+    <message>
         <source>Queue %1 is left as it is: %2</source>
         <translation>Wachtrij %1 blijft zoals ze is: %2</translation>
     </message>

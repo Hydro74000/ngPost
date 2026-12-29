@@ -2590,6 +2590,34 @@ private slots:
                      QStringLiteral("%1 recorded for %2 received").arg(posted).arg(received)));
     }
 
+    //! A stop under QUEUE_KEEP_ON_CLOSE = clear, a window up: a lot restored
+    //! while the queue is cleared would go with it (review 227.3).
+    void aStopThatClearsTheQueueLeavesWhatWasSetAside()
+    {
+        Env env;
+        QString error;
+        QVERIFY2(env.start(&error,
+                           { QStringLiteral("--slow-mode-ms"), QStringLiteral("20") },
+                           QStringLiteral("QUEUE_KEEP_ON_CLOSE = clear\n")),
+                 qPrintable(error));
+        const NgPost::QueueAdmission sending = env.ngPost->admitPost(
+            env.post(QStringLiteral("sending"), 512 * 1024),
+            Origin::Cli);
+        const NgPost::QueueAdmission aside = env.ngPost->admitPost(env.post(
+                                                                       QStringLiteral("aside")),
+                                                                   Origin::Cli);
+        QVERIFY(sending.accepted && aside.accepted);
+        QTRY_VERIFY_WITH_TIMEOUT(env.mock.receivedArticles().size() > 0, 20000);
+        queue::PostQueue *queue = env.ngPost->postQueue();
+        QVERIFY(queue->deferEntries({ aside.postId }).ok());
+        QSignalSpy closed(env.ngPost.get(), &NgPost::queueClosed);
+        env.ngPost->requestGracefulExit();
+        QVERIFY(!queue->restoreDeferred({ aside.postId }, queue->view(Domain::Deferred)).ok());
+        QTRY_COMPARE_WITH_TIMEOUT(closed.count(), 1, 20000);
+        QVERIFY(orderOf(env, Domain::Session).isEmpty());
+        QCOMPARE(orderOf(env, Domain::Deferred), QList<qint64>{ aside.postId });
+    }
+
     void aStopSignalWhileTheHistoryCannotHoldWhatWasSentFails()
     {
         qputenv("NGPOST_TEST_FLUSH_WAIT_MS", "300");
