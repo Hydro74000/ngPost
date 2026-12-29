@@ -3044,6 +3044,38 @@ Setting: Button &apos;VPN...&apos; -&gt; &apos;Profiles&apos; &amp; &apos;Route 
         <translation>%1 需要队列引擎（NGPOST_QUEUE_ENGINE=1）。</translation>
     </message>
     <message>
+        <source>The configuration %1 cannot be read: %2</source>
+        <translation>无法读取配置 %1：%2</translation>
+    </message>
+    <message>
+        <source>No post is queued.</source>
+        <translation>队列中没有帖子。</translation>
+    </message>
+    <message>
+        <source>Queue %1, set aside: %2</source>
+        <translation>队列 %1（已搁置）：%2</translation>
+    </message>
+    <message>
+        <source>Queue %1: %2</source>
+        <translation>队列 %1：%2</translation>
+    </message>
+    <message>
+        <source>its ngPost is running</source>
+        <translation>其 ngPost 正在运行</translation>
+    </message>
+    <message>
+        <source>its ngPost has ended</source>
+        <translation>其 ngPost 已结束</translation>
+    </message>
+    <message>
+        <source>no ngPost holds it</source>
+        <translation>没有 ngPost 持有它</translation>
+    </message>
+    <message>
+        <source>whether its ngPost still runs is unknown</source>
+        <translation>无法得知其 ngPost 是否仍在运行</translation>
+    </message>
+    <message>
         <location line="+1"/>
         <source>structured SQLite history database path</source>
         <translation>结构化 SQLite 历史数据库的路径</translation>

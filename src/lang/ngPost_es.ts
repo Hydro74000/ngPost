@@ -3033,6 +3033,38 @@ Ajuste: Botón &apos;VPN...&apos; -&gt; &apos;Profiles&apos; &amp; &apos;Route a
         <translation>%1 requiere el motor de cola (NGPOST_QUEUE_ENGINE=1).</translation>
     </message>
     <message>
+        <source>The configuration %1 cannot be read: %2</source>
+        <translation>No se puede leer la configuración %1: %2</translation>
+    </message>
+    <message>
+        <source>No post is queued.</source>
+        <translation>No hay ningún post en cola.</translation>
+    </message>
+    <message>
+        <source>Queue %1, set aside: %2</source>
+        <translation>Cola %1, apartada: %2</translation>
+    </message>
+    <message>
+        <source>Queue %1: %2</source>
+        <translation>Cola %1: %2</translation>
+    </message>
+    <message>
+        <source>its ngPost is running</source>
+        <translation>su ngPost está en marcha</translation>
+    </message>
+    <message>
+        <source>its ngPost has ended</source>
+        <translation>su ngPost ha terminado</translation>
+    </message>
+    <message>
+        <source>no ngPost holds it</source>
+        <translation>ningún ngPost la tiene</translation>
+    </message>
+    <message>
+        <source>whether its ngPost still runs is unknown</source>
+        <translation>no se sabe si su ngPost sigue en marcha</translation>
+    </message>
+    <message>
         <location line="+1"/>
         <source>structured SQLite history database path</source>
         <translation>ruta de la base de datos de historial SQLite estructurada</translation>

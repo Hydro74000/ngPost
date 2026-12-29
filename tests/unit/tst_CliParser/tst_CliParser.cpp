@@ -31,6 +31,8 @@
 #include <QLibraryInfo>
 #include <QProcess>
 #include <QProcessEnvironment>
+#include <QSqlDatabase>
+#include <QSqlQuery>
 #include <QStandardPaths>
 #include <QTcpServer>
 #include "vpn/VpnPlatform.h"
@@ -66,6 +68,7 @@ struct RunResult
     //! made this suite report success. exitCode is forced to kCrashedExitCode
     //! so no assertion can ever match it by accident.
     bool    crashed;
+    QByteArray stdoutRaw = {}; //!< as written: JSON is UTF-8 whatever the code page
 };
 
 //! Impossible for ngPost to return: every ERROR_CODE is a non-negative ushort.
@@ -98,7 +101,8 @@ RunResult run(const QString &bin,
         p.waitForFinished(2000);
         return r;
     }
-    r.stdoutText = QString::fromLocal8Bit(p.readAllStandardOutput());
+    r.stdoutRaw = p.readAllStandardOutput();
+    r.stdoutText = QString::fromLocal8Bit(r.stdoutRaw);
     r.stderrText = QString::fromLocal8Bit(p.readAllStandardError());
     r.crashed    = p.exitStatus() == QProcess::CrashExit;
     if (r.crashed) {
@@ -226,6 +230,11 @@ private slots:
     //! Each command with every option it takes passes that check.
     void queue_commands_take_their_options_data();
     void queue_commands_take_their_options();
+    //! --queue_list tells what a run left queued, as one JSON document or a
+    //! table, engine or not, and changes nothing (lot C8b).
+    void queue_list_tells_what_was_left();
+    void queue_list_without_a_queue_data();
+    void queue_list_without_a_queue();
     //! The help shows a queue command only once it runs.
     void queue_commands_are_left_out_of_the_help_until_they_run();
 
@@ -2170,9 +2179,6 @@ void TestCliParser::queue_commands_take_their_options_data()
     QTest::addColumn<QStringList>("args");
     QTest::addColumn<bool>("engine");
     QTest::addColumn<QString>("read");
-    QTest::newRow("list, no engine")
-        << QStringList{ "--queue_list", "--json", "--lang", "en", "-q", "-d" } << false
-        << "--queue_list";
     QTest::newRow("restore") << QStringList{ "--queue-restore",
                                              "--disp_progress",
                                              "BAR",
@@ -2205,7 +2211,7 @@ void TestCliParser::queue_commands_take_their_options()
     bool unchanged = false;
     const RunResult r = runQueueCommand(_bin, args, engine, &unchanged);
     QVERIFY2(!r.timedOut && !r.crashed, qPrintable(r.stderrText));
-    // Past the check, at what runs it (lots C8b to C8d): refused for now, as
+    // Past the check, at what runs it (lots C8c and C8d): refused for now, as
     // it was read, still before anything is.
     QCOMPARE(r.exitCode, 3);
     QVERIFY2(r.stderrText.contains(read + QStringLiteral(" is not available yet")),
@@ -2215,6 +2221,132 @@ void TestCliParser::queue_commands_take_their_options()
     QVERIFY(unchanged);
 }
 
+void TestCliParser::queue_list_tells_what_was_left()
+{
+    HomeSandbox sandbox;
+    const QString root = sandbox.rootPath();
+    const QString conf = root + QStringLiteral("/left.conf");
+    const QString db = root + QStringLiteral("/left.sqlite");
+    QFile input(root + QStringLiteral("/lefté.bin")), config(conf);
+    QVERIFY(input.open(QIODevice::WriteOnly) && input.write("payload") == 7);
+    input.close();
+    // Its server needs a VPN there is none of: queued, never sent. A csv
+    // history that reading this configuration as a post does would create.
+    QVERIFY(config.open(QIODevice::WriteOnly));
+    config.write("LANG = fr\nLANG = de\nPOST_DB = elsewhere.sqlite\nPOST_DB = " + db.toUtf8()
+                 + "\n[server]\nhost = news.example.invalid\nport = 119\n"
+                   "enabled = true\nuser = demo\npass = s3cret\nuseVpn = true\nconnection = 1\n");
+    config.close();
+    const RunResult left = run(_bin,
+                               { "-c", conf, "-i", input.fileName() },
+                               root,
+                               {},
+                               { { QStringLiteral("NGPOST_QUEUE_ENGINE"), QStringLiteral("1") } });
+    QVERIFY2(!left.timedOut && !left.crashed, qPrintable(left.stderrText));
+    QVERIFY(config.open(QIODevice::Append));
+    config.write(("POST_HISTORY = " + root + "/posts.csv\n").toUtf8());
+    config.close();
+    // Why it waits: a text of a tool, which the document leaves out.
+    {
+        QSqlDatabase history = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), db);
+        history.setDatabaseName(db);
+        QVERIFY(history.open());
+        QVERIFY(QSqlQuery(history).exec(
+            QStringLiteral("UPDATE post_queue SET blocked_reason='preparation_failed', "
+                           "blocked_params_json='{\"error\":\"-hps3cret\"}'")));
+    }
+    QSqlDatabase::removeDatabase(db);
+    const QStringList before = entriesUnder(root);
+    const auto list = [&](const QStringList &args, const char *engine) {
+        return run(_bin,
+                   QStringList{ "--queue_list", "-c", conf } + args,
+                   root,
+                   {},
+                   { { QStringLiteral("NGPOST_QUEUE_ENGINE"), QLatin1String(engine) } });
+    };
+
+    const RunResult json = list({ "--json", "-q" }, "0");
+    QCOMPARE(json.exitCode, 0);
+    const QJsonObject document = QJsonDocument::fromJson(json.stdoutRaw).object();
+    QCOMPARE(QFileInfo(document["database"].toString()).canonicalFilePath(),
+             QFileInfo(db).canonicalFilePath());
+    QCOMPARE(document["schema"].toString(), QStringLiteral("ngpost.queue_list"));
+    QCOMPARE(document["version"].toInt(), 1);
+    QVERIFY(QDateTime::fromString(document["generated_at"].toString(), Qt::ISODate).isValid());
+    QCOMPARE(document["queues"].toArray().size(), 1);
+    const QJsonObject queue = document["queues"].toArray().first().toObject();
+    QCOMPARE(queue["owner"].toString(), QStringLiteral("ended"));
+    QCOMPARE(queue["domain"].toString(), QStringLiteral("session"));
+    QVERIFY(!queue["queue_id"].toString().isEmpty() && !queue["owner_id"].toString().isEmpty());
+    QCOMPARE(queue["entries"].toArray().size(), 1);
+    const QJsonObject entry = queue["entries"].toArray().first().toObject();
+    QVERIFY(entry["post_id"].toInt() > 0);
+    QCOMPARE(entry["position"].toInt(), 1);
+    QCOMPARE(entry["name"].toString(), QStringLiteral("lefté"));
+    QCOMPARE(entry["size_bytes"].toInt(), 7);
+    QCOMPARE(entry["origin"].toString(), QStringLiteral("cli"));
+    QCOMPARE(entry["stage"].toString(), QStringLiteral("queued"));
+    QCOMPARE(entry["held"].toBool(true), false);
+    QCOMPARE(entry["blocked"].toObject(),
+             (QJsonObject{ { "code", "preparation_failed" }, { "params", QJsonObject() } }));
+    QVERIFY(entry["enqueued_at"].toString().endsWith('Z'));
+    QVERIFY(!json.stdoutText.contains(QStringLiteral("s3cret")));
+
+    // The table, in the language of the configuration, then of the line.
+    const RunResult table = list({}, "1");
+    QCOMPARE(table.exitCode, 0);
+    QVERIFY2(table.stdoutText.contains(QStringLiteral("son ngPost s'est arr")),
+             qPrintable(table.stdoutText));
+    QVERIFY2(table.stdoutText.contains(QStringLiteral("\tblocked:preparation_failed\tcli\t")),
+             qPrintable(table.stdoutText));
+    const RunResult english = list({ "--lang", "en" }, "1");
+    QVERIFY2(english.stdoutText.contains(QStringLiteral("its ngPost has ended")),
+             qPrintable(english.stdoutText));
+    QCOMPARE(entriesUnder(root), before);
+}
+
+void TestCliParser::queue_list_without_a_queue_data()
+{
+    QTest::addColumn<QStringList>("args");
+    QTest::addColumn<int>("expectedExit");
+    QTest::addColumn<QString>("said");
+    QTest::newRow("no history") << QStringList{ "--post_db", "%1/none.sqlite" } << 0
+                                << "No post is queued.";
+    QTest::newRow("no history, json")
+        << QStringList{ "--post_db", "%1/none.sqlite", "--json" } << 0 << "\"queues\":[]";
+    QTest::newRow("no history kept")
+        << QStringList{ "--post_db", "", "--json" } << 0 << "\"database\":null";
+    QTest::newRow("nothing configured") << QStringList{} << 0 << "No post is queued.";
+    QTest::newRow("no such configuration")
+        << QStringList{ "-c", "%1/none.conf" } << 2 << "cannot be read";
+    QTest::newRow("a folder for configuration")
+        << QStringList{ "-c", "%1", "--json" } << 2 << "cannot be read";
+    QTest::newRow("not a database") << QStringList{ "--post_db", "%1/broken.sqlite", "--json" }
+                                    << 18 << "History database error";
+}
+
+void TestCliParser::queue_list_without_a_queue()
+{
+    QFETCH(QStringList, args);
+    QFETCH(int, expectedExit);
+    QFETCH(QString, said);
+    HomeSandbox sandbox;
+    const QString root = sandbox.rootPath();
+    QFile broken(root + QStringLiteral("/broken.sqlite"));
+    QVERIFY(broken.open(QIODevice::WriteOnly) && broken.write(QByteArray(4096, 'x')) > 0);
+    broken.close();
+    for (QString &arg : args)
+        arg.replace(QStringLiteral("%1"), root);
+    const QStringList before = entriesUnder(root);
+    const RunResult r = run(_bin, QStringList{ "--queue-list", "--lang", "en" } + args, root);
+    QCOMPARE(r.exitCode, expectedExit);
+    // What goes wrong is never on stdout, where the document alone goes.
+    QVERIFY2((expectedExit ? r.stderrText : r.stdoutText).contains(said),
+             qPrintable(r.stdoutText + r.stderrText));
+    QVERIFY(expectedExit == 0 || !args.contains("--json") || r.stdoutText.isEmpty());
+    QCOMPARE(entriesUnder(root), before);
+}
+
 void TestCliParser::queue_commands_are_left_out_of_the_help_until_they_run()
 {
     HomeSandbox sandbox;
@@ -2222,9 +2354,8 @@ void TestCliParser::queue_commands_are_left_out_of_the_help_until_they_run()
     QVERIFY2(!r.timedOut && !r.crashed, qPrintable(r.stderrText));
     const QString help = r.stdoutText + r.stderrText;
     QVERIFY2(help.contains(QStringLiteral("--resume_all")), qPrintable(help));
-    for (const char *command : { "queue_list",
-                                 "queue-list",
-                                 "queue_restore",
+    QVERIFY2(help.contains(QStringLiteral("--queue_list")), qPrintable(help));
+    for (const char *command : { "queue_restore",
                                  "queue-restore",
                                  "queue_drop",
                                  "queue-drop",

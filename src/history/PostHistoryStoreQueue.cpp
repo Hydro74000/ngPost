@@ -20,6 +20,9 @@
 #include "queue/QueueStore.h"
 #include "utils/PathKey.h"
 
+#include <QCryptographicHash>
+#include <QDir>
+#include <QFile>
 #include <QFileInfo>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -28,10 +31,12 @@
 #include <QSqlDatabase>
 #include <QSqlError>
 #include <QSqlQuery>
+#include <QUrl>
 #include <QUuid>
 #include <QVariant>
 
 #include <algorithm>
+#include <filesystem>
 
 using namespace queue;
 using historysql::nullString;
@@ -2048,6 +2053,118 @@ QHash<QString, int> PostHistoryStore::queueIds(QString *error)
     return ids;
 }
 
+namespace
+{
+
+//! The lists of a history and the owners each one's posts name, as read.
+struct QueueLists
+{
+    QList<queue::ForeignQueue> queues;
+    QList<QSet<QString>> owners;
+};
+
+//! Every list but @p localQueueId and the posts of @p ownerId (empty: all of
+//! them), in the caller's read transaction. Display columns only.
+bool readQueueLists(QSqlDatabase &db,
+                    const QString &localQueueId,
+                    const QString &ownerId,
+                    QueueLists *lists,
+                    QSqlQuery *q)
+{
+    *q = QSqlQuery(db);
+    q->prepare(QStringLiteral(
+        "SELECT q.queue_id, q.restore_state, q.post_id, q.stage, q.origin, q.held,"
+        "COALESCE(q.blocked_reason, ''), q.source_bytes, q.enqueued_at, p.nzb_name,"
+        "COALESCE(p.owner_id, ''), q.blocked_params_json "
+        "FROM post_queue q JOIN posts p ON p.id = q.post_id "
+        "WHERE q.queue_id <> ? AND (? = '' OR p.owner_id IS NULL OR p.owner_id <> ?) "
+        "ORDER BY q.queue_id, q.restore_state DESC, q.position, q.post_id"));
+    // Never NULL: a NULL would make each comparison unknown (review 134.6).
+    const QString local = localQueueId.isNull() ? QStringLiteral("") : localQueueId;
+    const QString owner = ownerId.isNull() ? QStringLiteral("") : ownerId;
+    q->addBindValue(local);
+    q->addBindValue(owner);
+    q->addBindValue(owner);
+    if (!q->exec())
+        return false;
+    QList<queue::ForeignQueue> &queues = lists->queues;
+    while (q->next()) {
+        const bool deferred = q->value(1).toString() == QLatin1String("deferred");
+        if (queues.isEmpty() || queues.last().queueId != q->value(0).toString()
+            || queues.last().deferred != deferred) {
+            queue::ForeignQueue list;
+            list.queueId = q->value(0).toString();
+            list.deferred = deferred;
+            queues << list;
+            lists->owners << QSet<QString>{};
+        }
+        queue::ForeignRow row;
+        row.postId = q->value(2).toLongLong();
+        row.rank = static_cast<int>(queues.last().rows.size()) + 1;
+        row.stage = q->value(3).toString();
+        row.origin = q->value(4).toString();
+        row.held = q->value(5).toInt() == 1;
+        row.block.code = q->value(6).toString();
+        row.block.params =
+            QJsonDocument::fromJson(q->value(11).toString().toUtf8()).object().toVariantMap();
+        row.blocked = row.block.isBlocked();
+        row.sourceBytes = q->value(7).toLongLong();
+        row.enqueuedAt = QDateTime::fromString(q->value(8).toString(), Qt::ISODate);
+        row.name = q->value(9).toString();
+        queues.last().rows << row;
+        lists->owners.last() << q->value(10).toString();
+    }
+    return !q->lastError().isValid();
+}
+
+//! Whether the database at @p path is in WAL mode, as its header tells: in the
+//! other mode, a crash leaves pages written that only its journal takes back.
+bool inWalMode(const QString &path)
+{
+    QFile file(path);
+    return file.open(QIODevice::ReadOnly) && file.read(20).mid(18) == QByteArray("\2\2", 2);
+}
+
+//! The content of a file, or empty when it cannot be read.
+QByteArray digestOf(const QString &path)
+{
+    QFile file(path);
+    QCryptographicHash hash(QCryptographicHash::Sha1);
+    return file.open(QIODevice::ReadOnly) && hash.addData(&file) ? hash.result() : QByteArray();
+}
+
+//! What each owner's lock file tells, after the read, never taking it: a claim
+//! at another instance's start must find it as it is (review 134.1). Looked at
+//! once per owner and read, its lists alike (review 137.1).
+void tellOwners(const QString &dbPath, QueueLists *lists)
+{
+    using Owner = queue::ForeignQueue::Owner;
+    QHash<QString, Owner> told;
+    for (int i = 0; i < lists->queues.size(); ++i) {
+        const QSet<QString> &owners = lists->owners.at(i);
+        Owner &owner = lists->queues[i].owner;
+        owner = Owner::Unknown; // several, or mixed
+        if (owners.size() != 1)
+            continue;
+        const QString holder = *owners.cbegin();
+        if (holder.isEmpty()) {
+            owner = Owner::Nobody;
+            continue;
+        }
+        lists->queues[i].ownerId = holder;
+        if (!told.contains(holder)) {
+            const auto vitality = queue::OwnerLock::peek(dbPath, holder);
+            told.insert(holder,
+                        vitality == queue::OwnerLock::Vitality::Alive      ? Owner::Alive
+                            : vitality == queue::OwnerLock::Vitality::Dead ? Owner::Ended
+                                                                           : Owner::Unknown);
+        }
+        owner = told.value(holder);
+    }
+}
+
+} // namespace
+
 std::optional<QList<queue::ForeignQueue>> PostHistoryStore::foreignQueues(
     const QString &localQueueId,
     QString *error)
@@ -2069,81 +2186,100 @@ std::optional<QList<queue::ForeignQueue>> PostHistoryStore::foreignQueues(
             *error = db.lastError().text();
         return std::nullopt;
     }
+    QueueLists lists;
     QSqlQuery q(db);
-    q.prepare(QStringLiteral(
-        "SELECT q.queue_id, q.restore_state, q.post_id, q.stage, q.origin, q.held,"
-        "COALESCE(q.blocked_reason, '') <> '', q.source_bytes, q.enqueued_at, p.nzb_name,"
-        "COALESCE(p.owner_id, '') FROM post_queue q JOIN posts p ON p.id = q.post_id "
-        "WHERE q.queue_id <> ? AND (? = '' OR p.owner_id IS NULL OR p.owner_id <> ?) "
-        "ORDER BY q.queue_id, q.restore_state DESC, q.position, q.post_id"));
-    // Never NULL: a NULL would make each comparison unknown (review 134.6).
-    const QString local = localQueueId.isNull() ? QStringLiteral("") : localQueueId;
-    const QString owner = _ownerId.isNull() ? QStringLiteral("") : _ownerId;
-    q.addBindValue(local);
-    q.addBindValue(owner);
-    q.addBindValue(owner);
-    if (!q.exec()) {
-        _setQueryError(error, q);
-        db.rollback();
-        return std::nullopt;
-    }
-    QList<queue::ForeignQueue> queues;
-    QList<QSet<QString>> owners; // of each list, as read
-    while (q.next()) {
-        const bool deferred = q.value(1).toString() == QLatin1String("deferred");
-        if (queues.isEmpty() || queues.last().queueId != q.value(0).toString()
-            || queues.last().deferred != deferred) {
-            queue::ForeignQueue list;
-            list.queueId = q.value(0).toString();
-            list.deferred = deferred;
-            queues << list;
-            owners << QSet<QString>{};
-        }
-        queue::ForeignRow row;
-        row.postId = q.value(2).toLongLong();
-        row.rank = static_cast<int>(queues.last().rows.size()) + 1;
-        row.stage = q.value(3).toString();
-        row.origin = q.value(4).toString();
-        row.held = q.value(5).toInt() == 1;
-        row.blocked = q.value(6).toBool();
-        row.sourceBytes = q.value(7).toLongLong();
-        row.enqueuedAt = QDateTime::fromString(q.value(8).toString(), Qt::ISODate);
-        row.name = q.value(9).toString();
-        queues.last().rows << row;
-        owners.last() << q.value(10).toString();
-    }
-    const bool readWhole = !q.lastError().isValid();
+    const bool readWhole = readQueueLists(db, localQueueId, _ownerId, &lists, &q);
     if (!readWhole)
         _setQueryError(error, q);
     q.finish();
     db.rollback(); // nothing written
     if (!readWhole)
         return std::nullopt;
-    // What each owner's lock file tells, after the read, never taking it: a
-    // claim at another instance's start must find it as it is (review 134.1).
-    // Looked at once per owner and read, its lists alike (review 137.1).
-    QHash<QString, queue::ForeignQueue::Owner> told;
-    for (int i = 0; i < queues.size(); ++i) {
-        QSet<QString> held = owners.at(i);
-        held.remove(QString());
-        if (held.isEmpty() && owners.at(i).contains(QString()))
-            queues[i].owner = queue::ForeignQueue::Owner::Nobody;
-        else if (held.size() == 1 && owners.at(i).size() == 1) {
-            const QString holder = *held.cbegin();
-            if (!told.contains(holder)) {
-                const auto vitality = queue::OwnerLock::peek(_dbPath, holder);
-                told.insert(holder,
-                            vitality == queue::OwnerLock::Vitality::Alive
-                                ? queue::ForeignQueue::Owner::Alive
-                                : vitality == queue::OwnerLock::Vitality::Dead
-                                ? queue::ForeignQueue::Owner::Ended
-                                : queue::ForeignQueue::Owner::Unknown);
-            }
-            queues[i].owner = told.value(holder);
-        } else
-            queues[i].owner = queue::ForeignQueue::Owner::Unknown; // several, or mixed
+    tellOwners(_dbPath, &lists);
+    return lists.queues;
+}
+
+std::optional<queue::QueueListing> PostHistoryStore::readAllQueues(const QString &configured,
+                                                                   QString *error)
+{
+    if (configured.isEmpty() || configured == QLatin1String(":memory:"))
+        return queue::QueueListing{}; // no history is kept
+    // As initialize() refuses it.
+    if (configured.startsWith(QLatin1String("file:"), Qt::CaseInsensitive)) {
+        if (error)
+            *error = QStringLiteral("POST_DB must be a file path, not an SQLite URI: %1")
+                         .arg(configured);
+        return std::nullopt;
     }
-    return queues;
+    // Absent for sure, not merely out of reach: as the system reads the name,
+    // like SQLite, "link/.." included. A link leading nowhere is absent too.
+    std::error_code unread;
+    const auto found = std::filesystem::status(QFileInfo(configured).filesystemFilePath(), unread);
+    if (found.type() == std::filesystem::file_type::not_found)
+        return queue::QueueListing{};
+    const std::optional<QString> file = _existingDatabaseFile(configured, error);
+    if (!file)
+        return std::nullopt;
+
+    // A history in WAL mode no one has open has no "-wal" file, and reading it
+    // as any other would leave one: read as a file nobody writes, kept only if
+    // nobody did meanwhile, to the byte; the ordinary way otherwise. Not over a
+    // network share, whose server an SQLite URI cannot name.
+    const auto open = [&file] { return QFileInfo::exists(*file + QStringLiteral("-wal")); };
+    if (!open() && !QDir::fromNativeSeparators(*file).startsWith(QLatin1String("//"))) {
+        const QByteArray before = digestOf(*file); // first: its mode is in it too
+        if (!before.isEmpty() && inWalMode(*file)) {
+            const auto read = _readListing(*file, true, nullptr);
+            if (read && digestOf(*file) == before && !open())
+                return read;
+        }
+    }
+    return _readListing(*file, false, error);
+}
+
+std::optional<queue::QueueListing> PostHistoryStore::_readListing(const QString &file,
+                                                                  bool unshared,
+                                                                  QString *error)
+{
+    QueueLists lists;
+    bool readWhole = false;
+    const QString name = QStringLiteral("ngpost_queue_list_%1")
+                             .arg(QUuid::createUuid().toString(QUuid::WithoutBraces));
+    {
+        QSqlDatabase db = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), name);
+        QString options = QStringLiteral("QSQLITE_OPEN_READONLY;QSQLITE_BUSY_TIMEOUT=5000");
+        if (unshared)
+            options += QStringLiteral(";QSQLITE_OPEN_URI");
+        db.setConnectOptions(options);
+        db.setDatabaseName(unshared ? QString::fromLatin1(QUrl::fromLocalFile(file).toEncoded())
+                                   + QStringLiteral("?immutable=1")
+                                    : file);
+        QSqlQuery q(db);
+        // Its sort in memory. The version and the lists in one read
+        // transaction: as one commit left them.
+        if (!db.open() || !(q = QSqlQuery(db)).exec(QStringLiteral("PRAGMA temp_store=MEMORY"))
+            || !db.transaction()) {
+            if (error)
+                *error = db.lastError().isValid() ? db.lastError().text() : q.lastError().text();
+        } else {
+            SchemaStamp stamp;
+            readWhole = _readSchemaStamp(db, &stamp, error) && _refuseFutureSchema(stamp, error);
+            if (readWhole && stamp.version >= kQueueSchemaVersion) {
+                readWhole = readQueueLists(db, {}, {}, &lists, &q);
+                if (!readWhole)
+                    _setQueryError(error, q);
+            }
+            q.finish();
+            db.rollback();
+        }
+        q = QSqlQuery();
+        db.close();
+    }
+    QSqlDatabase::removeDatabase(name);
+    if (!readWhole)
+        return std::nullopt;
+    tellOwners(file, &lists);
+    return queue::QueueListing{ file, lists.queues };
 }
 
 // --- ownership ---------------------------------------------------------------------------------

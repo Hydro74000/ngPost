@@ -3135,6 +3135,212 @@ private slots:
         QVERIFY(again->at(0).deferred);
     }
 
+    //! --queue_list reads a history no session holds open: every list of it,
+    //! through a read-only connection, nothing changed in its file (lot C8b).
+    void everyQueueIsReadWithoutWritingTheHistory()
+    {
+        Fixture f;
+        const QString db = f.dir.filePath(QStringLiteral("history.sqlite"));
+        const qint64 a = f.add(QStringLiteral("a"));
+        const qint64 b = f.add(QStringLiteral("b"));
+        const qint64 c = f.add(QStringLiteral("c"));
+        QVERIFY(f.queue->setHeld({ b }, true, f.queue->view()).ok());
+        QVERIFY(f.queue->deferEntries({ c }).ok());
+        f.scalar(QStringLiteral("UPDATE post_queue SET blocked_reason='resources', "
+                                "blocked_params_json='{\"required\":12}' WHERE post_id=?"),
+                 { a });
+        const auto contents = [&db] {
+            QFile file(db);
+            return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
+        };
+        const QByteArray before = contents();
+        const QStringList connections = QSqlDatabase::connectionNames();
+        QString error;
+        const auto lists = PostHistoryStore::readAllQueues(db, &error);
+        QVERIFY2(lists, qPrintable(error));
+        QCOMPARE(contents(), before);
+        QCOMPARE(QSqlDatabase::connectionNames(), connections); // its own is gone
+        QCOMPARE(QFileInfo(lists->database).canonicalFilePath(), QFileInfo(db).canonicalFilePath());
+        QCOMPARE(lists->lists.size(), 2);
+        QCOMPARE(lists->lists.at(0).queueId, QStringLiteral("queue-A"));
+        QVERIFY(!lists->lists.at(0).deferred && lists->lists.at(1).deferred);
+        QCOMPARE(lists->lists.at(0).owner,
+                 ForeignQueue::Owner::Unknown); // "owner-A" is no owner id
+        QCOMPARE(lists->lists.at(0).rows.size(), 2);
+        QCOMPARE(lists->lists.at(0).rows.at(0).postId, a);
+        QCOMPARE(lists->lists.at(0).rows.at(0).block.code, QStringLiteral("resources"));
+        QCOMPARE(
+            lists->lists.at(0).rows.at(0).block.params.value(QStringLiteral("required")).toInt(),
+            12);
+        QVERIFY(!lists->lists.at(0).rows.at(1).blocked && lists->lists.at(0).rows.at(1).held);
+        QCOMPARE(lists->lists.at(0).rows.at(1).rank, 2);
+        QCOMPARE(lists->lists.at(1).rows.at(0).postId, c);
+        QCOMPARE(lists->lists.at(1).rows.at(0).rank, 1);
+
+        // Closed by its last session, WAL mode kept and no "-wal" left: read
+        // without leaving one, from a folder that takes no new file either.
+        f.queue.reset();
+        f.adapter.reset();
+        f.store.reset();
+        const auto files = [&f] {
+            return QDir(f.dir.path()).entryList(QDir::Files | QDir::Hidden, QDir::Name);
+        };
+        const QStringList closed = files();
+        QVERIFY(!closed.contains(QStringLiteral("history.sqlite-wal")));
+        const auto alone = PostHistoryStore::readAllQueues(db, &error);
+        QVERIFY2(alone, qPrintable(error));
+        QCOMPARE(alone->lists.size(), 2);
+        QCOMPARE(alone->lists.at(0).rows.size(), 2);
+        QCOMPARE(files(), closed);
+    }
+
+    //! A history without WAL mode, a crash's journal beside it: what that
+    //! journal takes back is never shown.
+    void aListedHistoryNeverShowsWhatItsJournalTakesBack()
+    {
+        QTemporaryDir dir;
+        const QString db = dir.filePath(QStringLiteral("rollback.sqlite"));
+        {
+            PostHistoryStore store(db, true);
+            HistoryQueueStore adapter(&store);
+            PostQueue queue(&adapter, QStringLiteral("queue-A"));
+            QVERIFY(queue.submit(makeOptions(QStringLiteral("a")), Origin::Cli, 0).ok());
+        }
+        const QString crashed = dir.filePath(QStringLiteral("crashed.sqlite"));
+        const QString journal = QStringLiteral("-journal");
+        {
+            QSqlDatabase raw = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"),
+                                                         QStringLiteral("raw-crash"));
+            raw.setDatabaseName(db);
+            QVERIFY(raw.open());
+            QSqlQuery q(raw);
+            QVERIFY(q.exec(QStringLiteral("PRAGMA journal_mode=DELETE")) && q.next());
+            QCOMPARE(q.value(0).toString(), QStringLiteral("delete"));
+            q.finish();
+            // Pages spilled to the file before the commit, as a crash leaves
+            // them: the queue's one, the rest of the file as it was.
+            for (const char *sql : { "CREATE TABLE spill(x)",
+                                     "PRAGMA cache_size=1",
+                                     "PRAGMA cache_spill=1",
+                                     "BEGIN",
+                                     "UPDATE post_queue SET held=1",
+                                     "INSERT INTO spill WITH RECURSIVE n(i) AS (SELECT 1 UNION "
+                                     "ALL SELECT i+1 FROM n WHERE i<200) SELECT "
+                                     "randomblob(3000) FROM n" })
+                QVERIFY2(q.exec(QLatin1String(sql)), sql);
+            QVERIFY(QFile::copy(db, crashed));
+            QVERIFY(QFile::copy(db + journal, crashed + journal));
+            QVERIFY(q.exec(QStringLiteral("ROLLBACK")));
+        }
+        QSqlDatabase::removeDatabase(QStringLiteral("raw-crash"));
+        QString error;
+        const auto read = PostHistoryStore::readAllQueues(crashed, &error);
+        // Read only, SQLite cannot roll it back: refused, said, left as it is.
+        QVERIFY(!read && !error.isEmpty());
+        QVERIFY(QFileInfo::exists(crashed + journal));
+        // Without a crash, that mode is read as any other.
+        const auto whole = PostHistoryStore::readAllQueues(db, &error);
+        QVERIFY2(whole && whole->lists.size() == 1, qPrintable(error));
+        QVERIFY(!whole->lists.first().rows.first().held);
+    }
+
+    //! The history as SQLite names it, whatever its name holds, and an access
+    //! refused is not a history that is not there.
+    void aListedHistoryIsTheOneSqliteOpens()
+    {
+#ifdef Q_OS_WIN
+        QSKIP("POSIX links and permissions");
+#else
+        QTemporaryDir dir;
+        const QString real = dir.filePath(QStringLiteral("real/in"));
+        QVERIFY(QDir().mkpath(real));
+        const QString odd = dir.filePath(QStringLiteral("real/a ?&#%20é.sqlite"));
+        {
+            PostHistoryStore store(odd, true);
+            HistoryQueueStore adapter(&store);
+            PostQueue queue(&adapter, QStringLiteral("queue-A"));
+            QVERIFY(queue.submit(makeOptions(QStringLiteral("a")), Origin::Cli, 0).ok());
+        }
+        QString error;
+        auto read = PostHistoryStore::readAllQueues(odd, &error);
+        QVERIFY2(read && read->lists.size() == 1, qPrintable(error));
+        // "link/..": the folder of what the link leads to, not of the link.
+        QVERIFY(QFile::link(real, dir.filePath(QStringLiteral("link"))));
+        read = PostHistoryStore::readAllQueues(dir.filePath(
+                                                   QStringLiteral("link/../a ?&#%20é.sqlite")),
+                                               &error);
+        QVERIFY2(read && read->lists.size() == 1, qPrintable(error));
+        // Two names: refused, as a session refuses it.
+        QCOMPARE(::link(QFile::encodeName(odd).constData(),
+                        QFile::encodeName(odd + QStringLiteral(".too")).constData()),
+                 0);
+        QVERIFY(!PostHistoryStore::readAllQueues(odd, &error));
+        QVERIFY(QFile::remove(odd + QStringLiteral(".too")));
+        if (::geteuid() == 0)
+            return; // reads through any permission
+        const QString folder = dir.filePath(QStringLiteral("real"));
+        QVERIFY(QFile::setPermissions(folder, QFile::WriteOwner));
+        error.clear();
+        const bool readShut = PostHistoryStore::readAllQueues(odd, &error).has_value();
+        QVERIFY(
+            QFile::setPermissions(folder, QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner));
+        QVERIFY(!readShut && !error.isEmpty());
+#endif
+    }
+
+    void aHistoryWithoutAQueueIsListedEmptyOrRefused_data()
+    {
+        QTest::addColumn<QString>("version"); // of the history; "-": no file, "": not one
+        QTest::addColumn<QString>("compat");
+        QTest::addColumn<bool>("read");
+        QTest::newRow("no history") << "-" << "" << true;
+        QTest::newRow("older than the queue") << "5" << "" << true;
+        QTest::newRow("a version that is none") << "six" << "" << false;
+        QTest::newRow("a newer one's alone") << "99" << "" << false;
+        QTest::newRow("a newer one's, shared, its queue gone") << "99" << "6" << false;
+        QTest::newRow("no database") << "" << "" << false;
+    }
+
+    void aHistoryWithoutAQueueIsListedEmptyOrRefused()
+    {
+        QFETCH(QString, version);
+        QFETCH(QString, compat);
+        QFETCH(bool, read);
+        QTemporaryDir dir;
+        const QString db = dir.filePath(QStringLiteral("other.sqlite"));
+        if (version.isEmpty()) {
+            QFile file(db);
+            QVERIFY(file.open(QIODevice::WriteOnly) && file.write(QByteArray(4096, 'x')) > 0);
+        } else if (version != QLatin1String("-")) {
+            {
+                QSqlDatabase raw = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"),
+                                                             QStringLiteral("raw-list"));
+                raw.setDatabaseName(db);
+                QVERIFY(raw.open());
+                QSqlQuery q(raw);
+                QVERIFY(q.exec(
+                    QStringLiteral("CREATE TABLE schema_meta(key TEXT PRIMARY KEY, value TEXT)")));
+                QVERIFY(q.exec(
+                    QStringLiteral("INSERT INTO schema_meta VALUES('version','%1')").arg(version)));
+                if (!compat.isEmpty())
+                    QVERIFY(q.exec(QStringLiteral("INSERT INTO schema_meta VALUES('compat','%1')")
+                                       .arg(compat)));
+            }
+            QSqlDatabase::removeDatabase(QStringLiteral("raw-list"));
+        }
+        const QStringList before = QDir(dir.path()).entryList(QDir::Files);
+        QString error;
+        const auto lists = PostHistoryStore::readAllQueues(db, &error);
+        QCOMPARE(lists.has_value(), read);
+        QVERIFY(!read || lists->lists.isEmpty());
+        QVERIFY(!read || lists->database.isEmpty() == (version == QLatin1String("-")));
+        QCOMPARE(error.isEmpty(), read);
+        // Refused for what it is, not for what it lacks.
+        QCOMPARE(error.contains(QStringLiteral("written by a newer ngPost")),
+                 version == QLatin1String("99") && compat.isEmpty());
+        QCOMPARE(QDir(dir.path()).entryList(QDir::Files), before); // no file made
+    }
+
     //! A view's look at another owner's lock never takes it, so that a claim
     //! at another instance's start finds it as it is (review 134.1).
     void anOwnerLockIsPeekedWithoutTakingIt()

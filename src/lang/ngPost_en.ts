@@ -3312,6 +3312,38 @@ Either use --par2_pct or set PAR2_PCT or PAR2_ARGS in the config file.</source>
         <translation>%1 needs the queue engine (NGPOST_QUEUE_ENGINE=1).</translation>
     </message>
     <message>
+        <source>The configuration %1 cannot be read: %2</source>
+        <translation>The configuration %1 cannot be read: %2</translation>
+    </message>
+    <message>
+        <source>No post is queued.</source>
+        <translation>No post is queued.</translation>
+    </message>
+    <message>
+        <source>Queue %1, set aside: %2</source>
+        <translation>Queue %1, set aside: %2</translation>
+    </message>
+    <message>
+        <source>Queue %1: %2</source>
+        <translation>Queue %1: %2</translation>
+    </message>
+    <message>
+        <source>its ngPost is running</source>
+        <translation>its ngPost is running</translation>
+    </message>
+    <message>
+        <source>its ngPost has ended</source>
+        <translation>its ngPost has ended</translation>
+    </message>
+    <message>
+        <source>no ngPost holds it</source>
+        <translation>no ngPost holds it</translation>
+    </message>
+    <message>
+        <source>whether its ngPost still runs is unknown</source>
+        <translation>whether its ngPost still runs is unknown</translation>
+    </message>
+    <message>
         <location line="+1"/>
         <source>structured SQLite history database path</source>
         <translation>structured SQLite history database path</translation>

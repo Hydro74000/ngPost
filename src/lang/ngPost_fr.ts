@@ -2969,6 +2969,38 @@ Pour obtenir la liste des options disponibles : %2 --help
         <translation>%1 nécessite le moteur de file (NGPOST_QUEUE_ENGINE=1).</translation>
     </message>
     <message>
+        <source>The configuration %1 cannot be read: %2</source>
+        <translation>La configuration %1 ne peut pas être lue : %2</translation>
+    </message>
+    <message>
+        <source>No post is queued.</source>
+        <translation>Aucun post en file.</translation>
+    </message>
+    <message>
+        <source>Queue %1, set aside: %2</source>
+        <translation>File %1, mise de côté : %2</translation>
+    </message>
+    <message>
+        <source>Queue %1: %2</source>
+        <translation>File %1 : %2</translation>
+    </message>
+    <message>
+        <source>its ngPost is running</source>
+        <translation>son ngPost est en cours</translation>
+    </message>
+    <message>
+        <source>its ngPost has ended</source>
+        <translation>son ngPost s&apos;est arrêté</translation>
+    </message>
+    <message>
+        <source>no ngPost holds it</source>
+        <translation>aucun ngPost ne la détient</translation>
+    </message>
+    <message>
+        <source>whether its ngPost still runs is unknown</source>
+        <translation>impossible de savoir si son ngPost est encore en cours</translation>
+    </message>
+    <message>
         <location line="+1"/>
         <source>structured SQLite history database path</source>
         <translation>chemin de la base d&apos;historique SQLite structurée</translation>

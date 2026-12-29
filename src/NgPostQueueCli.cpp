@@ -8,8 +8,18 @@
 //========================================================================
 
 #include "NgPost.h"
+#include "PostingJob.h"
+#include "history/PostHistoryStore.h"
+#include "utils/PathHelper.h"
 
 #include <QCommandLineParser>
+#include <QDateTime>
+#include <QFile>
+#include <QFileInfo>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QTextStream>
 
 #include <algorithm>
 #include <limits>
@@ -77,6 +87,90 @@ QString positionAfterMove(const QStringList &args,
         }
     }
     return {};
+}
+
+//! The codes of the JSON document: never translated, never renamed within a
+//! version of it.
+QString ownerCode(queue::ForeignQueue::Owner owner)
+{
+    switch (owner) {
+    case queue::ForeignQueue::Owner::Alive: return QStringLiteral("alive");
+    case queue::ForeignQueue::Owner::Ended: return QStringLiteral("ended");
+    case queue::ForeignQueue::Owner::Nobody: return QStringLiteral("nobody");
+    case queue::ForeignQueue::Owner::Unknown: break;
+    }
+    return QStringLiteral("unknown");
+}
+
+//! Why a post waits. Of what was recorded with the reason, only what is known
+//! to be told: a new reason may hold anything.
+QJsonValue blockJson(const queue::BlockReason &block)
+{
+    if (!block.isBlocked())
+        return QJsonValue::Null;
+    QJsonObject params;
+    if (block.code == QLatin1String(queue::kResourcesBlock)) {
+        for (const char *bytes : { "required", "free" })
+            params[QLatin1String(bytes)] = block.params.value(QLatin1String(bytes)).toLongLong();
+        params[QLatin1String("root")] = block.params.value(QStringLiteral("root")).toString();
+    }
+    return QJsonObject{ { "code", block.code }, { "params", params } };
+}
+
+QJsonValue orNull(const QString &text)
+{
+    return text.isEmpty() ? QJsonValue(QJsonValue::Null) : QJsonValue(text);
+}
+
+QJsonObject queueListJson(const queue::QueueListing &listing)
+{
+    QJsonArray lists;
+    for (const queue::ForeignQueue &list : listing.lists) {
+        QJsonArray entries;
+        for (const queue::ForeignRow &row : list.rows)
+            entries << QJsonObject{
+                { "post_id", row.postId },
+                { "position", row.rank },
+                { "name", row.name },
+                { "size_bytes", row.sourceBytes },
+                { "origin", row.origin },
+                { "stage", row.stage },
+                { "held", row.held },
+                { "blocked", blockJson(row.block) },
+                { "enqueued_at", row.enqueuedAt.toString(Qt::ISODate) },
+            };
+        lists << QJsonObject{
+            { "queue_id", list.queueId },
+            { "domain", list.deferred ? "deferred" : "session" },
+            { "owner_id", orNull(list.ownerId) },
+            { "owner", ownerCode(list.owner) },
+            { "entries", entries },
+        };
+    }
+    return { { "schema", "ngpost.queue_list" },
+             { "version", 1 },
+             { "generated_at", QDateTime::currentDateTimeUtc().toString(Qt::ISODate) },
+             { "database", orNull(listing.database) },
+             { "queues", lists } };
+}
+
+QString stateText(const queue::ForeignRow &row)
+{
+    QStringList states;
+    if (row.held)
+        states << QStringLiteral("held");
+    if (row.blocked)
+        states << QStringLiteral("blocked:") + row.block.code;
+    return states.isEmpty() ? QStringLiteral("-") : states.join(QLatin1Char(','));
+}
+
+//! A name on the one line and in the one column it has in a table.
+QString oneLine(QString name)
+{
+    for (QChar &c : name)
+        if (c.category() == QChar::Other_Control)
+            c = QLatin1Char('?');
+    return name;
 }
 
 } // namespace
@@ -217,9 +311,87 @@ QString NgPost::QueueCommand::describe() const
     return name;
 }
 
-bool NgPost::_runQueueCommand()
+bool NgPost::_readQueueListConfig(const QCommandLineParser &parser)
 {
-    // Lots C8b to C8d run them; until then, each is refused, as it was read.
+    // Parsing the configuration as a post does has effects (a folder adopted,
+    // the csv history given its header): only two lines of it are read here.
+    // A folder still to adopt is not looked for: a queue on disk was left by
+    // an ngPost that adopted it first.
+    const bool given = parser.isSet(sOptionNames[Opt::CONF]);
+    const QString path = given ? parser.value(sOptionNames[Opt::CONF])
+                               : PathHelper::configDirPath() + QStringLiteral("/ngPost.conf");
+    QMap<QString, QString> settings;
+    QFile file(path);
+    if (file.open(QIODevice::ReadOnly)) {
+        settings = topLevelSettings(QTextStream(&file).readAll());
+        file.seek(0);
+        _scanConfigLanguage(file); // the first LANG, where the settings keep the last
+    }
+    if (parser.isSet(sOptionNames[Opt::LANG]))
+        changeLanguage(parser.value(sOptionNames[Opt::LANG]).toLower());
+    // Without a configuration, the default history; one asked for has to be
+    // there, and to be read whole.
+    const bool unread = file.error() != QFileDevice::NoError;
+    if (unread && (given || file.exists())) {
+        _error(tr("The configuration %1 cannot be read: %2").arg(path, file.errorString()),
+               ERROR_CODE::ERR_CONF_FILE);
+        return false;
+    }
+    if (parser.isSet(sOptionNames[Opt::POST_DB]))
+        _postDbFile = parser.value(sOptionNames[Opt::POST_DB]);
+    else if (settings.contains(sOptionNames[Opt::POST_DB]))
+        _postDbFile = settings.value(sOptionNames[Opt::POST_DB]);
+    return true;
+}
+
+void NgPost::_listQueues(const QCommandLineParser &parser)
+{
+    if (!_readQueueListConfig(parser))
+        return;
+    QString error;
+    const auto listing = PostHistoryStore::readAllQueues(_postDbFile, &error);
+    if (!listing) {
+        _error(tr("History database error: %1").arg(error), ERROR_CODE::ERR_HISTORY);
+        return;
+    }
+    // Data: stdout alone, whatever --quiet silences and _cout is pointed at.
+    QTextStream out(stdout);
+    if (parser.isSet(sOptionNames[Opt::JSON]))
+        out << QJsonDocument(queueListJson(*listing)).toJson(QJsonDocument::Compact) << "\n";
+    else if (listing->lists.isEmpty())
+        out << tr("No post is queued.") << "\n";
+    else
+        for (const queue::ForeignQueue &list : listing->lists) {
+            out << (list.deferred ? tr("Queue %1, set aside: %2") : tr("Queue %1: %2"))
+                       .arg(list.queueId, _ownerText(list.owner))
+                << "\n";
+            out << "position\tid\tstage\tstate\torigin\tsize\tname\n";
+            for (const queue::ForeignRow &row : list.rows)
+                out << row.rank << '\t' << row.postId << '\t' << row.stage << '\t' << stateText(row)
+                    << '\t' << row.origin << '\t'
+                    << PostingJob::humanSize(static_cast<double>(row.sourceBytes)) << '\t'
+                    << oneLine(row.name) << "\n";
+        }
+}
+
+QString NgPost::_ownerText(queue::ForeignQueue::Owner owner)
+{
+    switch (owner) {
+    case queue::ForeignQueue::Owner::Alive: return tr("its ngPost is running");
+    case queue::ForeignQueue::Owner::Ended: return tr("its ngPost has ended");
+    case queue::ForeignQueue::Owner::Nobody: return tr("no ngPost holds it");
+    case queue::ForeignQueue::Owner::Unknown: break;
+    }
+    return tr("whether its ngPost still runs is unknown");
+}
+
+bool NgPost::_runQueueCommand(const QCommandLineParser &parser)
+{
+    if (_queueCommand.kind == QueueCommand::Kind::List) {
+        _listQueues(parser);
+        return false; // nothing to post: main() returns the code of what was said
+    }
+    // Lots C8c and C8d run the others; until then, each is refused, as it was read.
     _error(QStringLiteral("%1 is not available yet.").arg(_queueCommand.describe()),
            ERROR_CODE::ERR_WRONG_ARG);
     return false;

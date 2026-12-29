@@ -458,6 +458,7 @@ public:
     //! Before any bump, read docs/history-schema-evolution.md: from v6 on, an
     //! older ngPost keeps working on a newer history that follows it.
     static constexpr int kSchemaVersion = 6;
+    static constexpr int kQueueSchemaVersion = 6; //!< the first one with a queue
 
     // --- forward compatibility, implemented in PostHistoryStoreCompat.cpp ---
     //! SQL condition on the posts row @p alias: a newer ngPost marked it as
@@ -594,6 +595,13 @@ public:
     //! only, each list with what its owner's lock tells. Nothing and an error
     //! when it cannot be read; never writes.
     std::optional<QList<queue::ForeignQueue>> foreignQueues(const QString &localQueueId,
+                                                            QString *error = nullptr);
+    //! Every list of the history at @p configured, whoever holds it, read
+    //! through a read-only connection of its own (lot C8b): nothing created,
+    //! migrated, normalized or claimed. No list when there is no history yet,
+    //! or one older than the queue (v5); nothing and an error when it cannot
+    //! be read, or when only a newer ngPost may.
+    static std::optional<queue::QueueListing> readAllQueues(const QString &configured,
                                                             QString *error = nullptr);
 
     // --- recoverable preparation (plan_queue.md §5.5, lot C5), PostHistoryStorePreparation.cpp ---
@@ -958,6 +966,14 @@ private:
     QSqlDatabase _database(QString *error);
     static QString _now();
     static void _setQueryError(QString *error, const QSqlQuery &q);
+    //! readAllQueues() of the resolved @p file; @p unshared: as a file nobody
+    //! writes, which leaves no "-wal" or "-shm" behind.
+    static std::optional<queue::QueueListing> _readListing(const QString &file,
+                                                           bool unshared,
+                                                           QString *error);
+    //! The file initialize() opens for @p configured, under the same checks,
+    //! but never created, nor its folder.
+    static std::optional<QString> _existingDatabaseFile(const QString &configured, QString *error);
     bool _migrateToV6(QSqlDatabase &db, QString *error);
 
     // Forward compatibility (PostHistoryStoreCompat.cpp).

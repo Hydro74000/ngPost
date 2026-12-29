@@ -3043,6 +3043,38 @@ Configuração: Botão &apos;VPN...&apos; -&gt; &apos;Profiles&apos; &amp; &apos
         <translation>%1 requer o motor de fila (NGPOST_QUEUE_ENGINE=1).</translation>
     </message>
     <message>
+        <source>The configuration %1 cannot be read: %2</source>
+        <translation>Não é possível ler a configuração %1: %2</translation>
+    </message>
+    <message>
+        <source>No post is queued.</source>
+        <translation>Nenhum post na fila.</translation>
+    </message>
+    <message>
+        <source>Queue %1, set aside: %2</source>
+        <translation>Fila %1, posta de lado: %2</translation>
+    </message>
+    <message>
+        <source>Queue %1: %2</source>
+        <translation>Fila %1: %2</translation>
+    </message>
+    <message>
+        <source>its ngPost is running</source>
+        <translation>o seu ngPost está em execução</translation>
+    </message>
+    <message>
+        <source>its ngPost has ended</source>
+        <translation>o seu ngPost terminou</translation>
+    </message>
+    <message>
+        <source>no ngPost holds it</source>
+        <translation>nenhum ngPost a detém</translation>
+    </message>
+    <message>
+        <source>whether its ngPost still runs is unknown</source>
+        <translation>não se sabe se o seu ngPost ainda está em execução</translation>
+    </message>
+    <message>
         <location line="+1"/>
         <source>structured SQLite history database path</source>
         <translation>caminho da base de dados de histórico SQLite estruturada</translation>

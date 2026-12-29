@@ -11,6 +11,8 @@
 #ifndef QUEUE_FOREIGNQUEUES_H
 #define QUEUE_FOREIGNQUEUES_H
 
+#include "QueueTypes.h"
+
 #include <QDateTime>
 #include <QList>
 #include <QString>
@@ -28,6 +30,7 @@ struct ForeignRow
     QString origin; //!< quick, auto, cli, resume, drop
     bool held = false;
     bool blocked = false;
+    BlockReason block; //!< why, as recorded
     qint64 sourceBytes = 0;
     QDateTime enqueuedAt; //!< UTC
 };
@@ -46,7 +49,15 @@ struct ForeignQueue
     QString queueId;
     bool deferred = false; //!< a lot that instance did not restore
     Owner owner = Owner::Unknown;
+    QString ownerId; //!< of all its posts; empty when nobody's or several
     QList<ForeignRow> rows;
+};
+
+//! Every list of a history, and the file it is in (empty: there is none).
+struct QueueListing
+{
+    QString database;
+    QList<ForeignQueue> lists;
 };
 
 } // namespace queue

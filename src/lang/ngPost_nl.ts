@@ -3327,6 +3327,38 @@ Gebruik --par2_pct of stel PAR2_PCT of PAR2_ARGS in het configuratiebestand in.<
         <translation>%1 vereist de wachtrij-engine (NGPOST_QUEUE_ENGINE=1).</translation>
     </message>
     <message>
+        <source>The configuration %1 cannot be read: %2</source>
+        <translation>De configuratie %1 kan niet worden gelezen: %2</translation>
+    </message>
+    <message>
+        <source>No post is queued.</source>
+        <translation>Er staat geen post in de wachtrij.</translation>
+    </message>
+    <message>
+        <source>Queue %1, set aside: %2</source>
+        <translation>Wachtrij %1, apart gezet: %2</translation>
+    </message>
+    <message>
+        <source>Queue %1: %2</source>
+        <translation>Wachtrij %1: %2</translation>
+    </message>
+    <message>
+        <source>its ngPost is running</source>
+        <translation>de ngPost ervan draait</translation>
+    </message>
+    <message>
+        <source>its ngPost has ended</source>
+        <translation>de ngPost ervan is beëindigd</translation>
+    </message>
+    <message>
+        <source>no ngPost holds it</source>
+        <translation>geen enkele ngPost houdt haar vast</translation>
+    </message>
+    <message>
+        <source>whether its ngPost still runs is unknown</source>
+        <translation>onbekend of de ngPost ervan nog draait</translation>
+    </message>
+    <message>
         <location line="+1"/>
         <source>structured SQLite history database path</source>
         <translation>pad van de gestructureerde SQLite-geschiedenisdatabase</translation>

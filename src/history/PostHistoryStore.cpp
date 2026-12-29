@@ -364,7 +364,8 @@ bool inMemory(const QString &dbPath)
 //! name (links, ".." and all): asked to it on a bare connection, no pragma
 //! run, no page read (lot C6.2). The history is then always opened, and the
 //! queue's locks always live, by that one name.
-std::optional<QString> sqliteFileOf(const QString &configured, QString *error)
+//! With @p readOnly, never created.
+std::optional<QString> sqliteFileOf(const QString &configured, QString *error, bool readOnly)
 {
     const QString name = QStringLiteral("ngpost_history_probe_%1")
                              .arg(QUuid::createUuid().toString(QUuid::WithoutBraces));
@@ -372,6 +373,8 @@ std::optional<QString> sqliteFileOf(const QString &configured, QString *error)
     {
         QSqlDatabase probe = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), name);
         probe.setDatabaseName(configured);
+        if (readOnly)
+            probe.setConnectOptions(QStringLiteral("QSQLITE_OPEN_READONLY"));
         if (!probe.open()) {
             setError(error, probe);
         } else {
@@ -466,10 +469,13 @@ QString finalNameOf(const QString &path)
 //! not be read back as it is, when the file has several hard links, or, on
 //! Windows, when it is not the file's final name (a link, a junction, a short
 //! 8.3 name). Empty for a database SQLite keeps in no file.
-std::optional<QString> databaseFileOf(const QString &configured, QString *error)
+//! With @p readOnly, neither it nor its folder is ever created.
+std::optional<QString> databaseFileOf(const QString &configured,
+                                      QString *error,
+                                      bool readOnly = false)
 {
-    const QString folderTrouble = databaseFolderTrouble(configured);
-    std::optional<QString> file = sqliteFileOf(configured, error);
+    const QString folderTrouble = readOnly ? QString() : databaseFolderTrouble(configured);
+    std::optional<QString> file = sqliteFileOf(configured, error, readOnly);
     if (!file) {
         if (error && !folderTrouble.isEmpty())
             *error = folderTrouble; // why SQLite could not open it, most likely
@@ -540,6 +546,12 @@ std::optional<QString> databaseFileOf(const QString &configured, QString *error)
 }
 
 } // namespace
+
+std::optional<QString> PostHistoryStore::_existingDatabaseFile(const QString &configured,
+                                                               QString *error)
+{
+    return databaseFileOf(configured, error, true);
+}
 
 PostHistoryStore::PostHistoryStore(const QString &dbPath, bool storePasswords)
     : _dbPath(dbPath)

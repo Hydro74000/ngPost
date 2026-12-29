@@ -48,7 +48,7 @@
 # engine skip instead: tst_Par2Settings reports 15 rather than 17 on Linux. Fetch
 # the tools before reading a local failure as a lost test.
 
-tst_CliParser                106  Linux
+tst_CliParser                113  Linux
 tst_FoldersMonitor            10  Linux
 tst_GoldenNzb                  4  Linux
 tst_MainWindow               303  Linux
@@ -65,7 +65,7 @@ tst_QueueEta                  15  Linux
 tst_PostingJobOptionsCodec    28  Linux
 tst_QueuePanel                137  Linux
 tst_QueueScheduler            74  Linux
-tst_QueueStoreSqlite         140  Linux
+tst_QueueStoreSqlite         149  Linux
 tst_PostingJobExecutor       116  Linux
 tst_PreparationWorkspace      14  Linux
 tst_SourceMoves               24  Linux
@@ -96,7 +96,7 @@ tst_Yenc                      30  Linux
 # Since 2026-12-20 macOS proves the stop of a tool by its session: the tool
 # supervision tests run there as on Linux (tst_ExternalToolProcess skips the
 # three hooks of the Linux supervisor and adds two of its own).
-tst_CliParser                101  Darwin
+tst_CliParser                108  Darwin
 tst_FoldersMonitor            10  Darwin
 tst_GoldenNzb                  4  Darwin
 tst_MainWindow               302  Darwin
@@ -113,7 +113,7 @@ tst_QueueEta                  15  Darwin
 tst_PostingJobOptionsCodec    28  Darwin
 tst_QueuePanel                137  Darwin
 tst_QueueScheduler            74  Darwin
-tst_QueueStoreSqlite         140  Darwin
+tst_QueueStoreSqlite         149  Darwin
 tst_PostingJobExecutor       116  Darwin
 tst_PreparationWorkspace      14  Darwin
 tst_SourceMoves               24  Darwin
@@ -142,7 +142,7 @@ tst_Yenc                      30  Darwin
 # and the one built on a symbolic link; tst_SourceMoves, tst_PathKey and
 # tst_QueueStoreSqlite, their symbolic link cases; tst_AtomicPublish, its hard
 # link fallback (MoveFileExW never replaces) and its symbolic link case.
-tst_CliParser                103  Windows
+tst_CliParser                110  Windows
 tst_FoldersMonitor            10  Windows
 tst_GoldenNzb                  4  Windows
 tst_MainWindow               290  Windows
@@ -159,7 +159,7 @@ tst_QueueEta                  15  Windows
 tst_PostingJobOptionsCodec    28  Windows
 tst_QueuePanel                137  Windows
 tst_QueueScheduler            74  Windows
-tst_QueueStoreSqlite         135  Windows
+tst_QueueStoreSqlite         143  Windows
 tst_PostingJobExecutor       112  Windows
 tst_PreparationWorkspace      14  Windows
 tst_SourceMoves               23  Windows

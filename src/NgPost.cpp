@@ -305,7 +305,7 @@ const QList<QCommandLineOption> NgPost::sCmdOptions = {
     { QStringList{sOptionNames[Opt::YES]}, tr("assume yes for non-interactive destructive commands")},
     { QStringList{sOptionNames[Opt::JSON]}, tr("emit JSON output for script usage")},
     // Queue commands (lot C8): shown in the help as each one comes to run.
-    hiddenOption({ QStringList{sOptionNames[Opt::QUEUE_LIST], "queue-list"}, tr("list the posts queued in this database, with their owner and state (--json: a machine readable document)")}),
+    { QStringList{sOptionNames[Opt::QUEUE_LIST], "queue-list"}, tr("list the posts queued in this database, with their owner and state (--json: a machine readable document)")},
     hiddenOption({ QStringList{sOptionNames[Opt::QUEUE_RESTORE], "queue-restore"}, tr("take up the queues ended ngPost sessions left, post what can be posted, then report and exit")}),
     hiddenOption({ QStringList{sOptionNames[Opt::QUEUE_DROP], "queue-drop"}, tr("remove posts from the queues ended sessions left: post ids separated by commas, or all; needs --yes"), QStringLiteral("ids|all")}),
     hiddenOption({ QStringList{sOptionNames[Opt::QUEUE_MOVE], "queue-move"}, tr("move a post of a queue an ended session left to a position of its list: --queue_move <id> <position>"), QStringLiteral("id")}),
@@ -3240,7 +3240,7 @@ bool NgPost::parseCommandLine(int argc, char *argv[])
     if (!_parseQueueCommand(parser, args, &_queueCommand))
         return false;
     if (_queueCommand.kind != QueueCommand::Kind::None)
-        return _runQueueCommand();
+        return _runQueueCommand(parser);
 
     // Inspection commands must stay read-only. In particular, a renamed
     // AppImage invoked only for --help/--version must not adopt configuration
@@ -3361,8 +3361,7 @@ void NgPost::_prepareCliOutput(const QCommandLineParser &parser)
     // already has things to say (a migrated config, for one) and stdout is
     // about to carry a record sheet someone will pipe.
     const bool jsonStdout = parser.isSet(sOptionNames[Opt::JSON])
-        && (parser.isSet(sOptionNames[Opt::HISTORY])
-            || parser.isSet(sOptionNames[Opt::RESUME_LIST])
+        && (parser.isSet(sOptionNames[Opt::HISTORY]) || parser.isSet(sOptionNames[Opt::RESUME_LIST])
             || parser.isSet(QStringLiteral("resume-list")));
     const bool regeneratedNzbStdout =
         (parser.isSet(sOptionNames[Opt::REGENERATE_NZB])
@@ -3374,7 +3373,10 @@ void NgPost::_prepareCliOutput(const QCommandLineParser &parser)
         && !parser.isSet(sOptionNames[Opt::OUTPUT]);
     const bool checkJsonStdout = parser.isSet(sOptionNames[Opt::CHECK])
                                  && parser.isSet(sOptionNames[Opt::CHECK_JSON]);
-    _stdoutIsData = jsonStdout || regeneratedNzbStdout || postInfoStdout || checkJsonStdout;
+    // --queue_list's table is data as well as its JSON.
+    const bool queueStdout = parser.isSet(sOptionNames[Opt::QUEUE_LIST]);
+    _stdoutIsData = queueStdout || jsonStdout || regeneratedNzbStdout || postInfoStdout
+        || checkJsonStdout;
     if (_stdoutIsData)
     {
         // Everything ngPost says normally goes to _cout, from 40-odd places.
