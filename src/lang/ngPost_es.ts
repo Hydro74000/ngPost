@@ -2985,6 +2985,54 @@ Ajuste: Botón &apos;VPN...&apos; -&gt; &apos;Profiles&apos; &amp; &apos;Route a
         <translation>emitir salida JSON para uso en scripts</translation>
     </message>
     <message>
+        <source>list the posts queued in this database, with their owner and state (--json: a machine readable document)</source>
+        <translation>listar los posts en cola en esta base de datos, con su propietario y su estado (--json: un documento legible por máquina)</translation>
+    </message>
+    <message>
+        <source>take up the queues ended ngPost sessions left, post what can be posted, then report and exit</source>
+        <translation>retomar las colas que dejaron sesiones de ngPost terminadas, publicar lo que se pueda y luego informar y salir</translation>
+    </message>
+    <message>
+        <source>remove posts from the queues ended sessions left: post ids separated by commas, or all; needs --yes</source>
+        <translation>quitar posts de las colas que dejaron sesiones terminadas: identificadores separados por comas, o all; requiere --yes</translation>
+    </message>
+    <message>
+        <source>move a post of a queue an ended session left to a position of its list: --queue_move &lt;id&gt; &lt;position&gt;</source>
+        <translation>mover un post de una cola que dejó una sesión terminada a una posición de su lista: --queue_move &lt;id&gt; &lt;position&gt;</translation>
+    </message>
+    <message>
+        <source>Only one queue command at a time: %1.</source>
+        <translation>Solo un comando de cola a la vez: %1.</translation>
+    </message>
+    <message>
+        <source>%1 does not take %2.</source>
+        <translation>%1 no admite %2.</translation>
+    </message>
+    <message>
+        <source>%1 is given more than once.</source>
+        <translation>%1 se indica más de una vez.</translation>
+    </message>
+    <message>
+        <source>%1 takes a post id, then a position from 1: %1 12 3.</source>
+        <translation>%1 espera un identificador de post y luego una posición desde 1: %1 12 3.</translation>
+    </message>
+    <message>
+        <source>%1 takes no other argument: %2.</source>
+        <translation>%1 no admite otro argumento: %2.</translation>
+    </message>
+    <message>
+        <source>%1 takes post ids separated by commas, or all: %2.</source>
+        <translation>%1 espera identificadores de post separados por comas, o all: %2.</translation>
+    </message>
+    <message>
+        <source>%1 removes posts from their queue: add --yes to confirm.</source>
+        <translation>%1 quita posts de su cola: añada --yes para confirmar.</translation>
+    </message>
+    <message>
+        <source>%1 needs the queue engine (NGPOST_QUEUE_ENGINE=1).</source>
+        <translation>%1 requiere el motor de cola (NGPOST_QUEUE_ENGINE=1).</translation>
+    </message>
+    <message>
         <location line="+1"/>
         <source>structured SQLite history database path</source>
         <translation>ruta de la base de datos de historial SQLite estructurada</translation>

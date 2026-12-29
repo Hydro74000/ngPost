@@ -258,7 +258,10 @@ public:
         RESUME_PURGE,
         DRY_RUN,
         YES,
-        JSON
+        JSON,
+        QUEUE_LIST, //!< CLI-only, lot C8 (QUEUE_RESTORE is both a key and a command)
+        QUEUE_DROP,
+        QUEUE_MOVE
     };
 
     //! The password of the archives the GUI's Auto Posting builds (AUTO_PASS).
@@ -1572,6 +1575,52 @@ private:
     //! after the restoration of what an earlier session left.
     bool _historyCommandQueuesPosts(const QCommandLineParser &parser) const;
     bool _handleHistoryCommand(QCommandLineParser &parser, bool *startEventLoop = nullptr);
+    //! A queue command of the command line (plan_queue.md §7, lot C8).
+    struct QueueCommand
+    {
+        enum class Kind {
+            None,
+            List,
+            Restore,
+            Drop,
+            Move
+        };
+        Kind kind = Kind::None;
+        QString name;      //!< "--queue_drop", for what is said
+        bool all = false;  //!< --queue_drop all
+        QList<qint64> ids; //!< --queue_drop's, or --queue_move's one
+        int position = 0;  //!< --queue_move's, from 1
+        //! As read: "--queue_drop 3,1", "--queue_move 12 3".
+        QString describe() const;
+    };
+    //! Reads and checks a queue command before anything else is done: no
+    //! configuration read, no database opened (lot C8a). @p args are the
+    //! arguments as given, for the order of --queue_move's values. False,
+    //! said, when it is wrong; none on the command line is Kind::None.
+    bool _parseQueueCommand(const QCommandLineParser &parser,
+                            const QStringList &args,
+                            QueueCommand *command);
+    //! Whether @p name, as QCommandLineParser found it, is one of @p allowed.
+    static bool _isOneOf(const QString &name, const QList<Opt> &allowed);
+    //! Why @p command cannot run with the options given: one it does not
+    //! take, or itself twice. Empty when none.
+    static QString _queueOptionsRefusal(const QCommandLineParser &parser,
+                                        const QueueCommand &command,
+                                        Opt commandOpt);
+    //! Its values read into @p command: --queue_move's post and position,
+    //! --queue_drop's posts and --yes, no other argument. Why not, or empty.
+    static QString _readQueueValues(const QCommandLineParser &parser,
+                                    const QStringList &args,
+                                    QueueCommand *command);
+    //! --queue_move's post, then its position right after it in @p args
+    //! (plan_queue.md §7): why not, or empty.
+    static QString _readQueueMove(const QCommandLineParser &parser,
+                                  const QStringList &args,
+                                  QueueCommand *command);
+    //! Runs the command _parseQueueCommand() read; what parseCommandLine()
+    //! returns (lots C8b to C8d).
+    bool _runQueueCommand();
+    QueueCommand _queueCommand; //!< of the command line, if any (lot C8)
     void _printHistory(bool jsonOutput = false);
     void _printHistoryShow(qint64 postId, bool includePassword);
     bool _newerHistoryAllows(qint64 postId, const QString &outPath, QString *error);

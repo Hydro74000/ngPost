@@ -153,6 +153,7 @@ SOURCES += \
         $$PWD/history/ResumePlanner.cpp \
         $$PWD/NgPost.cpp \
         $$PWD/NgPostQueue.cpp \
+        $$PWD/NgPostQueueCli.cpp \
         $$PWD/NntpCheckCon.cpp \
         $$PWD/NntpConnection.cpp \
         $$PWD/NzbCheck.cpp \

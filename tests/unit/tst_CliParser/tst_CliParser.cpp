@@ -18,6 +18,9 @@
 #include <QtTest>
 #include <QDateTime>
 #include <QDir>
+#include <QCryptographicHash>
+#include <QDirIterator>
+#include <QHash>
 #include <QElapsedTimer>
 #include <QRegularExpression>
 #include <QFile>
@@ -71,10 +74,13 @@ constexpr int kCrashedExitCode = -3;
 RunResult run(const QString &bin,
               const QStringList &args,
               const QString &sandboxHome,
-              const QString &workingDirectory = QString())
+              const QString &workingDirectory = QString(),
+              const QHash<QString, QString> &extraEnv = {})
 {
     QProcess p;
     QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
+    for (auto it = extraEnv.cbegin(); it != extraEnv.cend(); ++it)
+        env.insert(it.key(), it.value());
     env.insert("HOME", sandboxHome);
     env.insert("XDG_CONFIG_HOME", sandboxHome + QStringLiteral("/.config"));
     env.insert("APPDATA", sandboxHome);
@@ -211,6 +217,17 @@ private slots:
     //! ERR_WRONG_ARG = 3 but tests assert "non-zero" for resilience to enum
     //! reordering.
     void unknown_flag_rejected();
+
+    //! A queue command is checked whole before anything is read or written:
+    //! one at a time, only the options it takes, its values, --yes for a
+    //! removal, the queue engine for a change (plan_queue.md §7, lot C8a).
+    void queue_commands_are_checked_before_anything_is_written_data();
+    void queue_commands_are_checked_before_anything_is_written();
+    //! Each command with every option it takes passes that check.
+    void queue_commands_take_their_options_data();
+    void queue_commands_take_their_options();
+    //! The help shows a queue command only once it runs.
+    void queue_commands_are_left_out_of_the_help_until_they_run();
 
     //! `--vpn --no_vpn` together is contradictory and must be rejected with a
     //! "mutually exclusive" message.
@@ -1996,6 +2013,224 @@ void TestCliParser::unknown_flag_rejected()
     QVERIFY2(out.contains("syntax", Qt::CaseInsensitive)
                  || out.contains("Unknown option", Qt::CaseInsensitive),
              qPrintable(QStringLiteral("expected a syntax error message, got: %1").arg(out)));
+}
+
+namespace
+{
+//! Everything under @p root: each folder, each file with a digest of what it
+//! holds. Two inventories differ as soon as a run wrote anything.
+QStringList entriesUnder(const QString &root)
+{
+    QStringList entries;
+    QDirIterator it(root,
+                    QDir::AllEntries | QDir::Hidden | QDir::System | QDir::NoDotAndDotDot,
+                    QDirIterator::Subdirectories);
+    while (it.hasNext()) {
+        it.next();
+        const QFileInfo info = it.fileInfo();
+        QString entry = it.filePath();
+        if (info.isDir()) {
+            entry += QLatin1Char('/');
+        } else {
+            QFile file(it.filePath());
+            const QByteArray content = file.open(QIODevice::ReadOnly) ? file.readAll()
+                                                                      : QByteArray("?");
+            entry += QLatin1Char(' ')
+                + QString::fromLatin1(
+                         QCryptographicHash::hash(content, QCryptographicHash::Sha256).toHex());
+        }
+        entries << entry;
+    }
+    entries.sort();
+    return entries;
+}
+
+//! A queue command run in a sandbox whose configuration, given by -c, writes
+//! as it is read: its csv history gets its header. @p unchanged tells whether
+//! the sandbox is as it was.
+RunResult runQueueCommand(const QString &bin, const QStringList &args, bool engine, bool *unchanged)
+{
+    HomeSandbox sandbox;
+    const QString root = sandbox.rootPath();
+    const QString conf = root + QStringLiteral("/queue.conf");
+    {
+        QFile file(conf);
+        if (!file.open(QIODevice::WriteOnly))
+            return RunResult{ -1, QString(), QStringLiteral("no configuration"), false, false };
+        file.write("POST_HISTORY = " + root.toUtf8() + "/posts.csv\n");
+    }
+    // What a crashed run's VPN left: the Windows startup sweep deletes it, so
+    // a command that writes nothing must not have swept (review 206.4).
+    const QString runtime = root
+#if defined(Q_OS_WIN)
+        + QStringLiteral("/ngPost/vpn/runtime");
+#elif defined(Q_OS_MACOS)
+        + QStringLiteral("/Library/Application Support/ngPost/vpn/runtime");
+#else
+        + QStringLiteral("/.config/ngPost/vpn/runtime");
+#endif
+    QFile witness(runtime + QStringLiteral("/management-witness"));
+    if (!QDir().mkpath(runtime) || !witness.open(QIODevice::WriteOnly)
+        || witness.write("left by a crashed run") < 0)
+        return RunResult{ -1, QString(), QStringLiteral("no VPN witness"), false, false };
+    witness.close();
+    const QStringList before = entriesUnder(root);
+    const RunResult r = run(
+        bin,
+        args + QStringList{ "--post_db", root + QStringLiteral("/queue.sqlite"), "-c", conf },
+        root,
+        {},
+        { { QStringLiteral("NGPOST_QUEUE_ENGINE"),
+            engine ? QStringLiteral("1") : QStringLiteral("0") } });
+    *unchanged = entriesUnder(root) == before;
+    return r;
+}
+} // namespace
+
+void TestCliParser::queue_commands_are_checked_before_anything_is_written_data()
+{
+    QTest::addColumn<QStringList>("args");
+    QTest::addColumn<bool>("engine");
+    QTest::addColumn<QString>("said");
+    QTest::newRow("two commands") << QStringList{ "--queue_list", "--queue_restore" } << true
+                                  << "Only one queue command at a time";
+    QTest::newRow("json elsewhere") << QStringList{ "--queue_restore", "--json" } << true
+                                    << "--queue_restore does not take --json";
+    QTest::newRow("an input") << QStringList{ "--queue_list", "-i", "post.bin" } << true
+                              << "--queue_list does not take -i";
+    QTest::newRow("a monitor") << QStringList{ "--queue_drop", "1", "--yes", "--monitor", "." }
+                               << true << "--queue_drop does not take --monitor";
+    QTest::newRow("an auto") << QStringList{ "--queue_restore", "--auto", "." } << true
+                             << "--queue_restore does not take --auto";
+    QTest::newRow("a resume") << QStringList{ "--queue-move", "1", "2", "--resume_all" } << true
+                              << "--queue_move does not take --resume_all";
+    QTest::newRow("a resumed post") << QStringList{ "--queue_list", "--resume_post", "5" } << true
+                                    << "--queue_list does not take --resume_post";
+    QTest::newRow("no --yes") << QStringList{ "--queue_drop", "1,2" } << true << "add --yes";
+    QTest::newRow("an empty id") << QStringList{ "--queue_drop", "1,,2", "--yes" } << true
+                                 << "takes post ids separated by commas, or all";
+    QTest::newRow("id 0") << QStringList{ "--queue_drop", "0", "--yes" } << true
+                          << "takes post ids separated by commas, or all";
+    QTest::newRow("no position") << QStringList{ "--queue_move", "12" } << true
+                                 << "takes a post id, then a position from 1";
+    QTest::newRow("position 0") << QStringList{ "--queue_move", "12", "0" } << true
+                                << "takes a post id, then a position from 1";
+    QTest::newRow("position past an int") << QStringList{ "--queue_move", "12", "2147483648" }
+                                          << true << "takes a post id, then a position from 1";
+    QTest::newRow("position first") << QStringList{ "3", "--queue_move", "12" } << true
+                                    << "takes a post id, then a position from 1";
+    QTest::newRow("position apart") << QStringList{ "--queue-move=12", "-q", "3" } << true
+                                    << "takes a post id, then a position from 1";
+    QTest::newRow("one value more") << QStringList{ "--queue_move", "12", "2", "3" } << true
+                                    << "takes a post id, then a position from 1";
+    QTest::newRow("a value taken for it")
+        << QStringList{ "-c", "--queue_move=1", "3", "--queue_move", "12" } << true
+        << "takes a post id, then a position from 1";
+    QTest::newRow("a stray argument") << QStringList{ "--queue_list", "stray" } << true
+                                      << "--queue_list takes no other argument: stray";
+    QTest::newRow("help with two") << QStringList{ "--help", "--queue_list", "--queue_restore" }
+                                   << true << "Only one queue command at a time";
+    QTest::newRow("help") << QStringList{ "--queue_list", "--help" } << true
+                          << "--queue_list does not take --help";
+    QTest::newRow("version") << QStringList{ "--version", "--queue_drop", "1", "--yes" } << true
+                             << "--queue_drop does not take --version";
+    QTest::newRow("twice") << QStringList{ "--queue_list", "--queue-list" } << true
+                           << "--queue_list is given more than once";
+    QTest::newRow("twice with values")
+        << QStringList{ "--queue_drop", "1", "--queue_drop", "2", "--yes" } << true
+        << "--queue_drop is given more than once";
+    QTest::newRow("drop, no engine") << QStringList{ "--queue_drop", "all", "--yes" } << false
+                                     << "--queue_drop needs the queue engine";
+    QTest::newRow("move, no engine") << QStringList{ "--queue_move", "1", "2" } << false
+                                     << "--queue_move needs the queue engine";
+    QTest::newRow("restore, no engine")
+        << QStringList{ "--queue_restore" } << false << "--queue_restore needs the queue engine";
+}
+
+void TestCliParser::queue_commands_are_checked_before_anything_is_written()
+{
+    QFETCH(QStringList, args);
+    QFETCH(bool, engine);
+    QFETCH(QString, said);
+    bool unchanged = false;
+    const RunResult r = runQueueCommand(_bin, args, engine, &unchanged);
+    QVERIFY2(!r.timedOut && !r.crashed, qPrintable(r.stderrText));
+    QCOMPARE(r.exitCode, 3); // ERR_WRONG_ARG
+    QVERIFY2(r.stderrText.contains(said), qPrintable(r.stderrText));
+    QVERIFY2(!r.stderrText.contains(QStringLiteral("is not available yet")),
+             qPrintable(r.stderrText));
+    QVERIFY2(!r.stderrText.contains(QStringLiteral("QCommandLineParser")),
+             qPrintable(r.stderrText));
+    // Nothing read that writes: no configuration read or adopted, no database.
+    QVERIFY(unchanged);
+}
+
+void TestCliParser::queue_commands_take_their_options_data()
+{
+    QTest::addColumn<QStringList>("args");
+    QTest::addColumn<bool>("engine");
+    QTest::addColumn<QString>("read");
+    QTest::newRow("list, no engine")
+        << QStringList{ "--queue_list", "--json", "--lang", "en", "-q", "-d" } << false
+        << "--queue_list";
+    QTest::newRow("restore") << QStringList{ "--queue-restore",
+                                             "--disp_progress",
+                                             "BAR",
+                                             "--fulldebug" }
+                             << true << "--queue_restore";
+    QTest::newRow("drop") << QStringList{ "--queue_drop", "3,1,3", "--yes", "--debug" } << true
+                          << "--queue_drop 3,1";
+    QTest::newRow("drop all") << QStringList{ "-q", "--queue-drop", "all", "--yes" } << true
+                              << "--queue_drop all";
+    QTest::newRow("move") << QStringList{ "--queue_move=12", "3", "-l", "fr" } << true
+                          << "--queue_move 12 3";
+    QTest::newRow("move, options first")
+        << QStringList{ "-q", "--queue-move", "12", "4" } << true << "--queue_move 12 4";
+    QTest::newRow("move, after a value like it")
+        << QStringList{ "-c", "--queue_move=1", "--queue_move", "12", "5" } << true
+        << "--queue_move 12 5";
+    QTest::newRow("move, after a long option's value")
+        << QStringList{ "--conf", "--queue_move=1", "--queue_move", "12", "6" } << true
+        << "--queue_move 12 6";
+    QTest::newRow("move, after grouped short options")
+        << QStringList{ "-qc", "--queue_move=1", "--queue_move", "12", "7" } << true
+        << "--queue_move 12 7";
+}
+
+void TestCliParser::queue_commands_take_their_options()
+{
+    QFETCH(QStringList, args);
+    QFETCH(bool, engine);
+    QFETCH(QString, read);
+    bool unchanged = false;
+    const RunResult r = runQueueCommand(_bin, args, engine, &unchanged);
+    QVERIFY2(!r.timedOut && !r.crashed, qPrintable(r.stderrText));
+    // Past the check, at what runs it (lots C8b to C8d): refused for now, as
+    // it was read, still before anything is.
+    QCOMPARE(r.exitCode, 3);
+    QVERIFY2(r.stderrText.contains(read + QStringLiteral(" is not available yet")),
+             qPrintable(r.stderrText));
+    QVERIFY2(!r.stderrText.contains(QStringLiteral("QCommandLineParser")),
+             qPrintable(r.stderrText));
+    QVERIFY(unchanged);
+}
+
+void TestCliParser::queue_commands_are_left_out_of_the_help_until_they_run()
+{
+    HomeSandbox sandbox;
+    const RunResult r = run(_bin, { "--help" }, sandbox.rootPath());
+    QVERIFY2(!r.timedOut && !r.crashed, qPrintable(r.stderrText));
+    const QString help = r.stdoutText + r.stderrText;
+    QVERIFY2(help.contains(QStringLiteral("--resume_all")), qPrintable(help));
+    for (const char *command : { "queue_list",
+                                 "queue-list",
+                                 "queue_restore",
+                                 "queue-restore",
+                                 "queue_drop",
+                                 "queue-drop",
+                                 "queue_move",
+                                 "queue-move" })
+        QVERIFY2(!help.contains(QStringLiteral("--") + QLatin1String(command)), command);
 }
 
 void TestCliParser::vpn_and_no_vpn_mutually_exclusive()

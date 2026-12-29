@@ -256,9 +256,24 @@ const QMap<NgPost::Opt, QString> NgPost::sOptionNames =
     {Opt::DRY_RUN,                 "dry_run"},
     {Opt::YES,                     "yes"},
     {Opt::JSON,                    "json"},
+    {Opt::QUEUE_LIST,              "queue_list"},
+    {Opt::QUEUE_DROP,              "queue_drop"},
+    {Opt::QUEUE_MOVE,              "queue_move"},
 };
 // clang-format on
 
+namespace
+{
+//! An option the help leaves out, until what it asks for runs (lot C8).
+QCommandLineOption hiddenOption(QCommandLineOption option)
+{
+    option.setFlags(QCommandLineOption::HiddenFromHelp);
+    return option;
+}
+} // namespace
+
+// Predates .clang-format, which would rewrap the whole list around any edit.
+// clang-format off
 const QList<QCommandLineOption> NgPost::sCmdOptions = {
     { sOptionNames[Opt::HELP],                tr("Help: display syntax")},
     {{"v", sOptionNames[Opt::VERSION]},       tr( "app version")},
@@ -289,6 +304,11 @@ const QList<QCommandLineOption> NgPost::sCmdOptions = {
     { QStringList{sOptionNames[Opt::DRY_RUN], "dry-run"}, tr("simulate a resume command without posting")},
     { QStringList{sOptionNames[Opt::YES]}, tr("assume yes for non-interactive destructive commands")},
     { QStringList{sOptionNames[Opt::JSON]}, tr("emit JSON output for script usage")},
+    // Queue commands (lot C8): shown in the help as each one comes to run.
+    hiddenOption({ QStringList{sOptionNames[Opt::QUEUE_LIST], "queue-list"}, tr("list the posts queued in this database, with their owner and state (--json: a machine readable document)")}),
+    hiddenOption({ QStringList{sOptionNames[Opt::QUEUE_RESTORE], "queue-restore"}, tr("take up the queues ended ngPost sessions left, post what can be posted, then report and exit")}),
+    hiddenOption({ QStringList{sOptionNames[Opt::QUEUE_DROP], "queue-drop"}, tr("remove posts from the queues ended sessions left: post ids separated by commas, or all; needs --yes"), QStringLiteral("ids|all")}),
+    hiddenOption({ QStringList{sOptionNames[Opt::QUEUE_MOVE], "queue-move"}, tr("move a post of a queue an ended session left to a position of its list: --queue_move <id> <position>"), QStringLiteral("id")}),
     { sOptionNames[Opt::POST_DB],            tr("structured SQLite history database path"), sOptionNames[Opt::POST_DB]},
 
 // automated posting (scanning and/or monitoring)
@@ -370,6 +390,7 @@ const QList<QCommandLineOption> NgPost::sCmdOptions = {
     { sOptionNames[Opt::VPN_CLEANUP_UNATTRIBUTED],
       tr("remove unowned ngPost VPN resources after rechecking them (requires --yes)")},
 };
+// clang-format on
 
 bool NgPost::_isVpnOverrideOption(QCommandLineOption const &option)
 {
@@ -550,8 +571,11 @@ void NgPost::_initVpnManager()
     _vpnManager    = new VpnManager(this);
     _vpnManager->setCliMode(!useHMI());
     // Best-effort sweep of any stale VPN state from a previous crashed run.
-    // No-op (and no prompt) if the VPN helper hasn't been installed yet.
-    _vpnManager->runStartupStaleCleanup();
+    // No-op (and no prompt) if the VPN helper hasn't been installed yet. The
+    // command line sweeps once its line is checked: a refused or read-only
+    // command (--help, a queue command) leaves it all as it was (lot C8a).
+    if (useHMI())
+        _vpnManager->runStartupStaleCleanup();
     // Phase 3 — auto-persist VPN preferences as they change so the user
     // doesn't have to click "Save Config" after every tweak.
     connect(_vpnManager, &VpnManager::configChanged,
@@ -3192,7 +3216,6 @@ bool NgPost::parseCommandLine(int argc, char *argv[])
         parser.addOptions(options);
     }
 
-
     // Process the actual command line arguments given by the user
     QStringList args = _commandLineArguments();
     if (!parser.parse(args))
@@ -3213,6 +3236,12 @@ bool NgPost::parseCommandLine(int argc, char *argv[])
 
     _prepareCliOutput(parser);
 
+    // Checked whole before anything else is done, --help included (lot C8a).
+    if (!_parseQueueCommand(parser, args, &_queueCommand))
+        return false;
+    if (_queueCommand.kind != QueueCommand::Kind::None)
+        return _runQueueCommand();
+
     // Inspection commands must stay read-only. In particular, a renamed
     // AppImage invoked only for --help/--version must not adopt configuration
     // files as a side effect. Honor an explicit language for their output,
@@ -3226,6 +3255,8 @@ bool NgPost::parseCommandLine(int argc, char *argv[])
         return false;
     }
 
+    if (_vpnManager)
+        _vpnManager->runStartupStaleCleanup();
     if (!_loadCliConfig(parser))
         return false;
 
@@ -3315,7 +3346,6 @@ bool NgPost::parseCommandLine(int argc, char *argv[])
     bool startEventLoopFromHistory = false;
     if (_handleHistoryCommand(parser, &startEventLoopFromHistory))
         return startEventLoopFromHistory;
-
 
     QList<QFileInfo> filesToUpload;
     QStringList rawInputPaths;
@@ -4389,7 +4419,14 @@ QString NgPost::_queueRestoreLine() const
 
 bool NgPost::isKnownSetting(QString const &key)
 {
-    static QSet<QString> const names(sOptionNames.cbegin(), sOptionNames.cend());
+    // The queue commands are the command line's only (lot C8): a line of the
+    // file under one of their names is the user's, kept as any other.
+    static QSet<QString> const names = [] {
+        QSet<QString> all(sOptionNames.cbegin(), sOptionNames.cend());
+        for (const Opt command : { Opt::QUEUE_LIST, Opt::QUEUE_DROP, Opt::QUEUE_MOVE })
+            all.remove(sOptionNames[command]);
+        return all;
+    }();
     return names.contains(key);
 }
 
@@ -5991,6 +6028,8 @@ void NgPost::_syntax(char *appName)
     for (const QCommandLineOption & opt : sCmdOptions)
     {
         if (!VpnManager::vpnPlatformSupported() && _isVpnOverrideOption(opt))
+            continue;
+        if (opt.flags().testFlag(QCommandLineOption::HiddenFromHelp))
             continue;
         if (opt.valueName() == sOptionNames[Opt::SERVER])
             _cout << "\n// " << tr("you can provide servers in one string using -S and/or split the parameters for ONE SINGLE server (this will overwrite the configuration file)") << "\n";

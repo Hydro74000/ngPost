@@ -3264,6 +3264,54 @@ Either use --par2_pct or set PAR2_PCT or PAR2_ARGS in the config file.</source>
         <translation>emit JSON output for script usage</translation>
     </message>
     <message>
+        <source>list the posts queued in this database, with their owner and state (--json: a machine readable document)</source>
+        <translation>list the posts queued in this database, with their owner and state (--json: a machine readable document)</translation>
+    </message>
+    <message>
+        <source>take up the queues ended ngPost sessions left, post what can be posted, then report and exit</source>
+        <translation>take up the queues ended ngPost sessions left, post what can be posted, then report and exit</translation>
+    </message>
+    <message>
+        <source>remove posts from the queues ended sessions left: post ids separated by commas, or all; needs --yes</source>
+        <translation>remove posts from the queues ended sessions left: post ids separated by commas, or all; needs --yes</translation>
+    </message>
+    <message>
+        <source>move a post of a queue an ended session left to a position of its list: --queue_move &lt;id&gt; &lt;position&gt;</source>
+        <translation>move a post of a queue an ended session left to a position of its list: --queue_move &lt;id&gt; &lt;position&gt;</translation>
+    </message>
+    <message>
+        <source>Only one queue command at a time: %1.</source>
+        <translation>Only one queue command at a time: %1.</translation>
+    </message>
+    <message>
+        <source>%1 does not take %2.</source>
+        <translation>%1 does not take %2.</translation>
+    </message>
+    <message>
+        <source>%1 is given more than once.</source>
+        <translation>%1 is given more than once.</translation>
+    </message>
+    <message>
+        <source>%1 takes a post id, then a position from 1: %1 12 3.</source>
+        <translation>%1 takes a post id, then a position from 1: %1 12 3.</translation>
+    </message>
+    <message>
+        <source>%1 takes no other argument: %2.</source>
+        <translation>%1 takes no other argument: %2.</translation>
+    </message>
+    <message>
+        <source>%1 takes post ids separated by commas, or all: %2.</source>
+        <translation>%1 takes post ids separated by commas, or all: %2.</translation>
+    </message>
+    <message>
+        <source>%1 removes posts from their queue: add --yes to confirm.</source>
+        <translation>%1 removes posts from their queue: add --yes to confirm.</translation>
+    </message>
+    <message>
+        <source>%1 needs the queue engine (NGPOST_QUEUE_ENGINE=1).</source>
+        <translation>%1 needs the queue engine (NGPOST_QUEUE_ENGINE=1).</translation>
+    </message>
+    <message>
         <location line="+1"/>
         <source>structured SQLite history database path</source>
         <translation>structured SQLite history database path</translation>

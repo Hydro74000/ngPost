@@ -64,7 +64,7 @@
 6	src/NgPost.cpp	NgPost::_historyDbPath() const
 5	src/NgPost.cpp	NgPost::_historyGroups( const PostHistoryStore :: PostDetails & details) const
 10	src/NgPost.cpp	NgPost::_historyNzbPath( const PostHistoryStore :: PostDetails & details) const
-60	src/NgPost.cpp	NgPost::_initVpnManager()
+63	src/NgPost.cpp	NgPost::_initVpnManager()
 17	src/NgPost.cpp	NgPost::_isHistoryCommand( QCommandLineParser & parser) const
 13	src/NgPost.cpp	NgPost::_isVpnOverrideOption( QCommandLineOption const & option)
 45	src/NgPost.cpp	NgPost::_loadCliConfig( const QCommandLineParser & parser)
@@ -141,7 +141,7 @@
 51	src/NgPost.cpp	NgPost::_startNextPostingJob()
 46	src/NgPost.cpp	NgPost::_startShutdown()
 14	src/NgPost.cpp	NgPost::_stopMonitoring()
-48	src/NgPost.cpp	NgPost::_syntax( char * appName)
+50	src/NgPost.cpp	NgPost::_syntax( char * appName)
 19	src/NgPost.cpp	NgPost::_validateConfigPar2Args( bool par2Requested)
 27	src/NgPost.cpp	NgPost::_warnIfConfigWasAdoptedFrom( const QString & confPath)
 35	src/NgPost.cpp	NgPost::_writeConfigArchive( QTextStream & stream)
@@ -172,7 +172,7 @@
 21	src/NgPost.cpp	NgPost::hasMonitoringPostingJobs() const
 5	src/NgPost.cpp	NgPost::ignoreMonitorPath( const QString & absolutePath)
 6	src/NgPost.cpp	NgPost::implicitAutoPass() const
-5	src/NgPost.cpp	NgPost::isKnownSetting( QString const & key)
+12	src/NgPost.cpp	NgPost::isKnownSetting( QString const & key)
 7	src/NgPost.cpp	NgPost::isPaused() const
 6	src/NgPost.cpp	NgPost::isProxyWithoutKey( const QString & line)
 13	src/NgPost.cpp	NgPost::isSecretSetting( QString const & key)
@@ -199,7 +199,7 @@
 13	src/NgPost.cpp	NgPost::onShutdownProcFinished( int exitCode , QProcess :: ExitStatus exitStatus)
 6	src/NgPost.cpp	NgPost::onShutdownProcReadyReadStandardError()
 6	src/NgPost.cpp	NgPost::onShutdownProcReadyReadStandardOutput()
-148	src/NgPost.cpp	NgPost::parseCommandLine( int argc , char * argv [ ])
+154	src/NgPost.cpp	NgPost::parseCommandLine( int argc , char * argv [ ])
 127	src/NgPost.cpp	NgPost::parseDefaultConfig()
 13	src/NgPost.cpp	NgPost::pause()
 14	src/NgPost.cpp	NgPost::postInfoTemplatePath() const
@@ -229,6 +229,7 @@
 61	src/NgPost.cpp	NgPost::~NgPost()
 4	src/NgPost.cpp	autoPassFromName( QString const & name)
 9	src/NgPost.cpp	autoPassNames()
+5	src/NgPost.cpp	hiddenOption( QCommandLineOption option)
 6	src/NgPost.cpp	isUiTheme( const QString & value)
 17	src/NgPost.cpp	removeTopLevelLine( QString & text , QString const & key)
 47	src/NgPost.cpp	setTopLevelValue( QString & text , QString const & key , QString const & value , QString const & insertedHeader)
@@ -423,6 +424,16 @@
 5	src/NgPostQueue.cpp	readAll( const QString & path)
 18	src/NgPostQueue.cpp	storageFreeBytes( const QString & root , double ramRatio)
 7	src/NgPostQueue.cpp	storageKey( const QString & root)
+12	src/NgPostQueueCli.cpp	NgPost::QueueCommand::describe() const
+12	src/NgPostQueueCli.cpp	NgPost::_isOneOf( const QString & name , const QList<Opt> & allowed)
+39	src/NgPostQueueCli.cpp	NgPost::_parseQueueCommand( const QCommandLineParser & parser , const QStringList & args , QueueCommand * command)
+25	src/NgPostQueueCli.cpp	NgPost::_queueOptionsRefusal( const QCommandLineParser & parser , const QueueCommand & command , Opt commandOpt)
+17	src/NgPostQueueCli.cpp	NgPost::_readQueueMove( const QCommandLineParser & parser , const QStringList & args , QueueCommand * command)
+25	src/NgPostQueueCli.cpp	NgPost::_readQueueValues( const QCommandLineParser & parser , const QStringList & args , QueueCommand * command)
+7	src/NgPostQueueCli.cpp	NgPost::_runQueueCommand()
+38	src/NgPostQueueCli.cpp	positionAfterMove( const QStringList & args , const QList<QCommandLineOption> & options , const QString & moveName)
+10	src/NgPostQueueCli.cpp	positive( const QString & text)
+4	src/NgPostQueueCli.cpp	written( const QString & name)
 30	src/NntpCheckCon.cpp	NntpCheckCon::NntpCheckCon( NzbCheck * nzbCheck , int id , const NntpServerParams & srvParams)
 48	src/NntpCheckCon.cpp	NntpCheckCon::_checkNextArticle()
 13	src/NntpCheckCon.cpp	NntpCheckCon::_closeConnection()

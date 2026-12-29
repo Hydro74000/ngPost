@@ -48,7 +48,7 @@
 # engine skip instead: tst_Par2Settings reports 15 rather than 17 on Linux. Fetch
 # the tools before reading a local failure as a lost test.
 
-tst_CliParser                 70  Linux
+tst_CliParser                106  Linux
 tst_FoldersMonitor            10  Linux
 tst_GoldenNzb                  4  Linux
 tst_MainWindow               303  Linux
@@ -72,7 +72,7 @@ tst_SourceMoves               24  Linux
 tst_PathKey                   11  Linux
 tst_AtomicPublish             11  Linux
 tst_ExternalToolProcess       18  Linux
-tst_NgPostQueue               98  Linux
+tst_NgPostQueue               99  Linux
 tst_RandomToken                3  Linux
 tst_SecretMasker              25  Linux
 tst_UpdateChecker             46  Linux
@@ -96,7 +96,7 @@ tst_Yenc                      30  Linux
 # Since 2026-12-20 macOS proves the stop of a tool by its session: the tool
 # supervision tests run there as on Linux (tst_ExternalToolProcess skips the
 # three hooks of the Linux supervisor and adds two of its own).
-tst_CliParser                 65  Darwin
+tst_CliParser                101  Darwin
 tst_FoldersMonitor            10  Darwin
 tst_GoldenNzb                  4  Darwin
 tst_MainWindow               302  Darwin
@@ -120,7 +120,7 @@ tst_SourceMoves               24  Darwin
 tst_PathKey                   11  Darwin
 tst_AtomicPublish             11  Darwin
 tst_ExternalToolProcess       17  Darwin
-tst_NgPostQueue               98  Darwin
+tst_NgPostQueue               99  Darwin
 tst_RandomToken                3  Darwin
 tst_SecretMasker              25  Darwin
 tst_UpdateChecker             46  Darwin
@@ -142,7 +142,7 @@ tst_Yenc                      30  Darwin
 # and the one built on a symbolic link; tst_SourceMoves, tst_PathKey and
 # tst_QueueStoreSqlite, their symbolic link cases; tst_AtomicPublish, its hard
 # link fallback (MoveFileExW never replaces) and its symbolic link case.
-tst_CliParser                 67  Windows
+tst_CliParser                103  Windows
 tst_FoldersMonitor            10  Windows
 tst_GoldenNzb                  4  Windows
 tst_MainWindow               290  Windows
@@ -166,7 +166,7 @@ tst_SourceMoves               23  Windows
 tst_PathKey                    7  Windows
 tst_AtomicPublish              8  Windows
 tst_ExternalToolProcess       17  Windows
-tst_NgPostQueue               90  Windows
+tst_NgPostQueue               91  Windows
 tst_RandomToken                3  Windows
 tst_SecretMasker              25  Windows
 tst_UpdateChecker             46  Windows

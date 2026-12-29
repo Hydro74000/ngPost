@@ -3279,6 +3279,54 @@ Gebruik --par2_pct of stel PAR2_PCT of PAR2_ARGS in het configuratiebestand in.<
         <translation>JSON-uitvoer produceren voor gebruik in scripts</translation>
     </message>
     <message>
+        <source>list the posts queued in this database, with their owner and state (--json: a machine readable document)</source>
+        <translation>de posts in de wachtrij van deze database tonen, met hun eigenaar en status (--json: een machineleesbaar document)</translation>
+    </message>
+    <message>
+        <source>take up the queues ended ngPost sessions left, post what can be posted, then report and exit</source>
+        <translation>de wachtrijen van beëindigde ngPost-sessies overnemen, posten wat gepost kan worden, dan rapporteren en afsluiten</translation>
+    </message>
+    <message>
+        <source>remove posts from the queues ended sessions left: post ids separated by commas, or all; needs --yes</source>
+        <translation>posts verwijderen uit de wachtrijen van beëindigde sessies: post-id's gescheiden door komma's, of all; vereist --yes</translation>
+    </message>
+    <message>
+        <source>move a post of a queue an ended session left to a position of its list: --queue_move &lt;id&gt; &lt;position&gt;</source>
+        <translation>een post uit de wachtrij van een beëindigde sessie naar een positie in zijn lijst verplaatsen: --queue_move &lt;id&gt; &lt;position&gt;</translation>
+    </message>
+    <message>
+        <source>Only one queue command at a time: %1.</source>
+        <translation>Slechts één wachtrijopdracht tegelijk: %1.</translation>
+    </message>
+    <message>
+        <source>%1 does not take %2.</source>
+        <translation>%1 accepteert %2 niet.</translation>
+    </message>
+    <message>
+        <source>%1 is given more than once.</source>
+        <translation>%1 is meer dan eens opgegeven.</translation>
+    </message>
+    <message>
+        <source>%1 takes a post id, then a position from 1: %1 12 3.</source>
+        <translation>%1 verwacht een post-id en daarna een positie vanaf 1: %1 12 3.</translation>
+    </message>
+    <message>
+        <source>%1 takes no other argument: %2.</source>
+        <translation>%1 accepteert geen ander argument: %2.</translation>
+    </message>
+    <message>
+        <source>%1 takes post ids separated by commas, or all: %2.</source>
+        <translation>%1 verwacht post-id's gescheiden door komma's, of all: %2.</translation>
+    </message>
+    <message>
+        <source>%1 removes posts from their queue: add --yes to confirm.</source>
+        <translation>%1 verwijdert posts uit hun wachtrij: voeg --yes toe om te bevestigen.</translation>
+    </message>
+    <message>
+        <source>%1 needs the queue engine (NGPOST_QUEUE_ENGINE=1).</source>
+        <translation>%1 vereist de wachtrij-engine (NGPOST_QUEUE_ENGINE=1).</translation>
+    </message>
+    <message>
         <location line="+1"/>
         <source>structured SQLite history database path</source>
         <translation>pad van de gestructureerde SQLite-geschiedenisdatabase</translation>

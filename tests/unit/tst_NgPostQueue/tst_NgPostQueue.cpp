@@ -2732,6 +2732,27 @@ private slots:
         QCOMPARE(env.settledArticles(), (bytes + 16383) / 16384); // the first post's only
     }
 
+    //! A line of the file under the name of a queue command is no setting:
+    //! a save keeps it, as any line ngPost does not use. QUEUE_RESTORE is
+    //! both, and stays a setting (lot C8a, review 204.1).
+    void aQueueCommandNameIsNoSetting()
+    {
+        Env env;
+        QString error;
+        QVERIFY2(env.start(&error,
+                           {},
+                           QStringLiteral("QUEUE_LIST = mine\nQUEUE_DROP = 1\nQUEUE_MOVE = 2 3\n"
+                                          "QUEUE_RESTORE = auto\n")),
+                 qPrintable(error));
+        env.ngPost->saveConfig(true);
+        const QByteArray saved =
+            contentsOf(PathHelper::configFilePath()).replace("\r\n", "\n").toLower();
+        QVERIFY2(saved.contains("\nqueue_list = mine\n"), saved.constData());
+        QVERIFY2(saved.contains("\nqueue_drop = 1\n"), saved.constData());
+        QVERIFY2(saved.contains("\nqueue_move = 2 3\n"), saved.constData());
+        QCOMPARE(saved.count("\nqueue_restore = auto\n"), 1);
+    }
+
     //! QUEUE_PREPARED_MAX and QUEUE_TMP_MARGIN as read, kept by a save. Not
     //! set, 2 posts are prepared ahead and 1 GiB is kept free; PREPARE_PACKING
     //! off, none is prepared ahead (lot C6.8, arbitrage 43); a value that

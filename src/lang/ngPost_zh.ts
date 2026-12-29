@@ -2996,6 +2996,54 @@ Setting: Button &apos;VPN...&apos; -&gt; &apos;Profiles&apos; &amp; &apos;Route 
         <translation>输出 JSON 以便脚本使用</translation>
     </message>
     <message>
+        <source>list the posts queued in this database, with their owner and state (--json: a machine readable document)</source>
+        <translation>列出此数据库中排队的帖子及其所有者和状态（--json：机器可读的文档）</translation>
+    </message>
+    <message>
+        <source>take up the queues ended ngPost sessions left, post what can be posted, then report and exit</source>
+        <translation>接管已结束的 ngPost 会话留下的队列，发布可以发布的内容，然后报告并退出</translation>
+    </message>
+    <message>
+        <source>remove posts from the queues ended sessions left: post ids separated by commas, or all; needs --yes</source>
+        <translation>从已结束会话留下的队列中移除帖子：以逗号分隔的帖子 ID，或 all；需要 --yes</translation>
+    </message>
+    <message>
+        <source>move a post of a queue an ended session left to a position of its list: --queue_move &lt;id&gt; &lt;position&gt;</source>
+        <translation>将已结束会话留下的队列中的某个帖子移动到其列表中的某个位置：--queue_move &lt;id&gt; &lt;position&gt;</translation>
+    </message>
+    <message>
+        <source>Only one queue command at a time: %1.</source>
+        <translation>一次只能使用一个队列命令：%1。</translation>
+    </message>
+    <message>
+        <source>%1 does not take %2.</source>
+        <translation>%1 不接受 %2。</translation>
+    </message>
+    <message>
+        <source>%1 is given more than once.</source>
+        <translation>%1 被指定了多次。</translation>
+    </message>
+    <message>
+        <source>%1 takes a post id, then a position from 1: %1 12 3.</source>
+        <translation>%1 需要一个帖子 ID，然后是一个从 1 开始的位置：%1 12 3。</translation>
+    </message>
+    <message>
+        <source>%1 takes no other argument: %2.</source>
+        <translation>%1 不接受其他参数：%2。</translation>
+    </message>
+    <message>
+        <source>%1 takes post ids separated by commas, or all: %2.</source>
+        <translation>%1 需要以逗号分隔的帖子 ID，或 all：%2。</translation>
+    </message>
+    <message>
+        <source>%1 removes posts from their queue: add --yes to confirm.</source>
+        <translation>%1 会将帖子从其队列中移除：请添加 --yes 以确认。</translation>
+    </message>
+    <message>
+        <source>%1 needs the queue engine (NGPOST_QUEUE_ENGINE=1).</source>
+        <translation>%1 需要队列引擎（NGPOST_QUEUE_ENGINE=1）。</translation>
+    </message>
+    <message>
         <location line="+1"/>
         <source>structured SQLite history database path</source>
         <translation>结构化 SQLite 历史数据库的路径</translation>

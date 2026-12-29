@@ -2961,6 +2961,54 @@ Einstellung: Button &apos;VPN...&apos; -&gt; &apos;Profiles&apos; &amp; &apos;Ro
         <translation>JSON-Ausgabe für Skripte erzeugen</translation>
     </message>
     <message>
+        <source>list the posts queued in this database, with their owner and state (--json: a machine readable document)</source>
+        <translation>die in dieser Datenbank eingereihten Posts mit Besitzer und Zustand auflisten (--json: ein maschinenlesbares Dokument)</translation>
+    </message>
+    <message>
+        <source>take up the queues ended ngPost sessions left, post what can be posted, then report and exit</source>
+        <translation>die Warteschlangen beendeter ngPost-Sitzungen übernehmen, posten, was gepostet werden kann, dann Bilanz ziehen und beenden</translation>
+    </message>
+    <message>
+        <source>remove posts from the queues ended sessions left: post ids separated by commas, or all; needs --yes</source>
+        <translation>Posts aus den Warteschlangen beendeter Sitzungen entfernen: Post-IDs durch Kommas getrennt, oder all; erfordert --yes</translation>
+    </message>
+    <message>
+        <source>move a post of a queue an ended session left to a position of its list: --queue_move &lt;id&gt; &lt;position&gt;</source>
+        <translation>einen Post aus der Warteschlange einer beendeten Sitzung an eine Position seiner Liste verschieben: --queue_move &lt;id&gt; &lt;position&gt;</translation>
+    </message>
+    <message>
+        <source>Only one queue command at a time: %1.</source>
+        <translation>Nur ein Warteschlangenbefehl auf einmal: %1.</translation>
+    </message>
+    <message>
+        <source>%1 does not take %2.</source>
+        <translation>%1 akzeptiert %2 nicht.</translation>
+    </message>
+    <message>
+        <source>%1 is given more than once.</source>
+        <translation>%1 wurde mehr als einmal angegeben.</translation>
+    </message>
+    <message>
+        <source>%1 takes a post id, then a position from 1: %1 12 3.</source>
+        <translation>%1 erwartet eine Post-ID, dann eine Position ab 1: %1 12 3.</translation>
+    </message>
+    <message>
+        <source>%1 takes no other argument: %2.</source>
+        <translation>%1 erwartet kein weiteres Argument: %2.</translation>
+    </message>
+    <message>
+        <source>%1 takes post ids separated by commas, or all: %2.</source>
+        <translation>%1 erwartet durch Kommas getrennte Post-IDs oder all: %2.</translation>
+    </message>
+    <message>
+        <source>%1 removes posts from their queue: add --yes to confirm.</source>
+        <translation>%1 entfernt Posts aus ihrer Warteschlange: fügen Sie --yes zur Bestätigung hinzu.</translation>
+    </message>
+    <message>
+        <source>%1 needs the queue engine (NGPOST_QUEUE_ENGINE=1).</source>
+        <translation>%1 benötigt die Warteschlangen-Engine (NGPOST_QUEUE_ENGINE=1).</translation>
+    </message>
+    <message>
         <location line="+1"/>
         <source>structured SQLite history database path</source>
         <translation>Pfad der strukturierten SQLite-Verlaufsdatenbank</translation>
