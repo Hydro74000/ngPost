@@ -2977,6 +2977,50 @@ Pour obtenir la liste des options disponibles : %2 --help
         <translation>Aucun post en file.</translation>
     </message>
     <message>
+        <source>a newer ngPost left it</source>
+        <translation>un ngPost plus récent l'a laissée</translation>
+    </message>
+    <message>
+        <source>%1: post %2 is in no queue.</source>
+        <translation>%1 : le post %2 n'est dans aucune file.</translation>
+    </message>
+    <message>
+        <source>%1: the list of post %2 ends at position %3.</source>
+        <translation>%1 : la liste du post %2 s'arrête à la position %3.</translation>
+    </message>
+    <message>
+        <source>%1: post %2 is left as it is: %3.</source>
+        <translation>%1 : le post %2 est laissé tel quel : %3.</translation>
+    </message>
+    <message>
+        <source>Post %1 is already at position %2.</source>
+        <translation>Le post %1 est déjà à la position %2.</translation>
+    </message>
+    <message>
+        <source>Post %1 goes to position %2.</source>
+        <translation>Le post %1 passe à la position %2.</translation>
+    </message>
+    <message>
+        <source>Removed from the queue: %1</source>
+        <translation>Retirés de la file : %1</translation>
+    </message>
+    <message>
+        <source>Can be resumed from the history: %1</source>
+        <translation>Peuvent être repris depuis l'historique : %1</translation>
+    </message>
+    <message>
+        <source>Posted, their NZB may be missing: %1</source>
+        <translation>Postés, leur NZB peut manquer : %1</translation>
+    </message>
+    <message>
+        <source>Files left to put back or clean at the next start of ngPost: %1</source>
+        <translation>Fichiers à remettre en place ou à nettoyer au prochain démarrage de ngPost : %1</translation>
+    </message>
+    <message>
+        <source>Queue %1 is left as it is: %2</source>
+        <translation>La file %1 est laissée telle quelle : %2</translation>
+    </message>
+    <message>
         <source>Queue %1, set aside: %2</source>
         <translation>File %1, mise de côté : %2</translation>
     </message>

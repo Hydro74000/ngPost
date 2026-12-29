@@ -17,6 +17,7 @@
 #ifndef HISTORY_ORPHANCLAIMS_H
 #define HISTORY_ORPHANCLAIMS_H
 
+#include "queue/QueueEdits.h"
 #include "queue/QueueTypes.h"
 
 #include <QString>
@@ -52,6 +53,12 @@ Result claim(PostHistoryStore &store,
              const QString &lockSpace,
              const QString &toQueueId,
              queue::Domain sessionDomain);
+
+//! Does @p edit in the history at @p database, a file as readAllQueues() names
+//! it, on the queues of owners proven gone alone (lot C8c): whole, or nothing.
+//! The queues it changes are this call's while it runs, then left behind again.
+//! No history is created nor migrated, no file touched, nothing posted.
+queue::QueueEditReport edit(const QString &database, const queue::QueueEdit &edit);
 
 } // namespace orphanclaims
 

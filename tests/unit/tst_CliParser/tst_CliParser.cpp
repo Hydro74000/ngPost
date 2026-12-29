@@ -28,6 +28,7 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QLockFile>
 #include <QLibraryInfo>
 #include <QProcess>
 #include <QProcessEnvironment>
@@ -235,6 +236,9 @@ private slots:
     void queue_list_tells_what_was_left();
     void queue_list_without_a_queue_data();
     void queue_list_without_a_queue();
+    //! --queue_move and --queue_drop change the queue a run left, or say why
+    //! not and change nothing; a queue held is never touched (lot C8c).
+    void queue_edits_change_what_was_left();
     //! The help shows a queue command only once it runs.
     void queue_commands_are_left_out_of_the_help_until_they_run();
 
@@ -2178,44 +2182,46 @@ void TestCliParser::queue_commands_take_their_options_data()
 {
     QTest::addColumn<QStringList>("args");
     QTest::addColumn<bool>("engine");
-    QTest::addColumn<QString>("read");
+    QTest::addColumn<QString>("said");
+    QTest::addColumn<int>("expectedExit");
+    const QString later = QStringLiteral(" is not available yet");
+    const QString unknown = QStringLiteral(": post %1 is in no queue");
     QTest::newRow("restore") << QStringList{ "--queue-restore",
                                              "--disp_progress",
                                              "BAR",
                                              "--fulldebug" }
-                             << true << "--queue_restore";
+                             << true << "--queue_restore" + later << 3;
     QTest::newRow("drop") << QStringList{ "--queue_drop", "3,1,3", "--yes", "--debug" } << true
-                          << "--queue_drop 3,1";
-    QTest::newRow("drop all") << QStringList{ "-q", "--queue-drop", "all", "--yes" } << true
-                              << "--queue_drop all";
+                          << "--queue_drop 3,1" + unknown.arg(3) << 3;
+    QTest::newRow("drop all") << QStringList{ "-q", "--queue-drop", "all", "--yes" } << true << ""
+                              << 0;
     QTest::newRow("move") << QStringList{ "--queue_move=12", "3", "-l", "fr" } << true
-                          << "--queue_move 12 3";
-    QTest::newRow("move, options first")
-        << QStringList{ "-q", "--queue-move", "12", "4" } << true << "--queue_move 12 4";
+                          << "--queue_move 12 3 : le post 12 n'est dans aucune file" << 3;
+    QTest::newRow("move, options first") << QStringList{ "-q", "--queue-move", "12", "4" } << true
+                                         << "--queue_move 12 4" + unknown.arg(12) << 3;
     QTest::newRow("move, after a value like it")
         << QStringList{ "-c", "--queue_move=1", "--queue_move", "12", "5" } << true
-        << "--queue_move 12 5";
+        << "--queue_move 12 5" + unknown.arg(12) << 3;
     QTest::newRow("move, after a long option's value")
         << QStringList{ "--conf", "--queue_move=1", "--queue_move", "12", "6" } << true
-        << "--queue_move 12 6";
+        << "--queue_move 12 6" + unknown.arg(12) << 3;
     QTest::newRow("move, after grouped short options")
         << QStringList{ "-qc", "--queue_move=1", "--queue_move", "12", "7" } << true
-        << "--queue_move 12 7";
+        << "--queue_move 12 7" + unknown.arg(12) << 3;
 }
 
 void TestCliParser::queue_commands_take_their_options()
 {
     QFETCH(QStringList, args);
     QFETCH(bool, engine);
-    QFETCH(QString, read);
+    QFETCH(QString, said);
+    QFETCH(int, expectedExit);
     bool unchanged = false;
     const RunResult r = runQueueCommand(_bin, args, engine, &unchanged);
     QVERIFY2(!r.timedOut && !r.crashed, qPrintable(r.stderrText));
-    // Past the check, at what runs it (lots C8c and C8d): refused for now, as
-    // it was read, still before anything is.
-    QCOMPARE(r.exitCode, 3);
-    QVERIFY2(r.stderrText.contains(read + QStringLiteral(" is not available yet")),
-             qPrintable(r.stderrText));
+    // Past the check, as it was read: no history there, and none made.
+    QCOMPARE(r.exitCode, expectedExit);
+    QVERIFY2(r.stderrText.contains(said), qPrintable(r.stderrText));
     QVERIFY2(!r.stderrText.contains(QStringLiteral("QCommandLineParser")),
              qPrintable(r.stderrText));
     QVERIFY(unchanged);
@@ -2347,6 +2353,94 @@ void TestCliParser::queue_list_without_a_queue()
     QCOMPARE(entriesUnder(root), before);
 }
 
+void TestCliParser::queue_edits_change_what_was_left()
+{
+    HomeSandbox sandbox;
+    const QString root = sandbox.rootPath();
+    const QString conf = root + QStringLiteral("/left.conf");
+    const QString db = root + QStringLiteral("/left.sqlite");
+    QFile config(conf);
+    QVERIFY(config.open(QIODevice::WriteOnly));
+    config.write("LANG = en\nPOST_DB = " + db.toUtf8()
+                 + "\n[server]\nhost = news.example.invalid\nport = 119\n"
+                   "enabled = true\nuser = demo\npass = demo\nuseVpn = true\nconnection = 1\n");
+    config.close();
+    const auto ngPost = [&](const QStringList &args) {
+        return run(_bin,
+                   args + QStringList{ "-c", conf },
+                   root,
+                   {},
+                   { { QStringLiteral("NGPOST_QUEUE_ENGINE"), QStringLiteral("1") } });
+    };
+    for (const char *name : { "one", "two", "three" }) {
+        QFile input(root + QLatin1Char('/') + QLatin1String(name) + QStringLiteral(".bin"));
+        QVERIFY(input.open(QIODevice::WriteOnly) && input.write("payload") == 7);
+        input.close();
+        QVERIFY(!ngPost({ "-i", input.fileName() }).crashed);
+    }
+    // Three runs, three queues; the first two made one.
+    const auto sql = [&db](const QString &statement) {
+        QString value;
+        {
+            QSqlDatabase history = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), db);
+            history.setDatabaseName(db);
+            QSqlQuery q(history.open() ? history : QSqlDatabase());
+            if (q.exec(statement) && q.next())
+                value = q.value(0).toString();
+        }
+        QSqlDatabase::removeDatabase(db);
+        return value;
+    };
+    sql("UPDATE post_queue SET position=1, queue_id=(SELECT queue_id FROM post_queue WHERE "
+        "post_id=1) WHERE post_id=2");
+    const auto state = [&sql] {
+        return sql("SELECT group_concat(post_id || '@' || position) FROM (SELECT * FROM post_queue "
+                   "ORDER BY post_id)");
+    };
+    QCOMPARE(state(), QStringLiteral("1@0,2@1,3@0"));
+
+    RunResult r = ngPost({ "--queue_move", "2", "3" });
+    QCOMPARE(r.exitCode, 3);
+    QVERIFY2(r.stderrText.contains("--queue_move 2 3: the list of post 2 ends at position 2"),
+             qPrintable(r.stderrText));
+    r = ngPost({ "--queue_drop", "1,9", "--yes" });
+    QCOMPARE(r.exitCode, 3);
+    r = ngPost({ "--queue_move", "2", "2" });
+    QCOMPARE(r.exitCode, 0);
+    QVERIFY2(r.stdoutText.contains("Post 2 is already at position 2."), qPrintable(r.stdoutText));
+    QCOMPARE(state(), QStringLiteral("1@0,2@1,3@0"));
+    r = ngPost({ "--queue_move", "2", "1" });
+    QVERIFY2(r.exitCode == 0 && r.stdoutText.contains("Post 2 goes to position 1."),
+             qPrintable(r.stdoutText + r.stderrText));
+    QCOMPARE(state(), QStringLiteral("1@1,2@0,3@0"));
+
+    // Held by an ngPost that runs, this very process: never touched, and said.
+    sql("UPDATE posts SET owner_id='01234567-89ab-cdef-0123-456789abcdef' WHERE id=3");
+    QLockFile held(db + QStringLiteral(".owner-01234567-89ab-cdef-0123-456789abcdef.lock"));
+    held.setStaleLockTime(0);
+    QVERIFY(held.tryLock());
+    r = ngPost({ "--queue_drop", "1,3", "--yes" });
+    QCOMPARE(r.exitCode, 18);
+    QVERIFY2(r.stderrText.contains("post 3 is left as it is: its ngPost is running"),
+             qPrintable(r.stderrText));
+    QCOMPARE(state(), QStringLiteral("1@1,2@0,3@0"));
+    r = ngPost({ "--queue_drop", "2", "--yes", "-q" });
+    QCOMPARE(r.exitCode, 0);
+    QCOMPARE(r.stdoutText, QString());
+    QCOMPARE(state(), QStringLiteral("1@0,3@0"));
+    r = ngPost({ "--queue_drop", "all", "--yes" });
+    QCOMPARE(r.exitCode, 0);
+    QVERIFY2(r.stdoutText.contains("Removed from the queue: 1\n")
+                 || r.stdoutText.contains("Removed from the queue: 1\r\n"),
+             qPrintable(r.stdoutText));
+    QVERIFY2(r.stdoutText.contains("is left as it is: its ngPost is running"),
+             qPrintable(r.stdoutText));
+    QCOMPARE(state(), QStringLiteral("3@0"));
+    QCOMPARE(sql("SELECT group_concat(status) FROM posts WHERE id<3"),
+             QStringLiteral("cancelled,cancelled"));
+    QVERIFY(QFileInfo::exists(root + QStringLiteral("/one.bin")));
+}
+
 void TestCliParser::queue_commands_are_left_out_of_the_help_until_they_run()
 {
     HomeSandbox sandbox;
@@ -2355,12 +2449,9 @@ void TestCliParser::queue_commands_are_left_out_of_the_help_until_they_run()
     const QString help = r.stdoutText + r.stderrText;
     QVERIFY2(help.contains(QStringLiteral("--resume_all")), qPrintable(help));
     QVERIFY2(help.contains(QStringLiteral("--queue_list")), qPrintable(help));
-    for (const char *command : { "queue_restore",
-                                 "queue-restore",
-                                 "queue_drop",
-                                 "queue-drop",
-                                 "queue_move",
-                                 "queue-move" })
+    QVERIFY2(help.contains(QStringLiteral("--queue_drop")), qPrintable(help));
+    QVERIFY2(help.contains(QStringLiteral("--queue_move")), qPrintable(help));
+    for (const char *command : { "queue_restore", "queue-restore" })
         QVERIFY2(!help.contains(QStringLiteral("--") + QLatin1String(command)), command);
 }
 

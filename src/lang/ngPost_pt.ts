@@ -3051,6 +3051,50 @@ Configuração: Botão &apos;VPN...&apos; -&gt; &apos;Profiles&apos; &amp; &apos
         <translation>Nenhum post na fila.</translation>
     </message>
     <message>
+        <source>a newer ngPost left it</source>
+        <translation>foi deixada por um ngPost mais recente</translation>
+    </message>
+    <message>
+        <source>%1: post %2 is in no queue.</source>
+        <translation>%1: o post %2 não está em nenhuma fila.</translation>
+    </message>
+    <message>
+        <source>%1: the list of post %2 ends at position %3.</source>
+        <translation>%1: a lista do post %2 termina na posição %3.</translation>
+    </message>
+    <message>
+        <source>%1: post %2 is left as it is: %3.</source>
+        <translation>%1: o post %2 fica como está: %3.</translation>
+    </message>
+    <message>
+        <source>Post %1 is already at position %2.</source>
+        <translation>O post %1 já está na posição %2.</translation>
+    </message>
+    <message>
+        <source>Post %1 goes to position %2.</source>
+        <translation>O post %1 passa para a posição %2.</translation>
+    </message>
+    <message>
+        <source>Removed from the queue: %1</source>
+        <translation>Retirados da fila: %1</translation>
+    </message>
+    <message>
+        <source>Can be resumed from the history: %1</source>
+        <translation>Podem ser retomados a partir do histórico: %1</translation>
+    </message>
+    <message>
+        <source>Posted, their NZB may be missing: %1</source>
+        <translation>Publicados, o seu NZB pode faltar: %1</translation>
+    </message>
+    <message>
+        <source>Files left to put back or clean at the next start of ngPost: %1</source>
+        <translation>Ficheiros a repor ou a limpar no próximo arranque do ngPost: %1</translation>
+    </message>
+    <message>
+        <source>Queue %1 is left as it is: %2</source>
+        <translation>A fila %1 fica como está: %2</translation>
+    </message>
+    <message>
         <source>Queue %1, set aside: %2</source>
         <translation>Fila %1, posta de lado: %2</translation>
     </message>

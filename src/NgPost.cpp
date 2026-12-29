@@ -307,8 +307,8 @@ const QList<QCommandLineOption> NgPost::sCmdOptions = {
     // Queue commands (lot C8): shown in the help as each one comes to run.
     { QStringList{sOptionNames[Opt::QUEUE_LIST], "queue-list"}, tr("list the posts queued in this database, with their owner and state (--json: a machine readable document)")},
     hiddenOption({ QStringList{sOptionNames[Opt::QUEUE_RESTORE], "queue-restore"}, tr("take up the queues ended ngPost sessions left, post what can be posted, then report and exit")}),
-    hiddenOption({ QStringList{sOptionNames[Opt::QUEUE_DROP], "queue-drop"}, tr("remove posts from the queues ended sessions left: post ids separated by commas, or all; needs --yes"), QStringLiteral("ids|all")}),
-    hiddenOption({ QStringList{sOptionNames[Opt::QUEUE_MOVE], "queue-move"}, tr("move a post of a queue an ended session left to a position of its list: --queue_move <id> <position>"), QStringLiteral("id")}),
+    { QStringList{sOptionNames[Opt::QUEUE_DROP], "queue-drop"}, tr("remove posts from the queues ended sessions left: post ids separated by commas, or all; needs --yes"), QStringLiteral("ids|all")},
+    { QStringList{sOptionNames[Opt::QUEUE_MOVE], "queue-move"}, tr("move a post of a queue an ended session left to a position of its list: --queue_move <id> <position>"), QStringLiteral("id")},
     { sOptionNames[Opt::POST_DB],            tr("structured SQLite history database path"), sOptionNames[Opt::POST_DB]},
 
 // automated posting (scanning and/or monitoring)

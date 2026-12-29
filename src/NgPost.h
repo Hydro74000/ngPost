@@ -12,6 +12,7 @@
 #include "PostingJobOptionsCodec.h"
 #include "history/PostHistoryStore.h"
 #include "queue/ForeignQueues.h"
+#include "queue/QueueEdits.h"
 #include "queue/QueueTypes.h"
 #include "par2/Par2Settings.h"
 #include "tools/ExternalToolResolver.h"
@@ -1628,7 +1629,14 @@ private:
     static QString _ownerText(queue::ForeignQueue::Owner owner);
     //! POST_DB, and the language to say things in, as the configuration file
     //! or the command line give them. False, said, when -c names no such file.
-    bool _readQueueListConfig(const QCommandLineParser &parser);
+    bool _readQueueConfig(const QCommandLineParser &parser);
+    //! --queue_drop and --queue_move, on the queues other ngPost left (lot
+    //! C8c): nothing posted, nothing changed when anything asked cannot be.
+    void _editQueues(const QCommandLineParser &parser);
+    //! Why @p report changed nothing, as it is said; empty when it did.
+    QString _queueEditRefusal(const queue::QueueEditReport &report) const;
+    void _tellQueueEdit(const queue::QueueEditReport &report) const;
+    static QString _leftText(queue::QueueEditReport::Reason reason);
     QueueCommand _queueCommand; //!< of the command line, if any (lot C8)
     void _printHistory(bool jsonOutput = false);
     void _printHistoryShow(qint64 postId, bool includePassword);

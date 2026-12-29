@@ -3320,6 +3320,50 @@ Either use --par2_pct or set PAR2_PCT or PAR2_ARGS in the config file.</source>
         <translation>No post is queued.</translation>
     </message>
     <message>
+        <source>a newer ngPost left it</source>
+        <translation>a newer ngPost left it</translation>
+    </message>
+    <message>
+        <source>%1: post %2 is in no queue.</source>
+        <translation>%1: post %2 is in no queue.</translation>
+    </message>
+    <message>
+        <source>%1: the list of post %2 ends at position %3.</source>
+        <translation>%1: the list of post %2 ends at position %3.</translation>
+    </message>
+    <message>
+        <source>%1: post %2 is left as it is: %3.</source>
+        <translation>%1: post %2 is left as it is: %3.</translation>
+    </message>
+    <message>
+        <source>Post %1 is already at position %2.</source>
+        <translation>Post %1 is already at position %2.</translation>
+    </message>
+    <message>
+        <source>Post %1 goes to position %2.</source>
+        <translation>Post %1 goes to position %2.</translation>
+    </message>
+    <message>
+        <source>Removed from the queue: %1</source>
+        <translation>Removed from the queue: %1</translation>
+    </message>
+    <message>
+        <source>Can be resumed from the history: %1</source>
+        <translation>Can be resumed from the history: %1</translation>
+    </message>
+    <message>
+        <source>Posted, their NZB may be missing: %1</source>
+        <translation>Posted, their NZB may be missing: %1</translation>
+    </message>
+    <message>
+        <source>Files left to put back or clean at the next start of ngPost: %1</source>
+        <translation>Files left to put back or clean at the next start of ngPost: %1</translation>
+    </message>
+    <message>
+        <source>Queue %1 is left as it is: %2</source>
+        <translation>Queue %1 is left as it is: %2</translation>
+    </message>
+    <message>
         <source>Queue %1, set aside: %2</source>
         <translation>Queue %1, set aside: %2</translation>
     </message>

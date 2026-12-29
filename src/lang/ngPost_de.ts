@@ -3017,6 +3017,50 @@ Einstellung: Button &apos;VPN...&apos; -&gt; &apos;Profiles&apos; &amp; &apos;Ro
         <translation>Kein Post in der Warteschlange.</translation>
     </message>
     <message>
+        <source>a newer ngPost left it</source>
+        <translation>ein neueres ngPost hat sie hinterlassen</translation>
+    </message>
+    <message>
+        <source>%1: post %2 is in no queue.</source>
+        <translation>%1: Post %2 ist in keiner Warteschlange.</translation>
+    </message>
+    <message>
+        <source>%1: the list of post %2 ends at position %3.</source>
+        <translation>%1: Die Liste von Post %2 endet bei Position %3.</translation>
+    </message>
+    <message>
+        <source>%1: post %2 is left as it is: %3.</source>
+        <translation>%1: Post %2 bleibt unverändert: %3.</translation>
+    </message>
+    <message>
+        <source>Post %1 is already at position %2.</source>
+        <translation>Post %1 ist bereits an Position %2.</translation>
+    </message>
+    <message>
+        <source>Post %1 goes to position %2.</source>
+        <translation>Post %1 geht an Position %2.</translation>
+    </message>
+    <message>
+        <source>Removed from the queue: %1</source>
+        <translation>Aus der Warteschlange entfernt: %1</translation>
+    </message>
+    <message>
+        <source>Can be resumed from the history: %1</source>
+        <translation>Können aus dem Verlauf fortgesetzt werden: %1</translation>
+    </message>
+    <message>
+        <source>Posted, their NZB may be missing: %1</source>
+        <translation>Gepostet, ihre NZB fehlt möglicherweise: %1</translation>
+    </message>
+    <message>
+        <source>Files left to put back or clean at the next start of ngPost: %1</source>
+        <translation>Dateien, die beim nächsten Start von ngPost zurückgelegt oder aufgeräumt werden: %1</translation>
+    </message>
+    <message>
+        <source>Queue %1 is left as it is: %2</source>
+        <translation>Warteschlange %1 bleibt unverändert: %2</translation>
+    </message>
+    <message>
         <source>Queue %1, set aside: %2</source>
         <translation>Warteschlange %1, zurückgestellt: %2</translation>
     </message>

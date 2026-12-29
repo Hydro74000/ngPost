@@ -61,7 +61,7 @@ OwnerLock::~OwnerLock() = default;
 bool OwnerLock::isValidOwnerId(const QString &ownerId)
 {
     static const QRegularExpression shape(
-        QStringLiteral("^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"));
+        QStringLiteral("^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\\z"));
     return shape.match(ownerId).hasMatch();
 }
 

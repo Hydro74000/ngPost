@@ -3052,6 +3052,50 @@ Setting: Button &apos;VPN...&apos; -&gt; &apos;Profiles&apos; &amp; &apos;Route 
         <translation>队列中没有帖子。</translation>
     </message>
     <message>
+        <source>a newer ngPost left it</source>
+        <translation>由更新版本的 ngPost 留下</translation>
+    </message>
+    <message>
+        <source>%1: post %2 is in no queue.</source>
+        <translation>%1：帖子 %2 不在任何队列中。</translation>
+    </message>
+    <message>
+        <source>%1: the list of post %2 ends at position %3.</source>
+        <translation>%1：帖子 %2 所在列表止于位置 %3。</translation>
+    </message>
+    <message>
+        <source>%1: post %2 is left as it is: %3.</source>
+        <translation>%1：帖子 %2 保持原样：%3。</translation>
+    </message>
+    <message>
+        <source>Post %1 is already at position %2.</source>
+        <translation>帖子 %1 已在位置 %2。</translation>
+    </message>
+    <message>
+        <source>Post %1 goes to position %2.</source>
+        <translation>帖子 %1 移至位置 %2。</translation>
+    </message>
+    <message>
+        <source>Removed from the queue: %1</source>
+        <translation>已从队列中移除：%1</translation>
+    </message>
+    <message>
+        <source>Can be resumed from the history: %1</source>
+        <translation>可从历史记录中恢复：%1</translation>
+    </message>
+    <message>
+        <source>Posted, their NZB may be missing: %1</source>
+        <translation>已发布，但可能缺少 NZB：%1</translation>
+    </message>
+    <message>
+        <source>Files left to put back or clean at the next start of ngPost: %1</source>
+        <translation>下次启动 ngPost 时需还原或清理的文件：%1</translation>
+    </message>
+    <message>
+        <source>Queue %1 is left as it is: %2</source>
+        <translation>队列 %1 保持原样：%2</translation>
+    </message>
+    <message>
         <source>Queue %1, set aside: %2</source>
         <translation>队列 %1（已搁置）：%2</translation>
     </message>

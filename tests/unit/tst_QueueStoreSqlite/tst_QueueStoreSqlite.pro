@@ -9,6 +9,7 @@ DEFINES += NGPOST_TESTING
 SOURCES += tst_QueueStoreSqlite.cpp \
            ../../../src/history/PostHistoryStore.cpp \
            ../../../src/history/PostHistoryStoreQueue.cpp \
+           ../../../src/history/PostHistoryStoreQueueEdits.cpp \
            ../../../src/history/PostHistoryStorePreparation.cpp \
            ../../../src/history/PostHistoryStorePaths.cpp \
            ../../../src/history/PostHistoryStoreCompat.cpp \

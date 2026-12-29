@@ -135,6 +135,7 @@ SOURCES += \
         $$PWD/history/HistoryQueueStore.cpp \
         $$PWD/history/PostHistoryStore.cpp \
         $$PWD/history/PostHistoryStoreQueue.cpp \
+        $$PWD/history/PostHistoryStoreQueueEdits.cpp \
         $$PWD/history/PostHistoryStorePreparation.cpp \
         $$PWD/history/PostHistoryStorePaths.cpp \
         $$PWD/history/PostHistoryStoreCompat.cpp \
@@ -195,6 +196,7 @@ HEADERS += \
     $$PWD/history/PostHistoryService.h \
     $$PWD/history/NzbSecret.h \
     $$PWD/history/OrphanClaims.h \
+    $$PWD/queue/QueueEdits.h \
     $$PWD/history/QueueReconstruction.h \
     $$PWD/history/HistoryQueueStore.h \
     $$PWD/history/PostHistoryStore.h \

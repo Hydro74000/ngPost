@@ -9,6 +9,7 @@
 
 #include "NgPost.h"
 #include "PostingJob.h"
+#include "history/OrphanClaims.h"
 #include "history/PostHistoryStore.h"
 #include "utils/PathHelper.h"
 
@@ -311,7 +312,7 @@ QString NgPost::QueueCommand::describe() const
     return name;
 }
 
-bool NgPost::_readQueueListConfig(const QCommandLineParser &parser)
+bool NgPost::_readQueueConfig(const QCommandLineParser &parser)
 {
     // Parsing the configuration as a post does has effects (a folder adopted,
     // the csv history given its header): only two lines of it are read here.
@@ -346,7 +347,7 @@ bool NgPost::_readQueueListConfig(const QCommandLineParser &parser)
 
 void NgPost::_listQueues(const QCommandLineParser &parser)
 {
-    if (!_readQueueListConfig(parser))
+    if (!_readQueueConfig(parser))
         return;
     QString error;
     const auto listing = PostHistoryStore::readAllQueues(_postDbFile, &error);
@@ -385,13 +386,110 @@ QString NgPost::_ownerText(queue::ForeignQueue::Owner owner)
     return tr("whether its ngPost still runs is unknown");
 }
 
+QString NgPost::_leftText(queue::QueueEditReport::Reason reason)
+{
+    switch (reason) {
+    case queue::QueueEditReport::Reason::Alive:
+        return _ownerText(queue::ForeignQueue::Owner::Alive);
+    case queue::QueueEditReport::Reason::Newer: return tr("a newer ngPost left it");
+    case queue::QueueEditReport::Reason::Unknown: break;
+    }
+    return _ownerText(queue::ForeignQueue::Owner::Unknown);
+}
+
+QString NgPost::_queueEditRefusal(const queue::QueueEditReport &report) const
+{
+    using Refusal = queue::QueueEditReport::Refusal;
+    const QString asked = _queueCommand.describe();
+    switch (report.refusal) {
+    case Refusal::None: break;
+    case Refusal::UnknownPost: return tr("%1: post %2 is in no queue.").arg(asked).arg(report.post);
+    case Refusal::NoSuchPlace:
+        return tr("%1: the list of post %2 ends at position %3.")
+            .arg(asked)
+            .arg(report.post)
+            .arg(report.listSize);
+    case Refusal::QueueLeft:
+        return tr("%1: post %2 is left as it is: %3.")
+            .arg(asked)
+            .arg(report.post)
+            .arg(_leftText(report.left.value(0).reason));
+    case Refusal::History: return tr("History database error: %1").arg(report.error);
+    }
+    return {};
+}
+
+void NgPost::_tellQueueEdit(const queue::QueueEditReport &report) const
+{
+    if (_quiet)
+        return;
+    QTextStream out(stdout);
+    if (_queueCommand.kind == QueueCommand::Kind::Move) {
+        const QString said = report.from == _queueCommand.position
+            ? tr("Post %1 is already at position %2.").arg(report.post)
+            : tr("Post %1 goes to position %2.").arg(report.post);
+        out << said.arg(_queueCommand.position) << "\n";
+        return;
+    }
+    const auto tell = [&out](const QString &what, const QList<qint64> &posts) {
+        QStringList ids;
+        for (const qint64 id : posts)
+            ids << QString::number(id);
+        if (!ids.isEmpty())
+            out << what.arg(ids.join(QStringLiteral(", "))) << "\n";
+    };
+    if (report.removed.isEmpty() && report.left.isEmpty())
+        out << tr("No post is queued.") << "\n";
+    tell(tr("Removed from the queue: %1"), report.removed);
+    tell(tr("Can be resumed from the history: %1"), report.resumable);
+    tell(tr("Posted, their NZB may be missing: %1"), report.withoutNzb);
+    tell(tr("Files left to put back or clean at the next start of ngPost: %1"), report.recovering);
+    for (const queue::QueueEditReport::Left &left : report.left)
+        out << tr("Queue %1 is left as it is: %2").arg(left.queueId, _leftText(left.reason))
+            << "\n";
+}
+
+void NgPost::_editQueues(const QCommandLineParser &parser)
+{
+    if (!_readQueueConfig(parser))
+        return;
+    // Read first, writing nothing: without a queue, the history is not even
+    // opened to be written.
+    queue::QueueEditReport report;
+    const auto listing = PostHistoryStore::readAllQueues(_postDbFile, &report.error);
+    if (!listing) {
+        report.refusal = queue::QueueEditReport::Refusal::History;
+    } else if (!listing->lists.isEmpty()) {
+        report = orphanclaims::edit(listing->database,
+                                    { _queueCommand.kind == QueueCommand::Kind::Move,
+                                      _queueCommand.all,
+                                      _queueCommand.ids,
+                                      _queueCommand.position });
+    } else if (!_queueCommand.all) {
+        report.refusal = queue::QueueEditReport::Refusal::UnknownPost;
+        report.post = _queueCommand.ids.first();
+    }
+    using Refusal = queue::QueueEditReport::Refusal;
+    if (report.refusal == Refusal::None) {
+        _tellQueueEdit(report);
+        return;
+    }
+    const bool asked = report.refusal == Refusal::UnknownPost
+        || report.refusal == Refusal::NoSuchPlace;
+    _error(_queueEditRefusal(report), asked ? ERROR_CODE::ERR_WRONG_ARG : ERROR_CODE::ERR_HISTORY);
+}
+
 bool NgPost::_runQueueCommand(const QCommandLineParser &parser)
 {
     if (_queueCommand.kind == QueueCommand::Kind::List) {
         _listQueues(parser);
         return false; // nothing to post: main() returns the code of what was said
     }
-    // Lots C8c and C8d run the others; until then, each is refused, as it was read.
+    if (_queueCommand.kind != QueueCommand::Kind::Restore) {
+        _editQueues(parser);
+        return false;
+    }
+    // Lot C8d runs it; until then, it is refused.
     _error(QStringLiteral("%1 is not available yet.").arg(_queueCommand.describe()),
            ERROR_CODE::ERR_WRONG_ARG);
     return false;

@@ -158,4 +158,38 @@ Result claim(PostHistoryStore &store,
     return result;
 }
 
+queue::QueueEditReport edit(const QString &database, const queue::QueueEdit &edit)
+{
+    using Report = queue::QueueEditReport;
+    QString error;
+    const auto failed = [&error] {
+        Report report;
+        report.refusal = Report::Refusal::History;
+        report.error = error;
+        return report;
+    };
+    PostHistoryStore store(database);
+    store.openExistingOnly();
+    if (!store.initialize(&error))
+        return failed();
+    queue::OwnerLock self(store.dbPath());
+    if (!self.acquire(&error))
+        return failed();
+    store.setOwnerId(self.ownerId());
+    const auto owners = store.queueOwners(edit.all ? QList<qint64>() : edit.ids, &error);
+    if (!owners)
+        return failed();
+    // Held until what is changed is committed: no ngPost starting meanwhile
+    // takes those queues up.
+    std::vector<std::unique_ptr<QLockFile>> guards;
+    QStringList gone;
+    Result probed;
+    probeOwners(*owners, self.ownerId(), store.dbPath(), probed, guards, gone);
+    Report report;
+    if (!store.editLeftQueues(edit, gone, probed.alive, &report, &error)
+        && report.refusal == Report::Refusal::None)
+        return failed();
+    return report;
+}
+
 } // namespace orphanclaims

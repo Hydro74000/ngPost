@@ -3041,6 +3041,50 @@ Ajuste: Botón &apos;VPN...&apos; -&gt; &apos;Profiles&apos; &amp; &apos;Route a
         <translation>No hay ningún post en cola.</translation>
     </message>
     <message>
+        <source>a newer ngPost left it</source>
+        <translation>la dejó un ngPost más reciente</translation>
+    </message>
+    <message>
+        <source>%1: post %2 is in no queue.</source>
+        <translation>%1: el post %2 no está en ninguna cola.</translation>
+    </message>
+    <message>
+        <source>%1: the list of post %2 ends at position %3.</source>
+        <translation>%1: la lista del post %2 termina en la posición %3.</translation>
+    </message>
+    <message>
+        <source>%1: post %2 is left as it is: %3.</source>
+        <translation>%1: el post %2 se deja como está: %3.</translation>
+    </message>
+    <message>
+        <source>Post %1 is already at position %2.</source>
+        <translation>El post %1 ya está en la posición %2.</translation>
+    </message>
+    <message>
+        <source>Post %1 goes to position %2.</source>
+        <translation>El post %1 pasa a la posición %2.</translation>
+    </message>
+    <message>
+        <source>Removed from the queue: %1</source>
+        <translation>Quitados de la cola: %1</translation>
+    </message>
+    <message>
+        <source>Can be resumed from the history: %1</source>
+        <translation>Se pueden reanudar desde el historial: %1</translation>
+    </message>
+    <message>
+        <source>Posted, their NZB may be missing: %1</source>
+        <translation>Publicados, puede faltar su NZB: %1</translation>
+    </message>
+    <message>
+        <source>Files left to put back or clean at the next start of ngPost: %1</source>
+        <translation>Archivos por devolver a su sitio o limpiar en el próximo inicio de ngPost: %1</translation>
+    </message>
+    <message>
+        <source>Queue %1 is left as it is: %2</source>
+        <translation>La cola %1 se deja como está: %2</translation>
+    </message>
+    <message>
         <source>Queue %1, set aside: %2</source>
         <translation>Cola %1, apartada: %2</translation>
     </message>

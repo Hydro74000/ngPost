@@ -16,6 +16,7 @@
 #include <QSqlError>
 #include <QSqlQuery>
 #include <QSqlRecord>
+#include <QUrl>
 #include <QUuid>
 
 #include <iterator>
@@ -139,7 +140,12 @@ std::optional<int> fullSynchronous(QSqlDatabase &db, QString *error)
     return pragma.value(0).toInt();
 }
 
-QSqlDatabase dbFor(const QString &connectionName, const QString &dbPath, QString *error)
+//! @p existing: a file already there, never created by this very opening. Not
+//! over a network share, whose server an SQLite URI cannot name.
+QSqlDatabase dbFor(const QString &connectionName,
+                   const QString &dbPath,
+                   QString *error,
+                   bool existing = false)
 {
     QSqlDatabase db;
     if (QSqlDatabase::contains(connectionName))
@@ -147,6 +153,11 @@ QSqlDatabase dbFor(const QString &connectionName, const QString &dbPath, QString
     else {
         db = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), connectionName);
         db.setDatabaseName(dbPath);
+        if (existing && !QDir::fromNativeSeparators(dbPath).startsWith(QLatin1String("//"))) {
+            db.setConnectOptions(QStringLiteral("QSQLITE_OPEN_URI"));
+            db.setDatabaseName(QString::fromLatin1(QUrl::fromLocalFile(dbPath).toEncoded())
+                               + QStringLiteral("?mode=rw"));
+        }
     }
 
     const bool openedNow = !db.isOpen();
@@ -654,12 +665,20 @@ bool PostHistoryStore::initialize(QString *error)
         return false;
     }
     if (!inMemory(_configuredPath)) {
-        const std::optional<QString> file = databaseFileOf(_configuredPath, error);
+        const std::optional<QString> file = databaseFileOf(_configuredPath, error, _existingOnly);
         if (!file)
             return false;
         if (!file->isEmpty()) {
             _dbPath = *file;
             _fileBacked = true;
+        }
+        // The file that was read, by its one name, not one its name leads to
+        // since: said before it is opened, which could change it.
+        if (_existingOnly && _dbPath != _configuredPath) {
+            if (error)
+                *error = QStringLiteral("lock_space_mismatch: %1 is there, %2 was read")
+                             .arg(_dbPath, _configuredPath);
+            return false;
         }
     }
 
@@ -688,7 +707,7 @@ bool PostHistoryStore::_exec(const QString &sql, QString *error)
 
 bool PostHistoryStore::_execSchema(QString *error)
 {
-    QSqlDatabase db = dbFor(_connectionName(), _dbPath, error);
+    QSqlDatabase db = dbFor(_connectionName(), _dbPath, error, _existingOnly);
     if (!db.isOpen())
         return false;
 
@@ -702,7 +721,14 @@ bool PostHistoryStore::_execSchema(QString *error)
         db.rollback();
         return false;
     }
-    const bool shaped = stamp.hasVersion && stamp.version > kSchemaVersion
+    if (_existingOnly && stamp.version < kSchemaVersion) {
+        if (error)
+            *error = QStringLiteral("this history is not of this version any more");
+        db.rollback();
+        return false;
+    }
+    // One only opened as it is: whole already, or refused.
+    const bool shaped = _existingOnly || (stamp.hasVersion && stamp.version > kSchemaVersion)
         ? _checkCurrentShape(db, error)
         : _createAndMigrate(db, error);
     if (!shaped) {
@@ -2214,6 +2240,24 @@ QList<PostHistoryStore::PostSummary> PostHistoryStore::listPosts(const QString &
     return listPosts(f, error);
 }
 
+QString PostHistoryStore::resumableSql()
+{
+    // Never what a newer ngPost left (foreignPostSql).
+    return QStringLiteral("(NOT %1 AND (p.resume_state='resumable' OR p.status IN "
+                          "('partial','resumable','unknown')) "
+                          "AND EXISTS (SELECT 1 FROM post_files f WHERE f.post_id=p.id) "
+                          "AND (EXISTS (SELECT 1 FROM post_files f WHERE f.post_id=p.id "
+                          "  AND (f.total_articles > (SELECT COUNT(*) FROM post_articles a WHERE "
+                          "a.file_id=f.id) "
+                          "       OR EXISTS (SELECT 1 FROM post_articles a WHERE a.file_id=f.id "
+                          "                  AND a.status!='posted'))) "
+                          // Everything posted but never finalized: its NZB still to publish
+                          // (lot C6.5).
+                          "  OR NOT EXISTS (SELECT 1 FROM post_runs r WHERE r.post_id=p.id "
+                          "                 AND r.finalization_state='complete')))")
+        .arg(foreignPostSql(QStringLiteral("p")));
+}
+
 QList<PostHistoryStore::PostSummary> PostHistoryStore::resumeCandidates(QString *error)
 {
     QList<PostSummary> out;
@@ -2221,25 +2265,13 @@ QList<PostHistoryStore::PostSummary> PostHistoryStore::resumeCandidates(QString 
         return out;
     QSqlDatabase db = dbFor(_connectionName(), _dbPath, error);
     QSqlQuery q(db);
-    // Never what a newer ngPost left (foreignPostSql).
     if (!q.exec(QStringLiteral(
                     "SELECT COALESCE(group_concat(DISTINCT g.group_name), '') AS groups_text, "
                     "0 AS left_to_newer, p.* "
                     "FROM posts p LEFT JOIN post_groups g ON g.post_id=p.id "
-                    "WHERE NOT %1 AND (p.resume_state='resumable' OR p.status IN "
-                    "('partial','resumable','unknown')) "
-                    "AND EXISTS (SELECT 1 FROM post_files f WHERE f.post_id=p.id) "
-                    "AND (EXISTS (SELECT 1 FROM post_files f WHERE f.post_id=p.id "
-                    "  AND (f.total_articles > (SELECT COUNT(*) FROM post_articles a WHERE "
-                    "a.file_id=f.id) "
-                    "       OR EXISTS (SELECT 1 FROM post_articles a WHERE a.file_id=f.id "
-                    "                  AND a.status!='posted'))) "
-                    // Everything posted but never finalized: its NZB still to publish
-                    // (lot C6.5).
-                    "  OR NOT EXISTS (SELECT 1 FROM post_runs r WHERE r.post_id=p.id "
-                    "                 AND r.finalization_state='complete')) "
+                    "WHERE %1 "
                     "GROUP BY p.id ORDER BY p.created_at DESC")
-                    .arg(foreignPostSql(QStringLiteral("p"))))) {
+                    .arg(resumableSql()))) {
         setError(error, q);
         return out;
     }

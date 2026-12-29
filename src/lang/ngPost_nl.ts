@@ -3335,6 +3335,50 @@ Gebruik --par2_pct of stel PAR2_PCT of PAR2_ARGS in het configuratiebestand in.<
         <translation>Er staat geen post in de wachtrij.</translation>
     </message>
     <message>
+        <source>a newer ngPost left it</source>
+        <translation>een nieuwere ngPost heeft deze achtergelaten</translation>
+    </message>
+    <message>
+        <source>%1: post %2 is in no queue.</source>
+        <translation>%1: post %2 staat in geen enkele wachtrij.</translation>
+    </message>
+    <message>
+        <source>%1: the list of post %2 ends at position %3.</source>
+        <translation>%1: de lijst van post %2 eindigt op positie %3.</translation>
+    </message>
+    <message>
+        <source>%1: post %2 is left as it is: %3.</source>
+        <translation>%1: post %2 blijft zoals hij is: %3.</translation>
+    </message>
+    <message>
+        <source>Post %1 is already at position %2.</source>
+        <translation>Post %1 staat al op positie %2.</translation>
+    </message>
+    <message>
+        <source>Post %1 goes to position %2.</source>
+        <translation>Post %1 gaat naar positie %2.</translation>
+    </message>
+    <message>
+        <source>Removed from the queue: %1</source>
+        <translation>Uit de wachtrij verwijderd: %1</translation>
+    </message>
+    <message>
+        <source>Can be resumed from the history: %1</source>
+        <translation>Kunnen worden hervat vanuit de geschiedenis: %1</translation>
+    </message>
+    <message>
+        <source>Posted, their NZB may be missing: %1</source>
+        <translation>Gepost, hun NZB ontbreekt mogelijk: %1</translation>
+    </message>
+    <message>
+        <source>Files left to put back or clean at the next start of ngPost: %1</source>
+        <translation>Bestanden die bij de volgende start van ngPost worden teruggezet of opgeruimd: %1</translation>
+    </message>
+    <message>
+        <source>Queue %1 is left as it is: %2</source>
+        <translation>Wachtrij %1 blijft zoals ze is: %2</translation>
+    </message>
+    <message>
         <source>Queue %1, set aside: %2</source>
         <translation>Wachtrij %1, apart gezet: %2</translation>
     </message>

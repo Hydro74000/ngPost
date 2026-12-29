@@ -1528,12 +1528,7 @@ bool settleUnfinishedPost(QSqlDatabase &db, qint64 postId, const QString &now, Q
 
 } // namespace
 
-//! The entry leaves the queue. A post that never started becomes 'cancelled'
-//! and is released; a started one keeps its history and its resumability.
-bool PostHistoryStore::_retireQueueEntry(QSqlDatabase &db,
-                                         qint64 postId,
-                                         QString *error,
-                                         bool discardRetained)
+bool PostHistoryStore::_closeRetiredRun(QSqlDatabase &db, qint64 postId, QString *error)
 {
     // A run that transferred ends with the outcome its post recorded.
     return run(db,
@@ -1559,7 +1554,17 @@ bool PostHistoryStore::_retireQueueEntry(QSqlDatabase &db,
                               "status='queued'"),
                { _now(), postId },
                error)
-        && settleUnfinishedPost(db, postId, _now(), error)
+        && settleUnfinishedPost(db, postId, _now(), error);
+}
+
+//! The entry leaves the queue. A post that never started becomes 'cancelled'
+//! and is released; a started one keeps its history and its resumability.
+bool PostHistoryStore::_retireQueueEntry(QSqlDatabase &db,
+                                         qint64 postId,
+                                         QString *error,
+                                         bool discardRetained)
+{
+    return _closeRetiredRun(db, postId, error)
         // Its prepared archives deleted though keepRar kept them, as asked:
         // those no resume needs (review 66d.5).
         && (!discardRetained
