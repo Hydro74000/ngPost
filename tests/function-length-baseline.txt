@@ -2650,7 +2650,7 @@
 5	src/hmi/UiTheme.cpp	uitheme::asked()
 24	src/hmi/UiTheme.cpp	uitheme::colors( bool dark)
 4	src/hmi/UiTheme.cpp	uitheme::colors()
-70	src/hmi/UiTheme.cpp	uitheme::designSheet( const QFont & font)
+71	src/hmi/UiTheme.cpp	uitheme::designSheet( const QFont & font)
 5	src/hmi/UiTheme.cpp	uitheme::dress( QWidget * page , const QFont & font)
 48	src/hmi/UiTheme.cpp	uitheme::glyph( Mode mode , const QColor & ink , qreal ratio)
 7	src/hmi/UiTheme.cpp	uitheme::icon( Mode mode , const QColor & ink)
