@@ -90,6 +90,11 @@ void ExternalToolPathWidget::showTool(const QString &tool,
     _mode->setCurrentIndex(_mode->findData(int(mode)));
     setTool(tool);
 }
+void ExternalToolPathWidget::setFieldsName(const QString &name)
+{
+    _mode->setAccessibleName(name);
+    _path->setAccessibleName(name);
+}
 externaltool::PathMode ExternalToolPathWidget::mode() const
 {
     return externaltool::PathMode(_mode->currentData().toInt());

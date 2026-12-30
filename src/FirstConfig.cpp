@@ -47,12 +47,14 @@ QString usable(const QString &folder)
 }
 
 //! Where this account keeps its files. The tests have a home of their own,
-//! which the system knows nothing of.
+//! which the system knows nothing of (Windows gives the one of the account,
+//! whatever the environment says); without it they get none.
 QString standardFolder(QStandardPaths::StandardLocation place, const char *ofTests)
 {
 #ifdef NGPOST_TESTING
     Q_UNUSED(place)
-    return QDir::homePath() + QLatin1String(ofTests);
+    const QString home = qEnvironmentVariable("NGPOST_TEST_HOME");
+    return home.isEmpty() ? QString() : home + QLatin1String(ofTests);
 #else
     Q_UNUSED(ofTests)
     return QStandardPaths::writableLocation(place);
@@ -98,7 +100,8 @@ firstconfig::Computer firstconfig::lookAround(const QStringList &languages)
             computer.archiver = QLatin1String(tool);
     computer.par2 = externaltool::resolve(QStringLiteral("auto")).available();
     const QString documents = standardFolder(QStandardPaths::DocumentsLocation, "/Documents");
-    for (const QString &folder : { documents, QDir::homePath() })
+    const QString home = standardFolder(QStandardPaths::HomeLocation, "");
+    for (const QString &folder : { documents, home })
         if (computer.nzbFolder.isEmpty() && !folder.isEmpty())
             computer.nzbFolder = usable(folder + QStringLiteral("/NZB"));
     computer.tempFolder = tempFolder();

@@ -144,7 +144,7 @@ void TestFirstConfig::its_folders_are_made()
     QCOMPARE(computer.language, QString("en"));
     QVERIFY(QFileInfo(computer.tempFolder).isDir());
     QVERIFY(QFileInfo(computer.nzbFolder).isDir());
-    QCOMPARE(computer.nzbFolder, QDir::homePath() + "/Documents/NZB");
+    QCOMPARE(computer.nzbFolder, sandbox.rootPath() + "/Documents/NZB");
     // Nothing of the tries is left.
     QVERIFY(
         QDir(computer.tempFolder).entryList({ ".ngpost-*" }, QDir::Files | QDir::Hidden).isEmpty());

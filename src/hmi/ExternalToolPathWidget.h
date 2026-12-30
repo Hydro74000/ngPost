@@ -28,6 +28,8 @@ public:
     externaltool::PathMode mode() const;
     QString customPath() const;
     QLineEdit *editor() const { return _path; }
+    //! What a screen reader calls the choice and the path.
+    void setFieldsName(const QString &name);
 signals:
     void selectionChanged();
 

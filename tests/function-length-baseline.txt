@@ -16,13 +16,13 @@
 12	src/FileUploader.cpp	FileUploader::~FileUploader()
 10	src/FileUploader.h	FileUploader::url() const
 7	src/FirstConfig.cpp	firstconfig::isFirstStart()
-15	src/FirstConfig.cpp	firstconfig::lookAround( const QStringList & languages)
+16	src/FirstConfig.cpp	firstconfig::lookAround( const QStringList & languages)
 24	src/FirstConfig.cpp	firstconfig::text( const Computer & computer)
 18	src/FirstConfig.cpp	firstconfig::write( const QString & path , const QString & text)
 6	src/FirstConfig.cpp	fitsALine( const QString & path)
 5	src/FirstConfig.cpp	isThere( const QString & path)
 9	src/FirstConfig.cpp	languageOf( const QStringList & languages)
-10	src/FirstConfig.cpp	standardFolder( QStandardPaths :: StandardLocation place , const char * ofTests)
+11	src/FirstConfig.cpp	standardFolder( QStandardPaths :: StandardLocation place , const char * ofTests)
 10	src/FirstConfig.cpp	tempFolder()
 7	src/FirstConfig.cpp	usable( const QString & folder)
 16	src/FoldersMonitorForNewFiles.cpp	FolderScan::FolderScan( const QString & folderPath)
@@ -1621,6 +1621,7 @@
 4	src/hmi/ExternalToolPathWidget.cpp	ExternalToolPathWidget::mode() const
 32	src/hmi/ExternalToolPathWidget.cpp	ExternalToolPathWidget::refresh()
 9	src/hmi/ExternalToolPathWidget.cpp	ExternalToolPathWidget::selectTool( const QString & tool)
+5	src/hmi/ExternalToolPathWidget.cpp	ExternalToolPathWidget::setFieldsName( const QString & name)
 5	src/hmi/ExternalToolPathWidget.cpp	ExternalToolPathWidget::setTool( const QString & tool)
 9	src/hmi/ExternalToolPathWidget.cpp	ExternalToolPathWidget::showTool( const QString & tool , externaltool :: PathMode mode , const QString & path)
 1	src/hmi/ExternalToolPathWidget.h	ExternalToolPathWidget::editor() const

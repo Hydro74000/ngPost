@@ -15525,7 +15525,11 @@ void TestMainWindow::whatever_takes_the_keyboard_has_a_name()
                 || widget->objectName().startsWith("qt_"))
                 continue;
             QAccessibleInterface *said = QAccessible::queryAccessibleInterface(widget);
-            if (said && said->text(QAccessible::Name).trimmed().isEmpty())
+            // On Unix, the name of a list is its value when it has none.
+            const bool unnamedList = qobject_cast<QComboBox *>(widget)
+                && widget->accessibleName().isEmpty() && said
+                && said->relations(QAccessible::Label).isEmpty();
+            if (unnamedList || (said && said->text(QAccessible::Name).trimmed().isEmpty()))
                 nameless << widget->objectName();
         }
     };
