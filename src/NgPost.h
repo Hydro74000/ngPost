@@ -109,6 +109,7 @@ class NgPost : public QObject, public CmdOrGuiApp
     friend class AutoPostWidget;
     friend class CompressionSettingsDialog;
     friend class Par2SettingsDialog;
+    friend class SettingsPage;
     friend class PostingJob;
     friend class UpdateChecker;
 
@@ -373,6 +374,9 @@ private:
     int _nbFiles;     //!< number of files to post in this iteration
 
     QList<NntpServerParams *> _nntpServers; //!< the servers parameters
+    std::optional<ushort> _nextNbRetry;     //!< for the transfers after this one
+    void _applyNextNbRetry();
+    bool _writeConfig(bool silent);
     //! Replaced or removed while the connections of a post under way may still
     //! read them (each holds its server's parameters): kept until nothing posts.
     QList<NntpServerParams *> _retiredServers;
@@ -1126,6 +1130,14 @@ public:
     //! \a silent leaves out the line announcing the update, for a window layout
     //! value such as the zoom; errors are reported either way.
     void saveConfig(bool silent = false);
+    //! The servers, as the settings show and replace them. A post under way
+    //! keeps reading the ones it connected with.
+    QList<NntpServerParams> nntpServers() const;
+    void setNntpServers(const QList<NntpServerParams> &servers);
+    //! How often an article is tried, as configured: read all along a transfer,
+    //! a change waits for the one under way to be over.
+    ushort nbRetry() const;
+    void setNbRetry(ushort nbRetry);
 
     UpdateChecker *updateChecker() const { return _updateChecker; }
 
@@ -1394,6 +1406,8 @@ private:
 
 
 signals:
+    //! The configuration file was written, or could not be.
+    void configSaved(bool written);
     //! closeQueueKeeping() is over: @p ok when everything was kept durably.
     void queueClosed(bool ok);
     //! The queue engine runs: its queue and executor can be shown (lot C7a).

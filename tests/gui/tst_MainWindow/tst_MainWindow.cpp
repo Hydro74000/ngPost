@@ -89,7 +89,10 @@
 #include "hmi/MainWindow.h"
 #include "utils/UpdateChecker.h"
 #include "hmi/PostingWidget.h"
+#include "nntp/NntpArticle.h"
 #include "nntp/NntpFile.h"
+#include "hmi/ServerSettings.h"
+#include "hmi/SettingsPage.h"
 #include "hmi/StartupTabBar.h"
 #include "hmi/PostingControlIcon.h"
 #include "hmi/AutoPostWidget.h"
@@ -466,18 +469,7 @@ private slots:
     //! button offering to install a helper that cannot exist, not a state
     //! label stuck on "disabled", not a per-server column they cannot act on.
     void vpn_affordances_follow_platform_support();
-    //! Clicking the "Add Server" button adds a row to the servers table,
-    //! and every per-row widget retrofitted with an objectName is findable
-    //! from the window root.
-    void add_server_row_creates_named_widgets();
-
-    //! Two consecutive Adds produce two rows with distinct objectName
-    //! suffixes (`_0` and `_1`).
-    void add_two_servers_yields_unique_object_names();
-
-    //! Toggling the per-row "Use VPN" checkbox via the inner QCheckBox
-    //! programmatically fires CheckBoxCenterWidget::toggled.
-    void vpn_checkbox_toggled_emits_signal();
+    void a_server_is_added_edited_and_removed_from_the_settings();
 
     //! Long history details should scroll inside the history panel instead of
     //! changing the top-level window dimensions.
@@ -550,7 +542,17 @@ private slots:
     //! server row and leaving the fields (editingFinished) must persist to
     //! ngPost.conf on its own — the user should never have to find and
     //! click the separate "Save" button just to keep a server they added.
-    void add_server_and_edit_fields_persists_without_save_button();
+    void settings_are_saved_by_themselves_once_valid();
+    void settings_opened_and_closed_change_nothing_even_while_posting();
+    void settings_say_when_they_could_not_be_saved();
+    void attempts_change_once_the_transfer_is_over();
+    void the_poster_comes_from_where_it_is_chosen();
+    void the_nfo_choice_of_a_post_stays_its_own();
+    void the_settings_take_the_place_of_the_posts();
+    //! Drawn dark once for all, they could not be seen after a switch to dark.
+    void the_icons_take_the_ink_of_the_theme();
+    //! Opening the settings, or posting, is no reason to lose an edit of the file.
+    void what_was_not_touched_is_never_written_over();
 
     //! A posting tab reads top to bottom: what the post produces, the files,
     //! then how they are packed. Each switch sits on the line above the
@@ -749,47 +751,53 @@ bool openQueuedTab(MainWindow *window, PostingWidget *post)
     return tabs->indexOf(post) >= 0;
 }
 
-//! MainWindow::onAddServer is a private slot that's only connected to the
-//! addServerButton inside init(NgPost*) — which we don't call in these
-//! tests (it would pull in NgPost / VpnManager / config). Invoking via
-//! QMetaObject mirrors what the connect would dispatch.
-void addServer(QObject *window)
+//! Opens the dialog of the server at @p row of the settings, or of a new one
+//! (-1), and saves it once @p fill typed in it. False when no dialog came, or
+//! when it does not let itself be saved.
+bool fillServer(MainWindow *window, int row, const std::function<void(ServerEditDialog *)> &fill)
 {
-    QVERIFY(QMetaObject::invokeMethod(window, "onAddServer", Qt::DirectConnection));
+    bool saved = false;
+    QTimer::singleShot(0, window, [&saved, &fill] {
+        auto *dialog = qobject_cast<ServerEditDialog *>(QApplication::activeModalWidget());
+        if (!dialog)
+            return;
+        fill(dialog);
+        auto *save = dialog->findChild<QPushButton *>("serverSaveButton");
+        saved = save->isEnabled();
+        saved ? save->click() : dialog->reject();
+    });
+    const QString button = row < 0 ? QString("addServerButton")
+                                   : QString("serverEditButton_%1").arg(row);
+    window->settingsPage()->findChild<QPushButton *>(button)->click();
+    return saved;
+}
+
+bool addServer(MainWindow *window, const QString &host)
+{
+    return fillServer(window, -1, [&host](ServerEditDialog *dialog) {
+        dialog->findChild<QLineEdit *>("serverHostEdit")->setText(host);
+    });
+}
+
+bool renameServer(MainWindow *window, const QString &host)
+{
+    return fillServer(window, 0, [&host](ServerEditDialog *dialog) {
+        dialog->findChild<QLineEdit *>("serverHostEdit")->setText(host);
+    });
+}
+
+//! Removes the server at @p row, the question answered with @p yes.
+void removeServer(MainWindow *window, int row, bool yes = true)
+{
+    QTimer::singleShot(0, window, [yes] {
+        if (auto *box = qobject_cast<QMessageBox *>(QApplication::activeModalWidget()))
+            box->button(yes ? QMessageBox::Yes : QMessageBox::No)->click();
+    });
+    window->settingsPage()
+        ->findChild<QPushButton *>(QString("serverDelButton_%1").arg(row))
+        ->click();
 }
 } // namespace
-
-void TestMainWindow::add_server_row_creates_named_widgets()
-{
-    MainWindow window;
-
-    auto *table = window.findChild<QTableWidget *>(QStringLiteral("serversTable"));
-    QVERIFY2(table, "serversTable not found in MainWindow");
-
-    const int before = table->rowCount();
-    addServer(&window);
-    QCOMPARE(table->rowCount(), before + 1);
-
-    // The Phase 1d retrofit gives each dynamic widget a `<Role>_<row>` name.
-    // First row should be suffixed _0.
-    for (const char *name : { "serverEnabledCb_0",
-                              "serverHostEdit_0",
-                              "serverPortEdit_0",
-                              "serverSslCb_0",
-                              "serverUseVpnCb_0",
-                              "serverNbConsEdit_0",
-                              "serverUserEdit_0",
-                              "serverPassEdit_0",
-                              "serverDelButton_0" }) {
-        QVERIFY2(window.findChild<QWidget *>(QString::fromLatin1(name)),
-                 qPrintable(QStringLiteral("widget not found: %1").arg(QString::fromLatin1(name))));
-    }
-
-    // Specifically check the default port is the documented 563 (NNTP/SSL).
-    auto *portEdit = window.findChild<QLineEdit *>(QStringLiteral("serverPortEdit_0"));
-    QVERIFY(portEdit);
-    QCOMPARE(portEdit->text(), QStringLiteral("563"));
-}
 
 void TestMainWindow::save_config_preserves_an_older_configuration()
 {
@@ -1540,43 +1548,6 @@ void TestMainWindow::auto_post_tab_carries_one_post_info_choice()
     QVERIFY(!btn->isEnabled());
 }
 
-void TestMainWindow::add_two_servers_yields_unique_object_names()
-{
-    MainWindow window;
-    auto *table = window.findChild<QTableWidget *>(QStringLiteral("serversTable"));
-
-    addServer(&window);
-    addServer(&window);
-    QCOMPARE(table->rowCount(), 2);
-
-    QVERIFY(window.findChild<QLineEdit *>(QStringLiteral("serverHostEdit_0")));
-    QVERIFY(window.findChild<QLineEdit *>(QStringLiteral("serverHostEdit_1")));
-    QVERIFY(window.findChild<QPushButton *>(QStringLiteral("serverDelButton_0")));
-    QVERIFY(window.findChild<QPushButton *>(QStringLiteral("serverDelButton_1")));
-}
-
-void TestMainWindow::vpn_checkbox_toggled_emits_signal()
-{
-    MainWindow window;
-    addServer(&window);
-
-    auto *vpnCb = window.findChild<CheckBoxCenterWidget *>(QStringLiteral("serverUseVpnCb_0"));
-    QVERIFY2(vpnCb, "serverUseVpnCb_0 not found");
-
-    // _addServer wires the checkbox's toggled() signal to
-    // MainWindow::_onUseVpnToggled, which dereferences _ngPost — null in
-    // this test. Disconnect the handler so the test only exercises the
-    // signal-emission path, not the downstream side effect on NgPost.
-    QObject::disconnect(vpnCb, &CheckBoxCenterWidget::toggled, &window, nullptr);
-
-    QSignalSpy spy(vpnCb, &CheckBoxCenterWidget::toggled);
-
-    const bool initial = vpnCb->isChecked();
-    vpnCb->setChecked(!initial);
-    QCOMPARE(spy.count(), 1);
-    QCOMPARE(vpnCb->isChecked(), !initial);
-}
-
 void TestMainWindow::history_detail_text_does_not_resize_window()
 {
     MainWindow window;
@@ -1672,7 +1643,8 @@ void TestMainWindow::save_config_persists_rar_max_and_par2_pct()
         dlg.accept();
     }
     redundancy->setValue(17);
-    QVERIFY(QMetaObject::invokeMethod(window, "onSaveConfig", Qt::DirectConnection));
+    window->takeSettings();
+    ngPost.saveConfig();
 
     QFile saved(confPath);
     QVERIFY(saved.open(QIODevice::ReadOnly | QIODevice::Text));
@@ -1690,58 +1662,14 @@ void TestMainWindow::save_config_persists_rar_max_and_par2_pct()
         dlg.accept();
     }
     redundancy->setValue(23);
-    QVERIFY(QMetaObject::invokeMethod(window, "onSaveConfig", Qt::DirectConnection));
+    window->takeSettings();
+    ngPost.saveConfig();
 
     QVERIFY(saved.open(QIODevice::ReadOnly | QIODevice::Text));
     content = QString::fromUtf8(saved.readAll());
     QVERIFY2(content.contains(QStringLiteral("\nRAR_MAX = 99\n")), qPrintable(content));
     QVERIFY2(!content.contains(QStringLiteral("\n#RAR_MAX = 99\n")), qPrintable(content));
     QVERIFY2(content.contains(QStringLiteral("\nPAR2_PCT = 8\n")), qPrintable(content));
-}
-
-void TestMainWindow::add_server_and_edit_fields_persists_without_save_button()
-{
-    HomeSandbox sandbox;
-    const QString confPath = PathHelper::configFilePath();
-    {
-        QFile conf(confPath);
-        QVERIFY2(conf.open(QIODevice::WriteOnly | QIODevice::Text),
-                 qPrintable(QStringLiteral("Could not write test config: %1").arg(confPath)));
-        QTextStream s(&conf);
-        s << "GROUPS = alt.binaries.test\n";
-    }
-
-    int argc = 1;
-    QByteArray arg0("tst_MainWindow");
-    char *argv[] = { arg0.data(), nullptr };
-    NgPost ngPost(argc, argv);
-    const QString parseError = ngPost.parseDefaultConfig();
-    QVERIFY2(parseError.isEmpty(), qPrintable(parseError));
-
-    MainWindow *window = ngPost.mainWindowForTest();
-    QVERIFY2(window, "NgPost did not create a GUI MainWindow for the test");
-    window->init(&ngPost);
-
-    QVERIFY(QMetaObject::invokeMethod(window, "onAddServer", Qt::DirectConnection));
-
-    auto *hostEdit = window->findChild<QLineEdit *>(QStringLiteral("serverHostEdit_0"));
-    auto *userEdit = window->findChild<QLineEdit *>(QStringLiteral("serverUserEdit_0"));
-    QVERIFY2(hostEdit, "serverHostEdit_0 not found");
-    QVERIFY2(userEdit, "serverUserEdit_0 not found");
-
-    // This is exactly what happens interactively: the user types into the
-    // field then moves focus away (Tab / click elsewhere), which fires
-    // editingFinished. Note we deliberately never call onSaveConfig.
-    hostEdit->setText(QStringLiteral("news.example.com"));
-    emit hostEdit->editingFinished();
-    userEdit->setText(QStringLiteral("bob"));
-    emit userEdit->editingFinished();
-
-    QFile saved(confPath);
-    QVERIFY(saved.open(QIODevice::ReadOnly | QIODevice::Text));
-    const QString content = QString::fromUtf8(saved.readAll());
-    QVERIFY2(content.contains(QStringLiteral("host = news.example.com")), qPrintable(content));
-    QVERIFY2(content.contains(QStringLiteral("user = bob")), qPrintable(content));
 }
 
 namespace
@@ -2125,6 +2053,489 @@ void TestMainWindow::auto_tab_monitoring_greys_the_scan_box()
     QVERIFY(scanBox->isEnabled());
     QVERIFY(generate->isEnabled());
     QVERIFY(!addFolder->isEnabled());
+}
+
+//! A new server starts encrypted, on its port, and is refused without a host;
+//! its card then says what it is, and each one has its own buttons.
+void TestMainWindow::a_server_is_added_edited_and_removed_from_the_settings()
+{
+    HomeSandbox sandbox;
+    int argc = 1;
+    QByteArray arg0("tst_MainWindow");
+    char *argv[] = { arg0.data(), nullptr };
+    NgPost ngPost(argc, argv);
+    QString error;
+    auto *window = bootWindow(ngPost, "GROUPS = alt.binaries.test\n", &error);
+    QVERIFY2(window, qPrintable(error));
+    auto *page = window->settingsPage();
+    const auto saved = savedConfiguration;
+    window->showSettings(true);
+    page->showPage(SettingsPage::Page::Servers);
+    QVERIFY(page->findChild<QLabel *>("noServerLabel")->isVisibleTo(window));
+
+    QVERIFY(!fillServer(window, -1, [](ServerEditDialog *dialog) {
+        QCOMPARE(dialog->findChild<QSpinBox *>("serverPortSB")->value(), 563);
+        QVERIFY(dialog->findChild<QCheckBox *>("serverSslCB")->isChecked());
+        dialog->findChild<QLineEdit *>("serverHostEdit")->setText("  ");
+    }));
+    QCOMPARE(ngPost.nntpServerCountForTest(), 0);
+
+    QVERIFY(addServer(window, " one.example "));
+    QVERIFY(addServer(window, "two.example"));
+    QVERIFY(!page->findChild<QLabel *>("noServerLabel")->isVisibleTo(window));
+    QCOMPARE(page->findChild<QLabel *>("serverHostLabel_0")->text(), QString("one.example"));
+    QVERIFY(saved().contains("\nhost = one.example\n"));
+    QVERIFY(saved().contains("\nhost = two.example\n"));
+
+    QVERIFY(fillServer(window, 1, [](ServerEditDialog *dialog) {
+        QCOMPARE(dialog->findChild<QLineEdit *>("serverHostEdit")->text(), QString("two.example"));
+        // Read back without the spaces, and never on the plain port with SSL.
+        dialog->findChild<QLineEdit *>("serverUserEdit")->setText(" bob ");
+        dialog->findChild<QLineEdit *>("serverPassEdit")->setText("not a secret ");
+        dialog->findChild<QSpinBox *>("serverPortSB")->setValue(119);
+        dialog->findChild<QCheckBox *>("serverUseVpnCB")->setChecked(true);
+        dialog->findChild<QCheckBox *>("serverNzbCheckCB")->setChecked(true);
+    }));
+    QVERIFY(page->findChild<QLabel *>("serverSummaryLabel_1")->text().contains("bob"));
+    QVERIFY(ngPost.nntpServersForTest().at(1)->auth);
+    QVERIFY(ngPost.nntpServersForTest().at(1)->useVpn);
+    QVERIFY(ngPost.nntpServerChecksNzbForTest(1));
+    QVERIFY(!ngPost.nntpServersForTest().at(0)->useVpn);
+    QVERIFY(saved().contains("\nuser = bob\n"));
+    QVERIFY(saved().contains("\npass = not a secret\n"));
+    QCOMPARE(ngPost.nntpServersForTest().at(1)->pass, std::string("not a secret"));
+    QCOMPARE(int(ngPost.nntpServersForTest().at(1)->port), 563);
+
+    page->findChild<QCheckBox *>("serverEnabledCB_1")->click();
+    QVERIFY(!ngPost.nntpServersForTest().at(1)->enabled);
+    QVERIFY(saved().contains("\nenabled = false\n"));
+
+    removeServer(window, 0, false);
+    QCOMPARE(ngPost.nntpServerCountForTest(), 2);
+    removeServer(window, 0);
+    QCOMPARE(ngPost.nntpServerCountForTest(), 1);
+    QCOMPARE(ngPost.nntpServerHostForTest(0), QString("two.example"));
+    QVERIFY(!saved().contains("one.example"));
+}
+
+//! A change is written by itself, several at once; the page then says so.
+void TestMainWindow::settings_are_saved_by_themselves_once_valid()
+{
+    HomeSandbox sandbox;
+    int argc = 1;
+    QByteArray arg0("tst_MainWindow");
+    char *argv[] = { arg0.data(), nullptr };
+    NgPost ngPost(argc, argv);
+    QString error;
+    auto *window = bootWindow(ngPost, "GROUPS = alt.binaries.test\n", &error);
+    QVERIFY2(window, qPrintable(error));
+    ngPost.saveConfig();
+    const QString before = savedConfiguration();
+    auto *page = window->settingsPage();
+    window->showSettings(true);
+    page->showPage(SettingsPage::Page::Servers);
+    auto *status = page->findChild<QLabel *>("settingsStatus");
+    const QString scope = status->text();
+    QVERIFY(!scope.isEmpty());
+
+    QSignalSpy writes(&ngPost, &NgPost::configSaved);
+    page->findChild<QSpinBox *>("threadSB")->setValue(7);
+    page->findChild<QSpinBox *>("nbRetrySB")->setValue(9);
+    page->findChild<QCheckBox *>("obfuscateFileNameCB")->click();
+    page->findChild<QCheckBox *>("nzbCopyNfoCB")->click();
+    QCOMPARE(savedConfiguration(), before);
+    QCOMPARE(status->text(), scope); // not said before it is true
+    QTRY_COMPARE_WITH_TIMEOUT(writes.size(), 1, 3000);
+    QVERIFY(status->text() != scope && status->text().endsWith(scope));
+    for (const char *line : { "\nthread  =  7\n",
+                              "\nretry = 9\n",
+                              "\nobfuscate = filename\n",
+                              "\nNZB_COPY_NFO = true\n" })
+        QVERIFY2(savedConfiguration().contains(line), line);
+
+    // Back to what it was: a change too. The same value again: none.
+    page->findChild<QCheckBox *>("nzbCopyNfoCB")->click();
+    QCOMPARE(status->text(), scope); // this one is not saved yet
+    QTRY_COMPARE_WITH_TIMEOUT(writes.size(), 2, 3000);
+    QVERIFY(savedConfiguration().contains("\n#NZB_COPY_NFO = true\n"));
+    page->findChild<QPlainTextEdit *>("groupsEdit")->setPlainText("alt.binaries.test ,");
+    QCOMPARE(status->text(), scope); // typed, not taken yet
+    page->showSaved(true);           // another setting, meanwhile
+    QCOMPARE(status->text(), scope);
+    page->commit(); // the same group
+    page->showSaved(true);
+    QVERIFY(status->text() != scope);
+    auto *attempts = page->findChild<QSpinBox *>("nbRetrySB")->findChild<QLineEdit *>();
+    attempts->selectAll();
+    QTest::keyClicks(attempts, "9"); // as it was, being typed
+    QCOMPARE(status->text(), scope);
+    attempts->selectAll();
+    QTest::keyClicks(attempts, "1"); // of 12, maybe
+    page->showSaved(true);
+    QCOMPARE(status->text(), scope);
+    QTest::keyClick(attempts, Qt::Key_Backspace);
+    QTest::keyClicks(attempts, "9");
+    page->findChild<QSpinBox *>("threadSB")->setValue(7);
+    QTest::qWait(400);
+    QCOMPARE(writes.size(), 2);
+}
+
+//! The settings opened, every page seen, and closed: not a byte of the file
+//! changes, its values out of the usual ranges included, a post under way or not.
+void TestMainWindow::settings_opened_and_closed_change_nothing_even_while_posting()
+{
+    HomeSandbox sandbox;
+    ngpost::tests::MockNntpServer mock;
+    QVERIFY(mock.start({ "--slow-mode-ms", "150" }));
+    int argc = 1;
+    QByteArray arg0("tst_MainWindow");
+    char *argv[] = { arg0.data(), nullptr };
+    NgPost ngPost(argc, argv);
+    const QString root = sandbox.rootPath();
+    QString error;
+    auto *window = bootWindow(ngPost,
+                              QString("GROUPS = alt.one,alt.two\nGROUP_POLICY = EACH_POST\n"
+                                      "FROM = Some One &lt;me@here.com&gt;\nGEN_FROM = true\n"
+                                      "thread = 64\nretry = 20\narticle_size = 99000\n"
+                                      "nzbPath = %1/./\nobfuscate = article\n"
+                                      "KEEP_NFO_EXTENSION = true\nNZB_COPY_NFO = true\n"
+                                      "[server]\nhost = 127.0.0.1\nport = %2\nssl = false\n"
+                                      "pass = without-a-user\nconnection = 1\nnzbCheck = true\n")
+                                  .arg(root)
+                                  .arg(mock.port()),
+                              &error);
+    QVERIFY2(window, qPrintable(error));
+    ngPost.saveConfig();
+    const QString before = savedConfiguration();
+    QVERIFY(before.contains("\nthread  =  64\n"));
+    QSignalSpy writes(&ngPost, &NgPost::configSaved);
+    const auto visit = [window] {
+        window->showSettings(true);
+        auto *nav = window->settingsPage()->findChild<QListWidget *>("settingsNav");
+        for (int row = 0; row < nav->count(); ++row)
+            nav->setCurrentRow(row);
+        window->takeSettings();
+        window->showSettings(false);
+    };
+    visit();
+    QTest::qWait(400);
+    QCOMPARE(writes.size(), 0);
+
+    QFile file(root + "/sent.bin");
+    QVERIFY(file.open(QIODevice::WriteOnly));
+    file.write(QByteArray(2 * 1024 * 1024, 's'));
+    file.close();
+    auto *post = window->addNewQuickTab();
+    post->addPath(file.fileName(), 0);
+    post->postFiles(true);
+    QTRY_VERIFY_WITH_TIMEOUT(!mock.receivedArticles().isEmpty(), 20000);
+    visit();
+    QTest::qWait(400);
+    QCOMPARE(writes.size(), 0);
+    QVERIFY(ngPost.hasPostingJobs());
+    ngPost.saveConfig();
+    QCOMPARE(savedConfiguration(), before);
+    QTRY_VERIFY_WITH_TIMEOUT(!ngPost.hasPostingJobs(), 60000);
+}
+
+void TestMainWindow::settings_say_when_they_could_not_be_saved()
+{
+#ifndef Q_OS_WIN
+    if (geteuid() == 0)
+        QSKIP("root writes anywhere");
+    HomeSandbox sandbox;
+    int argc = 1;
+    QByteArray arg0("tst_MainWindow");
+    char *argv[] = { arg0.data(), nullptr };
+    NgPost ngPost(argc, argv);
+    QString error;
+    auto *window = bootWindow(ngPost, "GROUPS = alt.binaries.test\n", &error);
+    QVERIFY2(window, qPrintable(error));
+    ngPost.saveConfig();
+    const QString before = savedConfiguration();
+    const QString folder = QFileInfo(PathHelper::configFilePath()).absolutePath();
+    const auto rights = QFile::permissions(folder);
+    const auto writable = qScopeGuard([&] { QFile::setPermissions(folder, rights); });
+    QVERIFY(QFile::setPermissions(folder, QFileDevice::ReadOwner | QFileDevice::ExeOwner));
+
+    auto *page = window->settingsPage();
+    window->showSettings(true);
+    auto *status = page->findChild<QLabel *>("settingsStatus");
+    page->findChild<QCheckBox *>("autoCloseCB")->click();
+    QTRY_VERIFY_WITH_TIMEOUT(status->text().contains("could not be written"), 3000);
+    QCOMPARE(savedConfiguration(), before);
+    page->showPage(SettingsPage::Page::Preparation); // said there too
+    QVERIFY(status->text().contains("could not be written"));
+    // Written later, with the next change: the first one is there too.
+    QVERIFY(QFile::setPermissions(folder, rights));
+    page->findChild<QSpinBox *>("threadSB")->setValue(5);
+    QTRY_VERIFY_WITH_TIMEOUT(!status->text().contains("could not be written"), 3000);
+    QVERIFY(savedConfiguration().contains("\nAUTO_CLOSE_TABS = true\n"));
+    QVERIFY(savedConfiguration().contains("\nthread  =  5\n"));
+#else
+    QSKIP("a folder's rights do not stop its owner on Windows");
+#endif
+}
+
+//! Read all along a transfer, the number of attempts changes after it; the
+//! file has the new one at once.
+void TestMainWindow::attempts_change_once_the_transfer_is_over()
+{
+    HomeSandbox sandbox;
+    ngpost::tests::MockNntpServer mock;
+    QVERIFY(mock.start({ "--slow-mode-ms", "150" }));
+    int argc = 1;
+    QByteArray arg0("tst_MainWindow");
+    char *argv[] = { arg0.data(), nullptr };
+    const auto usual = NntpArticle::nbMaxTrySending();
+    const auto restore = qScopeGuard([usual] { NntpArticle::setNbMaxRetry(usual); });
+    NgPost ngPost(argc, argv);
+    const QString root = sandbox.rootPath();
+    QString error;
+    auto *window = bootWindow(ngPost,
+                              QString("GROUPS = alt.binaries.test\nnzbPath = %1\nretry = 4\n"
+                                      "[server]\nhost = 127.0.0.1\nport = %2\nssl = false\n"
+                                      "connection = 1\n")
+                                  .arg(root)
+                                  .arg(mock.port()),
+                              &error);
+    QVERIFY2(window, qPrintable(error));
+    auto *attempts = window->settingsPage()->findChild<QSpinBox *>("nbRetrySB");
+    attempts->setValue(6);
+    QCOMPARE(NntpArticle::nbMaxTrySending(), ushort(6)); // nothing is sent: at once
+
+    const auto send = [&](const QString &name) {
+        QFile file(root + "/" + name);
+        if (!file.open(QIODevice::WriteOnly))
+            return;
+        file.write(QByteArray(2 * 1024 * 1024, 's'));
+        file.close();
+        auto *post = window->addNewQuickTab();
+        post->addPath(file.fileName(), 0);
+        post->postFiles(true);
+    };
+    send("first.bin");
+    QTRY_VERIFY_WITH_TIMEOUT(!mock.receivedArticles().isEmpty(), 20000);
+    attempts->setValue(9);
+    QCOMPARE(NntpArticle::nbMaxTrySending(), ushort(6));
+    QTRY_VERIFY_WITH_TIMEOUT(savedConfiguration().contains("\nretry = 9\n"), 3000);
+    window->settingsPage()->load();
+    QCOMPARE(attempts->value(), 9);
+    QTRY_VERIFY_WITH_TIMEOUT(!ngPost.hasPostingJobs(), 60000);
+    const int sent = mock.receivedArticles().size();
+    send("second.bin");
+    QTRY_VERIFY_WITH_TIMEOUT(mock.receivedArticles().size() > sent, 20000);
+    QCOMPARE(NntpArticle::nbMaxTrySending(), ushort(9));
+    QTRY_VERIFY_WITH_TIMEOUT(!ngPost.hasPostingJobs(), 60000);
+}
+
+//! GEN_FROM and FROM, as one choice: a saved address waits while each post
+//! draws its own, and goes once another address is wanted.
+void TestMainWindow::the_poster_comes_from_where_it_is_chosen()
+{
+    HomeSandbox sandbox;
+    int argc = 1;
+    QByteArray arg0("tst_MainWindow");
+    char *argv[] = { arg0.data(), nullptr };
+    NgPost ngPost(argc, argv);
+    QString error;
+    auto *window = bootWindow(ngPost, "GROUPS = alt.binaries.test\nFROM = me@here.com\n", &error);
+    QVERIFY2(window, qPrintable(error));
+    auto *page = window->settingsPage();
+    auto *mode = page->findChild<QComboBox *>("fromModeCB");
+    auto *address = page->findChild<QLineEdit *>("fromEdit");
+    const auto pick = [mode](int choice) {
+        mode->setCurrentIndex(choice);
+        emit mode->activated(choice);
+    };
+    const auto saved = [&ngPost] {
+        ngPost.saveConfig();
+        return savedConfiguration();
+    };
+    QCOMPARE(mode->currentIndex(), 2); // always this address
+    QVERIFY(address->isEnabled());
+
+    pick(0); // each post its own
+    QVERIFY(!address->isEnabled());
+    QVERIFY(saved().contains("\nFROM = me@here.com\n"));
+    QVERIFY(saved().contains("\nGEN_FROM = true\n"));
+    page->load();
+    QCOMPARE(mode->currentIndex(), 0);
+
+    pick(2); // the saved one again
+    QCOMPARE(address->text(), QString("me@here.com"));
+    QVERIFY(saved().contains("\n#GEN_FROM = true\n"));
+
+    pick(1); // random, for the session: the saved address is not posted with
+    QVERIFY(!address->isEnabled());
+    QVERIFY(address->text() != "me@here.com");
+    QVERIFY(saved().contains("\n#FROM = "));
+
+    pick(3); // typed, for the session
+    QVERIFY(address->isEnabled());
+    address->setText("someone");
+    emit address->editingFinished();
+    QVERIFY(address->text().startsWith("someone@"));
+    QVERIFY(saved().contains("\n#FROM = someone@"));
+    page->load();
+    QCOMPARE(mode->currentIndex(), 3);
+
+    // Each article draws one with the subjects obfuscated: nothing to choose.
+    page->findChild<QCheckBox *>("obfuscateMsgIdCB")->click();
+    QVERIFY(!mode->isEnabled() && !address->isEnabled());
+    QVERIFY(page->findChild<QLabel *>("fromHiddenLabel")
+                ->isVisibleTo(page->findChild<QLabel *>("fromHiddenLabel")->parentWidget()));
+}
+
+//! X3: the box of a post is its own, the default is in the settings.
+void TestMainWindow::the_nfo_choice_of_a_post_stays_its_own()
+{
+    HomeSandbox sandbox;
+    int argc = 1;
+    QByteArray arg0("tst_MainWindow");
+    char *argv[] = { arg0.data(), nullptr };
+    NgPost ngPost(argc, argv);
+    QString error;
+    auto *window = bootWindow(ngPost, "GROUPS = alt.binaries.test\n", &error);
+    QVERIFY2(window, qPrintable(error));
+    const auto boxOf = [](PostingWidget *post) {
+        return post->findChild<QCheckBox *>("copyNfoWithNzbCB");
+    };
+    boxOf(window->addNewQuickTab())->click();
+    window->takeSettings();
+    ngPost.saveConfig();
+    QVERIFY(savedConfiguration().contains("\n#NZB_COPY_NFO = true\n"));
+    QVERIFY(!boxOf(window->addNewQuickTab())->isChecked());
+    // The fixed tab, emptied for the next post.
+    auto *first = qobject_cast<PostingWidget *>(
+        window->findChild<QTabWidget *>("postTabWidget")->widget(quickAt()));
+    boxOf(first)->click();
+    first->resetForNextPost();
+    QVERIFY(!boxOf(first)->isChecked());
+
+    window->settingsPage()->findChild<QCheckBox *>("nzbCopyNfoCB")->click();
+    QVERIFY(boxOf(window->addNewQuickTab())->isChecked());
+    QVERIFY(boxOf(first)->isChecked()); // still empty: a new post
+}
+
+void TestMainWindow::what_was_not_touched_is_never_written_over()
+{
+    HomeSandbox sandbox;
+    int argc = 1;
+    QByteArray arg0("tst_MainWindow");
+    char *argv[] = { arg0.data(), nullptr };
+    NgPost ngPost(argc, argv);
+    QString error;
+    auto *window = bootWindow(ngPost,
+                              "GROUPS = alt.one, alt.two\nFROM = Alice <alice@here.com>\n",
+                              &error);
+    QVERIFY2(window, qPrintable(error));
+    ngPost.saveConfig();
+    QString edited = savedConfiguration();
+    // Never escaped in the file: it was once more at each start.
+    QVERIFY(edited.contains("\nFROM = Alice <alice@here.com>\n"));
+    edited.replace(QRegularExpression("\nGROUPS[^\n]*\n"), "\nGROUPS = alt.three\n");
+    QVERIFY(edited.contains("alt.three"));
+    QFile file(PathHelper::configFilePath());
+    QVERIFY(file.open(QIODevice::WriteOnly | QIODevice::Text));
+    file.write(edited.toUtf8());
+    file.close();
+
+    window->showSettings(true);
+    window->showSettings(false);
+    window->takeSettings();
+    ngPost.saveConfig();
+    QVERIFY(savedConfiguration().contains(QRegularExpression("\nGROUPS *= alt.three\n")));
+    QCOMPARE(window->settingsPage()->findChild<QLineEdit *>("fromEdit")->text(),
+             QString("Alice <alice@here.com>"));
+}
+
+void TestMainWindow::the_icons_take_the_ink_of_the_theme()
+{
+    HomeSandbox sandbox;
+    int argc = 1;
+    QByteArray arg0("tst_MainWindow");
+    char *argv[] = { arg0.data(), nullptr };
+    NgPost ngPost(argc, argv);
+    QString error;
+    auto *window = bootWindow(
+        ngPost,
+        QString("GROUPS = alt.binaries.test\nnzbPath = %1\n").arg(sandbox.rootPath()),
+        &error);
+    QVERIFY2(window, qPrintable(error));
+    const auto systemLook = qScopeGuard([window] { window->applyUiTheme("auto"); });
+    const auto inkOf = [window](const char *name) {
+        const QImage image = window->findChild<QAbstractButton *>(QLatin1String(name))
+                                 ->icon()
+                                 .pixmap(32, 32)
+                                 .toImage();
+        QColor ink; // the most opaque point
+        for (int y = 0; y < image.height(); ++y)
+            for (int x = 0; x < image.width(); ++x)
+                if (const QColor c = image.pixelColor(x, y);
+                    !ink.isValid() || c.alpha() > ink.alpha())
+                    ink = c;
+        return ink;
+    };
+    for (const char *name : { "settingsButton", "closeSettingsButton", "addServerButton" }) {
+        window->applyUiTheme("light");
+        const QColor light = inkOf(name);
+        window->applyUiTheme("dark");
+        const QColor dark = inkOf(name);
+        QVERIFY2(light.lightness() < 100 && dark.lightness() > 150, name);
+    }
+}
+
+void TestMainWindow::the_settings_take_the_place_of_the_posts()
+{
+    HomeSandbox sandbox;
+    int argc = 1;
+    QByteArray arg0("tst_MainWindow");
+    char *argv[] = { arg0.data(), nullptr };
+    NgPost ngPost(argc, argv);
+    QString error;
+    auto *window = bootWindow(
+        ngPost,
+        QString("GROUPS = alt.binaries.test\nnzbPath = %1\n").arg(sandbox.rootPath()),
+        &error);
+    QVERIFY2(window, qPrintable(error));
+    window->show();
+    QVERIFY(QTest::qWaitForWindowExposed(window));
+    auto *button = window->findChild<QToolButton *>("settingsButton");
+    auto *tabs = window->findChild<QTabWidget *>("postTabWidget");
+    auto *page = window->settingsPage();
+    QVERIFY(tabs->isVisible() && !page->isVisible());
+
+    button->click();
+    QVERIFY(page->isVisible() && !tabs->isVisible());
+    // Files dropped here would go to a tab nobody sees.
+    QMimeData files;
+    files.setUrls({ QUrl::fromLocalFile(PathHelper::configFilePath()) });
+    QDragEnterEvent enter(QPoint(50, 50), Qt::CopyAction, &files, Qt::LeftButton, Qt::NoModifier);
+    enter.ignore();
+    QCoreApplication::sendEvent(window, &enter);
+    QVERIFY(!enter.isAccepted());
+
+    // What is not valid says so, and goes with the page.
+    page->showPage(SettingsPage::Page::AfterPosting);
+    auto *folder = page->findChild<QLineEdit *>("nzbPathEdit");
+    folder->setText(sandbox.rootPath() + "/nowhere");
+    emit folder->editingFinished();
+    QVERIFY(page->findChild<QLabel *>("nzbPathError")->isVisible());
+    page->findChild<QPushButton *>("closeSettingsButton")->click();
+    QVERIFY(tabs->isVisible() && !button->isChecked());
+    button->click();
+    QCOMPARE(folder->text(), sandbox.rootPath());
+    QVERIFY(!page->findChild<QLabel *>("nzbPathError")->isVisible());
+
+    // A new tab, or the queue, is asked for: the posts are back.
+    window->findChild<QToolButton *>("newQuickTabButton")->click();
+    QVERIFY(tabs->isVisible());
+    const int posts = tabs->count();
+    button->click();
+    QTest::keyClick(folder, Qt::Key_Escape);
+    QTRY_VERIFY(tabs->isVisible());
+    QCOMPARE(tabs->count(), posts);
 }
 
 void TestMainWindow::compression_settings_dialog_owns_the_configuration_widgets()
@@ -2753,7 +3164,8 @@ void TestMainWindow::keep_archives_default_is_owned_by_the_dialog()
     // silently turn the default off for every post to come.
     freshKeep->setChecked(false);
     tabs->setCurrentIndex(tabs->indexOf(fresh));
-    QVERIFY(QMetaObject::invokeMethod(window, "onSaveConfig", Qt::DirectConnection));
+    window->takeSettings();
+    ngPost.saveConfig();
 
     QVERIFY(saved.open(QIODevice::ReadOnly | QIODevice::Text));
     content = QString::fromUtf8(saved.readAll());
@@ -2803,7 +3215,8 @@ void TestMainWindow::password_length_default_is_owned_by_the_dialog()
     // ...and the length one post uses stays with that post.
     freshLength->setValue(8);
     tabs->setCurrentIndex(tabs->indexOf(fresh));
-    QVERIFY(QMetaObject::invokeMethod(window, "onSaveConfig", Qt::DirectConnection));
+    window->takeSettings();
+    ngPost.saveConfig();
     QVERIFY2(configText().contains(QStringLiteral("\nLENGTH_PASS = 24\n")),
              qPrintable(configText()));
     CompressionSettingsDialog again(&ngPost, window);
@@ -3408,26 +3821,24 @@ void TestMainWindow::log_pane_fragment_splitting_preserves_text_boundaries()
 
 void TestMainWindow::vpn_affordances_follow_platform_support()
 {
-    MainWindow win;
+    HomeSandbox sandbox;
+    int argc = 1;
+    QByteArray arg0("tst_MainWindow");
+    char *argv[] = { arg0.data(), nullptr };
+    NgPost ngPost(argc, argv);
+    QString error;
+    auto *window = bootWindow(ngPost, "GROUPS = alt.binaries.test\n", &error);
+    QVERIFY2(window, qPrintable(error));
     const bool supported = VpnManager::vpnPlatformSupported();
-
-    QWidget *settingsBtn = win.findChild<QWidget *>(QStringLiteral("vpnSettingsBtn"));
-    QWidget *stateLbl = win.findChild<QWidget *>(QStringLiteral("vpnStateLbl"));
-    QVERIFY(settingsBtn);
-    QVERIFY(stateLbl);
-    // isVisibleTo(), not isVisible(): the window is never shown here, and we
-    // are asking whether it *would* appear, which is the user-visible claim.
-    QCOMPARE(settingsBtn->isVisibleTo(&win), supported);
-    QCOMPARE(stateLbl->isVisibleTo(&win), supported);
-
-    QTableWidget *servers = win.findChild<QTableWidget *>(QStringLiteral("serversTable"));
-    QVERIFY(servers);
-    // The table starts empty: its columns only come into being when a row is
-    // added, which is also when the implementation gets its chance to hide the
-    // VPN one.
-    addServer(&win);
-    QVERIFY(MainWindow::kServerUseVpnColumn < servers->columnCount());
-    QCOMPARE(!servers->isColumnHidden(MainWindow::kServerUseVpnColumn), supported);
+    // Its page is in the list or not, and the box of each server with it.
+    auto *nav = window->settingsPage()->findChild<QListWidget *>("settingsNav");
+    QCOMPARE(!nav->item(static_cast<int>(SettingsPage::Page::Vpn))->isHidden(), supported);
+    bool offered = !supported;
+    QVERIFY(fillServer(window, -1, [&offered](ServerEditDialog *dialog) {
+        dialog->findChild<QLineEdit *>("serverHostEdit")->setText("one.example");
+        offered = dialog->findChild<QCheckBox *>("serverUseVpnCB")->isVisibleTo(dialog);
+    }));
+    QCOMPARE(offered, supported);
 }
 
 void TestMainWindow::log_pane_bounds_whole_lines_and_errors()
@@ -3765,7 +4176,8 @@ void TestMainWindow::par2_dialog_defaults_overrides_and_cancel()
     QCOMPARE(secondPct->value(), -1);
     QVERIFY(secondPct->text().contains("15"));
     QVERIFY(autoPct->text().contains("15"));
-    QVERIFY(QMetaObject::invokeMethod(window, "onSaveConfig", Qt::DirectConnection));
+    window->takeSettings();
+    ngPost.saveConfig();
     QFile config(PathHelper::configFilePath());
     QVERIFY(config.open(QIODevice::ReadOnly | QIODevice::Text));
     const auto saved = config.readAll();
@@ -5594,10 +6006,7 @@ void TestMainWindow::servers_changed_on_both_sides_are_asked_about()
                     button->click();
         });
         answer.start(20);
-        auto *host = window->findChild<QLineEdit *>("serverHostEdit_0");
-        QVERIFY(host);
-        host->setText("window.example");
-        emit host->editingFinished();
+        QVERIFY(renameServer(window, "window.example"));
         QCOMPARE(asked, 1);
         QCOMPARE(saved().contains("host = hand.example\n"), fromFile);
         QCOMPARE(saved().contains("host = window.example\n"), !fromFile);
@@ -5606,8 +6015,7 @@ void TestMainWindow::servers_changed_on_both_sides_are_asked_about()
         QCOMPARE(asked, 1);
         QCOMPARE(saved().contains("host = hand.example\n"), fromFile);
         // Kept for a restart, the file's are still at stake when ngPost's change.
-        host->setText("later.example");
-        emit host->editingFinished();
+        QVERIFY(renameServer(window, "later.example"));
         QCOMPARE(asked, fromFile ? 2 : 1);
         if (fromFile)
             continue;
@@ -5616,8 +6024,7 @@ void TestMainWindow::servers_changed_on_both_sides_are_asked_about()
         QVERIFY(file.open(QIODevice::WriteOnly | QIODevice::Truncate | QIODevice::Text));
         QVERIFY(file.write(text.toUtf8()) > 0);
         file.close();
-        host->setText("same.example");
-        emit host->editingFinished();
+        QVERIFY(renameServer(window, "same.example"));
         QCOMPARE(asked, 1);
         QCOMPARE(saved().count("host = same.example\n"), 1);
     }
@@ -5671,10 +6078,7 @@ void TestMainWindow::blocks_kept_from_the_file_are_whole()
                 button->click();
     });
     answer.start(20);
-    auto *host = window->findChild<QLineEdit *>("serverHostEdit_0");
-    QVERIFY(host);
-    host->setText("window.example");
-    emit host->editingFinished();
+    QVERIFY(renameServer(window, "window.example"));
     QCOMPARE(asked, 2);
     QVERIFY(edited);
     for (const char *kept : { "first", "second", "third" })
@@ -5766,10 +6170,7 @@ void TestMainWindow::a_deleted_vpn_profile_does_not_come_back()
             if (box->buttonRole(button) == QMessageBox::AcceptRole)
                 button->click();
     });
-    auto *host = window->findChild<QLineEdit *>("serverHostEdit_0");
-    QVERIFY(host);
-    host->setText("window.example");
-    emit host->editingFinished();
+    QVERIFY(renameServer(window, "window.example"));
     text = saved();
     QVERIFY2(text.contains("\nhost = window.example\n"), qPrintable(text));
     QVERIFY2(!text.contains("c.ovpn"), qPrintable(text));
@@ -5831,10 +6232,9 @@ void TestMainWindow::a_value_nobody_touched_is_kept()
     QVERIFY2(window, qPrintable(error));
     window->findChild<QCheckBox *>("autoCloseCB")->toggle();
     window->autoWidget()->findChild<QCheckBox *>("keepRarCB")->toggle();
-    auto *user = window->findChild<QLineEdit *>("serverUserEdit_0");
-    QVERIFY(user);
-    user->clear();
-    emit user->editingFinished(); // saves
+    QVERIFY(fillServer(window, 0, [](ServerEditDialog *dialog) {
+        dialog->findChild<QLineEdit *>("serverUserEdit")->clear();
+    })); // saves
     const auto saved = [] {
         QFile file(PathHelper::configFilePath());
         return file.open(QIODevice::ReadOnly | QIODevice::Text) ? QString::fromUtf8(file.readAll())
@@ -5879,25 +6279,24 @@ void TestMainWindow::a_half_typed_setting_is_not_saved()
     const QString before = saved();
     const auto edit = [window](const char *name) { return window->findChild<QLineEdit *>(name); };
     const auto type = [&](const char *name, const QString &text) { edit(name)->setText(text); };
-    QVERIFY(edit("articleSizeEdit")->hasAcceptableInput());
-    type("articleSizeEdit", "700,000"); // valid for some languages, but no number
-    QVERIFY(!edit("articleSizeEdit")->hasAcceptableInput());
-    type("articleSizeEdit", "12");
+    auto *size = window->findChild<QSpinBox *>("articleSizeSB");
+    QVERIFY(size);
+    auto *sizeText = size->findChild<QLineEdit *>();
+    sizeText->setText("12"); // on its way to 1200000
     type("nzbPathEdit", root + "/nz");
     type("fromEdit", "");
     type("autoDirEdit", root + "/nowhere");
     type("extensionFilterEdit", "mk");
-    type("serverHostEdit_0", "");
-    type("serverPortEdit_0", "");
-    type("serverNbConsEdit_0", "");
-    window->findChild<QTextEdit *>("groupsEdit")->setPlainText("alt.bin");
+    window->findChild<QPlainTextEdit *>("groupsEdit")->setPlainText("alt.bin");
     ngPost.saveConfig(); // by the VPN, the theme, an update...
     QCOMPARE(saved(), before);
 
     // Asked for: what is valid is taken, and the rest keeps its last value.
-    window->findChild<QTextEdit *>("groupsEdit")->setPlainText("alt.one, alt.two\nalt.three\n");
+    window->findChild<QPlainTextEdit *>("groupsEdit")
+        ->setPlainText("alt.one, alt.two\nalt.three\n");
     type("nzbPathEdit", root + "/nzb");
-    QVERIFY(QMetaObject::invokeMethod(window, "onSaveConfig", Qt::DirectConnection));
+    window->takeSettings();
+    ngPost.saveConfig();
     const QString after = saved();
     for (const QString &line : { QString("GROUPS   = alt.one,alt.two,alt.three\n"),
                                  QString("nzbPath  = %1/nzb\n").arg(root),
@@ -8002,8 +8401,10 @@ void TestMainWindow::saving_the_config_keeps_the_nfo_default_of_a_queued_post()
         delete fresh;
         return ticked;
     };
-    auto saveConfig = [window] {
-        return QMetaObject::invokeMethod(window, "onSaveConfig", Qt::DirectConnection);
+    auto saveConfig = [window, &ngPost] {
+        window->takeSettings();
+        ngPost.saveConfig();
+        return true;
     };
     // Waiting, its tab in front.
     QPointer<PostingWidget> shown = open(sent.postId);
@@ -8077,7 +8478,7 @@ void TestMainWindow::servers_replaced_while_posting_stay_until_nothing_posts()
     QTRY_VERIFY_WITH_TIMEOUT(!mock.receivedArticles().isEmpty(), 20000);
     QVERIFY(ngPost.hasPostingJobs());
     const qint64 rebuiltAt = QFileInfo(mock.logFile()).size();
-    window->updateServers();                     // what Save Config, Post and Post All do
+    ngPost.setNntpServers(ngPost.nntpServers()); // what editing one does
     QVERIFY(ngPost.retiredServersForTest() > 0); // still read by its connection
     // It ends, never on a server freed under it...
     QTRY_VERIFY_WITH_TIMEOUT(!ngPost.hasPostingJobs(), 60000);
@@ -8095,38 +8496,23 @@ void TestMainWindow::servers_replaced_while_posting_stay_until_nothing_posts()
                 >= 0;
     }
     QVERIFY2(signedInAndPosted, qPrintable(after));
-    window->updateServers(); // nothing posts: freed
+    ngPost.setNntpServers(ngPost.nntpServers()); // nothing posts: freed
     QCOMPARE(ngPost.retiredServersForTest(), 0);
 
-    // What the table does not show stays with its server through rebuilds:
-    // another one added then removed, the first keeps checking NZBs (87.1).
+    // A server keeps all it is through the changes of the others: another one
+    // added then removed, the first keeps checking NZBs (87.1).
     QVERIFY(ngPost.nntpServerChecksNzbForTest(0));
-    auto *table = window->findChild<QTableWidget *>("serversTable");
-    QVERIFY(table);
-    // Its rows' widgets by place, their names numbered at creation only.
-    auto hostOf = [table](int row) { return qobject_cast<QLineEdit *>(table->cellWidget(row, 1)); };
-    auto removeOf = [table](int row) {
-        return qobject_cast<QPushButton *>(table->cellWidget(row, table->columnCount() - 1));
-    };
-    addServer(window);
-    QVERIFY(hostOf(1) && removeOf(1));
-    hostOf(1)->setText("127.0.0.2");
-    window->updateServers();
+    QVERIFY(addServer(window, "127.0.0.2"));
     QCOMPARE(ngPost.nntpServerCountForTest(), 2);
-    removeOf(1)->click();
+    removeServer(window, 1);
     QCOMPARE(ngPost.nntpServerCountForTest(), 1);
     QVERIFY(ngPost.nntpServerChecksNzbForTest(0));
-    // The server loaded at start removed after a rebuild replaced it: from
-    // the table, never through the server its button was made with (86.1,
+    // The server loaded at start removed after the list was made again (86.1,
     // 87.3); the other one is what stays.
-    addServer(window);
-    QVERIFY(hostOf(1) && removeOf(0));
-    hostOf(1)->setText("127.0.0.3");
-    window->updateServers();
-    removeOf(0)->click();
+    QVERIFY(addServer(window, "127.0.0.3"));
+    removeServer(window, 0);
     QCOMPARE(ngPost.nntpServerCountForTest(), 1);
     QCOMPARE(ngPost.nntpServerHostForTest(0), QString("127.0.0.3"));
-    window->updateServers();
     QCOMPARE(ngPost.retiredServersForTest(), 0);
 }
 
@@ -11449,7 +11835,8 @@ void TestMainWindow::nzb_path_change_offers_to_move_prepared_tabs()
 
     // Asked once per path; the save keeps the configured one whatever the tab.
     tabs->setCurrentWidget(posts[1]);
-    window->findChild<QPushButton *>("saveButton")->click();
+    window->takeSettings();
+    ngPost.saveConfig();
     QTest::qWait(50);
     QCOMPARE(questions.size(), 1);
     QFile conf(PathHelper::configFilePath());
@@ -11460,9 +11847,10 @@ void TestMainWindow::nzb_path_change_offers_to_move_prepared_tabs()
              "a tab's nzb folder was saved as NZB_PATH");
     conf.close();
 
-    // A save confirms a new path too.
+    // Leaving the settings confirms a new path too.
+    window->showSettings(true);
     path->setText(root);
-    window->findChild<QPushButton *>("saveButton")->click();
+    window->showSettings(false);
     QTRY_COMPARE(questions.size(), 2);
     answer.stop();
     QCOMPARE(posts[0]->nzbFolder(), root);
@@ -12547,13 +12935,10 @@ void TestMainWindow::posting_panes_remain_resizable()
     window->show();
     QCoreApplication::processEvents();
 
-    auto *vertical = window->findChild<QSplitter *>("vSplitter");
     auto *posting = window->findChild<QSplitter *>("postSplitter");
-    QVERIFY(vertical);
     QVERIFY(posting);
     QCOMPARE(posting->count(), 2);
     QVERIFY(posting->maximumHeight() > 800);
-    QVERIFY(vertical->sizes().at(0) < vertical->sizes().at(1));
     const auto drag = [window](QSplitterHandle *handle, const QPoint &delta) {
         const QPoint point = handle->orientation() == Qt::Horizontal
             ? QPoint(handle->width() / 2, 10)
@@ -12564,9 +12949,6 @@ void TestMainWindow::posting_panes_remain_resizable()
         QTest::mouseRelease(window->windowHandle(), Qt::LeftButton, Qt::NoModifier, start + delta);
         QCoreApplication::processEvents();
     };
-    const int originalHeight = vertical->sizes().at(0);
-    drag(vertical->handle(1), QPoint(0, 80));
-    QVERIFY(vertical->sizes().at(0) > originalHeight + 40);
     // Reload the active style: KDE reinstalls its splitter input filters.
     const QString styleName = QApplication::style()->objectName();
     auto *reloadedStyle = QStyleFactory::create(styleName);
@@ -12574,8 +12956,6 @@ void TestMainWindow::posting_panes_remain_resizable()
     QApplication::setStyle(reloadedStyle);
     QCoreApplication::processEvents();
     QCOMPARE(QApplication::style()->objectName(), styleName);
-    drag(vertical->handle(1), QPoint(0, -80));
-    QVERIFY(qAbs(vertical->sizes().at(0) - originalHeight) < 10);
 
     window->logToggleBtnForTest()->click();
     QCoreApplication::processEvents();
@@ -12711,9 +13091,6 @@ void TestMainWindow::ui_zoom_control_adjusts_font_and_persists_setting()
     slider->setValue(125);
     QCoreApplication::processEvents();
     QCOMPARE(zoomBtn->text(), QStringLiteral("125%"));
-    auto *serversTable = window.findChild<QTableWidget *>("serversTable");
-    QVERIFY(serversTable);
-    QVERIFY(serversTable->verticalHeader()->defaultSectionSize() >= 26);
 
     // Reset button
     auto *resetBtn = popup->findChild<QPushButton *>(QStringLiteral("zoomResetBtn"));
@@ -12775,9 +13152,9 @@ void TestMainWindow::display_mode_button_sits_before_the_zoom_and_keeps_its_choi
 
     // A field inside a box with a style sheet, which keeps the palette it was
     // polished with unless polished again (a user saw the previous mode there).
-    auto *field = window->findChild<QLineEdit *>("articleSizeEdit");
+    auto *field = window->findChild<QLineEdit *>("nzbFileEdit");
     QVERIFY(field);
-    QVERIFY(!window->findChild<QGroupBox *>("postingBox")->styleSheet().isEmpty());
+    QVERIFY(!window->findChild<QGroupBox *>("fileBox")->styleSheet().isEmpty());
     const auto follows = [field] {
         return field->palette().color(QPalette::Base)
             == QApplication::palette().color(QPalette::Base);
@@ -13766,19 +14143,16 @@ void TestMainWindow::a_server_port_stays_a_valid_one()
         "GROUPS = alt.binaries.test\n[server]\nhost = 127.0.0.1\nport = 563\n",
         &error);
     QVERIFY2(window, qPrintable(error));
-    auto *port = window->findChild<QLineEdit *>(QStringLiteral("serverPortEdit_0"));
-    QVERIFY(port);
     const auto savedWith = [&](const QString &text) {
-        port->setText(text);
-        window->updateServers();
-        ngPost.saveConfig();
+        const bool filled = fillServer(window, 0, [&text](ServerEditDialog *dialog) {
+            auto *port = dialog->findChild<QSpinBox *>("serverPortSB");
+            port->findChild<QLineEdit *>()->setText(text);
+            port->interpretText();
+        });
         const auto match = QRegularExpression("(?m)^port\\s*=\\s*(\\d+)$")
                                .match(savedConfiguration());
-        return match.captured(1);
+        return filled ? match.captured(1) : QString("not saved");
     };
-    int at = 0;
-    for (QString refused : { "1,119", "70000" })
-        QVERIFY(port->validator()->validate(refused, at) != QValidator::Acceptable);
     QCOMPARE(savedWith("119"), QString("119"));
     // Emptied, or above what a port can be: the last valid one, never 0.
     QCOMPARE(savedWith(""), QString("119"));

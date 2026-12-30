@@ -258,6 +258,8 @@ public:
     void setNzbFolder(const QString &folder);
     //! Nothing listed, nothing posted: what a new tab looks like.
     bool isBlank() const;
+    //! The .nfo choice of a new post, that of the settings.
+    void takeNfoDefault();
     QFileInfoList previewFiles() const;
     void refreshPar2Default();
     //! Shows the global PAR2 redundancy as \a box's special value, and widens

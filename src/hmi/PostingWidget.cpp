@@ -337,6 +337,11 @@ void PostingWidget::_refreshPostButton()
     _ui->postButton->setEnabled(usable && !_ngPost->_cancelingAll);
 }
 
+void PostingWidget::takeNfoDefault()
+{
+    _ui->copyNfoWithNzbCB->setChecked(_ngPost->_copyNfoWithNzb);
+}
+
 bool PostingWidget::isBlank() const
 {
     return _state == STATE::IDLE && !_postingJob && !_queuedPostId && !_postingFinished
@@ -437,10 +442,7 @@ PostingWidget::Submission PostingWidget::_submitFiles(bool updateMainParams)
 
 
         if (updateMainParams)
-        {
-            _hmi->updateServers();
-            _hmi->updateParams();
-        }
+            _hmi->takeSettings();
         udatePostingParams();
         // A confirmation runs a nested event loop; an Auto Posting event may
         // update the shared globals while it is open. Keep this tab's values.
@@ -722,6 +724,7 @@ void PostingWidget::_restoreConfiguredOptions()
     // tab opens. The packing switches come from the PACK keywords, as in
     // init(); a default password goes with every compressed post.
     loadObfuscationLengths(_ui->nameLengthSB, _ui->passLengthSB, _ngPost);
+    takeNfoDefault();
     _ui->keepRarCB->setChecked(_ngPost->_keepRarDefault);
     _ui->redundancySB->setValue(-1);
     PackingChoice const pack = packingChoice(_hmi->hasAutoCompress(), _ngPost->_packAutoKeywords);
@@ -936,7 +939,7 @@ void PostingWidget::init()
 
     loadObfuscationLengths(_ui->nameLengthSB, _ui->passLengthSB, _ngPost);
 
-    _ui->copyNfoWithNzbCB->setChecked(_ngPost->_copyNfoWithNzb);
+    takeNfoDefault();
 
     _ui->filesList->setSelectionMode(QAbstractItemView::ExtendedSelection);
 
@@ -1583,13 +1586,6 @@ void PostingWidget::_copyToClipboard(QAction *action, QLineEdit *edit)
 
 void PostingWidget::_initQueueEdit()
 {
-    // Ticked by the user, as a draft: the configuration's again (85.4).
-    // Never a queued post's own frozen choice, shown in its tab, during its post
-    // or after it: not the default of the posts to come (reviews 84.3, 85.4).
-    connect(_ui->copyNfoWithNzbCB, &QAbstractButton::toggled, this, [this](bool copy) {
-        if (!_loadingRecipe)
-            _ngPost->_copyNfoWithNzb = copy;
-    });
     _saveButton = new QPushButton(tr("Save"), this);
     _saveButton->setObjectName(QStringLiteral("saveQueuedPostButton"));
     _saveButton->setToolTip(tr("Save these changes to the queued post"));

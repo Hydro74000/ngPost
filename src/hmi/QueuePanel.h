@@ -292,6 +292,7 @@ private:
     queue::PostQueue *_queue;
     QueueTableModel *_model = nullptr;
     QTableView *_table = nullptr;
+    QLabel *_headerIcon = nullptr;
     QLabel *_title = nullptr;
     QLabel *_footer = nullptr;
     QString _footerCounts; //!< the footer's counts, its time left after them

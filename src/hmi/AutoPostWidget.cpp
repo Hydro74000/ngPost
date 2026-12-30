@@ -196,8 +196,7 @@ Press the Scan button and remove what you don't want to post ;)\n\
         return;
     }
 
-    _hmi->updateServers();
-    _hmi->updateParams();
+    _hmi->takeSettings();
 
     bool startPost = _ui->startJobsCB->isChecked();
     for (const QFileInfo &file : files)

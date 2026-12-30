@@ -2792,6 +2792,7 @@ void NgPost::_startNextPostingJob()
         // a Blocked->fixed user action) will eventually flush.
         return;
     }
+    _applyNextNbRetry();
     _activeJob = _pendingJobs.dequeue();
     _retainVpnForJob(_activeJob);
 
@@ -3217,6 +3218,39 @@ void NgPost::retireNntpServers(const QList<NntpServerParams *> &servers)
         return;
     qDeleteAll(_retiredServers);
     _retiredServers.clear();
+}
+
+QList<NntpServerParams> NgPost::nntpServers() const
+{
+    QList<NntpServerParams> servers;
+    for (const NntpServerParams *server : _nntpServers)
+        servers << *server;
+    return servers;
+}
+
+void NgPost::setNntpServers(const QList<NntpServerParams> &servers)
+{
+    retireNntpServers(std::exchange(_nntpServers, {}));
+    for (const NntpServerParams &server : servers)
+        _nntpServers << new NntpServerParams(server);
+}
+
+ushort NgPost::nbRetry() const
+{
+    return _nextNbRetry.value_or(NntpArticle::nbMaxTrySending());
+}
+
+void NgPost::setNbRetry(ushort nbRetry)
+{
+    _nextNbRetry = nbRetry;
+    if (!_activeJob)
+        _applyNextNbRetry();
+}
+
+void NgPost::_applyNextNbRetry()
+{
+    NntpArticle::setNbMaxRetry(nbRetry());
+    _nextNbRetry.reset();
 }
 
 QStringList NgPost::_commandLineArguments() const
@@ -5220,8 +5254,8 @@ bool NgPost::_parseConfigIdentityKey(const QString &opt, QString val, QString &e
         QRegularExpression email("\\w+@\\w+\\.\\w+");
         if (!email.match(val).hasMatch())
             val += "@ngPost.com";
-        val = escapeXML(val);
-        _from = val.toStdString();
+        // Files written until 5.8 hold it escaped: once more at each reading.
+        _from = escapeXML(xml2txt(val)).toStdString();
         _saveFrom = true;
     } else if (opt == sOptionNames[Opt::GEN_FROM]) {
         val = val.toLower();
@@ -6506,6 +6540,7 @@ qDebug() << "[MB_TRACE][Issue#82][NgPost::startPostingJob] job: " << job
         }
         return false;
     } else {
+        _applyNextNbRetry();
         _activeJob = job;
         _retainVpnForJob(_activeJob);
         emit job->startPosting(true);
@@ -6763,7 +6798,7 @@ void NgPost::_writeConfigPosting(QTextStream &stream)
            << "\n"
            << tr("## uncomment the next line if you want a fixed uploader email (in the nzb and in the header of each articles)") << "\n"
            << tr("## if you let it commented, we'll generate ONE random email for all the posts of the session") << "\n"
-           << (_saveFrom  ? "" : "#") << "FROM = " << _from.c_str() << "\n"
+           << (_saveFrom  ? "" : "#") << "FROM = " << xml2txt(_from.c_str()) << "\n"
            << "\n"
            << tr("## Generate new random poster for each post (--auto or --monitor)") << "\n"
            << tr("## if this option is set the FROM email just above will be ignored") << "\n"
@@ -6787,7 +6822,7 @@ void NgPost::_writeConfigPosting(QTextStream &stream)
            << "article_size = " << sArticleSize << "\n"
            << "\n"
            << tr("## number of retry to post an Article in case of failure (probably due to an already existing msg-id)") << "\n"
-           << "retry = " << NntpArticle::nbMaxTrySending() << "\n"
+           << "retry = " << nbRetry() << "\n"
            << "\n"
            << "\n"
            << tr("## uncomment the following line to obfuscate the subjects of each Article") << "\n"
@@ -7306,7 +7341,11 @@ void NgPost::saveConfig(bool silent)
     // validated, and only then the file.
     if (_askingSections)
         return; // a save under way waits for an answer, then writes all this too
+    emit configSaved(_writeConfig(silent));
+}
 
+bool NgPost::_writeConfig(bool silent)
+{
     QString conf = PathHelper::configFilePath();
 
     // Opened before the text is built, as it always was: when the folder refuses a
@@ -7314,7 +7353,7 @@ void NgPost::saveConfig(bool silent)
     QSaveFile file(conf);
     if (!file.open(QIODevice::WriteOnly | QIODevice::Text)) {
         _error(tr("Error: Couldn't write default configuration file: %1").arg(conf));
-        return;
+        return false;
     }
 
     const std::optional<FileSections> kept = _sectionsToKeep(conf);
@@ -7339,7 +7378,7 @@ void NgPost::saveConfig(bool silent)
         stream.flush();
         if (stream.status() != QTextStream::Ok) {
             _error(tr("Error: Couldn't write default configuration file: %1").arg(conf));
-            return;
+            return false;
         }
     }
 
@@ -7354,12 +7393,12 @@ void NgPost::saveConfig(bool silent)
         if (out.status() != QTextStream::Ok) {
             file.cancelWriting();
             _error(tr("Error: Couldn't write default configuration file: %1").arg(conf));
-            return;
+            return false;
         }
     }
     if (!file.commit()) {
         _error(tr("Error: Couldn't write default configuration file: %1").arg(conf));
-        return;
+        return false;
     }
     // QSaveFile keeps the permissions of the file it replaced, and gives a
     // brand new one 0666 minus the umask. Either way it is the NNTP and
@@ -7376,6 +7415,7 @@ void NgPost::saveConfig(bool silent)
     _sectionsKept = kept.has_value();
     if (!silent)
         _log(tr("the config '%1' file has been updated").arg(conf));
+    return true;
 }
 
 void NgPost::keepFilesOfCurrentPosts()

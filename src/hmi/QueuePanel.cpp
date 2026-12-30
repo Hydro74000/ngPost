@@ -885,13 +885,17 @@ void QueuePanel::changeEvent(QEvent *event)
     QFrame::changeEvent(event);
     if (event->type() == QEvent::LanguageChange && _search)
         retranslate();
+    if (event->type() == QEvent::PaletteChange && _headerIcon)
+        _headerIcon->setPixmap(queueicons::inkIcon(Glyph::List).pixmap(16, 16));
 }
 
 void QueuePanel::createActions()
 {
-    const QColor ink = palette().color(QPalette::ButtonText);
+    const QColor ink; // none of its own: that of the buttons, in any theme
     auto add = [this](Command c, Glyph g, const QColor &color, const QKeySequence &key) {
-        auto *a = new QAction(queueicons::icon(g, color), commandText(c), this);
+        auto *a = new QAction(color.isValid() ? queueicons::icon(g, color) : queueicons::inkIcon(g),
+                              commandText(c),
+                              this);
         a->setShortcut(key);
         // Once per keystroke: a key held down repeats no command, under a
         // menu or anywhere (review 145); moving up or down excepted, below.
@@ -939,10 +943,9 @@ void QueuePanel::createActions()
 void QueuePanel::buildHeader()
 {
     auto *header = new QHBoxLayout;
-    auto *icon = new QLabel(this);
-    icon->setPixmap(
-        queueicons::icon(Glyph::List, palette().color(QPalette::WindowText)).pixmap(16, 16));
-    header->addWidget(icon);
+    _headerIcon = new QLabel(this);
+    _headerIcon->setPixmap(queueicons::inkIcon(Glyph::List).pixmap(16, 16));
+    header->addWidget(_headerIcon);
     _title = new QLabel(this);
     QFont font = _title->font();
     font.setBold(true);
@@ -952,18 +955,17 @@ void QueuePanel::buildHeader()
     _message->setObjectName(QStringLiteral("queueMessage"));
     _message->setWordWrap(true);
     header->addWidget(_message, 1);
-    const QColor ink = palette().color(QPalette::ButtonText);
-    auto addButton = [this, header](Glyph g, const QColor &c, void (QueuePanel::*signal)()) {
+    auto addButton = [this, header](Glyph g, void (QueuePanel::*signal)()) {
         auto *button = new QToolButton(this);
-        button->setIcon(queueicons::icon(g, c));
+        button->setIcon(queueicons::inkIcon(g));
         button->setAutoRaise(true); // its tooltip: applyTexts()
         connect(button, &QToolButton::clicked, this, signal);
         header->addWidget(button);
         _drawerButtons << button;
     };
-    addButton(Glyph::Expand, ink, &QueuePanel::expandToggled);
-    addButton(Glyph::PopOut, ink, &QueuePanel::detachRequested);
-    addButton(Glyph::Chevron, ink, &QueuePanel::collapseRequested);
+    addButton(Glyph::Expand, &QueuePanel::expandToggled);
+    addButton(Glyph::PopOut, &QueuePanel::detachRequested);
+    addButton(Glyph::Chevron, &QueuePanel::collapseRequested);
     static_cast<QVBoxLayout *>(layout())->addLayout(header);
 }
 

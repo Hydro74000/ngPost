@@ -36,8 +36,8 @@
 #include <QUrl>
 class NgPost;
 class UpdateChecker;
-struct NntpServerParams;
 class NntpFile;
+class SettingsPage;
 class PostingWidget;
 class PostingJob;
 class AutoPostWidget;
@@ -153,7 +153,6 @@ private:
     uint _nextQuickJobNumber();
     uint _highestQuickJobNumber = 1;
     int _progressJobNumber = 1;
-    QPushButton *_par2SettingsButton = nullptr;
     bool _submittingAll = false;
     //! Queue engine: the queue is being kept before the window closes.
     bool _keepingQueueForClose = false;
@@ -171,9 +170,8 @@ private:
     //! being sent, or clear the queue, said explicitly (D11, lot C7a.5).
     void _onStopAll();
     void _confirmClearQueue();
-    //! NZB destination path the prepared tabs were last offered to follow.
-    QString _offeredNzbPath;
-    void _offerNzbPathToTabs();
+    //! The NZB folder of the settings changed: the prepared tabs may follow.
+    void _offerNzbPathToTabs(const QString &path);
 
     //! Tab opened when ngPost starts, by its stable id: 0 quick post, 1 folder
     //! monitoring, 2 history, 3 queue, and -1 when the user never picked one --
@@ -201,14 +199,7 @@ private:
     //! a pane whose blocks all reached kLogMaxBlockCharacters.
     int             _logCharacterCap;
 
-    static const bool sDefaultServerSSL   = true;
-    static const int  sDefaultConnections = 5;
-    static const int  sDefaultServerPort  = 563;
-    static const int  sDeleteColumnWidth  = 30;
     static const int  sHistoryPageSize    = 200;
-
-    static const QList<const char *> sServerListHeaders;
-    static const QVector<int> sServerListSizes;
 
     // History tab widgets and state
     QTabWidget   *_innerHistoryTabs   = nullptr;  //!< inner tabs (History/Stats/Resume)
@@ -285,12 +276,6 @@ public:
     void init(NgPost *ngPost);
     //! Post All is submitting its tabs: each tab leaves the summary to it.
     bool submittingAll() const { return _submittingAll; }
-    //! Index of the "Use VPN" column in sServerListHeaders. Named rather than
-    //! written as a literal 4 because the column is hidden wholesale where
-    //! there is no VPN, and an off-by-one there would quietly hide the user's
-    //! password column instead. Shared with the test that checks the hiding.
-    static constexpr int kServerUseVpnColumn = 4;
-
 #ifdef NGPOST_TESTING
     QWidget *buildHistoryTabForTest();
     bool resumePostForTest(qint64 id) { return _startResumePost(id, true); }
@@ -324,10 +309,13 @@ public:
     //! counters show (lot C7b.7): their time left follows that attempt only.
     void showQueueTransfer(qint64 postId, PostingJob *job);
 
-    void updateServers();
-    void updateParams();
-    //! Every setting shown that is valid, taken now: before an explicit save.
+    //! Every setting shown that is valid, taken now, one still being typed
+    //! included: before a post, or before closing.
     void takeSettings();
+    //! The settings in place of the posts, or the posts back.
+    void showSettings(bool shown);
+    bool settingsShown() const;
+    SettingsPage *settingsPage() const { return _settings; }
 
     QString fixedArchivePassword() const;
 
@@ -411,11 +399,6 @@ public slots:
 
 
 private slots:
-    void onAddServer();
-    void onDelServer();
-
-    void onObfucateToggled(bool checked);
-
     void onTabContextMenu(const QPoint &point);
     void onCloseAllFinishedQuickTabs();
 
@@ -424,9 +407,6 @@ private slots:
     void onToggleStartupTab(int tabIndex);
 
 
-
-    void onGenPoster();
-    void onUniqueFromToggled(bool checked);
     void onRarPassUpdated(const QString &fixedPass);
     void onCompressionSettingsClicked();
     void onAutoCompressToggled(bool checked);
@@ -434,7 +414,6 @@ private slots:
     void onDebugToggled(bool checked);
     void onDebugValue(int value);
 
-    void onSaveConfig();
     void onPostAllTabs();
     //! Closes every Quick Post tab and empties #1, once the user confirms.
     void onCloseAllTabs();
@@ -443,10 +422,6 @@ private slots:
 
     void onNewQuickTab();
     void onCloseJob(int index);
-
-    void toBeImplemented();
-
-    void onNzbPathClicked();
 
     void onLangChanged(const QString &lang);
 
@@ -485,20 +460,6 @@ private slots:
     //! columns again.
     void _resetHistoryColumns();
 
-    //! Phase 5d/6: a per-row server field (checkbox or text field) changed.
-    //! Persist immediately so adding, editing or toggling a server survives
-    //! a restart without forcing the user through "Save Config".
-    void _onServerFieldEdited();
-    //! Each setting goes to NgPost once validated, and never half typed.
-    void _connectSettings();
-    void _takeChoices();
-    void _takeThreads();
-    void _takeRetries();
-    void _takeFrom();
-    void _takeGroups();
-    void _takeArticleSize();
-    void _takeNzbPath();
-
 private:
     //! Re-derive the block limit of the log pane from \a debugLevel. Called
     //! at construction, once NgPost is known, and whenever the debug level
@@ -518,10 +479,12 @@ private:
     //! Drop the oldest lines once the pane is a whole slice over its budget.
     void _trimLogPane() const;
 
-    void _initServerBox();
-    //! Hide every VPN affordance where the platform has no VPN integration.
-    void _applyVpnPlatformVisibility();
-    void _initPostingBox();
+    // The settings (MainWindowSettings.cpp).
+    void _initSettingsButton();
+    void _refreshSettingsButton();
+    void _initSettings();
+    void _retranslateSettings();
+    void _connectVpn();
     void _buildHistoryFilters(QWidget *histTab, QVBoxLayout *histLayout);
     void _buildHistoryTable(QSplitter *histSplitter);
     void _buildHistoryDetail(QSplitter *histSplitter);
@@ -546,8 +509,6 @@ private:
     void _showHistoryDetails(const PostHistoryStore::PostDetails &details);
     bool _startResumePost(qint64 postId, bool askConfirmation = true);
 
-    void _addServer(NntpServerParams *serverParam);
-    int  _serverRow(QObject *delButton);
     //! The tabs always there, in this order, after the queue tab, which comes
     //! first when it exists. FirstPost: where the extra Quick Post tabs start.
     enum class FixedTab {
@@ -672,6 +633,11 @@ private:
     qint64 _etaPostId = 0;
     QString _etaRunId;
 
+    SettingsPage *_settings = nullptr;
+    QToolButton *_settingsBtn = nullptr;
+    QTimer *_settingsSaveTimer = nullptr;
+    bool _settingsUnsaved = false; //!< one of them changed since the file was written
+    bool _takingSettings = false;
     QToolButton *_zoomBtn = nullptr;
     QToolButton *_themeBtn = nullptr;
     bool _repolishPending = false; //!< the style sheets polished again after the turn

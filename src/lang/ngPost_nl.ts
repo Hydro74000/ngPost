@@ -107,17 +107,6 @@
         <translation>lengte van de willekeurige archiefnaam</translation>
     </message>
     <message>
-        <location line="+14"/>
-        <location filename="../hmi/AutoPostWidget.cpp" line="+2"/>
-        <source>generate a random password for the archive or use the fixed one</source>
-        <translation>genereer een willekeurig wachtwoord voor het archief of gebruik een vast wachtwoord</translation>
-    </message>
-    <message>
-        <location line="+3"/>
-        <source>generate random password</source>
-        <translation>genereer willekeurige wachtwoord</translation>
-    </message>
-    <message>
         <location line="+7"/>
         <location filename="../hmi/AutoPostWidget.cpp" line="+2"/>
         <source>length of the random archive password</source>
@@ -353,11 +342,6 @@ Bestanden worden definitief verwijderd...</translation>
         <location line="+21"/>
         <source>Post info defaults saved: model %1, written to %2</source>
         <translation>Standaardwaarden opgeslagen: model %1, geschreven naar %2</translation>
-    </message>
-    <message>
-        <location line="+7"/>
-        <source>Global (%1 %)</source>
-        <translation>Globaal (%1 %)</translation>
     </message>
     <message>
         <source>no password</source>
@@ -702,127 +686,10 @@ Voer een geheel aantal MiB tussen 0 en 1000000 in (0 schakelt splitsen alleen ui
         <translation>Release-opmerkingen verbergen</translation>
     </message>
     <message>
-        <location filename="../hmi/MainWindow.ui" line="+57"/>
-        <source>Add a server (you can use as many as you want)</source>
-        <translation>Voeg een server toe (je kunt er zoveel gebruiken als je wilt)</translation>
-    </message>
-    <message>
-        <location line="+3"/>
-        <source>Add Server</source>
-        <translation>Voege een server toe</translation>
-    </message>
-    <message>
-        <location line="+35"/>
-        <source>Poster:</source>
-        <translation>Poster:</translation>
-    </message>
-    <message>
-        <location line="+10"/>
-        <source>poster used for all the Articles and all the Posts</source>
-        <translation>de poster gebruikt voor alle posts</translation>
-    </message>
-    <message>
-        <location line="+13"/>
-        <source>generate random Poster</source>
-        <translation>willekeurige poster genereren</translation>
-    </message>
-    <message>
-        <location line="+14"/>
-        <source>use this poster email everytime you launch ngPost</source>
-        <translation>gebruik deze poster-e-mail telkens wanneer u ngPost start</translation>
-    </message>
-    <message>
-        <location line="+3"/>
-        <source>Save Email</source>
-        <translation>E-mail opslaan</translation>
-    </message>
-    <message>
-        <location line="+10"/>
-        <source>New Random Email For Each Post</source>
-        <translation>Nieuwe willekeurige e-mail voor elke post</translation>
-    </message>
-    <message>
-        <location line="+33"/>
-        <source>News Groups:</source>
-        <translation>Nieuwsgroepen:</translation>
-    </message>
-    <message>
-        <location line="+60"/>
-        <source>No. Retry</source>
-        <translation>Aantal pogingen</translation>
-    </message>
-    <message>
-        <location line="+26"/>
-        <source>No. Threads:</source>
-        <translation>Aantal threads:</translation>
-    </message>
-    <message>
-        <location line="+27"/>
-        <source>Article&apos;s Obfuscation: Subject changed to be a UUID + Random From</source>
-        <translation>Artikel verduistering: Onderwerp gewijzigd in een UUID + Willekeurige Afzender</translation>
-    </message>
-    <message>
-        <location line="+13"/>
-        <source>File Name Obfuscation</source>
-        <translation>Bestandsnaam verduistering</translation>
-    </message>
-    <message>
-        <location line="+44"/>
-        <source>Every new Quick Post starts with the options chosen in the Compression Settings: compression, a random archive name, a random password, PAR2 repair files.
-The Auto Posting tab keeps its own options. Unlike the per post box, this choice is saved.</source>
-        <translation>Elke nieuwe Quick Post begint met de opties gekozen in de Compressie-instellingen: compressie, willekeurige archiefnaam, willekeurig wachtwoord, PAR2-herstelbestanden.
-Het Auto Posting-tabblad houdt zijn eigen opties. Anders dan het vakje per post wordt deze keuze opgeslagen.</translation>
-    </message>
-    <message>
-        <location line="+14"/>
-        <source>Compression Settings</source>
-        <translation>Compressie-instellingen</translation>
-    </message>
-    <message>
-        <location line="+20"/>
-        <source>Check GitHub for a new ngPost release at each start</source>
-        <translation>Bij elke start op GitHub controleren op een nieuwe ngPost-versie</translation>
-    </message>
-    <message>
-        <location line="+3"/>
-        <source>Check for updates</source>
-        <translation>Controleren op updates</translation>
-    </message>
-    <message>
-        <location line="-61"/>
-        <source>Keep .nfo file(s) visible on the post: the nfo stays inside the rar AND is posted alongside (named like the archive)</source>
-        <translation>Houd .nfo bestand(en) zichtbaar in de post: het nfo blijft in het rar EN wordt ernaast gepost (genoemd als het archief)</translation>
-    </message>
-    <message>
-        <location line="+3"/>
-        <source>keep nfo visible</source>
-        <translation>houd nfo zichtbaar</translation>
-    </message>
-    <message>
-        <location line="+65"/>
-        <source>Tunnel ngPost connections through OpenVPN or WireGuard (the rest of the system is unaffected)</source>
-        <translation>ngPost-verbindingen tunnelen via OpenVPN of WireGuard (de rest van het systeem wordt niet beïnvloed)</translation>
-    </message>
-    <message>
-        <location line="+3"/>
-        <source>VPN...</source>
-        <translation>VPN...</translation>
-    </message>
-    <message>
-        <location line="+7"/>
-        <source>Current VPN tunnel state</source>
-        <translation>Huidige VPN-tunnelstatus</translation>
-    </message>
-    <message>
         <location line="+3"/>
         <location filename="../hmi/MainWindow.cpp" line="+3350"/>
         <source>VPN: disabled</source>
         <translation>VPN: uitgeschakeld</translation>
-    </message>
-    <message>
-        <location line="+23"/>
-        <source>NZB Destination Path: </source>
-        <translation>NZB doelpad: </translation>
     </message>
     <message>
         <location line="+54"/>
@@ -830,106 +697,9 @@ Het Auto Posting-tabblad houdt zijn eigen opties. Anders dan het vakje per post 
         <translation>Computer afsluiten</translation>
     </message>
     <message>
-        <location line="+43"/>
-        <source>Save</source>
-        <translation>Opslaan</translation>
-    </message>
-    <message>
         <location line="+74"/>
         <source>Show Debug Info</source>
         <translation>Toon debug informatie</translation>
-    </message>
-    <message>
-        <location line="-457"/>
-        <source>generate a new random email for each Post</source>
-        <translation>genereer een nieuwe willekeurige e-mail adres voor elk bericht</translation>
-    </message>
-    <message>
-        <location line="+33"/>
-        <source>add the list of groups separated with a coma (no space)</source>
-        <translation>voeg de lijst toe van groepen gescheiden door een coma (geen spatie)</translation>
-    </message>
-    <message>
-        <location line="+16"/>
-        <source>list of groups where to post (coma separated with no space)</source>
-        <translation>lijst met groepen waar te posten (komma gescheiden zonder spatie)</translation>
-    </message>
-    <message>
-        <location line="+21"/>
-        <location line="+16"/>
-        <source>don&apos;t touch if you don&apos;t know what it is</source>
-        <translation>als je niet weet wat dit is, afblijven</translation>
-    </message>
-    <message>
-        <location line="-13"/>
-        <source>Article Size:</source>
-        <translation>Rar Grootte:</translation>
-    </message>
-    <message>
-        <location line="+20"/>
-        <source>Number of retry if an Article FAILS to be posted (probably its msg-id is already in use)</source>
-        <translation>Aantal nieuwe pogingen als een artikel niet wordt gepost (waarschijnlijk is het msg-id al in gebruik)</translation>
-    </message>
-    <message>
-        <location line="+26"/>
-        <source>Number of Threads on which all the Connections will be spreads</source>
-        <translation>Aantal threads waarop alle verbindingen worden verdeeld</translation>
-    </message>
-    <message>
-        <location line="+27"/>
-        <source>CAREFUL: you won&apos;t be able to find your post without the NZB file</source>
-        <translation>LET OP: je kunt je post niet terug vinden zonder het NZB-bestand</translation>
-    </message>
-    <message>
-        <location line="+13"/>
-        <source>when using compression with random name, rename also the file inside the archive</source>
-        <translation>wanneer je willekeurige namen gebruikt, hernoem dan ook het bestand in het archief</translation>
-    </message>
-    <message>
-        <location line="+33"/>
-        <source>Auto close Tabs when posted successfully</source>
-        <translation>Tabbladen automatisch sluiten wanneer ze met succes zijn gepost</translation>
-    </message>
-    <message>
-        <location line="+3"/>
-        <source>Auto Close Tabs</source>
-        <translation>Tabbladen automatisch sluiten</translation>
-    </message>
-    <message>
-        <location line="+15"/>
-        <source>Enable compression by default on posts</source>
-        <translation>Compressie standaard inschakelen voor posts</translation>
-    </message>
-    <message>
-        <location line="+7"/>
-        <source>Where the archives are built, with which rar, in which volume size, under which default password, and the options every new Quick Post starts with</source>
-        <translation>Waar de archieven worden gemaakt, met welke rar, in welke volumegrootte, met welk standaardwachtwoord en met welke opties elke nieuwe Quick Post begint</translation>
-    </message>
-    <message>
-        <location line="+82"/>
-        <location line="+13"/>
-        <source>set the destination path of all the nzb file</source>
-        <translation>de map waar alle nzb bestanden worden opgeslagen</translation>
-    </message>
-    <message>
-        <location line="+3"/>
-        <source> ... </source>
-        <translation> ... </translation>
-    </message>
-    <message>
-        <location line="+50"/>
-        <source>language</source>
-        <translation>taal</translation>
-    </message>
-    <message>
-        <location line="+3"/>
-        <source>Lang:</source>
-        <translation>Taal:</translation>
-    </message>
-    <message>
-        <location line="+12"/>
-        <source>save all the parameters including servers in the config file</source>
-        <translation>sla alle parameters inclusief servers op in het configuratiebestand</translation>
     </message>
     <message>
         <location line="+45"/>
@@ -967,41 +737,6 @@ Het Auto Posting-tabblad houdt zijn eigen opties. Anders dan het vakje per post 
         <location line="+48"/>
         <source>TextLabel</source>
         <translation>Tekst label</translation>
-    </message>
-    <message>
-        <location filename="../hmi/MainWindow.cpp" line="-1310"/>
-        <source>on</source>
-        <translation>aan</translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>Host (name or IP)</source>
-        <translation>Host (naam of IP)</translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>Port</source>
-        <translation>Poort</translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>SSL</source>
-        <translation>SSL</translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>Use VPN</source>
-        <translation>VPN gebruiken</translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>Connections</source>
-        <translation>Verbindingen</translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>Username</source>
-        <translation>Gebruikersnaam</translation>
     </message>
     <message>
         <location line="+1"/>
@@ -1109,21 +844,11 @@ Weet je zeker dat je wilt stoppen?</translation>
         <translation>Computer afsluiten zodra alle posts zijn voltooid</translation>
     </message>
     <message>
-        <location line="+3"/>
-        <source>Servers</source>
-        <translation>Servers</translation>
-    </message>
-    <message>
         <location line="+1"/>
         <location line="+595"/>
         <location line="+213"/>
         <source>Files</source>
         <translation>Bestanden</translation>
-    </message>
-    <message>
-        <location line="-807"/>
-        <source>Parameters</source>
-        <translation>Parameters</translation>
     </message>
     <message>
         <location line="+1"/>
@@ -1413,11 +1138,6 @@ Alleen ontbrekende of mislukte artikelen worden opnieuw verzonden.</translation>
  Please Stop it before closing it..</source>
         <translation>Quick post is momenteel aan het uploaden.
  Stop het alsjeblieft voordat je het afsluit.</translation>
-    </message>
-    <message>
-        <location line="+51"/>
-        <source>Select a Folder</source>
-        <translation>Selecteer een map</translation>
     </message>
     <message>
         <location line="+19"/>
@@ -2180,12 +1900,6 @@ Dit verwijdert ook alle bijbehorende bestands- en artikelgegevens.</translation>
         <translation>Kolombreedtes herstellen</translation>
     </message>
     <message>
-        <location line="-1735"/>
-        <location line="+426"/>
-        <source>PAR2 Settings…</source>
-        <translation>PAR2-instellingen…</translation>
-    </message>
-    <message>
         <location line="+1742"/>
         <source>Post all tabs</source>
         <translation>Alle tabbladen posten</translation>
@@ -2254,14 +1968,6 @@ Hun NZB-bestand naar %2 schrijven in plaats van hun huidige map?</translation>
     <message>
         <source>Queue (%1)</source>
         <translation>Wachtrij (%1)</translation>
-    </message>
-    <message>
-        <source>Show or fold the queue (Ctrl+Shift+Q)</source>
-        <translation>Wachtrij tonen of inklappen (Ctrl+Shift+Q)</translation>
-    </message>
-    <message>
-        <source>ngPost queue</source>
-        <translation>ngPost-wachtrij</translation>
     </message>
     <message>
         <source>Saving the queue before closing...</source>
@@ -2526,22 +2232,6 @@ De wachtrij hervatten en alle tabbladen posten, of ze toevoegen terwijl de wacht
         <translation>Weergavemodus: %1 (klik voor %2)</translation>
     </message>
     <message>
-        <source>Stable</source>
-        <translation>Stable</translation>
-    </message>
-    <message>
-        <source>Unstable</source>
-        <translation>Unstable</translation>
-    </message>
-    <message>
-        <source>Preview</source>
-        <translation>Preview</translation>
-    </message>
-    <message>
-        <source>Where the updates come from. Choosing another channel looks for its newest version at once</source>
-        <translation>Waar de updates vandaan komen. Een ander kanaal kiezen zoekt meteen naar de nieuwste versie ervan</translation>
-    </message>
-    <message>
         <source>Unstable: the next release while it is being prepared.</source>
         <translation>Unstable: de volgende versie terwijl die wordt voorbereid.</translation>
     </message>
@@ -2602,6 +2292,14 @@ U behoudt uw huidige versie, met uw geschiedenis. De volgende versie van dat kan
     <message>
         <source>&lt;p&gt;&lt;a href=&quot;%1&quot;&gt;View release on GitHub&lt;/a&gt;&lt;/p&gt;</source>
         <translation>&lt;p&gt;&lt;a href=&quot;%1&quot;&gt;Release op GitHub bekijken&lt;/a&gt;&lt;/p&gt;</translation>
+    </message>
+    <message>
+        <source>Settings</source>
+        <translation>Instellingen</translation>
+    </message>
+    <message>
+        <source>Servers and every setting (Ctrl+,)</source>
+        <translation>Servers en alle instellingen (Ctrl+,)</translation>
     </message>
 </context>
 <context>
@@ -9669,10 +9367,6 @@ Zijn configuratiebestand onder &lt;configDir&gt;/vpn/ en zijn inloggegevens in d
         <translation>Dupliceren</translation>
     </message>
     <message>
-        <source>Edit…</source>
-        <translation>Bewerken…</translation>
-    </message>
-    <message>
         <source>Enlarge or reduce the queue</source>
         <translation>Wachtrij vergroten of verkleinen</translation>
     </message>
@@ -10580,6 +10274,422 @@ Zijn configuratiebestand onder &lt;configDir&gt;/vpn/ en zijn inloggegevens in d
     <message>
         <source>Backup in progress...</source>
         <translation>Back-up bezig...</translation>
+    </message>
+</context>
+<context>
+    <name>ServerEditDialog</name>
+    <message>
+        <source>Encrypted connection (SSL/TLS)</source>
+        <translation>Versleutelde verbinding (SSL/TLS)</translation>
+    </message>
+    <message>
+        <source>Through the VPN</source>
+        <translation>Via de VPN</translation>
+    </message>
+    <message>
+        <source>Also check NZB files with it (--check on the command line)</source>
+        <translation>Er ook NZB-bestanden mee controleren (--check op de opdrachtregel)</translation>
+    </message>
+    <message>
+        <source>Add a server</source>
+        <translation>Een server toevoegen</translation>
+    </message>
+    <message>
+        <source>Edit the server</source>
+        <translation>De server bewerken</translation>
+    </message>
+    <message>
+        <source>Host (name or IP):</source>
+        <translation>Host (naam of IP):</translation>
+    </message>
+    <message>
+        <source>Port:</source>
+        <translation>Poort:</translation>
+    </message>
+    <message>
+        <source>Connections:</source>
+        <translation>Verbindingen:</translation>
+    </message>
+    <message>
+        <source>Username:</source>
+        <translation>Gebruikersnaam:</translation>
+    </message>
+    <message>
+        <source>Password:</source>
+        <translation>Wachtwoord:</translation>
+    </message>
+    <message>
+        <source>Save</source>
+        <translation>Opslaan</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Annuleren</translation>
+    </message>
+</context>
+<context>
+    <name>ServerList</name>
+    <message>
+        <source>No server yet: ngPost needs one to post. Your Usenet provider gives you its address, a username and a password.</source>
+        <translation>Nog geen server: ngPost heeft er een nodig om te posten. Uw Usenet-provider geeft u het adres, een gebruikersnaam en een wachtwoord.</translation>
+    </message>
+    <message>
+        <source>Port %1, SSL</source>
+        <translation>Poort %1, SSL</translation>
+    </message>
+    <message>
+        <source>Port %1, not encrypted</source>
+        <translation>Poort %1, niet versleuteld</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n connection(s)</source>
+        <translation>
+            <numerusform>%n verbinding</numerusform>
+            <numerusform>%n verbindingen</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>user &quot;%1&quot;</source>
+        <translation>gebruiker &quot;%1&quot;</translation>
+    </message>
+    <message>
+        <source>no username</source>
+        <translation>zonder gebruikersnaam</translation>
+    </message>
+    <message>
+        <source>through the VPN</source>
+        <translation>via de VPN</translation>
+    </message>
+    <message>
+        <source>checks NZB files</source>
+        <translation>controleert NZB-bestanden</translation>
+    </message>
+    <message>
+        <source>Post with this server</source>
+        <translation>Met deze server posten</translation>
+    </message>
+    <message>
+        <source>Post with %1</source>
+        <translation>Met %1 posten</translation>
+    </message>
+    <message>
+        <source>Edit...</source>
+        <translation>Bewerken...</translation>
+    </message>
+    <message>
+        <source>Edit %1</source>
+        <translation>%1 bewerken</translation>
+    </message>
+    <message>
+        <source>Remove this server</source>
+        <translation>Deze server verwijderen</translation>
+    </message>
+    <message>
+        <source>Remove %1</source>
+        <translation>%1 verwijderen</translation>
+    </message>
+    <message>
+        <source>Remove the server?</source>
+        <translation>De server verwijderen?</translation>
+    </message>
+    <message>
+        <source>Remove %1 and its username and password from ngPost?</source>
+        <translation>%1 met gebruikersnaam en wachtwoord uit ngPost verwijderen?</translation>
+    </message>
+</context>
+<context>
+    <name>SettingsPage</name>
+    <message>
+        <source>General</source>
+        <translation>Algemeen</translation>
+    </message>
+    <message>
+        <source>Servers</source>
+        <translation>Servers</translation>
+    </message>
+    <message>
+        <source>Posting</source>
+        <translation>Plaatsen</translation>
+    </message>
+    <message>
+        <source>Preparation</source>
+        <translation>Voorbereiding</translation>
+    </message>
+    <message>
+        <source>After posting</source>
+        <translation>Na het posten</translation>
+    </message>
+    <message>
+        <source>VPN and network</source>
+        <translation>VPN en netwerk</translation>
+    </message>
+    <message>
+        <source>Applies at once.</source>
+        <translation>Geldt meteen.</translation>
+    </message>
+    <message>
+        <source>Applies to the next post: one being sent keeps its servers and its attempts.</source>
+        <translation>Geldt voor de volgende post: een post die wordt verzonden houdt zijn servers en zijn pogingen.</translation>
+    </message>
+    <message>
+        <source>Applies to the posts not submitted yet, and to the command line, which reads the same file.</source>
+        <translation>Geldt voor posts die nog niet zijn gestart en voor de opdrachtregel, die hetzelfde bestand leest.</translation>
+    </message>
+    <message>
+        <source>Applies to the next Quick Posts, and to the command line, which reads the same file.</source>
+        <translation>Geldt voor de volgende Quick Posts en voor de opdrachtregel, die hetzelfde bestand leest.</translation>
+    </message>
+    <message>
+        <source>Applies to the next connection.</source>
+        <translation>Geldt voor de volgende verbinding.</translation>
+    </message>
+    <message>
+        <source>Back to the posts</source>
+        <translation>Terug naar de posts</translation>
+    </message>
+    <message>
+        <source>Settings</source>
+        <translation>Instellingen</translation>
+    </message>
+    <message>
+        <source>Language</source>
+        <translation>Taal</translation>
+    </message>
+    <message>
+        <source>Updates</source>
+        <translation>Updates</translation>
+    </message>
+    <message>
+        <source>Check for updates</source>
+        <translation>Controleren op updates</translation>
+    </message>
+    <message>
+        <source>Asks GitHub for a new ngPost release at each start.</source>
+        <translation>Vraagt GitHub bij elke start of er een nieuwe ngPost-versie is.</translation>
+    </message>
+    <message>
+        <source>Stable</source>
+        <translation>Stable</translation>
+    </message>
+    <message>
+        <source>Unstable</source>
+        <translation>Unstable</translation>
+    </message>
+    <message>
+        <source>Preview</source>
+        <translation>Preview</translation>
+    </message>
+    <message>
+        <source>Update channel</source>
+        <translation>Updatekanaal</translation>
+    </message>
+    <message>
+        <source>Where the updates come from. Choosing another channel looks for its newest version at once.</source>
+        <translation>Waar de updates vandaan komen. Een ander kanaal kiezen zoekt meteen naar de nieuwste versie ervan.</translation>
+    </message>
+    <message>
+        <source>Quick Post tabs</source>
+        <translation>Quick Post-tabbladen</translation>
+    </message>
+    <message>
+        <source>Auto Close Tabs</source>
+        <translation>Tabbladen automatisch sluiten</translation>
+    </message>
+    <message>
+        <source>Closes the tab of a post once it was posted successfully.</source>
+        <translation>Sluit het tabblad van een post zodra die met succes is gepost.</translation>
+    </message>
+    <message>
+        <source>Add Server</source>
+        <translation>Voege een server toe</translation>
+    </message>
+    <message>
+        <source>Transfer</source>
+        <translation>Overdracht</translation>
+    </message>
+    <message>
+        <source>Attempts for each article</source>
+        <translation>Pogingen per artikel</translation>
+    </message>
+    <message>
+        <source>How often an article a server refuses is tried again. A post being sent keeps the number it started with.</source>
+        <translation>Hoe vaak een door een server geweigerd artikel opnieuw wordt geprobeerd. Een post die wordt verzonden houdt het aantal waarmee hij begon.</translation>
+    </message>
+    <message>
+        <source>Threads</source>
+        <translation>Threads</translation>
+    </message>
+    <message>
+        <source>The connections are spread over them.</source>
+        <translation>De verbindingen worden erover verdeeld.</translation>
+    </message>
+    <message>
+        <source> bytes</source>
+        <translation> bytes</translation>
+    </message>
+    <message>
+        <source>Article size</source>
+        <translation>Artikelgrootte</translation>
+    </message>
+    <message>
+        <source>Leave it as it is unless your provider asks for another one.</source>
+        <translation>Laat dit zo, tenzij uw provider om een andere vraagt.</translation>
+    </message>
+    <message>
+        <source>Poster</source>
+        <translation>Poster</translation>
+    </message>
+    <message>
+        <source>Random, another one for each post</source>
+        <translation>Willekeurig, een andere voor elke post</translation>
+    </message>
+    <message>
+        <source>Random, the same until ngPost closes</source>
+        <translation>Willekeurig, dezelfde tot ngPost sluit</translation>
+    </message>
+    <message>
+        <source>Always the address below</source>
+        <translation>Altijd het adres hieronder</translation>
+    </message>
+    <message>
+        <source>The address below, until ngPost closes</source>
+        <translation>Het adres hieronder, tot ngPost sluit</translation>
+    </message>
+    <message>
+        <source>Email address</source>
+        <translation>E-mailadres</translation>
+    </message>
+    <message>
+        <source>Everyone sees it on the posts.</source>
+        <translation>Iedereen ziet het bij de posts.</translation>
+    </message>
+    <message>
+        <source>generate random Poster</source>
+        <translation>willekeurige poster genereren</translation>
+    </message>
+    <message>
+        <source>Address</source>
+        <translation>Adres</translation>
+    </message>
+    <message>
+        <source>Not used now: with &quot;Subjects and poster&quot; obfuscated (Preparation), each article gets a random one.</source>
+        <translation>Nu niet gebruikt: met &quot;Onderwerpen en poster&quot; verduisterd (Voorbereiding) krijgt elk artikel een willekeurig adres.</translation>
+    </message>
+    <message>
+        <source>Newsgroups</source>
+        <translation>Nieuwsgroepen</translation>
+    </message>
+    <message>
+        <source>Where to post, separated by commas, spaces or new lines.</source>
+        <translation>Waar gepost wordt, gescheiden door komma&apos;s, spaties of nieuwe regels.</translation>
+    </message>
+    <message>
+        <source>New posts</source>
+        <translation>Nieuwe posts</translation>
+    </message>
+    <message>
+        <source>Enable compression by default on posts</source>
+        <translation>Compressie standaard inschakelen voor posts</translation>
+    </message>
+    <message>
+        <source>Every new Quick Post starts with the options ticked in the Compression Settings: archive, random name, random password, PAR2 repair files. The Auto Posting tab keeps its own options.</source>
+        <translation>Elke nieuwe Quick Post begint met de opties die in de Compressie-instellingen zijn aangevinkt: archief, willekeurige naam, willekeurig wachtwoord, PAR2-herstelbestanden. Het tabblad voor automatisch posten houdt zijn eigen opties.</translation>
+    </message>
+    <message>
+        <source>Compression Settings</source>
+        <translation>Compressie-instellingen</translation>
+    </message>
+    <message>
+        <source>Archives</source>
+        <translation>Archieven</translation>
+    </message>
+    <message>
+        <source>The tool, the folder and the size of the volumes, the default password, and the options of the new posts.</source>
+        <translation>Het programma, de map en de grootte van de volumes, het standaardwachtwoord en de opties van nieuwe posts.</translation>
+    </message>
+    <message>
+        <source>PAR2 Settings…</source>
+        <translation>PAR2-instellingen…</translation>
+    </message>
+    <message>
+        <source>PAR2 repair files</source>
+        <translation>PAR2-herstelbestanden</translation>
+    </message>
+    <message>
+        <source>How much can be repaired, and the tool that makes them.</source>
+        <translation>Hoeveel er hersteld kan worden, en het programma dat ze maakt.</translation>
+    </message>
+    <message>
+        <source>Obfuscation</source>
+        <translation>Verduistering</translation>
+    </message>
+    <message>
+        <source>Subjects and poster</source>
+        <translation>Onderwerpen en poster</translation>
+    </message>
+    <message>
+        <source>Each article gets a random subject and a random poster: keep the NZB file, nothing else finds the post.</source>
+        <translation>Elk artikel krijgt een willekeurig onderwerp en een willekeurige poster: bewaar het NZB-bestand, de post is anders niet terug te vinden.</translation>
+    </message>
+    <message>
+        <source>File names</source>
+        <translation>Bestandsnamen</translation>
+    </message>
+    <message>
+        <source>With an archive only: the files are renamed before they go in it. Once extracted, they no longer have their real name nor their extension.</source>
+        <translation>Alleen met een archief: de bestanden worden hernoemd voordat ze erin gaan. Na het uitpakken hebben ze hun echte naam en extensie niet meer.</translation>
+    </message>
+    <message>
+        <source>Keep the .nfo readable</source>
+        <translation>De .nfo leesbaar houden</translation>
+    </message>
+    <message>
+        <source>The .nfo stays in the archive and is also posted next to it, under the name of the archive: anyone can read it.</source>
+        <translation>De .nfo blijft in het archief en wordt er ook naast gepost, onder de naam van het archief: iedereen kan hem lezen.</translation>
+    </message>
+    <message>
+        <source>NZB files</source>
+        <translation>NZB-bestanden</translation>
+    </message>
+    <message>
+        <source>Select a Folder</source>
+        <translation>Selecteer een map</translation>
+    </message>
+    <message>
+        <source>Folder of the NZB files</source>
+        <translation>Map van de NZB-bestanden</translation>
+    </message>
+    <message>
+        <source>Copy the .nfo next to the NZB</source>
+        <translation>De .nfo naast de NZB kopiëren</translation>
+    </message>
+    <message>
+        <source>When the posted files hold one. It stays on this computer. Each post can still change it in its own tab.</source>
+        <translation>Als de geposte bestanden er een bevatten. Hij blijft op deze computer. Elke post kan dit nog in zijn eigen tabblad wijzigen.</translation>
+    </message>
+    <message>
+        <source>VPN settings...</source>
+        <translation>VPN-instellingen...</translation>
+    </message>
+    <message>
+        <source>VPN</source>
+        <translation>VPN</translation>
+    </message>
+    <message>
+        <source>Tunnel ngPost connections through OpenVPN or WireGuard (the rest of the system is unaffected)</source>
+        <translation>ngPost-verbindingen tunnelen via OpenVPN of WireGuard (de rest van het systeem wordt niet beïnvloed)</translation>
+    </message>
+    <message>
+        <source>This folder does not exist, or nothing can be written in it. The NZB files still go to %1.</source>
+        <translation>Deze map bestaat niet, of er kan niet in worden geschreven. De NZB-bestanden gaan nog steeds naar %1.</translation>
+    </message>
+    <message>
+        <source>Saved.</source>
+        <translation>Opgeslagen.</translation>
+    </message>
+    <message>
+        <source>Not saved: the configuration file could not be written. It is tried again at the next change, and when ngPost closes. The log says why.</source>
+        <translation>Niet opgeslagen: het configuratiebestand kon niet worden geschreven. Bij de volgende wijziging en bij het sluiten van ngPost wordt het opnieuw geprobeerd. Het logboek zegt waarom.</translation>
     </message>
 </context>
 </TS>

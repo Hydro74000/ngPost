@@ -56,6 +56,15 @@ struct NntpServerParams{
 
     NntpServerParams(const NntpServerParams& o) = default;
     NntpServerParams(NntpServerParams&& aParams) = default;
+    NntpServerParams &operator=(const NntpServerParams &o) = default;
+    NntpServerParams &operator=(NntpServerParams &&o) = default;
+
+    bool operator==(const NntpServerParams &o) const
+    {
+        return host == o.host && port == o.port && auth == o.auth && user == o.user
+            && pass == o.pass && nbCons == o.nbCons && useSSL == o.useSSL && enabled == o.enabled
+            && nzbCheck == o.nzbCheck && useVpn == o.useVpn;
+    }
 
     inline QString str() const;
 };

@@ -283,7 +283,10 @@ SOURCES += \
     $$PWD/hmi/UiTheme.cpp \
     $$PWD/hmi/MainWindow.cpp \
     $$PWD/hmi/ForeignQueuesView.cpp \
+    $$PWD/hmi/MainWindowSettings.cpp \
     $$PWD/hmi/MainWindowUpdate.cpp \
+    $$PWD/hmi/ServerSettings.cpp \
+    $$PWD/hmi/SettingsPage.cpp \
     $$PWD/hmi/HistoryUpgradeDialog.cpp \
     $$PWD/hmi/MainWindowQueue.cpp \
     $$PWD/hmi/QueueIcons.cpp \
@@ -310,6 +313,8 @@ HEADERS += \
     $$PWD/hmi/HistoryUpgradeDialog.h \
     $$PWD/hmi/MainWindow.h \
     $$PWD/hmi/QueueIcons.h \
+    $$PWD/hmi/ServerSettings.h \
+    $$PWD/hmi/SettingsPage.h \
     $$PWD/hmi/QueueItemDelegate.h \
     $$PWD/hmi/QueuePanel.h \
     $$PWD/hmi/QueueTableModel.h \

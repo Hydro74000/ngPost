@@ -8,10 +8,13 @@
 
 #include "MainWindow.h"
 #include "NgPost.h"
+#include "SettingsPage.h"
 #include "ui_MainWindow.h"
 #include "utils/UpdateChecker.h"
 
 #include <QLabel>
+#include <QCheckBox>
+#include <QComboBox>
 #include <QMessageBox>
 #include <QStatusBar>
 
@@ -43,7 +46,10 @@ void MainWindow::_initUpdateChannel()
     _onUpdateChannelChanged();
     // activated, not currentIndexChanged: only a choice of the user, the same
     // channel again included, asks GitHub.
-    connect(_ui->updateChannelCB, &QComboBox::activated, this, &MainWindow::_pickUpdateChannel);
+    connect(_settings->updateChannelBox(),
+            &QComboBox::activated,
+            this,
+            &MainWindow::_pickUpdateChannel);
     connect(uc, &UpdateChecker::channelChanged, this, &MainWindow::_onUpdateChannelChanged);
     connect(uc,
             &UpdateChecker::nothingOffered,
@@ -65,13 +71,15 @@ void MainWindow::_initUpdateChannel()
 
 void MainWindow::_retranslateUpdateChannel()
 {
-    for (int i = 0; i < _ui->updateChannelCB->count(); ++i)
-        _ui->updateChannelCB->setItemData(i, channelSummary(kChannels[i]), Qt::ToolTipRole);
+    for (int i = 0; i < _settings->updateChannelBox()->count(); ++i)
+        _settings->updateChannelBox()->setItemData(i,
+                                                   channelSummary(kChannels[i]),
+                                                   Qt::ToolTipRole);
 }
 
 QString MainWindow::_updateChannelLabel() const
 {
-    return _ui->updateChannelCB->currentText();
+    return _settings->updateChannelBox()->currentText();
 }
 
 //! Saved at once: installing the version of that channel restarts ngPost.
@@ -98,9 +106,9 @@ void MainWindow::_pickUpdateChannel(int index)
 void MainWindow::_onUpdateChannelChanged()
 {
     const Channel channel = _ngPost->updateChecker()->channel();
-    for (int i = 0; i < _ui->updateChannelCB->count(); ++i)
+    for (int i = 0; i < _settings->updateChannelBox()->count(); ++i)
         if (kChannels[i] == channel)
-            _ui->updateChannelCB->setCurrentIndex(i);
+            _settings->updateChannelBox()->setCurrentIndex(i);
     _updateTag.clear();
     if (auto *link = statusBar()->findChild<QLabel *>(QStringLiteral("updateAvailableLabel")))
         link->hide();
@@ -130,9 +138,9 @@ void MainWindow::_onNothingOffered(int reason, const QString &tag)
                    .arg(channel);
         break;
     }
-    if (!_ui->checkForUpdatesCB->isChecked())
+    if (!_settings->checkForUpdatesBox()->isChecked())
         text += QStringLiteral("\n\n")
-            + tr("\"%1\" is off: tick it to be told.").arg(_ui->checkForUpdatesCB->text());
+            + tr("\"%1\" is off: tick it to be told.").arg(_settings->checkForUpdatesBox()->text());
     const auto shutdownHold = _ngPost->holdShutdown();
     QMessageBox::information(this, tr("Update channel"), text);
 }

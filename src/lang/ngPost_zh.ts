@@ -106,17 +106,6 @@
         <translation>随机压缩包文件名长度</translation>
     </message>
     <message>
-        <location line="+14"/>
-        <location filename="../hmi/AutoPostWidget.cpp" line="+2"/>
-        <source>generate a random password for the archive or use the fixed one</source>
-        <translation>为压缩文件生成随机密码或者使用指定密码</translation>
-    </message>
-    <message>
-        <location line="+3"/>
-        <source>generate random password</source>
-        <translation>生成随机密码</translation>
-    </message>
-    <message>
         <location line="+7"/>
         <location filename="../hmi/AutoPostWidget.cpp" line="+2"/>
         <source>length of the random archive password</source>
@@ -351,11 +340,6 @@ It will be irreversible...</source>
         <location line="+21"/>
         <source>Post info defaults saved: model %1, written to %2</source>
         <translation>已保存默认设置：模板 %1，写入 %2</translation>
-    </message>
-    <message>
-        <location line="+7"/>
-        <source>Global (%1 %)</source>
-        <translation>全局（%1 %）</translation>
     </message>
     <message>
         <source>no password</source>
@@ -700,127 +684,10 @@ Enter a whole number of MiB between 0 and 1000000 (0 disables splitting only whe
         <translation>隐藏版本说明</translation>
     </message>
     <message>
-        <location filename="../hmi/MainWindow.ui" line="+57"/>
-        <source>Add a server (you can use as many as you want)</source>
-        <translation>添加服务器（您可以使用多个服务器）</translation>
-    </message>
-    <message>
-        <location line="+3"/>
-        <source>Add Server</source>
-        <translation>添加服务器</translation>
-    </message>
-    <message>
-        <location line="+35"/>
-        <source>Poster:</source>
-        <translation>发布者:</translation>
-    </message>
-    <message>
-        <location line="+10"/>
-        <source>poster used for all the Articles and all the Posts</source>
-        <translation>将发布者信息用于所有的文章和发布</translation>
-    </message>
-    <message>
-        <location line="+13"/>
-        <source>generate random Poster</source>
-        <translation>生成随机发布者信息</translation>
-    </message>
-    <message>
-        <location line="+14"/>
-        <source>use this poster email everytime you launch ngPost</source>
-        <translation>每次使用ngPost时都使用这个发布者邮件</translation>
-    </message>
-    <message>
-        <location line="+3"/>
-        <source>Save Email</source>
-        <translation>保存邮箱</translation>
-    </message>
-    <message>
-        <location line="+10"/>
-        <source>New Random Email For Each Post</source>
-        <translation>每次发布使用新的随机邮箱</translation>
-    </message>
-    <message>
-        <location line="+33"/>
-        <source>News Groups:</source>
-        <translation>新闻组：</translation>
-    </message>
-    <message>
-        <location line="+60"/>
-        <source>No. Retry</source>
-        <translation>重试次数</translation>
-    </message>
-    <message>
-        <location line="+26"/>
-        <source>No. Threads:</source>
-        <translation>线程数：</translation>
-    </message>
-    <message>
-        <location line="+27"/>
-        <source>Article&apos;s Obfuscation: Subject changed to be a UUID + Random From</source>
-        <translation>文章混淆：主题更改为UUID + 随机发件人</translation>
-    </message>
-    <message>
-        <location line="+13"/>
-        <source>File Name Obfuscation</source>
-        <translation>文件名混淆</translation>
-    </message>
-    <message>
-        <location line="+44"/>
-        <source>Every new Quick Post starts with the options chosen in the Compression Settings: compression, a random archive name, a random password, PAR2 repair files.
-The Auto Posting tab keeps its own options. Unlike the per post box, this choice is saved.</source>
-        <translation>每个新的快速发布都会以压缩设置中选择的选项开始：压缩、随机压缩包名称、随机密码、PAR2 修复文件。
-自动发布标签页保留自己的选项。与每个发布的复选框不同，此选择会被保存。</translation>
-    </message>
-    <message>
-        <location line="+14"/>
-        <source>Compression Settings</source>
-        <translation>压缩设置</translation>
-    </message>
-    <message>
-        <location line="+20"/>
-        <source>Check GitHub for a new ngPost release at each start</source>
-        <translation>每次启动时检查 GitHub 上的 ngPost 新版本</translation>
-    </message>
-    <message>
-        <location line="+3"/>
-        <source>Check for updates</source>
-        <translation>检查更新</translation>
-    </message>
-    <message>
-        <location line="-61"/>
-        <source>Keep .nfo file(s) visible on the post: the nfo stays inside the rar AND is posted alongside (named like the archive)</source>
-        <translation>在帖子中保留.nfo文件可见：nfo保留在rar内并在旁边发布（命名与压缩包相同）</translation>
-    </message>
-    <message>
-        <location line="+3"/>
-        <source>keep nfo visible</source>
-        <translation>保持nfo可见</translation>
-    </message>
-    <message>
-        <location line="+65"/>
-        <source>Tunnel ngPost connections through OpenVPN or WireGuard (the rest of the system is unaffected)</source>
-        <translation>通过 OpenVPN 或 WireGuard 隧道传输 ngPost 连接（系统其他部分不受影响）</translation>
-    </message>
-    <message>
-        <location line="+3"/>
-        <source>VPN...</source>
-        <translation>VPN...</translation>
-    </message>
-    <message>
-        <location line="+7"/>
-        <source>Current VPN tunnel state</source>
-        <translation>当前 VPN 隧道状态</translation>
-    </message>
-    <message>
         <location line="+3"/>
         <location filename="../hmi/MainWindow.cpp" line="+3350"/>
         <source>VPN: disabled</source>
         <translation>VPN：已禁用</translation>
-    </message>
-    <message>
-        <location line="+23"/>
-        <source>NZB Destination Path: </source>
-        <translation>NZB目标路径：</translation>
     </message>
     <message>
         <location line="+54"/>
@@ -828,106 +695,9 @@ The Auto Posting tab keeps its own options. Unlike the per post box, this choice
         <translation>关闭计算机</translation>
     </message>
     <message>
-        <location line="+43"/>
-        <source>Save</source>
-        <translation>保存</translation>
-    </message>
-    <message>
         <location line="+74"/>
         <source>Show Debug Info</source>
         <translation>显示调试信息</translation>
-    </message>
-    <message>
-        <location line="-457"/>
-        <source>generate a new random email for each Post</source>
-        <translation>每次发布都使用新的随机邮件地址</translation>
-    </message>
-    <message>
-        <location line="+33"/>
-        <source>add the list of groups separated with a coma (no space)</source>
-        <translation>使用逗号来添加新闻组列表（请不要使用空格）</translation>
-    </message>
-    <message>
-        <location line="+16"/>
-        <source>list of groups where to post (coma separated with no space)</source>
-        <translation>发布文件所使用的新闻组（用逗号分隔，不要使用空格）</translation>
-    </message>
-    <message>
-        <location line="+21"/>
-        <location line="+16"/>
-        <source>don&apos;t touch if you don&apos;t know what it is</source>
-        <translation>请不要修改这里的设置除非您了解这些设置的含义</translation>
-    </message>
-    <message>
-        <location line="-13"/>
-        <source>Article Size:</source>
-        <translation>文章大小:</translation>
-    </message>
-    <message>
-        <location line="+20"/>
-        <source>Number of retry if an Article FAILS to be posted (probably its msg-id is already in use)</source>
-        <translation>发布失败时重试次数（很可能msg-id已经被占用了）</translation>
-    </message>
-    <message>
-        <location line="+26"/>
-        <source>Number of Threads on which all the Connections will be spreads</source>
-        <translation>所有连接将使用的线程数</translation>
-    </message>
-    <message>
-        <location line="+27"/>
-        <source>CAREFUL: you won&apos;t be able to find your post without the NZB file</source>
-        <translation>注意: 没有NZB文件您将无法找到您的发布的贴子</translation>
-    </message>
-    <message>
-        <location line="+13"/>
-        <source>when using compression with random name, rename also the file inside the archive</source>
-        <translation>当压缩文件使用随机文件名时，压缩包内的文件名也会被重命名</translation>
-    </message>
-    <message>
-        <location line="+33"/>
-        <source>Auto close Tabs when posted successfully</source>
-        <translation>当发布成功时自动关闭标签页</translation>
-    </message>
-    <message>
-        <location line="+3"/>
-        <source>Auto Close Tabs</source>
-        <translation>自动关闭标签页</translation>
-    </message>
-    <message>
-        <location line="+15"/>
-        <source>Enable compression by default on posts</source>
-        <translation>默认对发布启用压缩</translation>
-    </message>
-    <message>
-        <location line="+7"/>
-        <source>Where the archives are built, with which rar, in which volume size, under which default password, and the options every new Quick Post starts with</source>
-        <translation>压缩包在何处创建、使用哪个 rar、分卷大小、默认密码，以及每个新的快速发布开始时的选项</translation>
-    </message>
-    <message>
-        <location line="+82"/>
-        <location line="+13"/>
-        <source>set the destination path of all the nzb file</source>
-        <translation>为所有nzb文件设置目标文件夹</translation>
-    </message>
-    <message>
-        <location line="+3"/>
-        <source> ... </source>
-        <translation> ... </translation>
-    </message>
-    <message>
-        <location line="+50"/>
-        <source>language</source>
-        <translation>语言</translation>
-    </message>
-    <message>
-        <location line="+3"/>
-        <source>Lang:</source>
-        <translation>语言:</translation>
-    </message>
-    <message>
-        <location line="+12"/>
-        <source>save all the parameters including servers in the config file</source>
-        <translation>将所有参数以及服务器信息保存到配置文件中</translation>
     </message>
     <message>
         <location line="+45"/>
@@ -965,41 +735,6 @@ The Auto Posting tab keeps its own options. Unlike the per post box, this choice
         <location line="+48"/>
         <source>TextLabel</source>
         <translation>文字标签</translation>
-    </message>
-    <message>
-        <location filename="../hmi/MainWindow.cpp" line="-1310"/>
-        <source>on</source>
-        <translation>启用</translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>Host (name or IP)</source>
-        <translation>主机（主机名称或IP）</translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>Port</source>
-        <translation>端口</translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>SSL</source>
-        <translation>SSL</translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>Use VPN</source>
-        <translation>使用 VPN</translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>Connections</source>
-        <translation>连接数</translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>Username</source>
-        <translation>用户名</translation>
     </message>
     <message>
         <location line="+1"/>
@@ -1107,21 +842,11 @@ Are you sure you want to quit?</source>
         <translation>所有发布完成后关闭计算机</translation>
     </message>
     <message>
-        <location line="+3"/>
-        <source>Servers</source>
-        <translation>服务器</translation>
-    </message>
-    <message>
         <location line="+1"/>
         <location line="+595"/>
         <location line="+213"/>
         <source>Files</source>
         <translation>文件</translation>
-    </message>
-    <message>
-        <location line="-807"/>
-        <source>Parameters</source>
-        <translation>参数</translation>
     </message>
     <message>
         <location line="+1"/>
@@ -1412,11 +1137,6 @@ Only missing or failed articles will be re-sent.</source>
         <translatorcomment>has a typo here: &quot;currentling&quot; should be currently</translatorcomment>
         <translation>快速发布正在上传中.
 请在关闭程序前停止发布..</translation>
-    </message>
-    <message>
-        <location line="+51"/>
-        <source>Select a Folder</source>
-        <translation>选择一个文件夹</translation>
     </message>
     <message>
         <location line="+19"/>
@@ -2179,12 +1899,6 @@ This also removes all associated file and article records.</source>
         <translation>重置列宽</translation>
     </message>
     <message>
-        <location line="-1735"/>
-        <location line="+426"/>
-        <source>PAR2 Settings…</source>
-        <translation>PAR2 设置…</translation>
-    </message>
-    <message>
         <location line="+1742"/>
         <source>Post all tabs</source>
         <translation>发布所有标签页</translation>
@@ -2253,14 +1967,6 @@ Write their NZB file to %2 instead of their current folder?</source>
     <message>
         <source>Queue (%1)</source>
         <translation>队列 (%1)</translation>
-    </message>
-    <message>
-        <source>Show or fold the queue (Ctrl+Shift+Q)</source>
-        <translation>显示或折叠队列 (Ctrl+Shift+Q)</translation>
-    </message>
-    <message>
-        <source>ngPost queue</source>
-        <translation>ngPost 队列</translation>
     </message>
     <message>
         <source>Saving the queue before closing...</source>
@@ -2525,22 +2231,6 @@ Resume it and post all the tabs, or add them to the queue while it stays paused?
         <translation>显示模式：%1（点击切换为%2）</translation>
     </message>
     <message>
-        <source>Stable</source>
-        <translation>Stable</translation>
-    </message>
-    <message>
-        <source>Unstable</source>
-        <translation>Unstable</translation>
-    </message>
-    <message>
-        <source>Preview</source>
-        <translation>Preview</translation>
-    </message>
-    <message>
-        <source>Where the updates come from. Choosing another channel looks for its newest version at once</source>
-        <translation>更新的来源。选择其他渠道会立即查找该渠道的最新版本</translation>
-    </message>
-    <message>
         <source>Unstable: the next release while it is being prepared.</source>
         <translation>Unstable：准备中的下一个版本。</translation>
     </message>
@@ -2601,6 +2291,14 @@ You keep your current version, with your history. The next version of that chann
     <message>
         <source>&lt;p&gt;&lt;a href=&quot;%1&quot;&gt;View release on GitHub&lt;/a&gt;&lt;/p&gt;</source>
         <translation>&lt;p&gt;&lt;a href=&quot;%1&quot;&gt;在 GitHub 上查看版本&lt;/a&gt;&lt;/p&gt;</translation>
+    </message>
+    <message>
+        <source>Settings</source>
+        <translation>设置</translation>
+    </message>
+    <message>
+        <source>Servers and every setting (Ctrl+,)</source>
+        <translation>服务器和所有设置（Ctrl+,）</translation>
     </message>
 </context>
 <context>
@@ -9665,10 +9363,6 @@ Its config file under &lt;configDir&gt;/vpn/ and its credentials in the keychain
         <translation>复制</translation>
     </message>
     <message>
-        <source>Edit…</source>
-        <translation>编辑…</translation>
-    </message>
-    <message>
         <source>Enlarge or reduce the queue</source>
         <translation>放大或缩小队列</translation>
     </message>
@@ -10576,6 +10270,421 @@ Its config file under &lt;configDir&gt;/vpn/ and its credentials in the keychain
     <message>
         <source>Backup in progress...</source>
         <translation>正在备份...</translation>
+    </message>
+</context>
+<context>
+    <name>ServerEditDialog</name>
+    <message>
+        <source>Encrypted connection (SSL/TLS)</source>
+        <translation>加密连接（SSL/TLS）</translation>
+    </message>
+    <message>
+        <source>Through the VPN</source>
+        <translation>通过 VPN</translation>
+    </message>
+    <message>
+        <source>Also check NZB files with it (--check on the command line)</source>
+        <translation>同时用它检查 NZB 文件（命令行中的 --check）</translation>
+    </message>
+    <message>
+        <source>Add a server</source>
+        <translation>添加服务器</translation>
+    </message>
+    <message>
+        <source>Edit the server</source>
+        <translation>编辑服务器</translation>
+    </message>
+    <message>
+        <source>Host (name or IP):</source>
+        <translation>主机（名称或 IP）：</translation>
+    </message>
+    <message>
+        <source>Port:</source>
+        <translation>端口：</translation>
+    </message>
+    <message>
+        <source>Connections:</source>
+        <translation>连接数：</translation>
+    </message>
+    <message>
+        <source>Username:</source>
+        <translation>用户名：</translation>
+    </message>
+    <message>
+        <source>Password:</source>
+        <translation>密码：</translation>
+    </message>
+    <message>
+        <source>Save</source>
+        <translation>保存</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>取消</translation>
+    </message>
+</context>
+<context>
+    <name>ServerList</name>
+    <message>
+        <source>No server yet: ngPost needs one to post. Your Usenet provider gives you its address, a username and a password.</source>
+        <translation>还没有服务器：ngPost 需要一个服务器才能发布。您的 Usenet 提供商会给您地址、用户名和密码。</translation>
+    </message>
+    <message>
+        <source>Port %1, SSL</source>
+        <translation>端口 %1，SSL</translation>
+    </message>
+    <message>
+        <source>Port %1, not encrypted</source>
+        <translation>端口 %1，未加密</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n connection(s)</source>
+        <translation>
+            <numerusform>%n 个连接</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>user &quot;%1&quot;</source>
+        <translation>用户“%1”</translation>
+    </message>
+    <message>
+        <source>no username</source>
+        <translation>无用户名</translation>
+    </message>
+    <message>
+        <source>through the VPN</source>
+        <translation>通过 VPN</translation>
+    </message>
+    <message>
+        <source>checks NZB files</source>
+        <translation>检查 NZB 文件</translation>
+    </message>
+    <message>
+        <source>Post with this server</source>
+        <translation>使用此服务器发布</translation>
+    </message>
+    <message>
+        <source>Post with %1</source>
+        <translation>使用 %1 发布</translation>
+    </message>
+    <message>
+        <source>Edit...</source>
+        <translation>编辑...</translation>
+    </message>
+    <message>
+        <source>Edit %1</source>
+        <translation>编辑 %1</translation>
+    </message>
+    <message>
+        <source>Remove this server</source>
+        <translation>移除此服务器</translation>
+    </message>
+    <message>
+        <source>Remove %1</source>
+        <translation>移除 %1</translation>
+    </message>
+    <message>
+        <source>Remove the server?</source>
+        <translation>移除服务器？</translation>
+    </message>
+    <message>
+        <source>Remove %1 and its username and password from ngPost?</source>
+        <translation>从 ngPost 中移除 %1 及其用户名和密码？</translation>
+    </message>
+</context>
+<context>
+    <name>SettingsPage</name>
+    <message>
+        <source>General</source>
+        <translation>常规</translation>
+    </message>
+    <message>
+        <source>Servers</source>
+        <translation>服务器</translation>
+    </message>
+    <message>
+        <source>Posting</source>
+        <translation>正在发布</translation>
+    </message>
+    <message>
+        <source>Preparation</source>
+        <translation>准备</translation>
+    </message>
+    <message>
+        <source>After posting</source>
+        <translation>发布之后</translation>
+    </message>
+    <message>
+        <source>VPN and network</source>
+        <translation>VPN 与网络</translation>
+    </message>
+    <message>
+        <source>Applies at once.</source>
+        <translation>立即生效。</translation>
+    </message>
+    <message>
+        <source>Applies to the next post: one being sent keeps its servers and its attempts.</source>
+        <translation>对下一个帖子生效：正在发送的帖子保留其服务器和尝试次数。</translation>
+    </message>
+    <message>
+        <source>Applies to the posts not submitted yet, and to the command line, which reads the same file.</source>
+        <translation>对尚未提交的帖子以及读取同一文件的命令行生效。</translation>
+    </message>
+    <message>
+        <source>Applies to the next Quick Posts, and to the command line, which reads the same file.</source>
+        <translation>对之后的快速发布以及读取同一文件的命令行生效。</translation>
+    </message>
+    <message>
+        <source>Applies to the next connection.</source>
+        <translation>对下一次连接生效。</translation>
+    </message>
+    <message>
+        <source>Back to the posts</source>
+        <translation>返回帖子</translation>
+    </message>
+    <message>
+        <source>Settings</source>
+        <translation>设置</translation>
+    </message>
+    <message>
+        <source>Language</source>
+        <translation>语言</translation>
+    </message>
+    <message>
+        <source>Updates</source>
+        <translation>更新</translation>
+    </message>
+    <message>
+        <source>Check for updates</source>
+        <translation>检查更新</translation>
+    </message>
+    <message>
+        <source>Asks GitHub for a new ngPost release at each start.</source>
+        <translation>每次启动时向 GitHub 查询 ngPost 新版本。</translation>
+    </message>
+    <message>
+        <source>Stable</source>
+        <translation>Stable</translation>
+    </message>
+    <message>
+        <source>Unstable</source>
+        <translation>Unstable</translation>
+    </message>
+    <message>
+        <source>Preview</source>
+        <translation>Preview</translation>
+    </message>
+    <message>
+        <source>Update channel</source>
+        <translation>更新渠道</translation>
+    </message>
+    <message>
+        <source>Where the updates come from. Choosing another channel looks for its newest version at once.</source>
+        <translation>更新的来源。选择其他渠道会立即查找该渠道的最新版本。</translation>
+    </message>
+    <message>
+        <source>Quick Post tabs</source>
+        <translation>快速发布标签页</translation>
+    </message>
+    <message>
+        <source>Auto Close Tabs</source>
+        <translation>自动关闭标签页</translation>
+    </message>
+    <message>
+        <source>Closes the tab of a post once it was posted successfully.</source>
+        <translation>帖子成功发布后关闭其标签页。</translation>
+    </message>
+    <message>
+        <source>Add Server</source>
+        <translation>添加服务器</translation>
+    </message>
+    <message>
+        <source>Transfer</source>
+        <translation>传输</translation>
+    </message>
+    <message>
+        <source>Attempts for each article</source>
+        <translation>每篇文章的尝试次数</translation>
+    </message>
+    <message>
+        <source>How often an article a server refuses is tried again. A post being sent keeps the number it started with.</source>
+        <translation>服务器拒绝的文章重试多少次。正在发送的帖子保留其开始时的次数。</translation>
+    </message>
+    <message>
+        <source>Threads</source>
+        <translation>线程数</translation>
+    </message>
+    <message>
+        <source>The connections are spread over them.</source>
+        <translation>连接分布在这些线程上。</translation>
+    </message>
+    <message>
+        <source> bytes</source>
+        <translation> 字节</translation>
+    </message>
+    <message>
+        <source>Article size</source>
+        <translation>文章大小</translation>
+    </message>
+    <message>
+        <source>Leave it as it is unless your provider asks for another one.</source>
+        <translation>除非您的提供商要求，否则请保持不变。</translation>
+    </message>
+    <message>
+        <source>Poster</source>
+        <translation>发布者</translation>
+    </message>
+    <message>
+        <source>Random, another one for each post</source>
+        <translation>随机，每个帖子不同</translation>
+    </message>
+    <message>
+        <source>Random, the same until ngPost closes</source>
+        <translation>随机，在 ngPost 关闭前保持不变</translation>
+    </message>
+    <message>
+        <source>Always the address below</source>
+        <translation>始终使用下面的地址</translation>
+    </message>
+    <message>
+        <source>The address below, until ngPost closes</source>
+        <translation>使用下面的地址，直到 ngPost 关闭</translation>
+    </message>
+    <message>
+        <source>Email address</source>
+        <translation>电子邮件地址</translation>
+    </message>
+    <message>
+        <source>Everyone sees it on the posts.</source>
+        <translation>所有人都能在帖子上看到它。</translation>
+    </message>
+    <message>
+        <source>generate random Poster</source>
+        <translation>生成随机发布者信息</translation>
+    </message>
+    <message>
+        <source>Address</source>
+        <translation>地址</translation>
+    </message>
+    <message>
+        <source>Not used now: with &quot;Subjects and poster&quot; obfuscated (Preparation), each article gets a random one.</source>
+        <translation>当前未使用：启用“主题和发布者”混淆（准备）时，每篇文章都使用随机地址。</translation>
+    </message>
+    <message>
+        <source>Newsgroups</source>
+        <translation>新闻组</translation>
+    </message>
+    <message>
+        <source>Where to post, separated by commas, spaces or new lines.</source>
+        <translation>发布到哪里，用逗号、空格或换行分隔。</translation>
+    </message>
+    <message>
+        <source>New posts</source>
+        <translation>新帖子</translation>
+    </message>
+    <message>
+        <source>Enable compression by default on posts</source>
+        <translation>默认对发布启用压缩</translation>
+    </message>
+    <message>
+        <source>Every new Quick Post starts with the options ticked in the Compression Settings: archive, random name, random password, PAR2 repair files. The Auto Posting tab keeps its own options.</source>
+        <translation>每个新的快速发布都以“压缩设置”中勾选的选项开始：归档、随机名称、随机密码、PAR2 修复文件。自动发布标签页保留自己的选项。</translation>
+    </message>
+    <message>
+        <source>Compression Settings</source>
+        <translation>压缩设置</translation>
+    </message>
+    <message>
+        <source>Archives</source>
+        <translation>压缩包</translation>
+    </message>
+    <message>
+        <source>The tool, the folder and the size of the volumes, the default password, and the options of the new posts.</source>
+        <translation>工具、文件夹和分卷大小、默认密码以及新帖子的选项。</translation>
+    </message>
+    <message>
+        <source>PAR2 Settings…</source>
+        <translation>PAR2 设置…</translation>
+    </message>
+    <message>
+        <source>PAR2 repair files</source>
+        <translation>PAR2 修复文件</translation>
+    </message>
+    <message>
+        <source>How much can be repaired, and the tool that makes them.</source>
+        <translation>可修复的比例以及生成它们的工具。</translation>
+    </message>
+    <message>
+        <source>Obfuscation</source>
+        <translation>混淆</translation>
+    </message>
+    <message>
+        <source>Subjects and poster</source>
+        <translation>主题和发布者</translation>
+    </message>
+    <message>
+        <source>Each article gets a random subject and a random poster: keep the NZB file, nothing else finds the post.</source>
+        <translation>每篇文章使用随机主题和随机发布者：请保留 NZB 文件，否则无法找到该帖子。</translation>
+    </message>
+    <message>
+        <source>File names</source>
+        <translation>文件名</translation>
+    </message>
+    <message>
+        <source>With an archive only: the files are renamed before they go in it. Once extracted, they no longer have their real name nor their extension.</source>
+        <translation>仅在使用归档时：文件在放入归档前会被重命名。解压后不再有真实名称和扩展名。</translation>
+    </message>
+    <message>
+        <source>Keep the .nfo readable</source>
+        <translation>保持 .nfo 可读</translation>
+    </message>
+    <message>
+        <source>The .nfo stays in the archive and is also posted next to it, under the name of the archive: anyone can read it.</source>
+        <translation>.nfo 保留在归档中，同时以归档的名称在旁边单独发布：任何人都可以阅读。</translation>
+    </message>
+    <message>
+        <source>NZB files</source>
+        <translation>NZB 文件</translation>
+    </message>
+    <message>
+        <source>Select a Folder</source>
+        <translation>选择一个文件夹</translation>
+    </message>
+    <message>
+        <source>Folder of the NZB files</source>
+        <translation>NZB 文件的文件夹</translation>
+    </message>
+    <message>
+        <source>Copy the .nfo next to the NZB</source>
+        <translation>将 .nfo 复制到 NZB 旁边</translation>
+    </message>
+    <message>
+        <source>When the posted files hold one. It stays on this computer. Each post can still change it in its own tab.</source>
+        <translation>当发布的文件中含有 .nfo 时。它保留在本机上。每个帖子仍可在自己的标签页中更改。</translation>
+    </message>
+    <message>
+        <source>VPN settings...</source>
+        <translation>VPN 设置...</translation>
+    </message>
+    <message>
+        <source>VPN</source>
+        <translation>VPN</translation>
+    </message>
+    <message>
+        <source>Tunnel ngPost connections through OpenVPN or WireGuard (the rest of the system is unaffected)</source>
+        <translation>通过 OpenVPN 或 WireGuard 隧道传输 ngPost 连接（系统其他部分不受影响）</translation>
+    </message>
+    <message>
+        <source>This folder does not exist, or nothing can be written in it. The NZB files still go to %1.</source>
+        <translation>此文件夹不存在或无法写入。NZB 文件仍保存到 %1。</translation>
+    </message>
+    <message>
+        <source>Saved.</source>
+        <translation>已保存。</translation>
+    </message>
+    <message>
+        <source>Not saved: the configuration file could not be written. It is tried again at the next change, and when ngPost closes. The log says why.</source>
+        <translation>未保存：无法写入配置文件。将在下次更改时以及 ngPost 关闭时重试。原因见日志。</translation>
     </message>
 </context>
 </TS>

@@ -127,11 +127,10 @@ void MainWindow::_ensureQueueTab()
     box->addWidget(waiting);
     // First in the bar, before History (design 154): the fixed tabs move one
     // place right (_fixedTab).
-    const int index = _ui->postTabWidget->insertTab(
-        0,
-        _queueTab,
-        queueicons::icon(queueicons::Glyph::List, palette().color(QPalette::ButtonText)),
-        QString());
+    const int index = _ui->postTabWidget->insertTab(0,
+                                                    _queueTab,
+                                                    queueicons::inkIcon(queueicons::Glyph::List),
+                                                    QString());
     _pinTab(index);
     _retranslateQueueTab();
 }
@@ -158,6 +157,7 @@ void MainWindow::_retranslateQueueTab()
 
 void MainWindow::_showQueueTab()
 {
+    showSettings(false);
     if (_queueTab)
         _ui->postTabWidget->setCurrentWidget(_queueTab);
 }
@@ -290,8 +290,10 @@ bool MainWindow::_settleQueueEdits(PostingWidget *post)
     // answer (reviews 80.2, 82.2), and nothing shuts down meanwhile.
     const QPointer<PostingWidget> guarded(post);
     const auto scope = post->dialogScope();
-    if (_ui->postTabWidget->indexOf(post) >= 0)
+    if (_ui->postTabWidget->indexOf(post) >= 0) {
+        showSettings(false);
         _ui->postTabWidget->setCurrentWidget(post);
+    }
     const QString name = _ui->postTabWidget->tabText(_ui->postTabWidget->indexOf(post));
     switch (QMessageBox::question(
         this,
@@ -342,8 +344,7 @@ void MainWindow::_attachQueuePanel(queue::PostQueue *queue, queue::QueueExecutor
     _queueToggle = new QToolButton(this);
     _queueToggle->setObjectName(QStringLiteral("queueToggle"));
     _queueToggle->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
-    _queueToggle->setIcon(
-        queueicons::icon(queueicons::Glyph::List, palette().color(QPalette::ButtonText), 12));
+    _queueToggle->setIcon(queueicons::inkIcon(queueicons::Glyph::List));
     _queueToggle->setToolTip(tr("Show the queue (Ctrl+Shift+Q)"));
     _queueToggle->setShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_Q));
     QFont bold = _queueToggle->font();
@@ -420,8 +421,7 @@ void MainWindow::_addFilesToQueue(QStringList paths)
         else
             return;
     }
-    updateServers();
-    updateParams();
+    takeSettings();
     int added = 0;
     for (const QStringList &post : std::as_const(posts)) {
         QString why;

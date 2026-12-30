@@ -1533,6 +1533,7 @@ void NgPost::_onQueueRuntimeActivated(qint64 postId, PostingJob *job)
 #ifndef __USE_HMI__
     Q_UNUSED(postId)
 #endif
+    _applyNextNbRetry();
     _activeJob = job; // a view on the transfer: the executor owns it
     job->_vpnRequired = _vpnManager && _vpnManager->jobNeedsVpn(_nntpServers);
     _retainVpnForJob(job);

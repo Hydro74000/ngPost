@@ -106,17 +106,6 @@
         <translation></translation>
     </message>
     <message>
-        <location line="+14"/>
-        <location filename="../hmi/AutoPostWidget.cpp" line="+2"/>
-        <source>generate a random password for the archive or use the fixed one</source>
-        <translation></translation>
-    </message>
-    <message>
-        <location line="+3"/>
-        <source>generate random password</source>
-        <translation></translation>
-    </message>
-    <message>
         <location line="+7"/>
         <location filename="../hmi/AutoPostWidget.cpp" line="+2"/>
         <source>length of the random archive password</source>
@@ -345,11 +334,6 @@ It will be irreversible...</source>
         <location line="+21"/>
         <source>Post info defaults saved: model %1, written to %2</source>
         <translation>Post info defaults saved: model %1, written to %2</translation>
-    </message>
-    <message>
-        <location line="+7"/>
-        <source>Global (%1 %)</source>
-        <translation>Global (%1 %)</translation>
     </message>
     <message>
         <source>no password</source>
@@ -691,116 +675,9 @@ Enter a whole number of MiB between 0 and 1000000 (0 disables splitting only whe
         <translation>Hide release notes</translation>
     </message>
     <message>
-        <location filename="../hmi/MainWindow.ui" line="+57"/>
-        <source>Add a server (you can use as many as you want)</source>
-        <translation></translation>
-    </message>
-    <message>
-        <location line="+3"/>
-        <source>Add Server</source>
-        <translation></translation>
-    </message>
-    <message>
-        <location line="+35"/>
-        <source>Poster:</source>
-        <translation></translation>
-    </message>
-    <message>
-        <location line="+10"/>
-        <source>poster used for all the Articles and all the Posts</source>
-        <translation></translation>
-    </message>
-    <message>
-        <location line="+13"/>
-        <source>generate random Poster</source>
-        <translation></translation>
-    </message>
-    <message>
-        <location line="+14"/>
-        <source>use this poster email everytime you launch ngPost</source>
-        <translation></translation>
-    </message>
-    <message>
-        <location line="+3"/>
-        <source>Save Email</source>
-        <translation>Save Email</translation>
-    </message>
-    <message>
-        <location line="+10"/>
-        <source>New Random Email For Each Post</source>
-        <translation>New Random Email For Each Post</translation>
-    </message>
-    <message>
-        <location line="+33"/>
-        <source>News Groups:</source>
-        <translation>News Groups:</translation>
-    </message>
-    <message>
-        <location line="+60"/>
-        <source>No. Retry</source>
-        <translation>No. Retry</translation>
-    </message>
-    <message>
-        <location line="+26"/>
-        <source>No. Threads:</source>
-        <translation>No. Threads:</translation>
-    </message>
-    <message>
-        <location line="+27"/>
-        <source>Article&apos;s Obfuscation: Subject changed to be a UUID + Random From</source>
-        <translation>Article&apos;s Obfuscation: Subject changed to be a UUID + Random From</translation>
-    </message>
-    <message>
-        <location line="+13"/>
-        <source>File Name Obfuscation</source>
-        <translation>File Name Obfuscation</translation>
-    </message>
-    <message>
-        <location line="+44"/>
-        <source>Every new Quick Post starts with the options chosen in the Compression Settings: compression, a random archive name, a random password, PAR2 repair files.
-The Auto Posting tab keeps its own options. Unlike the per post box, this choice is saved.</source>
-        <translation>Every new Quick Post starts with the options chosen in the Compression Settings: compression, a random archive name, a random password, PAR2 repair files.
-The Auto Posting tab keeps its own options. Unlike the per post box, this choice is saved.</translation>
-    </message>
-    <message>
-        <location line="+14"/>
-        <source>Compression Settings</source>
-        <translation></translation>
-    </message>
-    <message>
-        <location line="+20"/>
-        <source>Check GitHub for a new ngPost release at each start</source>
-        <translation>Check GitHub for a new ngPost release at each start</translation>
-    </message>
-    <message>
-        <location line="+3"/>
-        <source>Check for updates</source>
-        <translation>Check for updates</translation>
-    </message>
-    <message>
-        <location line="-61"/>
-        <source>Keep .nfo file(s) visible on the post: the nfo stays inside the rar AND is posted alongside (named like the archive)</source>
-        <translation>Keep .nfo file(s) visible on the post: the nfo stays inside the rar AND is posted alongside (named like the archive)</translation>
-    </message>
-    <message>
-        <location line="+3"/>
-        <source>keep nfo visible</source>
-        <translation>keep nfo visible</translation>
-    </message>
-    <message>
-        <location line="+101"/>
-        <source>NZB Destination Path: </source>
-        <translation>NZB Destination Path: </translation>
-    </message>
-    <message>
         <location line="+54"/>
         <source>Shutdown Computer</source>
         <translation>Shutdown Computer</translation>
-    </message>
-    <message>
-        <location line="+43"/>
-        <source>Save</source>
-        <translation>Save</translation>
     </message>
     <message>
         <location line="+74"/>
@@ -808,117 +685,10 @@ The Auto Posting tab keeps its own options. Unlike the per post box, this choice
         <translation>Show Debug Info</translation>
     </message>
     <message>
-        <location line="-457"/>
-        <source>generate a new random email for each Post</source>
-        <translation></translation>
-    </message>
-    <message>
-        <location line="+33"/>
-        <source>add the list of groups separated with a coma (no space)</source>
-        <translation></translation>
-    </message>
-    <message>
-        <location line="+16"/>
-        <source>list of groups where to post (coma separated with no space)</source>
-        <translation></translation>
-    </message>
-    <message>
-        <location line="+21"/>
-        <location line="+16"/>
-        <source>don&apos;t touch if you don&apos;t know what it is</source>
-        <translation></translation>
-    </message>
-    <message>
-        <location line="-13"/>
-        <source>Article Size:</source>
-        <translation></translation>
-    </message>
-    <message>
-        <location line="+20"/>
-        <source>Number of retry if an Article FAILS to be posted (probably its msg-id is already in use)</source>
-        <translation></translation>
-    </message>
-    <message>
-        <location line="+26"/>
-        <source>Number of Threads on which all the Connections will be spreads</source>
-        <translation></translation>
-    </message>
-    <message>
-        <location line="+27"/>
-        <source>CAREFUL: you won&apos;t be able to find your post without the NZB file</source>
-        <translation></translation>
-    </message>
-    <message>
-        <location line="+13"/>
-        <source>when using compression with random name, rename also the file inside the archive</source>
-        <translation></translation>
-    </message>
-    <message>
-        <location line="+33"/>
-        <source>Auto close Tabs when posted successfully</source>
-        <translation></translation>
-    </message>
-    <message>
-        <location line="+3"/>
-        <source>Auto Close Tabs</source>
-        <translation></translation>
-    </message>
-    <message>
-        <location line="+15"/>
-        <source>Enable compression by default on posts</source>
-        <translation></translation>
-    </message>
-    <message>
-        <location line="+7"/>
-        <source>Where the archives are built, with which rar, in which volume size, under which default password, and the options every new Quick Post starts with</source>
-        <translation>Where the archives are built, with which rar, in which volume size, under which default password, and the options every new Quick Post starts with</translation>
-    </message>
-    <message>
-        <location line="+33"/>
-        <source>Tunnel ngPost connections through OpenVPN or WireGuard (the rest of the system is unaffected)</source>
-        <translation>Tunnel ngPost connections through OpenVPN or WireGuard (the rest of the system is unaffected)</translation>
-    </message>
-    <message>
-        <location line="+3"/>
-        <source>VPN...</source>
-        <translation>VPN...</translation>
-    </message>
-    <message>
-        <location line="+7"/>
-        <source>Current VPN tunnel state</source>
-        <translation>Current VPN tunnel state</translation>
-    </message>
-    <message>
         <location line="+3"/>
         <location filename="../hmi/MainWindow.cpp" line="+3350"/>
         <source>VPN: disabled</source>
         <translation>VPN: disabled</translation>
-    </message>
-    <message>
-        <location line="+36"/>
-        <location line="+13"/>
-        <source>set the destination path of all the nzb file</source>
-        <translation></translation>
-    </message>
-    <message>
-        <location line="+3"/>
-        <source> ... </source>
-        <translation></translation>
-    </message>
-    <message>
-        <location line="+50"/>
-        <source>language</source>
-        <translation></translation>
-    </message>
-    <message>
-        <location line="+3"/>
-        <source>Lang:</source>
-        <translation></translation>
-    </message>
-    <message>
-        <location line="+12"/>
-        <source>save all the parameters including servers in the config file</source>
-        <translation></translation>
     </message>
     <message>
         <location line="+45"/>
@@ -955,36 +725,6 @@ The Auto Posting tab keeps its own options. Unlike the per post box, this choice
     <message>
         <location line="+48"/>
         <source>TextLabel</source>
-        <translation></translation>
-    </message>
-    <message>
-        <location filename="../hmi/MainWindow.cpp" line="-1309"/>
-        <source>Host (name or IP)</source>
-        <translation></translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>Port</source>
-        <translation></translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>SSL</source>
-        <translation></translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>Use VPN</source>
-        <translation>Use VPN</translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>Connections</source>
-        <translation></translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>Username</source>
         <translation></translation>
     </message>
     <message>
@@ -1081,20 +821,10 @@ Close that other ngPost to use the VPN here. If none is running, you can remove 
         <translation></translation>
     </message>
     <message>
-        <location line="+3"/>
-        <source>Servers</source>
-        <translation></translation>
-    </message>
-    <message>
         <location line="+1"/>
         <location line="+595"/>
         <location line="+213"/>
         <source>Files</source>
-        <translation></translation>
-    </message>
-    <message>
-        <location line="-807"/>
-        <source>Parameters</source>
         <translation></translation>
     </message>
     <message>
@@ -1812,11 +1542,6 @@ This also removes all associated file and article records.</translation>
         <translation></translation>
     </message>
     <message>
-        <location line="-453"/>
-        <source>on</source>
-        <translation></translation>
-    </message>
-    <message>
         <location line="+454"/>
         <source>ngPost is currently posting.
 Are you sure you want to quit?</source>
@@ -1847,11 +1572,6 @@ Are you sure you want to quit?</source>
         <location line="+1"/>
         <source>The Quick post is currentling uploading.
  Please Stop it before closing it..</source>
-        <translation></translation>
-    </message>
-    <message>
-        <location line="+51"/>
-        <source>Select a Folder</source>
         <translation></translation>
     </message>
     <message>
@@ -2167,12 +1887,6 @@ Are you sure you want to quit?</source>
         <translation></translation>
     </message>
     <message>
-        <location line="-1735"/>
-        <location line="+426"/>
-        <source>PAR2 Settings…</source>
-        <translation>PAR2 Settings…</translation>
-    </message>
-    <message>
         <location line="+1742"/>
         <source>Post all tabs</source>
         <translation>Post all tabs</translation>
@@ -2241,14 +1955,6 @@ Write their NZB file to %2 instead of their current folder?</translation>
     <message>
         <source>Queue (%1)</source>
         <translation>Queue (%1)</translation>
-    </message>
-    <message>
-        <source>Show or fold the queue (Ctrl+Shift+Q)</source>
-        <translation>Show or fold the queue (Ctrl+Shift+Q)</translation>
-    </message>
-    <message>
-        <source>ngPost queue</source>
-        <translation>ngPost queue</translation>
     </message>
     <message>
         <source>Saving the queue before closing...</source>
@@ -2513,22 +2219,6 @@ Resume it and post all the tabs, or add them to the queue while it stays paused?
         <translation>Display mode: %1 (click for %2)</translation>
     </message>
     <message>
-        <source>Stable</source>
-        <translation>Stable</translation>
-    </message>
-    <message>
-        <source>Unstable</source>
-        <translation>Unstable</translation>
-    </message>
-    <message>
-        <source>Preview</source>
-        <translation>Preview</translation>
-    </message>
-    <message>
-        <source>Where the updates come from. Choosing another channel looks for its newest version at once</source>
-        <translation>Where the updates come from. Choosing another channel looks for its newest version at once</translation>
-    </message>
-    <message>
         <source>Unstable: the next release while it is being prepared.</source>
         <translation>Unstable: the next release while it is being prepared.</translation>
     </message>
@@ -2589,6 +2279,14 @@ You keep your current version, with your history. The next version of that chann
     <message>
         <source>&lt;p&gt;&lt;a href=&quot;%1&quot;&gt;View release on GitHub&lt;/a&gt;&lt;/p&gt;</source>
         <translation>&lt;p&gt;&lt;a href=&quot;%1&quot;&gt;View release on GitHub&lt;/a&gt;&lt;/p&gt;</translation>
+    </message>
+    <message>
+        <source>Settings</source>
+        <translation>Settings</translation>
+    </message>
+    <message>
+        <source>Servers and every setting (Ctrl+,)</source>
+        <translation>Servers and every setting (Ctrl+,)</translation>
     </message>
 </context>
 <context>
@@ -9631,10 +9329,6 @@ Its config file under &lt;configDir&gt;/vpn/ and its credentials in the keychain
         <translation>Duplicate</translation>
     </message>
     <message>
-        <source>Edit…</source>
-        <translation>Edit…</translation>
-    </message>
-    <message>
         <source>Enlarge or reduce the queue</source>
         <translation>Enlarge or reduce the queue</translation>
     </message>
@@ -10542,6 +10236,422 @@ Its config file under &lt;configDir&gt;/vpn/ and its credentials in the keychain
     <message>
         <source>Backup in progress...</source>
         <translation>Backup in progress...</translation>
+    </message>
+</context>
+<context>
+    <name>ServerEditDialog</name>
+    <message>
+        <source>Encrypted connection (SSL/TLS)</source>
+        <translation>Encrypted connection (SSL/TLS)</translation>
+    </message>
+    <message>
+        <source>Through the VPN</source>
+        <translation>Through the VPN</translation>
+    </message>
+    <message>
+        <source>Also check NZB files with it (--check on the command line)</source>
+        <translation>Also check NZB files with it (--check on the command line)</translation>
+    </message>
+    <message>
+        <source>Add a server</source>
+        <translation>Add a server</translation>
+    </message>
+    <message>
+        <source>Edit the server</source>
+        <translation>Edit the server</translation>
+    </message>
+    <message>
+        <source>Host (name or IP):</source>
+        <translation>Host (name or IP):</translation>
+    </message>
+    <message>
+        <source>Port:</source>
+        <translation>Port:</translation>
+    </message>
+    <message>
+        <source>Connections:</source>
+        <translation>Connections:</translation>
+    </message>
+    <message>
+        <source>Username:</source>
+        <translation>Username:</translation>
+    </message>
+    <message>
+        <source>Password:</source>
+        <translation>Password:</translation>
+    </message>
+    <message>
+        <source>Save</source>
+        <translation>Save</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Cancel</translation>
+    </message>
+</context>
+<context>
+    <name>ServerList</name>
+    <message>
+        <source>No server yet: ngPost needs one to post. Your Usenet provider gives you its address, a username and a password.</source>
+        <translation>No server yet: ngPost needs one to post. Your Usenet provider gives you its address, a username and a password.</translation>
+    </message>
+    <message>
+        <source>Port %1, SSL</source>
+        <translation>Port %1, SSL</translation>
+    </message>
+    <message>
+        <source>Port %1, not encrypted</source>
+        <translation>Port %1, not encrypted</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n connection(s)</source>
+        <translation>
+            <numerusform>%n connection</numerusform>
+            <numerusform>%n connections</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>user &quot;%1&quot;</source>
+        <translation>user &quot;%1&quot;</translation>
+    </message>
+    <message>
+        <source>no username</source>
+        <translation>no username</translation>
+    </message>
+    <message>
+        <source>through the VPN</source>
+        <translation>through the VPN</translation>
+    </message>
+    <message>
+        <source>checks NZB files</source>
+        <translation>checks NZB files</translation>
+    </message>
+    <message>
+        <source>Post with this server</source>
+        <translation>Post with this server</translation>
+    </message>
+    <message>
+        <source>Post with %1</source>
+        <translation>Post with %1</translation>
+    </message>
+    <message>
+        <source>Edit...</source>
+        <translation>Edit...</translation>
+    </message>
+    <message>
+        <source>Edit %1</source>
+        <translation>Edit %1</translation>
+    </message>
+    <message>
+        <source>Remove this server</source>
+        <translation>Remove this server</translation>
+    </message>
+    <message>
+        <source>Remove %1</source>
+        <translation>Remove %1</translation>
+    </message>
+    <message>
+        <source>Remove the server?</source>
+        <translation>Remove the server?</translation>
+    </message>
+    <message>
+        <source>Remove %1 and its username and password from ngPost?</source>
+        <translation>Remove %1 and its username and password from ngPost?</translation>
+    </message>
+</context>
+<context>
+    <name>SettingsPage</name>
+    <message>
+        <source>General</source>
+        <translation>General</translation>
+    </message>
+    <message>
+        <source>Servers</source>
+        <translation>Servers</translation>
+    </message>
+    <message>
+        <source>Posting</source>
+        <translation>Posting</translation>
+    </message>
+    <message>
+        <source>Preparation</source>
+        <translation>Preparation</translation>
+    </message>
+    <message>
+        <source>After posting</source>
+        <translation>After posting</translation>
+    </message>
+    <message>
+        <source>VPN and network</source>
+        <translation>VPN and network</translation>
+    </message>
+    <message>
+        <source>Applies at once.</source>
+        <translation>Applies at once.</translation>
+    </message>
+    <message>
+        <source>Applies to the next post: one being sent keeps its servers and its attempts.</source>
+        <translation>Applies to the next post: one being sent keeps its servers and its attempts.</translation>
+    </message>
+    <message>
+        <source>Applies to the posts not submitted yet, and to the command line, which reads the same file.</source>
+        <translation>Applies to the posts not submitted yet, and to the command line, which reads the same file.</translation>
+    </message>
+    <message>
+        <source>Applies to the next Quick Posts, and to the command line, which reads the same file.</source>
+        <translation>Applies to the next Quick Posts, and to the command line, which reads the same file.</translation>
+    </message>
+    <message>
+        <source>Applies to the next connection.</source>
+        <translation>Applies to the next connection.</translation>
+    </message>
+    <message>
+        <source>Back to the posts</source>
+        <translation>Back to the posts</translation>
+    </message>
+    <message>
+        <source>Settings</source>
+        <translation>Settings</translation>
+    </message>
+    <message>
+        <source>Language</source>
+        <translation>Language</translation>
+    </message>
+    <message>
+        <source>Updates</source>
+        <translation>Updates</translation>
+    </message>
+    <message>
+        <source>Check for updates</source>
+        <translation>Check for updates</translation>
+    </message>
+    <message>
+        <source>Asks GitHub for a new ngPost release at each start.</source>
+        <translation>Asks GitHub for a new ngPost release at each start.</translation>
+    </message>
+    <message>
+        <source>Stable</source>
+        <translation>Stable</translation>
+    </message>
+    <message>
+        <source>Unstable</source>
+        <translation>Unstable</translation>
+    </message>
+    <message>
+        <source>Preview</source>
+        <translation>Preview</translation>
+    </message>
+    <message>
+        <source>Update channel</source>
+        <translation>Update channel</translation>
+    </message>
+    <message>
+        <source>Where the updates come from. Choosing another channel looks for its newest version at once.</source>
+        <translation>Where the updates come from. Choosing another channel looks for its newest version at once.</translation>
+    </message>
+    <message>
+        <source>Quick Post tabs</source>
+        <translation>Quick Post tabs</translation>
+    </message>
+    <message>
+        <source>Auto Close Tabs</source>
+        <translation>Auto Close Tabs</translation>
+    </message>
+    <message>
+        <source>Closes the tab of a post once it was posted successfully.</source>
+        <translation>Closes the tab of a post once it was posted successfully.</translation>
+    </message>
+    <message>
+        <source>Add Server</source>
+        <translation>Add Server</translation>
+    </message>
+    <message>
+        <source>Transfer</source>
+        <translation>Transfer</translation>
+    </message>
+    <message>
+        <source>Attempts for each article</source>
+        <translation>Attempts for each article</translation>
+    </message>
+    <message>
+        <source>How often an article a server refuses is tried again. A post being sent keeps the number it started with.</source>
+        <translation>How often an article a server refuses is tried again. A post being sent keeps the number it started with.</translation>
+    </message>
+    <message>
+        <source>Threads</source>
+        <translation>Threads</translation>
+    </message>
+    <message>
+        <source>The connections are spread over them.</source>
+        <translation>The connections are spread over them.</translation>
+    </message>
+    <message>
+        <source> bytes</source>
+        <translation> bytes</translation>
+    </message>
+    <message>
+        <source>Article size</source>
+        <translation>Article size</translation>
+    </message>
+    <message>
+        <source>Leave it as it is unless your provider asks for another one.</source>
+        <translation>Leave it as it is unless your provider asks for another one.</translation>
+    </message>
+    <message>
+        <source>Poster</source>
+        <translation>Poster</translation>
+    </message>
+    <message>
+        <source>Random, another one for each post</source>
+        <translation>Random, another one for each post</translation>
+    </message>
+    <message>
+        <source>Random, the same until ngPost closes</source>
+        <translation>Random, the same until ngPost closes</translation>
+    </message>
+    <message>
+        <source>Always the address below</source>
+        <translation>Always the address below</translation>
+    </message>
+    <message>
+        <source>The address below, until ngPost closes</source>
+        <translation>The address below, until ngPost closes</translation>
+    </message>
+    <message>
+        <source>Email address</source>
+        <translation>Email address</translation>
+    </message>
+    <message>
+        <source>Everyone sees it on the posts.</source>
+        <translation>Everyone sees it on the posts.</translation>
+    </message>
+    <message>
+        <source>generate random Poster</source>
+        <translation>generate random Poster</translation>
+    </message>
+    <message>
+        <source>Address</source>
+        <translation>Address</translation>
+    </message>
+    <message>
+        <source>Not used now: with &quot;Subjects and poster&quot; obfuscated (Preparation), each article gets a random one.</source>
+        <translation>Not used now: with &quot;Subjects and poster&quot; obfuscated (Preparation), each article gets a random one.</translation>
+    </message>
+    <message>
+        <source>Newsgroups</source>
+        <translation>Newsgroups</translation>
+    </message>
+    <message>
+        <source>Where to post, separated by commas, spaces or new lines.</source>
+        <translation>Where to post, separated by commas, spaces or new lines.</translation>
+    </message>
+    <message>
+        <source>New posts</source>
+        <translation>New posts</translation>
+    </message>
+    <message>
+        <source>Enable compression by default on posts</source>
+        <translation>Enable compression by default on posts</translation>
+    </message>
+    <message>
+        <source>Every new Quick Post starts with the options ticked in the Compression Settings: archive, random name, random password, PAR2 repair files. The Auto Posting tab keeps its own options.</source>
+        <translation>Every new Quick Post starts with the options ticked in the Compression Settings: archive, random name, random password, PAR2 repair files. The Auto Posting tab keeps its own options.</translation>
+    </message>
+    <message>
+        <source>Compression Settings</source>
+        <translation>Compression Settings</translation>
+    </message>
+    <message>
+        <source>Archives</source>
+        <translation>Archives</translation>
+    </message>
+    <message>
+        <source>The tool, the folder and the size of the volumes, the default password, and the options of the new posts.</source>
+        <translation>The tool, the folder and the size of the volumes, the default password, and the options of the new posts.</translation>
+    </message>
+    <message>
+        <source>PAR2 Settings…</source>
+        <translation>PAR2 Settings…</translation>
+    </message>
+    <message>
+        <source>PAR2 repair files</source>
+        <translation>PAR2 repair files</translation>
+    </message>
+    <message>
+        <source>How much can be repaired, and the tool that makes them.</source>
+        <translation>How much can be repaired, and the tool that makes them.</translation>
+    </message>
+    <message>
+        <source>Obfuscation</source>
+        <translation>Obfuscation</translation>
+    </message>
+    <message>
+        <source>Subjects and poster</source>
+        <translation>Subjects and poster</translation>
+    </message>
+    <message>
+        <source>Each article gets a random subject and a random poster: keep the NZB file, nothing else finds the post.</source>
+        <translation>Each article gets a random subject and a random poster: keep the NZB file, nothing else finds the post.</translation>
+    </message>
+    <message>
+        <source>File names</source>
+        <translation>File names</translation>
+    </message>
+    <message>
+        <source>With an archive only: the files are renamed before they go in it. Once extracted, they no longer have their real name nor their extension.</source>
+        <translation>With an archive only: the files are renamed before they go in it. Once extracted, they no longer have their real name nor their extension.</translation>
+    </message>
+    <message>
+        <source>Keep the .nfo readable</source>
+        <translation>Keep the .nfo readable</translation>
+    </message>
+    <message>
+        <source>The .nfo stays in the archive and is also posted next to it, under the name of the archive: anyone can read it.</source>
+        <translation>The .nfo stays in the archive and is also posted next to it, under the name of the archive: anyone can read it.</translation>
+    </message>
+    <message>
+        <source>NZB files</source>
+        <translation>NZB files</translation>
+    </message>
+    <message>
+        <source>Select a Folder</source>
+        <translation>Select a Folder</translation>
+    </message>
+    <message>
+        <source>Folder of the NZB files</source>
+        <translation>Folder of the NZB files</translation>
+    </message>
+    <message>
+        <source>Copy the .nfo next to the NZB</source>
+        <translation>Copy the .nfo next to the NZB</translation>
+    </message>
+    <message>
+        <source>When the posted files hold one. It stays on this computer. Each post can still change it in its own tab.</source>
+        <translation>When the posted files hold one. It stays on this computer. Each post can still change it in its own tab.</translation>
+    </message>
+    <message>
+        <source>VPN settings...</source>
+        <translation>VPN settings...</translation>
+    </message>
+    <message>
+        <source>VPN</source>
+        <translation>VPN</translation>
+    </message>
+    <message>
+        <source>Tunnel ngPost connections through OpenVPN or WireGuard (the rest of the system is unaffected)</source>
+        <translation>Tunnel ngPost connections through OpenVPN or WireGuard (the rest of the system is unaffected)</translation>
+    </message>
+    <message>
+        <source>This folder does not exist, or nothing can be written in it. The NZB files still go to %1.</source>
+        <translation>This folder does not exist, or nothing can be written in it. The NZB files still go to %1.</translation>
+    </message>
+    <message>
+        <source>Saved.</source>
+        <translation>Saved.</translation>
+    </message>
+    <message>
+        <source>Not saved: the configuration file could not be written. It is tried again at the next change, and when ngPost closes. The log says why.</source>
+        <translation>Not saved: the configuration file could not be written. It is tried again at the next change, and when ngPost closes. The log says why.</translation>
     </message>
 </context>
 </TS>

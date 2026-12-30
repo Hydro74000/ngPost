@@ -33,7 +33,7 @@
 #include "NgPost.h"
 #include "PostingJob.h"
 #include "CompressionSettingsDialog.h"
-#include "VpnSettingsDialog.h"
+#include "SettingsPage.h"
 #include "history/PostHistoryService.h"
 #include "history/PostHistoryStore.h"
 #include "queue/PostQueue.h"
@@ -262,20 +262,6 @@ const QString MainWindow::sDoneKOIcon   = ":/icons/ko.png";
 const QColor  MainWindow::sArticlesFailedColor  = Qt::darkYellow;
 
 
-const QList<const char *> MainWindow::sServerListHeaders = {
-    QT_TRANSLATE_NOOP("MainWindow", "on"),
-    QT_TRANSLATE_NOOP("MainWindow", "Host (name or IP)"),
-    QT_TRANSLATE_NOOP("MainWindow", "Port"),
-    QT_TRANSLATE_NOOP("MainWindow", "SSL"),
-    QT_TRANSLATE_NOOP("MainWindow", "Use VPN"),
-    QT_TRANSLATE_NOOP("MainWindow", "Connections"),
-    QT_TRANSLATE_NOOP("MainWindow", "Username"),
-    QT_TRANSLATE_NOOP("MainWindow", "Password"),
-    "" // for the delete button
-};
-const QVector<int> MainWindow::sServerListSizes   = {30, 200, 50, 30, 60, 100, 150, 150, sDeleteColumnWidth};
-
-
 MainWindow::MainWindow(QWidget *parent)
     : QMainWindow(parent)
     , _ui(new Ui::MainWindow)
@@ -291,28 +277,14 @@ MainWindow::MainWindow(QWidget *parent)
 
     _ui->setupUi(this);
 
-    // The servers table has a fixed shape, so give it that shape now rather
-    // than in init(). setCellWidget() cannot place anything into a column that
-    // does not exist, and the VPN column has to exist before it can be hidden.
-    _ui->serversTable->setColumnCount(sServerListHeaders.size());
-    _applyVpnPlatformVisibility();
-
-    _ui->serverBox->setStyleSheet(sGroupBoxStyle);
     _ui->fileBox->setStyleSheet(sGroupBoxStyle);
-    _ui->postingBox->setStyleSheet(sGroupBoxStyle);
     _ui->logBox->setStyleSheet(sGroupBoxStyle);
-
-    _ui->hSplitter->setStretchFactor(0, 1);
-    _ui->hSplitter->setStretchFactor(1, 1);
-
-    _ui->vSplitter->setStretchFactor(0, 1);
-    _ui->vSplitter->setStretchFactor(1, 3);
-    _ui->vSplitter->setCollapsible(1, false);
 
     _ui->postSplitter->setStretchFactor(0, 3);
     _ui->postSplitter->setStretchFactor(1, 1);
     _ui->postSplitter->setCollapsible(0, false);
     _initLogBoxToggle();
+    _initSettingsButton(); // before the display mode
     _initThemeControl(); // first: the zoom comes after it, at the right end
     _initZoomControl();
     _initQueuePanel();
@@ -358,11 +330,6 @@ MainWindow::~MainWindow()
 void MainWindow::init(NgPost *ngPost)
 {
     _ngPost = ngPost;
-    _par2SettingsButton = new QPushButton(tr("PAR2 Settings…"), this);
-    _par2SettingsButton->setObjectName(QStringLiteral("par2SettingsButton"));
-    _ui->horizontalLayout_keepNfo->insertWidget(2, _par2SettingsButton);
-    connect(_par2SettingsButton, &QPushButton::clicked, this, &MainWindow::onPar2Settings);
-
     _applyLogCapacity(_ngPost->debugFull() ? 2 : (_ngPost->debugMode() ? 1 : 0));
 
     _quickJobTab = new PostingWidget(ngPost, this, 1);
@@ -413,13 +380,9 @@ void MainWindow::init(NgPost *ngPost)
     refreshJobLabel();
 
 
-    for (const QString &lang : _ngPost->languages())
-        _ui->langCB->addItem(QIcon(QString(":/icons/flag_%1.png").arg(lang.toUpper())), lang.toUpper(), lang);
-    _ui->langCB->setCurrentText(_ngPost->_lang.toUpper());
-    connect(_ui->langCB, &QComboBox::currentTextChanged, this, &MainWindow::onLangChanged);
-
-    _initServerBox();
-    _initPostingBox();
+    _initSettings();
+    _connectVpn();
+    connect(_ui->shutdownCB, &QAbstractButton::toggled, this, &MainWindow::onShutdownToggled);
     _quickJobTab->init();
     _autoPostTab->init();
 
@@ -687,15 +650,13 @@ bool MainWindow::useFixedPassword() const
 
 bool MainWindow::hasAutoCompress() const
 {
-    return _ui->autoCompressCB->isChecked();
+    return _ngPost->_packAuto;
 }
 
 void MainWindow::setPackingDefaultsEnabled(bool enabled)
 {
-    {
-        const QSignalBlocker blocker(_ui->autoCompressCB);
-        _ui->autoCompressCB->setChecked(enabled);
-    }
+    if (_settings)
+        _settings->showPackingDefaults(enabled);
     onAutoCompressToggled(enabled);
 }
 
@@ -784,8 +745,6 @@ bool MainWindow::eventFilter(QObject *obj, QEvent *event)
         else if (PostingWidget *postWidget = _getPostWidget(currentTabIdx))
             postWidget->handleKeyEvent(keyEvent);
     }
-    if (event->type() == QEvent::FocusOut && obj == _ui->groupsEdit)
-        _takeGroups();
     return QObject::eventFilter(obj, event);
 }
 
@@ -812,6 +771,8 @@ bool MainWindow::_currentTabTakesDrops() const
 {
     // The Auto Posting tab, or a Quick Post tab taking files: nothing else
     // here does anything with them (91.2).
+    if (settingsShown())
+        return false;
     if (_ui->postTabWidget->currentWidget() == _autoPostTab)
         return _autoPostTab->takesDrops(); // not while it monitors (92.2)
     auto *post = qobject_cast<PostingWidget *>(_ui->postTabWidget->currentWidget());
@@ -1154,6 +1115,7 @@ void MainWindow::changeEvent(QEvent *event)
             });
         }
         _refreshThemeButton();
+        _refreshSettingsButton();
         _refreshPostingControls();
         _refreshNewQuickTab();
         if (_autoPostTab)
@@ -1163,13 +1125,10 @@ void MainWindow::changeEvent(QEvent *event)
 
 void MainWindow::_retranslate()
 {
-    QStringList serverTableHeader;
     QTabBar *tabBar = _ui->postTabWidget->tabBar();
     qDebug() << "MainWindow::changeEvent";
     _ui->retranslateUi(this);
-    _retranslateUpdateChannel();
-    if (_par2SettingsButton)
-        _par2SettingsButton->setText(tr("PAR2 Settings…"));
+    _retranslateSettings();
     updatePostAllButton();
 #ifdef __COMPUTE_IMMEDIATE_SPEED__
     _ui->uploadLbl->setToolTip(tr("Immediate speed (avg on %1 sec) - (nb Articles uploaded / total "
@@ -1178,9 +1137,7 @@ void MainWindow::_retranslate()
 #endif
     _ui->shutdownCB->setToolTip(tr("Shutdown the computer once all the posts are done"));
 
-    _ui->serverBox->setTitle(tr("Servers"));
     _ui->fileBox->setTitle(tr("Files"));
-    _ui->postingBox->setTitle(tr("Parameters"));
     _ui->logBox->setTitle(tr("Posting Log"));
     _updateLogToggleBtn();
     if (_zoomBtn)
@@ -1206,11 +1163,6 @@ void MainWindow::_retranslate()
 
     refreshJobLabel();
 
-    for (const char *header : sServerListHeaders)
-        serverTableHeader << tr(header);
-    _ui->serversTable->setHorizontalHeaderLabels(serverTableHeader);
-
-
     _quickJobTab->retranslate();
     _autoPostTab->retranslate();
     for (int i = _fixedTab(FixedTab::FirstPost); i < _ui->postTabWidget->count(); ++i)
@@ -1224,36 +1176,6 @@ void MainWindow::_retranslate()
     _retranslateHistoryTab();
 }
 
-
-#include "CheckBoxCenterWidget.h"
-void MainWindow::onAddServer()
-{
-    _addServer(nullptr);
-}
-
-void MainWindow::onDelServer()
-{
-    QObject *delButton = sender();
-    int row = _serverRow(delButton);
-    if (row < _ui->serversTable->rowCount())
-        _ui->serversTable->removeRow(row);
-    // The list again from the table, never through the server the button was
-    // made with: a rebuild since may have replaced it (review 86.1). A post
-    // under way keeps reading its own.
-    updateServers();
-    // Persist the deletion immediately, same as any other server edit
-    // (see _onServerFieldEdited): don't require an explicit "Save Config".
-    _ngPost->saveConfig();
-}
-
-void MainWindow::onObfucateToggled(bool checked)
-{
-    bool enabled = !checked;
-    _ui->fromEdit->setEnabled(enabled);
-    _ui->genPoster->setEnabled(enabled);
-    _ui->saveFromCB->setEnabled(enabled);
-    _ui->uniqueFromCB->setEnabled(enabled);
-}
 
 void MainWindow::onTabContextMenu(const QPoint &point)
 {
@@ -1641,308 +1563,6 @@ void MainWindow::_downloadUpdate(UpdateChecker *uc)
 //! moment when all three exist. Hiding rather than removing keeps the column
 //! indices aligned with sServerListHeaders, and keeps a useVpn flag written on
 //! another platform intact in the user's configuration file.
-void MainWindow::_applyVpnPlatformVisibility()
-{
-    if (VpnManager::vpnPlatformSupported())
-        return;
-    _ui->vpnSettingsBtn->setVisible(false);
-    _ui->vpnStateLbl->setVisible(false);
-    if (_ui->serversTable->columnCount() > kServerUseVpnColumn)
-        _ui->serversTable->setColumnHidden(kServerUseVpnColumn, true);
-}
-
-//! Digits alone, as they are read: "700,000", valid in some languages, is not.
-static QIntValidator *wholeNumbers(int from, int to, QObject *parent)
-{
-    auto *numbers = new QIntValidator(from, to, parent);
-    QLocale digits = QLocale::c();
-    digits.setNumberOptions(QLocale::RejectGroupSeparator);
-    numbers->setLocale(digits);
-    return numbers;
-}
-
-void MainWindow::_initServerBox()
-{
-    _ui->serversTable->verticalHeader()->hide();
-    _ui->serversTable->setColumnCount(sServerListHeaders.size());
-
-    // The accumulated total fed a setMaximumWidth() that was commented out
-    // long ago: the table is meant to follow its container, not to pin itself
-    // to the sum of its default column widths.
-    int col = 0;
-    for (int size : sServerListSizes)
-        _ui->serversTable->setColumnWidth(col++, size);
-
-    _applyVpnPlatformVisibility();
-
-    connect(_ui->addServerButton,   &QAbstractButton::clicked, this, &MainWindow::onAddServer);
-
-    for (NntpServerParams *srv : _ngPost->_nntpServers)
-        _addServer(srv);
-}
-
-
-void MainWindow::_initPostingBox()
-{
-    connect(_ui->shutdownCB,        &QAbstractButton::toggled, this, &MainWindow::onShutdownToggled);
-    connect(_ui->saveButton,        &QAbstractButton::clicked, this, &MainWindow::onSaveConfig);
-
-    connect(_ui->genPoster,         &QAbstractButton::clicked, this, &MainWindow::onGenPoster);
-    connect(_ui->obfuscateMsgIdCB,  &QAbstractButton::toggled, this, &MainWindow::onObfucateToggled);
-    connect(_ui->uniqueFromCB,      &QAbstractButton::toggled, this, &MainWindow::onUniqueFromToggled);
-    connect(_ui->autoCompressCB,    &QAbstractButton::toggled, this, &MainWindow::onAutoCompressToggled);
-    connect(_ui->compressionSettingsBtn, &QAbstractButton::clicked,
-            this, &MainWindow::onCompressionSettingsClicked);
-
-    _ui->fromEdit->setText(_ngPost->xml2txt(_ngPost->_from.c_str()));
-    _ui->groupsEdit->setText(_ngPost->groups());
-    _ui->uniqueFromCB->setChecked(_ngPost->_genFrom);
-    _ui->saveFromCB->setChecked(_ngPost->_saveFrom);
-
-    _ui->autoCompressCB->setChecked(_ngPost->_packAuto);
-    _ui->autoCloseCB->setChecked(_ngPost->_autoCloseTabs);
-    _ui->checkForUpdatesCB->setChecked(_ngPost->_checkForUpdates);
-    _initUpdateChannel();
-
-    connect(_ui->vpnSettingsBtn, &QAbstractButton::clicked, this, &MainWindow::onVpnSettingsClicked);
-    if (VpnManager *vpn = _ngPost->vpnManager()) {
-        connect(vpn, &VpnManager::stateChanged, this, &MainWindow::onVpnStateChanged);
-        // Phase 3: surface VPN-required-but-unavailable as a popup so the
-        // user knows why their job didn't start.
-        connect(vpn, &VpnManager::vpnRequiredButUnavailable,
-                this, [this](VpnManager::JobBlockReason, QString const &detail) {
-            QMessageBox::warning(this, tr("VPN required"),
-                tr("This job needs the VPN but it cannot be started:\n\n%1\n\n"
-                   "The job stays in the queue.").arg(detail));
-        });
-        connect(vpn, &VpnManager::unattributedVpnStateDetected,
-                this, [this](QString const &diagnostic, bool legacyOwnerActive) {
-            // Deliberately not a modal. Finding a tunnel we did not create is
-            // not a failure: ngPost opens, and it still posts to every server
-            // that does not need the VPN. Interrupting the launch with a
-            // dialog on every start -- for as long as the other instance keeps
-            // its tunnel up -- makes the application feel broken when it is
-            // not. The notice goes to the status bar and the VPN log; the
-            // decision is offered where it belongs, in the VPN settings.
-            _unattributedVpn = { true, legacyOwnerActive, diagnostic };
-            statusBar()->showMessage(
-                tr("The VPN configured in ngPost already seems to be running; "
-                   "another ngPost may be using it. See VPN settings."),
-                15000);
-        });
-
-        connect(vpn, &VpnManager::recoveryExhausted, this, [this, vpn](VpnManager::FailureKind) {
-            const auto shutdownHold = _ngPost->holdShutdown();
-            QMessageBox box(QMessageBox::Critical, tr("VPN recovery exhausted"),
-                tr("The posting job is paused and preserved for a later resume."),
-                QMessageBox::NoButton, this);
-            QPushButton *retry = box.addButton(tr("Retry"), QMessageBox::AcceptRole);
-            QPushButton *stop = box.addButton(tr("Stop and preserve for resume"),
-                                               QMessageBox::RejectRole);
-            box.exec();
-            if (box.clickedButton() == retry && !vpn->retryVpn())
-                QMessageBox::warning(this, tr("VPN recovery"),
-                                     tr("The VPN recovery could not be restarted."));
-            else if (box.clickedButton() == stop)
-                _ngPost->stopActivePostingForResume();
-        });
-        onVpnStateChanged(vpn->state());
-    }
-
-    _ui->obfuscateMsgIdCB->setChecked(_ngPost->_obfuscateArticles);
-    _ui->obfuscateFileNameCB->setChecked(_ngPost->_obfuscateFileName);
-    _ui->keepNfoExtensionCB->setChecked(_ngPost->_keepNfoExtension);
-
-    _ui->articleSizeEdit->setText(QString::number(_ngPost->articleSize()));
-    _ui->articleSizeEdit->setValidator(wholeNumbers(100000, 10000000, _ui->articleSizeEdit));
-
-    _ui->nbRetrySB->setRange(0, 15);
-    _ui->nbRetrySB->setValue(NntpArticle::nbMaxTrySending());
-
-    _ui->threadSB->setRange(0, 50);
-    _ui->threadSB->setValue(_ngPost->_nbThreads);
-
-    _ui->nzbPathEdit->setText(_ngPost->_nzbPath);
-    _offeredNzbPath = QFileInfo(_ngPost->_nzbPath).absoluteFilePath();
-    connect(_ui->nzbPathButton, &QAbstractButton::clicked, this, &MainWindow::onNzbPathClicked);
-    connect(_ui->nzbPathEdit, &QLineEdit::returnPressed, this, &MainWindow::_offerNzbPathToTabs);
-    _connectSettings();
-}
-
-//! The port of a server's row: the last valid one while the field holds none
-//! (emptied, or being typed), as a port above 65535 used to be saved as 0.
-static ushort portOf(QLineEdit *portEdit)
-{
-    // 0 for what is no port: empty, or above 65535.
-    if (const ushort port = portEdit->text().toUShort())
-        portEdit->setProperty("validPort", port);
-    return static_cast<ushort>(portEdit->property("validPort").toUInt());
-}
-
-//! The host of a server's row: the last one while the field is emptied, for a
-//! server only goes with its delete button.
-static QString hostOf(QLineEdit *hostEdit)
-{
-    const QString host = hostEdit->text().trimmed();
-    if (!host.isEmpty())
-        hostEdit->setProperty("validHost", host);
-    return hostEdit->property("validHost").toString();
-}
-
-//! Its connections, likewise: none used to be saved as 0.
-static int connectionsOf(QLineEdit *nbConsEdit)
-{
-    if (nbConsEdit->hasAcceptableInput())
-        nbConsEdit->setProperty("validConnections", nbConsEdit->text().toInt());
-    return nbConsEdit->property("validConnections").toInt();
-}
-
-static void setUpPortEdit(QLineEdit *portEdit, ushort port)
-{
-    portEdit->setFrame(false);
-    portEdit->setValidator(wholeNumbers(1, 65535, portEdit));
-    portEdit->setProperty("validPort", port);
-    portEdit->setText(QString::number(port));
-    portEdit->setAlignment(Qt::AlignCenter);
-}
-
-void MainWindow::updateServers()
-{
-    // A post under way keeps reading the ones it connected with.
-    _ngPost->retireNntpServers(std::exchange(_ngPost->_nntpServers, {}));
-
-    int nbRows = _ui->serversTable->rowCount();
-    for (int row = 0 ; row < nbRows; ++row)
-    {
-        int col = 0;
-        bool isEnabled =  static_cast<CheckBoxCenterWidget*>(_ui->serversTable->cellWidget(row, col++))->isChecked();
-
-        QLineEdit *hostEdit = static_cast<QLineEdit*>(_ui->serversTable->cellWidget(row, col++));
-        const QString host = hostOf(hostEdit);
-        if (host.isEmpty())
-            continue; // a new row, not filled yet
-
-        QLineEdit *portEdit = static_cast<QLineEdit*>(_ui->serversTable->cellWidget(row, col++));
-        CheckBoxCenterWidget *sslCb = static_cast<CheckBoxCenterWidget*>(_ui->serversTable->cellWidget(row, col++));
-        CheckBoxCenterWidget *vpnCb = static_cast<CheckBoxCenterWidget*>(_ui->serversTable->cellWidget(row, col++));
-        QLineEdit *nbConsEdit = static_cast<QLineEdit*>(_ui->serversTable->cellWidget(row, col++));
-        QLineEdit *userEdit = static_cast<QLineEdit*>(_ui->serversTable->cellWidget(row, col++));
-        QLineEdit *passEdit = static_cast<QLineEdit*>(_ui->serversTable->cellWidget(row, col++));
-
-        NntpServerParams *srvParams = new NntpServerParams(host, portOf(portEdit));
-        srvParams->useSSL = sslCb->isChecked();
-        srvParams->useVpn = vpnCb->isChecked();
-        srvParams->nbCons = connectionsOf(nbConsEdit);
-        srvParams->enabled = isEnabled;
-        // Not shown in the table, kept with its row through rebuilds (87.1).
-        srvParams->nzbCheck = hostEdit->property("nzbCheck").toBool();
-        // The password stays with the row while its user is emptied.
-        srvParams->user = userEdit->text().toStdString();
-        srvParams->pass = passEdit->text().toStdString();
-        srvParams->auth = !srvParams->user.empty();
-
-        _ngPost->_nntpServers << srvParams;
-    }
-}
-
-void MainWindow::_takeChoices()
-{
-    _ngPost->_genFrom  = _ui->uniqueFromCB->isChecked();
-    _ngPost->_saveFrom = _ui->saveFromCB->isChecked();
-    _ngPost->_autoCloseTabs = _ui->autoCloseCB->isChecked();
-    _ngPost->_checkForUpdates = _ui->checkForUpdatesCB->isChecked();
-    _ngPost->_obfuscateArticles = _ui->obfuscateMsgIdCB->isChecked();
-    _ngPost->_obfuscateFileName = _ui->obfuscateFileNameCB->isChecked();
-    _ngPost->_keepNfoExtension = _ui->keepNfoExtensionCB->isChecked();
-}
-
-void MainWindow::_takeThreads()
-{
-    _ngPost->_nbThreads = std::max(1, _ui->threadSB->value());
-}
-
-void MainWindow::_takeRetries()
-{
-    NntpArticle::setNbMaxRetry(static_cast<ushort>(_ui->nbRetrySB->value()));
-}
-
-void MainWindow::_takeFrom()
-{
-    QString from = _ui->fromEdit->text().trimmed();
-    if (from.isEmpty())
-        return;
-    static const QRegularExpression email("\\w+@\\w+\\.\\w+");
-    if (!email.match(from).hasMatch())
-        from += QString("@%1.com").arg(_ngPost->aticleSignature().c_str());
-    _ngPost->_from = _ngPost->escapeXML(from).toStdString();
-}
-
-void MainWindow::_takeGroups()
-{
-    // Pasted over several lines, or with spaces: one line of names in the file.
-    static const QRegularExpression separators(QStringLiteral("[,\\s]+"));
-    const QStringList groups = _ui->groupsEdit->toPlainText().split(separators, Qt::SkipEmptyParts);
-    if (!groups.isEmpty())
-        _ngPost->updateGroups(groups.join(QLatin1Char(',')));
-}
-
-void MainWindow::_takeArticleSize()
-{
-    if (_ui->articleSizeEdit->hasAcceptableInput())
-        NgPost::sArticleSize = _ui->articleSizeEdit->text().toUInt();
-}
-
-void MainWindow::_takeNzbPath()
-{
-    const QFileInfo folder(_ui->nzbPathEdit->text());
-    if (folder.isDir() && folder.isWritable())
-        _ngPost->_nzbPath = folder.absoluteFilePath();
-}
-
-void MainWindow::_connectSettings()
-{
-    for (QCheckBox *box : { _ui->uniqueFromCB,
-                            _ui->saveFromCB,
-                            _ui->autoCloseCB,
-                            _ui->checkForUpdatesCB,
-                            _ui->obfuscateMsgIdCB,
-                            _ui->obfuscateFileNameCB,
-                            _ui->keepNfoExtensionCB })
-        connect(box, &QAbstractButton::toggled, this, &MainWindow::_takeChoices);
-    for (QSpinBox *box : { _ui->nbRetrySB, _ui->threadSB })
-        box->setKeyboardTracking(false); // "1" is not a value while typing 15
-    connect(_ui->threadSB, &QSpinBox::valueChanged, this, &MainWindow::_takeThreads);
-    connect(_ui->nbRetrySB, &QSpinBox::valueChanged, this, &MainWindow::_takeRetries);
-    connect(_ui->fromEdit, &QLineEdit::editingFinished, this, &MainWindow::_takeFrom);
-    connect(_ui->articleSizeEdit, &QLineEdit::editingFinished, this, &MainWindow::_takeArticleSize);
-    connect(_ui->nzbPathEdit, &QLineEdit::editingFinished, this, &MainWindow::_takeNzbPath);
-    _ui->groupsEdit->installEventFilter(this); // taken when it loses the focus
-}
-
-void MainWindow::updateParams()
-{
-    for (QSpinBox *box : { _ui->nbRetrySB, _ui->threadSB })
-        box->interpretText();
-    _takeChoices();
-    _takeThreads();
-    _takeRetries();
-    _takeFrom();
-    _takeGroups();
-    _takeArticleSize();
-    _takeNzbPath();
-    // The fixed password is no longer read from a widget here: it is owned by
-    // the Compression settings dialog, which writes it straight into NgPost.
-    _ngPost->enableAutoPacking(_ui->autoCompressCB->isChecked());
-}
-
-void MainWindow::takeSettings()
-{
-    updateServers();
-    updateParams();
-    if (_autoPostTab)
-        _autoPostTab->udatePostingParams();
-}
-
 QString MainWindow::fixedArchivePassword() const
 {
     return _ngPost->_rarPassFixed;
@@ -2955,119 +2575,6 @@ void MainWindow::refreshJobLabel()
 }
 
 
-void MainWindow::_addServer(NntpServerParams *serverParam)
-{
-    int nbRows = _ui->serversTable->rowCount(), col = 0;
-    _ui->serversTable->setRowCount(nbRows+1);
-
-    // Object names on the dynamically-created server row widgets make
-    // findChild<>() lookups deterministic for GUI tests. The naming
-    // convention is "server<Role>_<row>" so a test can target row N
-    // unambiguously.
-    const QString suffix = QStringLiteral("_%1").arg(nbRows);
-
-    auto *enabledCb = new CheckBoxCenterWidget(_ui->serversTable,
-                                               serverParam ? serverParam->enabled : true);
-    enabledCb->setObjectName(QStringLiteral("serverEnabledCb") + suffix);
-    _ui->serversTable->setCellWidget(nbRows, col++, enabledCb);
-    connect(enabledCb, &CheckBoxCenterWidget::toggled,
-            this, &MainWindow::_onServerFieldEdited);
-
-    QLineEdit *hostEdit = new QLineEdit(_ui->serversTable);
-    hostEdit->setObjectName(QStringLiteral("serverHostEdit") + suffix);
-    if (serverParam) {
-        hostEdit->setText(serverParam->host);
-        hostEdit->setProperty("validHost", serverParam->host);
-    }
-    hostEdit->setProperty("nzbCheck", serverParam && serverParam->nzbCheck);
-    hostEdit->setFrame(false);
-    _ui->serversTable->setCellWidget(nbRows, col++, hostEdit);
-    connect(hostEdit, &QLineEdit::editingFinished,
-            this, &MainWindow::_onServerFieldEdited);
-
-    QLineEdit *portEdit = new QLineEdit(_ui->serversTable);
-    portEdit->setObjectName(QStringLiteral("serverPortEdit") + suffix);
-    setUpPortEdit(portEdit, serverParam ? serverParam->port : sDefaultServerPort);
-    _ui->serversTable->setCellWidget(nbRows, col++, portEdit);
-    connect(portEdit, &QLineEdit::editingFinished,
-            this, &MainWindow::_onServerFieldEdited);
-
-    auto *sslCb = new CheckBoxCenterWidget(_ui->serversTable,
-                                           serverParam ? serverParam->useSSL : sDefaultServerSSL);
-    sslCb->setObjectName(QStringLiteral("serverSslCb") + suffix);
-    _ui->serversTable->setCellWidget(nbRows, col++, sslCb);
-    connect(sslCb, &CheckBoxCenterWidget::toggled,
-            this, &MainWindow::_onServerFieldEdited);
-
-    // Phase 3: per-server "Use VPN" — when checked, the server's NNTP
-    // sockets are bound to the VPN tun (and the VPN is auto-started for
-    // any job that uses this server).
-    // Phase 5d/6: persist immediately on any field change so the user
-    // doesn't have to hit "Save Config" after each tweak (see
-    // _onServerFieldEdited).
-    CheckBoxCenterWidget *vpnCb = new CheckBoxCenterWidget(
-        _ui->serversTable, serverParam ? serverParam->useVpn : false);
-    vpnCb->setObjectName(QStringLiteral("serverUseVpnCb") + suffix);
-    _ui->serversTable->setCellWidget(nbRows, col++, vpnCb);
-    connect(vpnCb, &CheckBoxCenterWidget::toggled,
-            this, &MainWindow::_onServerFieldEdited);
-
-    QLineEdit *nbConsEdit = new QLineEdit(_ui->serversTable);
-    nbConsEdit->setObjectName(QStringLiteral("serverNbConsEdit") + suffix);
-    nbConsEdit->setFrame(false);
-    nbConsEdit->setValidator(wholeNumbers(1, 99999, nbConsEdit));
-    const int connections = serverParam ? serverParam->nbCons : sDefaultConnections;
-    nbConsEdit->setText(QString::number(connections));
-    nbConsEdit->setProperty("validConnections", connections);
-    nbConsEdit->setAlignment(Qt::AlignCenter);
-    _ui->serversTable->setCellWidget(nbRows, col++, nbConsEdit);
-    connect(nbConsEdit, &QLineEdit::editingFinished,
-            this, &MainWindow::_onServerFieldEdited);
-
-
-    QLineEdit *userEdit = new QLineEdit(_ui->serversTable);
-    userEdit->setObjectName(QStringLiteral("serverUserEdit") + suffix);
-    if (serverParam)
-        userEdit->setText(serverParam->user.c_str());
-    userEdit->setFrame(false);
-    _ui->serversTable->setCellWidget(nbRows, col++, userEdit);
-    connect(userEdit, &QLineEdit::editingFinished,
-            this, &MainWindow::_onServerFieldEdited);
-
-    QLineEdit *passEdit = new QLineEdit(_ui->serversTable);
-    passEdit->setObjectName(QStringLiteral("serverPassEdit") + suffix);
-    passEdit->setEchoMode(QLineEdit::EchoMode::PasswordEchoOnEdit);
-    if (serverParam)
-        passEdit->setText(serverParam->pass.c_str());
-    passEdit->setFrame(false);
-    _ui->serversTable->setCellWidget(nbRows, col++, passEdit);
-    connect(passEdit, &QLineEdit::editingFinished,
-            this, &MainWindow::_onServerFieldEdited);
-
-    QPushButton *delButton = new QPushButton(_ui->serversTable);
-    delButton->setObjectName(QStringLiteral("serverDelButton") + suffix);
-    delButton->setProperty("server", QVariant::fromValue(static_cast<void*>(serverParam)));
-    delButton->setIcon(QIcon(":/icons/clear.png"));
-    delButton->setMaximumWidth(sDeleteColumnWidth);
-    connect(delButton, &QAbstractButton::clicked, this, &MainWindow::onDelServer);
-    _ui->serversTable->setCellWidget(nbRows, col++, delButton);
-
-    // setCellWidget is what grows the column count, so this is the first
-    // moment the VPN column exists on a table that was not sized up front.
-    _applyVpnPlatformVisibility();
-}
-
-int MainWindow::_serverRow(QObject *delButton)
-{
-    int nbRows = _ui->serversTable->rowCount(), delCol =_ui->serversTable->columnCount()-1;
-    for (int row = 0 ; row < nbRows; ++row)
-    {
-        if (_ui->serversTable->cellWidget(row, delCol) == delButton)
-            return row;
-    }
-    return nbRows;
-}
-
 PostingWidget *MainWindow::_getPostWidget(int tabIndex) const
 {
     if (tabIndex >= _fixedTab(FixedTab::FirstPost) && tabIndex < _ui->postTabWidget->count())
@@ -3086,21 +2593,6 @@ int MainWindow::_getPostWidgetIndex(PostingWidget *postWidget) const
     return 0;
 }
 
-
-
-void MainWindow::onGenPoster()
-{
-    _ui->fromEdit->setText(_ngPost->randomFrom());
-    _takeFrom();
-}
-
-void MainWindow::onUniqueFromToggled(bool checked)
-{
-    bool enabled = !checked;
-    _ui->genPoster->setEnabled(enabled);
-    _ui->fromEdit->setEnabled(enabled);
-    _ui->saveFromCB->setEnabled(enabled);
-}
 
 void MainWindow::onRarPassUpdated(const QString &fixedPass)
 {
@@ -3161,20 +2653,6 @@ void MainWindow::onDebugValue(int value)
     _applyLogCapacity(value);
 }
 
-
-void MainWindow::_onServerFieldEdited()
-{
-    // A per-row server field (checkbox toggled, or a text field losing
-    // focus) changed. Pull the current state of the whole table back into
-    // the in-memory NntpServerParams list, then flush to disk. We can't
-    // target a single row here because the sender widget doesn't carry its
-    // row index — `updateServers()` is cheap enough that doing the full
-    // sync is simpler than introducing per-row bookkeeping. This is what
-    // makes adding/editing/deleting a server survive a restart without the
-    // user having to find and click the separate "Save Config" button.
-    updateServers();
-    _ngPost->saveConfig();
-}
 
 void MainWindow::onPar2Settings()
 {
@@ -3336,8 +2814,7 @@ void MainWindow::_submitPreparedTabs(const PreparedTabs &posts,
     // on to the next job, so the first one would stay out of view until then.
     if (!posts.isEmpty())
         _ui->postTabWidget->setCurrentWidget(posts.first().first);
-    updateServers();
-    updateParams();
+    takeSettings();
     // In tab order, each on its own: one refused never undoes another (79.7).
     PostAllSummary summary;
     for (const auto &[post, name] : std::as_const(posts)) {
@@ -3382,23 +2859,8 @@ void MainWindow::_logPostAllSummary(const PostAllSummary &summary, PostAllRestor
         log(tr("The queue stays paused: resume it to send them."));
 }
 
-void MainWindow::onSaveConfig()
+void MainWindow::_offerNzbPathToTabs(const QString &path)
 {
-    _offerNzbPathToTabs();
-    takeSettings();
-    _ngPost->saveConfig();
-}
-
-void MainWindow::_offerNzbPathToTabs()
-{
-    // Only a folder updateParams() will take, and once per new path: saving
-    // again, or Enter pressed twice, must not ask the same question again.
-    QFileInfo const folder(_ui->nzbPathEdit->text());
-    if (!folder.isDir() || !folder.isWritable() || folder.absoluteFilePath() == _offeredNzbPath)
-        return;
-    QString const path = folder.absoluteFilePath();
-    _offeredNzbPath = path;
-
     // Prepared tabs only: a queued, running, paused or finished post keeps
     // the nzb it was started with.
     QList<QPointer<PostingWidget>> posts;
@@ -3426,6 +2888,7 @@ void MainWindow::_offerNzbPathToTabs()
 
 void MainWindow::onNewQuickTab()
 {
+    showSettings(false);
     // Selecting it is also what scrolls a full tab bar to it.
     _ui->postTabWidget->setCurrentWidget(addNewQuickTab());
 }
@@ -3496,26 +2959,6 @@ void MainWindow::closeTab(PostingWidget *postWidget)
     }
 }
 
-
-void MainWindow::toBeImplemented()
-{
-    QMessageBox::information(nullptr, "To be implemented...", "To be implemented...", QMessageBox::Ok);
-}
-
-#include <QFileDialog>
-void MainWindow::onNzbPathClicked()
-{
-    QString path = QFileDialog::getExistingDirectory(
-                this,
-                tr("Select a Folder"),
-                _ui->nzbPathEdit->text(),
-                QFileDialog::ShowDirsOnly);
-
-    if (!path.isEmpty()) {
-        _ui->nzbPathEdit->setText(path);
-        _takeNzbPath();
-    }
-}
 
 void MainWindow::onLangChanged(const QString &lang)
 {
@@ -4390,37 +3833,6 @@ void MainWindow::_onHistoryContextMenu(const QPoint &pos)
     }
 }
 
-void MainWindow::onVpnSettingsClicked()
-{
-    if (!VpnManager::vpnPlatformSupported())
-        return;
-    if (!_ngPost->vpnManager())
-        return;
-    if (_unattributedVpn.detected && !_showUnattributedVpnDecision())
-        return;
-    VpnSettingsDialog dlg(_ngPost->vpnManager(), this);
-    dlg.exec();
-}
-
-void MainWindow::onVpnStateChanged(VpnManager::State newState)
-{
-    if (!VpnManager::vpnPlatformSupported())
-        return;
-    QString text;
-    switch (newState) {
-    case VpnManager::State::Disabled:  text = tr("VPN: disabled");                 break;
-    case VpnManager::State::Starting:  text = tr("VPN: starting...");              break;
-    case VpnManager::State::Connected:
-        text = tr("VPN: connected (%1)").arg(_ngPost->vpnManager()->tunInterface());
-        break;
-    case VpnManager::State::LeaseBusy: text = tr("VPN: in use by another instance"); break;
-    case VpnManager::State::Reconnecting: text = tr("VPN: reconnecting...");          break;
-    case VpnManager::State::Stopping:  text = tr("VPN: stopping...");              break;
-    case VpnManager::State::Failed:    text = tr("VPN: failed");                   break;
-    }
-    _ui->vpnStateLbl->setText(text);
-}
-
 void MainWindow::_initLogBoxToggle()
 {
     // A direct QWidget child of QSplitter becomes another pane. Reserve a
@@ -4781,11 +4193,6 @@ void MainWindow::_scaleWidgetChildren(QWidget *parent, qreal scale)
 
 void MainWindow::_scaleTables(int rowHeight)
 {
-    if (_ui->serversTable) {
-        _ui->serversTable->verticalHeader()->setDefaultSectionSize(rowHeight);
-        for (int r = 0; r < _ui->serversTable->rowCount(); ++r)
-            _ui->serversTable->setRowHeight(r, rowHeight);
-    }
     if (_historyTable) {
         _historyTable->verticalHeader()->setDefaultSectionSize(rowHeight);
         for (int r = 0; r < _historyTable->rowCount(); ++r)
@@ -4871,17 +4278,12 @@ void MainWindow::_applyZoomFont(const QFont &f, qreal scale)
 
 void MainWindow::_scaleZoomedControls(qreal scale)
 {
-    const int iconBtnSize = qRound(24 * scale);
     const QSize iconSize(qRound(16 * scale), qRound(16 * scale));
 
-    if (_ui->genPoster) {
-        _ui->genPoster->setFixedSize(iconBtnSize, iconBtnSize);
-        _ui->genPoster->setIconSize(iconSize);
-    }
-    if (_ui->nzbPathButton)
-        _ui->nzbPathButton->setMaximumWidth(qRound(30 * scale));
-    if (_ui->articleSizeEdit)
-        _ui->articleSizeEdit->setMaximumWidth(qRound(80 * scale));
+    if (_settings)
+        _settings->applyScale(scale);
+    if (_settingsBtn)
+        _settingsBtn->setIconSize(iconSize);
     if (_zoomBtn)
         _zoomBtn->setIconSize(iconSize);
     if (_themeBtn)

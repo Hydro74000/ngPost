@@ -38,10 +38,15 @@ enum class Glyph {
     Plus,
     List,
     Resume,
-    Folder
+    Folder,
+    Back
 };
 
 QIcon icon(Glyph glyph, const QColor &color, int size = 16);
+
+//! \a glyph in the ink of the buttons, read from the application each time it
+//! is drawn: it is still readable once the theme changed.
+QIcon inkIcon(Glyph glyph);
 
 } // namespace queueicons
 

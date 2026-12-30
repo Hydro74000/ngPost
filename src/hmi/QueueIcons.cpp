@@ -2,7 +2,10 @@
 
 #include "QueueIcons.h"
 
+#include <QApplication>
+#include <QIconEngine>
 #include <QPainter>
+#include <QPalette>
 #include <QPixmap>
 #include <QPolygonF>
 
@@ -158,9 +161,58 @@ void drawTools(Glyph glyph, const Pen &d)
                  { 1.5, 13.5 },
                  { 1.5, 3 } });
         break;
+    case Glyph::Back: d.line({ { 10.5, 3 }, { 5.5, 8 }, { 10.5, 13 } }); break;
     default: break;
     }
 }
+
+//! \a painter holds the 16x16 grid.
+void draw(QPainter &painter, Glyph glyph, const QColor &color)
+{
+    painter.setRenderHint(QPainter::Antialiasing);
+    painter.setPen(QPen(color, 1.7, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+    const Pen pen{ &painter, color };
+    if (!drawMedia(glyph, pen) && !drawStates(glyph, pen))
+        drawTools(glyph, pen);
+}
+
+class InkEngine : public QIconEngine
+{
+public:
+    explicit InkEngine(Glyph glyph)
+        : _glyph(glyph)
+    {
+    }
+
+    void paint(QPainter *painter, const QRect &rect, QIcon::Mode mode, QIcon::State) override
+    {
+        const qreal side = qMin(rect.width(), rect.height());
+        painter->save();
+        painter->translate(rect.x() + (rect.width() - side) / 2,
+                           rect.y() + (rect.height() - side) / 2);
+        painter->scale(side / 16.0, side / 16.0);
+        if (mode == QIcon::Disabled)
+            painter->setOpacity(painter->opacity() * 0.4);
+        draw(*painter,
+             _glyph,
+             QApplication::palette().color(QPalette::Active, QPalette::ButtonText));
+        painter->restore();
+    }
+
+    QPixmap pixmap(const QSize &size, QIcon::Mode mode, QIcon::State state) override
+    {
+        QPixmap image(size);
+        image.fill(Qt::transparent);
+        QPainter painter(&image);
+        paint(&painter, QRect(QPoint(0, 0), size), mode, state);
+        return image;
+    }
+
+    QIconEngine *clone() const override { return new InkEngine(_glyph); }
+
+private:
+    Glyph _glyph;
+};
 
 } // namespace
 
@@ -170,15 +222,16 @@ QIcon icon(Glyph glyph, const QColor &color, int size)
     pixmap.fill(Qt::transparent);
     {
         QPainter painter(&pixmap);
-        painter.setRenderHint(QPainter::Antialiasing);
         painter.scale(size * 2 / 16.0, size * 2 / 16.0);
-        painter.setPen(QPen(color, 1.7, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
-        const Pen pen{ &painter, color };
-        if (!drawMedia(glyph, pen) && !drawStates(glyph, pen))
-            drawTools(glyph, pen);
+        draw(painter, glyph, color);
     }
     pixmap.setDevicePixelRatio(2.0);
     return QIcon(pixmap);
+}
+
+QIcon inkIcon(Glyph glyph)
+{
+    return QIcon(new InkEngine(glyph));
 }
 
 } // namespace queueicons
