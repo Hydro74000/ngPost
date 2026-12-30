@@ -457,7 +457,8 @@ QString designSheet(const QFont &font)
                                  * (qRound(kFocusRing * scale) - 1));
         sheet += QString::number(shown) + QLatin1String("px");
     }
-    return sheet + QStringView(design).mid(from);
+    sheet += QStringView(design).mid(from);
+    return sheet;
 }
 
 QPixmap glyph(Mode mode, const QColor &ink, qreal ratio)
