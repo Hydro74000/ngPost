@@ -5453,6 +5453,36 @@ Su archivo de configuración activo es:
         <translation>Nada que actualizar: el historial %1 está al día o aún no existe.</translation>
     </message>
     <message>
+        <source>The servers or VPN profiles of &apos;%1&apos; were changed in the file while ngPost was running: they are kept there, and used after a restart.</source>
+        <translation>Los servidores o perfiles VPN de «%1» se modificaron en el archivo mientras ngPost estaba en marcha: se conservan ahí y se usarán tras reiniciar.</translation>
+    </message>
+    <message>
+        <source>Servers changed in two places</source>
+        <translation>Servidores modificados en dos sitios</translation>
+    </message>
+    <message>
+        <source>The servers or VPN profiles were changed in ngPost, and also in its configuration file:
+%1
+
+Which ones do you want to keep?</source>
+        <translation>Los servidores o perfiles VPN se modificaron en ngPost y también en su archivo de configuración:
+%1
+
+¿Cuáles quiere conservar?</translation>
+    </message>
+    <message>
+        <source>Those of the file are used after a restart.</source>
+        <translation>Los del archivo se usan tras reiniciar.</translation>
+    </message>
+    <message>
+        <source>Keep those of the file</source>
+        <translation>Conservar los del archivo</translation>
+    </message>
+    <message>
+        <source>Keep those of ngPost</source>
+        <translation>Conservar los de ngPost</translation>
+    </message>
+    <message>
         <source>Nobody can be asked here: the history was not changed, and nothing was posted. Add --upgrade_history backup to back it up (%1 needed, %2 free) and upgrade it, or --upgrade_history no_backup to upgrade it without a backup.</source>
         <translation>Aquí no se puede preguntar a nadie: el historial no se ha cambiado y no se ha posteado nada. Añada --upgrade_history backup para hacer la copia de seguridad (se necesitan %1, hay %2 libres) y actualizarlo, o --upgrade_history no_backup para actualizarlo sin copia de seguridad.</translation>
     </message>

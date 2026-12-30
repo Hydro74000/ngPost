@@ -6,6 +6,7 @@
 
 #ifndef NntpArticle_H
 #define NntpArticle_H
+#include <atomic>
 #include <QtGlobal>
 #include <QUuid>
 #include <QObject>
@@ -29,7 +30,7 @@ class NntpArticle : public QObject
 #if QT_VERSION >= QT_VERSION_CHECK(5, 11, 0)
     static const QUuid::StringFormat sMsgIdFormat = QUuid::StringFormat::Id128;
 #endif
-    static ushort sNbMaxTrySending;
+    static std::atomic<ushort> sNbMaxTrySending; //!< read by the connections' threads
 
 private:
     NntpFile  *_nntpFile; //!< original file

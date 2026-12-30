@@ -996,11 +996,6 @@ void PostingWidget::udatePostingParams()
     // The packing of this post is not written here any more: it goes with its
     // job options (_fillJobOptions). Written into NgPost, it became what the
     // next new tab started with, what the Auto Posting used, and PACK on disk.
-
-    // A queued post's own frozen choice, shown in its tab, during its post or
-    // after it: not the default of the posts to come (reviews 84.3, 85.4).
-    if (!_nfoFromRecipe)
-        _ngPost->_copyNfoWithNzb = _ui->copyNfoWithNzbCB->isChecked();
 }
 
 void PostingWidget::_buildPostInfoRow()
@@ -1589,9 +1584,11 @@ void PostingWidget::_copyToClipboard(QAction *action, QLineEdit *edit)
 void PostingWidget::_initQueueEdit()
 {
     // Ticked by the user, as a draft: the configuration's again (85.4).
-    connect(_ui->copyNfoWithNzbCB, &QAbstractButton::toggled, this, [this] {
+    // Never a queued post's own frozen choice, shown in its tab, during its post
+    // or after it: not the default of the posts to come (reviews 84.3, 85.4).
+    connect(_ui->copyNfoWithNzbCB, &QAbstractButton::toggled, this, [this](bool copy) {
         if (!_loadingRecipe)
-            _nfoFromRecipe = false;
+            _ngPost->_copyNfoWithNzb = copy;
     });
     _saveButton = new QPushButton(tr("Save"), this);
     _saveButton->setObjectName(QStringLiteral("saveQueuedPostButton"));
@@ -1700,7 +1697,6 @@ void PostingWidget::_showRecipeOptions(const PostingJobOptions &job)
     _ui->redundancySB->setValue(job.doPar2 ? static_cast<int>(job.par2Pct) : -1);
     _ui->keepRarCB->setChecked(job.keepRar);
     _ui->copyNfoWithNzbCB->setChecked(job.copyNfoWithNzb);
-    _nfoFromRecipe = true;
     setPostInfo(job.writePostInfoFile, job.postInfoTemplate, job.postInfoOutput, job.meta);
 }
 

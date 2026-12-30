@@ -5453,6 +5453,36 @@ Your active configuration file is:
         <translation>无需升级：历史记录 %1 已是最新，或尚不存在。</translation>
     </message>
     <message>
+        <source>The servers or VPN profiles of &apos;%1&apos; were changed in the file while ngPost was running: they are kept there, and used after a restart.</source>
+        <translation>ngPost 运行期间，“%1”中的服务器或 VPN 配置在文件中被修改：它们会保留在文件中，重启后生效。</translation>
+    </message>
+    <message>
+        <source>Servers changed in two places</source>
+        <translation>服务器在两处被修改</translation>
+    </message>
+    <message>
+        <source>The servers or VPN profiles were changed in ngPost, and also in its configuration file:
+%1
+
+Which ones do you want to keep?</source>
+        <translation>服务器或 VPN 配置在 ngPost 中被修改，同时也在其配置文件中被修改：
+%1
+
+您想保留哪一份？</translation>
+    </message>
+    <message>
+        <source>Those of the file are used after a restart.</source>
+        <translation>文件中的配置将在重启后生效。</translation>
+    </message>
+    <message>
+        <source>Keep those of the file</source>
+        <translation>保留文件中的</translation>
+    </message>
+    <message>
+        <source>Keep those of ngPost</source>
+        <translation>保留 ngPost 中的</translation>
+    </message>
+    <message>
         <source>Nobody can be asked here: the history was not changed, and nothing was posted. Add --upgrade_history backup to back it up (%1 needed, %2 free) and upgrade it, or --upgrade_history no_backup to upgrade it without a backup.</source>
         <translation>此处无法询问用户：历史记录未更改，也未发布任何内容。添加 --upgrade_history backup 以备份（需要 %1，可用 %2）并升级，或添加 --upgrade_history no_backup 以在不备份的情况下升级。</translation>
     </message>

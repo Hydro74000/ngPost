@@ -177,7 +177,7 @@ void CompressionSettingsDialog::accept()
     // ngPost reads an empty _rarPassFixed as "no default password", so the two
     // are kept in step rather than adding a second flag that could disagree.
     QString const pass = fixedPassword();
-    _ngPost->_rarPassFixed = pass;
+    _ngPost->setDefaultArchivePassword(pass);
     if (!pass.isEmpty())
         _ngPost->_rarPass = pass;
     // After the password: the tabs it resets take the default password as it now is.

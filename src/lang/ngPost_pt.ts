@@ -5452,6 +5452,36 @@ O seu ficheiro de configuração activo é:
         <translation>Nada a atualizar: o histórico %1 está atualizado ou ainda não existe.</translation>
     </message>
     <message>
+        <source>The servers or VPN profiles of &apos;%1&apos; were changed in the file while ngPost was running: they are kept there, and used after a restart.</source>
+        <translation>Os servidores ou perfis VPN de &apos;%1&apos; foram alterados no ficheiro enquanto o ngPost estava em execução: ficam lá guardados e são usados após reiniciar.</translation>
+    </message>
+    <message>
+        <source>Servers changed in two places</source>
+        <translation>Servidores alterados em dois sítios</translation>
+    </message>
+    <message>
+        <source>The servers or VPN profiles were changed in ngPost, and also in its configuration file:
+%1
+
+Which ones do you want to keep?</source>
+        <translation>Os servidores ou perfis VPN foram alterados no ngPost e também no seu ficheiro de configuração:
+%1
+
+Quais quer manter?</translation>
+    </message>
+    <message>
+        <source>Those of the file are used after a restart.</source>
+        <translation>Os do ficheiro são usados após reiniciar.</translation>
+    </message>
+    <message>
+        <source>Keep those of the file</source>
+        <translation>Manter os do ficheiro</translation>
+    </message>
+    <message>
+        <source>Keep those of ngPost</source>
+        <translation>Manter os do ngPost</translation>
+    </message>
+    <message>
         <source>Nobody can be asked here: the history was not changed, and nothing was posted. Add --upgrade_history backup to back it up (%1 needed, %2 free) and upgrade it, or --upgrade_history no_backup to upgrade it without a backup.</source>
         <translation>Aqui ninguém pode responder: o histórico não foi alterado e nada foi postado. Acrescente --upgrade_history backup para fazer a cópia de segurança (%1 necessários, %2 livres) e atualizá-lo, ou --upgrade_history no_backup para o atualizar sem cópia de segurança.</translation>
     </message>

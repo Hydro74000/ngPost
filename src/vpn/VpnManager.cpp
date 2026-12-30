@@ -608,11 +608,14 @@ bool VpnManager::removeProfile(QString const &name)
     if (!f.isEmpty())
         QFile::remove(f);
 
-    // Best-effort: drop credentials from the keychain. Async, fire-and-forget.
+        // Best-effort: drop credentials from the keychain. Async, fire-and-forget.
+        // Never by a test: the keychain is the one of whoever runs it.
+#ifndef NGPOST_TESTING
     DeletePasswordJob *job = new DeletePasswordJob(QLatin1String(kKeychainService));
     job->setAutoDelete(true);
     job->setKey(victim.name);
     job->start();
+#endif
 
     // If we removed the active one, pick another (or none).
     if (_activeProfileName == name)

@@ -73,6 +73,14 @@ public:
 
     void udatePostingParams();
 
+private:
+    //! Each setting goes to NgPost once validated, and never half typed.
+    void _connectSettings();
+    void _takeChoices();
+    void _takeFolder();
+    void _takeExtensions();
+
+public:
     //! Its line, for arrival @p arrival: what its admission names (72.1), NgPost
     //! numbering every arrival, with or without a window (74.3).
     void newFileToProcess(const QFileInfo &fileInfo, quint64 arrival = 0);

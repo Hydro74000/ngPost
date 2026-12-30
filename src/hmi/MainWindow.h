@@ -326,8 +326,8 @@ public:
 
     void updateServers();
     void updateParams();
-    void updateAutoPostingParams();
-    void updateConfigFromUi();
+    //! Every setting shown that is valid, taken now: before an explicit save.
+    void takeSettings();
 
     QString fixedArchivePassword() const;
 
@@ -489,6 +489,15 @@ private slots:
     //! Persist immediately so adding, editing or toggling a server survives
     //! a restart without forcing the user through "Save Config".
     void _onServerFieldEdited();
+    //! Each setting goes to NgPost once validated, and never half typed.
+    void _connectSettings();
+    void _takeChoices();
+    void _takeThreads();
+    void _takeRetries();
+    void _takeFrom();
+    void _takeGroups();
+    void _takeArticleSize();
+    void _takeNzbPath();
 
 private:
     //! Re-derive the block limit of the log pane from \a debugLevel. Called

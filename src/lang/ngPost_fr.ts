@@ -5443,6 +5443,36 @@ Votre fichier de configuration actif est :
         <translation>Rien à mettre à niveau : l&apos;historique %1 est à jour, ou n&apos;existe pas encore.</translation>
     </message>
     <message>
+        <source>The servers or VPN profiles of &apos;%1&apos; were changed in the file while ngPost was running: they are kept there, and used after a restart.</source>
+        <translation>Les serveurs ou profils VPN de « %1 » ont été modifiés dans le fichier pendant que ngPost tournait : ils y sont conservés et serviront après un redémarrage.</translation>
+    </message>
+    <message>
+        <source>Servers changed in two places</source>
+        <translation>Serveurs modifiés à deux endroits</translation>
+    </message>
+    <message>
+        <source>The servers or VPN profiles were changed in ngPost, and also in its configuration file:
+%1
+
+Which ones do you want to keep?</source>
+        <translation>Les serveurs ou profils VPN ont été modifiés dans ngPost, et aussi dans son fichier de configuration :
+%1
+
+Lesquels voulez-vous garder ?</translation>
+    </message>
+    <message>
+        <source>Those of the file are used after a restart.</source>
+        <translation>Ceux du fichier serviront après un redémarrage.</translation>
+    </message>
+    <message>
+        <source>Keep those of the file</source>
+        <translation>Garder ceux du fichier</translation>
+    </message>
+    <message>
+        <source>Keep those of ngPost</source>
+        <translation>Garder ceux de ngPost</translation>
+    </message>
+    <message>
         <source>Nobody can be asked here: the history was not changed, and nothing was posted. Add --upgrade_history backup to back it up (%1 needed, %2 free) and upgrade it, or --upgrade_history no_backup to upgrade it without a backup.</source>
         <translation>Personne ne peut répondre ici : l&apos;historique n&apos;a pas été modifié et rien n&apos;a été posté. Ajoutez --upgrade_history backup pour le sauvegarder (%1 nécessaires, %2 libres) et le mettre à jour, ou --upgrade_history no_backup pour le mettre à jour sans sauvegarde.</translation>
     </message>

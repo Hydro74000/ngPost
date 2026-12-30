@@ -131,10 +131,6 @@ void AutoPostWidget::init()
             &QComboBox::currentIndexChanged,
             this,
             &AutoPostWidget::onPassChoiceChanged);
-    // Kept as soon as the user picks it: a save only reads the tab in front.
-    connect(_ui->passModeCB, &QComboBox::activated, this, [this] {
-        _ngPost->_autoPass = passChoice(_ui->passModeCB);
-    });
 
     _ui->compressCB->setChecked(packing.compress);
     _ui->genNameCB->setChecked(packing.genName);
@@ -164,6 +160,7 @@ void AutoPostWidget::init()
     _ui->extensionFilterEdit->setText(_ngPost->_monitorExtensions.isEmpty()? "" : _ngPost->_monitorExtensions.join(","));
     _ui->dirAllowedCB->setChecked(!_ngPost->_monitorIgnoreDir);
     _ui->copyNfoCB->setChecked(_ngPost->_autoIncludeNfo);
+    _connectSettings();
 
     _ui->folderBox->setStyleSheet(MainWindow::sGroupBoxStyle);
     _ui->scanBox->setStyleSheet(MainWindow::sGroupBoxStyle);
@@ -245,8 +242,10 @@ void AutoPostWidget::onSelectAutoDirClicked()
                 _ui->autoDirEdit->text(),
                 QFileDialog::ShowDirsOnly);
 
-    if (!path.isEmpty())
+    if (!path.isEmpty()) {
         _ui->autoDirEdit->setText(path);
+        _takeFolder();
+    }
 }
 
 void AutoPostWidget::onScanAutoDirClicked()
@@ -302,6 +301,7 @@ void AutoPostWidget::onMonitoringClicked()
                                  tr("You can't monitor a folder without compression using the GUI...\nIt's possible in command line if MONITOR_IGNORE_DIR is enabled in your configuration file."));
             return;
         }
+        _hmi->takeSettings(); // it posts with what is shown now
         _ui->filesList->addItem(new QListWidgetItem(QIcon(":/icons/monitor.png"), tr("Monitoring %1").arg(folderPath)));
         _ngPost->_startMonitoring(folderPath);
         _ui->monitorButton->setText(tr("Stop Monitoring"));
@@ -524,7 +524,7 @@ void AutoPostWidget::onSelectFilesClicked()
     }
 }
 
-void AutoPostWidget::udatePostingParams()
+void AutoPostWidget::_takeChoices()
 {
     // Its own settings only (AUTO_*). It used to write the shared packing
     // flags, which the posting tabs start from and PACK was saved from: the
@@ -533,29 +533,71 @@ void AutoPostWidget::udatePostingParams()
     packing.compress = _ui->compressCB->isChecked();
     packing.genName = _ui->genNameCB->isChecked();
     packing.doPar2 = _ui->par2CB->isChecked();
-    packing.lengthName = static_cast<uint>(_ui->nameLengthSB->value());
-    packing.lengthPass = static_cast<uint>(_ui->passLengthSB->value());
     packing.keepRar = _ui->keepRarCB->isChecked();
-    packing.par2Pct = _ui->redundancySB->value();
-    _ngPost->_autoPass = passChoice(_ui->passModeCB);
-
-    QFileInfo inputDir(_ui->autoDirEdit->text());
-    if (inputDir.exists() && inputDir.isDir() && inputDir.isWritable())
-        _ngPost->_inputDir = inputDir.absoluteFilePath();
-
-
-    _ngPost->_monitorExtensions.clear();
-    if (!_ui->extensionFilterEdit->text().isEmpty())
-    {
-        for (QString &extension : _ui->extensionFilterEdit->text().split(","))
-        {
-            if (!extension.trimmed().isEmpty())
-                _ngPost->_monitorExtensions << extension.trimmed();
-        }
-    }
-
     _ngPost->_monitorIgnoreDir = !_ui->dirAllowedCB->isChecked();
     _ngPost->_autoIncludeNfo = _ui->copyNfoCB->isChecked();
+}
+
+void AutoPostWidget::_takeFolder()
+{
+    const QFileInfo inputDir(_ui->autoDirEdit->text());
+    if (inputDir.isDir() && inputDir.isWritable())
+        _ngPost->_inputDir = inputDir.absoluteFilePath();
+}
+
+void AutoPostWidget::_takeExtensions()
+{
+    _ngPost->_monitorExtensions.clear();
+    for (const QString &extension :
+         _ui->extensionFilterEdit->text().split(QLatin1Char(','), Qt::SkipEmptyParts))
+        if (!extension.trimmed().isEmpty())
+            _ngPost->_monitorExtensions << extension.trimmed();
+}
+
+void AutoPostWidget::_connectSettings()
+{
+    for (QCheckBox *box : { _ui->compressCB,
+                            _ui->genNameCB,
+                            _ui->par2CB,
+                            _ui->keepRarCB,
+                            _ui->dirAllowedCB,
+                            _ui->copyNfoCB })
+        connect(box, &QAbstractButton::toggled, this, &AutoPostWidget::_takeChoices);
+    // Each number alone: one the file gave out of the range of its box stays as
+    // it is until the user changes that one.
+    for (QSpinBox *box : { _ui->nameLengthSB, _ui->passLengthSB, _ui->redundancySB })
+        box->setKeyboardTracking(false); // "1" is not a value while typing 15
+    connect(_ui->nameLengthSB, &QSpinBox::valueChanged, this, [this](int length) {
+        _ngPost->_autoPacking.lengthName = static_cast<uint>(length);
+    });
+    connect(_ui->passLengthSB, &QSpinBox::valueChanged, this, [this](int length) {
+        _ngPost->_autoPacking.lengthPass = static_cast<uint>(length);
+    });
+    connect(_ui->redundancySB, &QSpinBox::valueChanged, this, [this](int percentage) {
+        _ngPost->_autoPacking.par2Pct = percentage;
+    });
+    connect(_ui->passModeCB, &QComboBox::currentIndexChanged, this, [this] {
+        _ngPost->_autoPass = passChoice(_ui->passModeCB);
+    });
+    connect(_ui->autoDirEdit, &QLineEdit::editingFinished, this, &AutoPostWidget::_takeFolder);
+    connect(_ui->extensionFilterEdit,
+            &QLineEdit::editingFinished,
+            this,
+            &AutoPostWidget::_takeExtensions);
+}
+
+void AutoPostWidget::udatePostingParams()
+{
+    for (QSpinBox *box : { _ui->nameLengthSB, _ui->passLengthSB, _ui->redundancySB })
+        box->interpretText();
+    _takeChoices();
+    NgPost::AutoPacking &packing = _ngPost->_autoPacking;
+    packing.lengthName = static_cast<uint>(_ui->nameLengthSB->value());
+    packing.lengthPass = static_cast<uint>(_ui->passLengthSB->value());
+    packing.par2Pct = _ui->redundancySB->value();
+    _ngPost->_autoPass = passChoice(_ui->passModeCB);
+    _takeFolder();
+    _takeExtensions();
 }
 
 void AutoPostWidget::updateFinishedJob(const QString &path,

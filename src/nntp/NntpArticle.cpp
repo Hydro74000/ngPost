@@ -18,7 +18,7 @@
 #include <random>
 #include <vector>
 
-ushort NntpArticle::sNbMaxTrySending = 5;
+std::atomic<ushort> NntpArticle::sNbMaxTrySending{ 5 };
 
 NntpArticle::NntpArticle(NntpFile *file,
                          uint part,

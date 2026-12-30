@@ -784,6 +784,8 @@ bool MainWindow::eventFilter(QObject *obj, QEvent *event)
         else if (PostingWidget *postWidget = _getPostWidget(currentTabIdx))
             postWidget->handleKeyEvent(keyEvent);
     }
+    if (event->type() == QEvent::FocusOut && obj == _ui->groupsEdit)
+        _takeGroups();
     return QObject::eventFilter(obj, event);
 }
 
@@ -901,10 +903,10 @@ void MainWindow::closeEvent(QCloseEvent *event)
     } else
         event->accept();
 
-    // Flush any server field still mid-edit (focus still in a QLineEdit
-    // means editingFinished never fired) so nothing typed just before
-    // closing is silently lost, mirroring _onServerFieldEdited.
-    updateServers();
+    // Take any field still mid-edit (focus still in it means editingFinished
+    // never fired) so nothing typed just before closing is silently lost; what
+    // is not valid leaves the last valid value.
+    takeSettings();
     _ngPost->saveConfig();
 
     // Phase 3 — tear down the VPN here, while the event loop is still
@@ -1649,6 +1651,16 @@ void MainWindow::_applyVpnPlatformVisibility()
         _ui->serversTable->setColumnHidden(kServerUseVpnColumn, true);
 }
 
+//! Digits alone, as they are read: "700,000", valid in some languages, is not.
+static QIntValidator *wholeNumbers(int from, int to, QObject *parent)
+{
+    auto *numbers = new QIntValidator(from, to, parent);
+    QLocale digits = QLocale::c();
+    digits.setNumberOptions(QLocale::RejectGroupSeparator);
+    numbers->setLocale(digits);
+    return numbers;
+}
+
 void MainWindow::_initServerBox()
 {
     _ui->serversTable->verticalHeader()->hide();
@@ -1742,7 +1754,7 @@ void MainWindow::_initPostingBox()
     _ui->keepNfoExtensionCB->setChecked(_ngPost->_keepNfoExtension);
 
     _ui->articleSizeEdit->setText(QString::number(_ngPost->articleSize()));
-    _ui->articleSizeEdit->setValidator(new QIntValidator(100000, 10000000, _ui->articleSizeEdit));
+    _ui->articleSizeEdit->setValidator(wholeNumbers(100000, 10000000, _ui->articleSizeEdit));
 
     _ui->nbRetrySB->setRange(0, 15);
     _ui->nbRetrySB->setValue(NntpArticle::nbMaxTrySending());
@@ -1754,6 +1766,7 @@ void MainWindow::_initPostingBox()
     _offeredNzbPath = QFileInfo(_ngPost->_nzbPath).absoluteFilePath();
     connect(_ui->nzbPathButton, &QAbstractButton::clicked, this, &MainWindow::onNzbPathClicked);
     connect(_ui->nzbPathEdit, &QLineEdit::returnPressed, this, &MainWindow::_offerNzbPathToTabs);
+    _connectSettings();
 }
 
 //! The port of a server's row: the last valid one while the field holds none
@@ -1766,14 +1779,28 @@ static ushort portOf(QLineEdit *portEdit)
     return static_cast<ushort>(portEdit->property("validPort").toUInt());
 }
 
+//! The host of a server's row: the last one while the field is emptied, for a
+//! server only goes with its delete button.
+static QString hostOf(QLineEdit *hostEdit)
+{
+    const QString host = hostEdit->text().trimmed();
+    if (!host.isEmpty())
+        hostEdit->setProperty("validHost", host);
+    return hostEdit->property("validHost").toString();
+}
+
+//! Its connections, likewise: none used to be saved as 0.
+static int connectionsOf(QLineEdit *nbConsEdit)
+{
+    if (nbConsEdit->hasAcceptableInput())
+        nbConsEdit->setProperty("validConnections", nbConsEdit->text().toInt());
+    return nbConsEdit->property("validConnections").toInt();
+}
+
 static void setUpPortEdit(QLineEdit *portEdit, ushort port)
 {
     portEdit->setFrame(false);
-    auto *ports = new QIntValidator(1, 65535, portEdit);
-    QLocale digits = QLocale::c();
-    digits.setNumberOptions(QLocale::RejectGroupSeparator); // no "1,119"
-    ports->setLocale(digits);
-    portEdit->setValidator(ports);
+    portEdit->setValidator(wholeNumbers(1, 65535, portEdit));
     portEdit->setProperty("validPort", port);
     portEdit->setText(QString::number(port));
     portEdit->setAlignment(Qt::AlignCenter);
@@ -1791,8 +1818,9 @@ void MainWindow::updateServers()
         bool isEnabled =  static_cast<CheckBoxCenterWidget*>(_ui->serversTable->cellWidget(row, col++))->isChecked();
 
         QLineEdit *hostEdit = static_cast<QLineEdit*>(_ui->serversTable->cellWidget(row, col++));
-        if (hostEdit->text().isEmpty())
-            continue;
+        const QString host = hostOf(hostEdit);
+        if (host.isEmpty())
+            continue; // a new row, not filled yet
 
         QLineEdit *portEdit = static_cast<QLineEdit*>(_ui->serversTable->cellWidget(row, col++));
         CheckBoxCenterWidget *sslCb = static_cast<CheckBoxCenterWidget*>(_ui->serversTable->cellWidget(row, col++));
@@ -1801,93 +1829,118 @@ void MainWindow::updateServers()
         QLineEdit *userEdit = static_cast<QLineEdit*>(_ui->serversTable->cellWidget(row, col++));
         QLineEdit *passEdit = static_cast<QLineEdit*>(_ui->serversTable->cellWidget(row, col++));
 
-        NntpServerParams *srvParams = new NntpServerParams(hostEdit->text(), portOf(portEdit));
+        NntpServerParams *srvParams = new NntpServerParams(host, portOf(portEdit));
         srvParams->useSSL = sslCb->isChecked();
         srvParams->useVpn = vpnCb->isChecked();
-        srvParams->nbCons = nbConsEdit->text().toInt();
+        srvParams->nbCons = connectionsOf(nbConsEdit);
         srvParams->enabled = isEnabled;
         // Not shown in the table, kept with its row through rebuilds (87.1).
         srvParams->nzbCheck = hostEdit->property("nzbCheck").toBool();
-        QString user = userEdit->text();
-        if (!user.isEmpty())
-        {
-            srvParams->auth = true;
-            srvParams->user = user.toStdString();
-            srvParams->pass = passEdit->text().toStdString();
-        }
+        // The password stays with the row while its user is emptied.
+        srvParams->user = userEdit->text().toStdString();
+        srvParams->pass = passEdit->text().toStdString();
+        srvParams->auth = !srvParams->user.empty();
 
         _ngPost->_nntpServers << srvParams;
     }
 }
 
-void MainWindow::updateParams()
+void MainWindow::_takeChoices()
 {
-    QString from = _ui->fromEdit->text();
-    if (!from.isEmpty())
-    {
-        QRegularExpression email("\\w+@\\w+\\.\\w+");
-        if (!email.match(from).hasMatch())
-            from += QString("@%1.com").arg(_ngPost->aticleSignature().c_str());
-        _ngPost->_from   = _ngPost->escapeXML(from).toStdString();
-    }
     _ngPost->_genFrom  = _ui->uniqueFromCB->isChecked();
     _ngPost->_saveFrom = _ui->saveFromCB->isChecked();
-
-    // The fixed password is no longer read from a widget here: it is owned by
-    // the Compression settings dialog, which writes it straight into NgPost.
-
-    _ngPost->enableAutoPacking(_ui->autoCompressCB->isChecked());
-    _ngPost->_autoCloseTabs   = _ui->autoCloseCB->isChecked();
+    _ngPost->_autoCloseTabs = _ui->autoCloseCB->isChecked();
     _ngPost->_checkForUpdates = _ui->checkForUpdatesCB->isChecked();
-
-    _ngPost->updateGroups(_ui->groupsEdit->toPlainText());
-
     _ngPost->_obfuscateArticles = _ui->obfuscateMsgIdCB->isChecked();
     _ngPost->_obfuscateFileName = _ui->obfuscateFileNameCB->isChecked();
-    _ngPost->_keepNfoExtension  = _ui->keepNfoExtensionCB->isChecked();
-
-    bool ok = false;
-    uint articleSize = _ui->articleSizeEdit->text().toUInt(&ok);
-    if (ok)
-        NgPost::sArticleSize = articleSize;
-
-    NntpArticle::setNbMaxRetry(static_cast<ushort>(_ui->nbRetrySB->value()));
-
-    _ngPost->_nbThreads = _ui->threadSB->value();
-    if (_ngPost->_nbThreads < 1)
-        _ngPost->_nbThreads = 1;
-
-    QFileInfo nzbPath(_ui->nzbPathEdit->text());
-    if (nzbPath.exists() && nzbPath.isDir() && nzbPath.isWritable())
-        _ngPost->_nzbPath = nzbPath.absoluteFilePath();
+    _ngPost->_keepNfoExtension = _ui->keepNfoExtensionCB->isChecked();
 }
 
-void MainWindow::updateAutoPostingParams()
+void MainWindow::_takeThreads()
+{
+    _ngPost->_nbThreads = std::max(1, _ui->threadSB->value());
+}
+
+void MainWindow::_takeRetries()
+{
+    NntpArticle::setNbMaxRetry(static_cast<ushort>(_ui->nbRetrySB->value()));
+}
+
+void MainWindow::_takeFrom()
+{
+    QString from = _ui->fromEdit->text().trimmed();
+    if (from.isEmpty())
+        return;
+    static const QRegularExpression email("\\w+@\\w+\\.\\w+");
+    if (!email.match(from).hasMatch())
+        from += QString("@%1.com").arg(_ngPost->aticleSignature().c_str());
+    _ngPost->_from = _ngPost->escapeXML(from).toStdString();
+}
+
+void MainWindow::_takeGroups()
+{
+    // Pasted over several lines, or with spaces: one line of names in the file.
+    static const QRegularExpression separators(QStringLiteral("[,\\s]+"));
+    const QStringList groups = _ui->groupsEdit->toPlainText().split(separators, Qt::SkipEmptyParts);
+    if (!groups.isEmpty())
+        _ngPost->updateGroups(groups.join(QLatin1Char(',')));
+}
+
+void MainWindow::_takeArticleSize()
+{
+    if (_ui->articleSizeEdit->hasAcceptableInput())
+        NgPost::sArticleSize = _ui->articleSizeEdit->text().toUInt();
+}
+
+void MainWindow::_takeNzbPath()
+{
+    const QFileInfo folder(_ui->nzbPathEdit->text());
+    if (folder.isDir() && folder.isWritable())
+        _ngPost->_nzbPath = folder.absoluteFilePath();
+}
+
+void MainWindow::_connectSettings()
+{
+    for (QCheckBox *box : { _ui->uniqueFromCB,
+                            _ui->saveFromCB,
+                            _ui->autoCloseCB,
+                            _ui->checkForUpdatesCB,
+                            _ui->obfuscateMsgIdCB,
+                            _ui->obfuscateFileNameCB,
+                            _ui->keepNfoExtensionCB })
+        connect(box, &QAbstractButton::toggled, this, &MainWindow::_takeChoices);
+    for (QSpinBox *box : { _ui->nbRetrySB, _ui->threadSB })
+        box->setKeyboardTracking(false); // "1" is not a value while typing 15
+    connect(_ui->threadSB, &QSpinBox::valueChanged, this, &MainWindow::_takeThreads);
+    connect(_ui->nbRetrySB, &QSpinBox::valueChanged, this, &MainWindow::_takeRetries);
+    connect(_ui->fromEdit, &QLineEdit::editingFinished, this, &MainWindow::_takeFrom);
+    connect(_ui->articleSizeEdit, &QLineEdit::editingFinished, this, &MainWindow::_takeArticleSize);
+    connect(_ui->nzbPathEdit, &QLineEdit::editingFinished, this, &MainWindow::_takeNzbPath);
+    _ui->groupsEdit->installEventFilter(this); // taken when it loses the focus
+}
+
+void MainWindow::updateParams()
+{
+    for (QSpinBox *box : { _ui->nbRetrySB, _ui->threadSB })
+        box->interpretText();
+    _takeChoices();
+    _takeThreads();
+    _takeRetries();
+    _takeFrom();
+    _takeGroups();
+    _takeArticleSize();
+    _takeNzbPath();
+    // The fixed password is no longer read from a widget here: it is owned by
+    // the Compression settings dialog, which writes it straight into NgPost.
+    _ngPost->enableAutoPacking(_ui->autoCompressCB->isChecked());
+}
+
+void MainWindow::takeSettings()
 {
     updateServers();
     updateParams();
-    _autoPostTab->udatePostingParams();
-}
-
-void MainWindow::updateConfigFromUi()
-{
-    if (!_ngPost)
-        return;
-
-    updateParams();
-
-    if (!_quickJobTab || !_autoPostTab)
-        return;
-
-    // Whichever tab is in front: the Auto Posting tab only writes its own
-    // settings, so a save no longer depends on where the user stands.
-    _autoPostTab->udatePostingParams();
-    int const currentTabIdx = _ui->postTabWidget->currentIndex();
-    PostingWidget *postWidget = currentTabIdx == _fixedTab(FixedTab::Quick)
-        ? _quickJobTab
-        : _getPostWidget(currentTabIdx);
-    if (postWidget)
-        postWidget->udatePostingParams();
+    if (_autoPostTab)
+        _autoPostTab->udatePostingParams();
 }
 
 QString MainWindow::fixedArchivePassword() const
@@ -2922,8 +2975,10 @@ void MainWindow::_addServer(NntpServerParams *serverParam)
 
     QLineEdit *hostEdit = new QLineEdit(_ui->serversTable);
     hostEdit->setObjectName(QStringLiteral("serverHostEdit") + suffix);
-    if (serverParam)
+    if (serverParam) {
         hostEdit->setText(serverParam->host);
+        hostEdit->setProperty("validHost", serverParam->host);
+    }
     hostEdit->setProperty("nzbCheck", serverParam && serverParam->nzbCheck);
     hostEdit->setFrame(false);
     _ui->serversTable->setCellWidget(nbRows, col++, hostEdit);
@@ -2960,8 +3015,10 @@ void MainWindow::_addServer(NntpServerParams *serverParam)
     QLineEdit *nbConsEdit = new QLineEdit(_ui->serversTable);
     nbConsEdit->setObjectName(QStringLiteral("serverNbConsEdit") + suffix);
     nbConsEdit->setFrame(false);
-    nbConsEdit->setValidator(new QIntValidator(1, 99999, nbConsEdit));
-    nbConsEdit->setText(QString::number(serverParam ? serverParam->nbCons : sDefaultConnections));
+    nbConsEdit->setValidator(wholeNumbers(1, 99999, nbConsEdit));
+    const int connections = serverParam ? serverParam->nbCons : sDefaultConnections;
+    nbConsEdit->setText(QString::number(connections));
+    nbConsEdit->setProperty("validConnections", connections);
     nbConsEdit->setAlignment(Qt::AlignCenter);
     _ui->serversTable->setCellWidget(nbRows, col++, nbConsEdit);
     connect(nbConsEdit, &QLineEdit::editingFinished,
@@ -3034,6 +3091,7 @@ int MainWindow::_getPostWidgetIndex(PostingWidget *postWidget) const
 void MainWindow::onGenPoster()
 {
     _ui->fromEdit->setText(_ngPost->randomFrom());
+    _takeFrom();
 }
 
 void MainWindow::onUniqueFromToggled(bool checked)
@@ -3327,7 +3385,7 @@ void MainWindow::_logPostAllSummary(const PostAllSummary &summary, PostAllRestor
 void MainWindow::onSaveConfig()
 {
     _offerNzbPathToTabs();
-    updateServers();
+    takeSettings();
     _ngPost->saveConfig();
 }
 
@@ -3453,8 +3511,10 @@ void MainWindow::onNzbPathClicked()
                 _ui->nzbPathEdit->text(),
                 QFileDialog::ShowDirsOnly);
 
-    if (!path.isEmpty())
+    if (!path.isEmpty()) {
         _ui->nzbPathEdit->setText(path);
+        _takeNzbPath();
+    }
 }
 
 void MainWindow::onLangChanged(const QString &lang)

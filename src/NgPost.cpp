@@ -36,6 +36,7 @@
   #include <QApplication>
   #include <QMessageBox>
   #include <QPushButton>
+#include <QScopedValueRollback>
 #else
   #include <QCoreApplication>
 #endif
@@ -91,7 +92,7 @@ const std::string NgPost::sRandomAlphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghi
 
 const QStringList NgPost::sDefaultGroups  = {"alt.binaries.test", "alt.binaries.misc" };
 
-qint64        NgPost::sArticleSize = sDefaultArticleSize;
+std::atomic<qint64> NgPost::sArticleSize{ sDefaultArticleSize };
 const QString NgPost::sSpace       = sDefaultSpace;
 
 // clang-format off
@@ -1829,12 +1830,6 @@ void NgPost::onNewFileToProcess(const QFileInfo &fileInfo)
 
 void NgPost::onNewFileArrived(const QFileInfo &fileInfo, const PathIdentity &identity)
 {
-#ifdef __USE_HMI__
-    // The filters below as the Auto Posting tab shows them now, not as they
-    // were at the last file that passed them.
-    if (_hmi)
-        _hmi->autoWidget()->udatePostingParams();
-#endif
     if (fileInfo.isDir())
     {
         if (_monitorIgnoreDir)
@@ -1859,10 +1854,7 @@ void NgPost::onNewFileArrived(const QFileInfo &fileInfo, const PathIdentity &ide
 
 #ifdef __USE_HMI__
     if (_hmi)
-    {
-        _hmi->updateAutoPostingParams(); // refreshes _autoIncludeNfo from the UI
         _delAuto = _hmi->autoWidget()->deleteFilesOncePosted();
-    }
 #endif
 
     if (_isOfTheHistory(fileInfo))
@@ -3033,6 +3025,15 @@ NgPost::AutoPass NgPost::autoPassChoice() const
     if (_autoPass == AutoPass::Default && _rarPassFixed.isEmpty())
         return AutoPass::Random;
     return _autoPass;
+}
+
+void NgPost::setDefaultArchivePassword(const QString &pass)
+{
+    // Auto Posting asks for the default password and there is none, now or
+    // until now: what its tab shows, a random one, is its choice.
+    if (_autoPass == AutoPass::Default && (_rarPassFixed.isEmpty() || pass.isEmpty()))
+        _autoPass = AutoPass::Random;
+    _rarPassFixed = pass;
 }
 
 QString NgPost::autoArchivePassword() const
@@ -4517,7 +4518,8 @@ static void splitConfigText(QString const &text,
                             QStringList const &serverKeys,
                             QStringList const &profileKeys,
                             QMap<QString, QString> *settings,
-                            QStringList *sections)
+                            QStringList *sections,
+                            QStringList *legacyServer = nullptr)
 {
     enum class Area {
         Settings,
@@ -4551,6 +4553,9 @@ static void splitConfigText(QString const &text,
                 *sections << line;
         } else if (settings)
             settings->insert(key, line.mid(equal + 1).trimmed());
+        if (legacyServer && area == Area::Settings && serverKeys.contains(key))
+            // In their order: "ssl" sets a port that "port" may change.
+            *legacyServer << key + QStringLiteral(" = ") + line.mid(equal + 1).trimmed();
     }
 }
 
@@ -4566,7 +4571,11 @@ QMap<QString, QString> NgPost::topLevelSettings(QString const &text)
 QString NgPost::sectionsText(QString const &text)
 {
     QStringList sections;
-    splitConfigText(text, topLevelServerKeys(), vpnProfileKeys(), nullptr, &sections);
+    // The single server of a file older than [server] blocks is one of them.
+    QStringList legacy;
+    splitConfigText(text, topLevelServerKeys(), vpnProfileKeys(), nullptr, &sections, &legacy);
+    if (!legacy.isEmpty())
+        sections = QStringList(QStringLiteral("[server]")) + legacy + sections;
     return sections.join(QLatin1Char('\n'));
 }
 
@@ -4725,7 +4734,7 @@ QMap<QString, QString> NgPost::_mergeExternalConfigEdits(QString &text)
     QFile file(conf);
     // Nothing read from this file yet (first run, or a -c configuration): there
     // is no baseline that could tell an edit from ngPost's own state.
-    if (_configBelief.isEmpty() || !file.open(QIODevice::ReadOnly | QIODevice::Text))
+    if (!_configRead || !file.open(QIODevice::ReadOnly | QIODevice::Text))
         return mine;
     QString const diskText = QString::fromUtf8(file.readAll());
     file.close();
@@ -4840,15 +4849,6 @@ QMap<QString, QString> NgPost::_mergeExternalConfigEdits(QString &text)
     if (!dropped.isEmpty())
         _error(tr("Dropped by this save of '%1', because a [server] section holds them now: %2.")
                    .arg(conf, dropped.join(QStringLiteral(", "))));
-    // The blocks themselves are not merged: two [server] sections have no
-    // identity a merge could rely on, so ngPost writes them from its own state.
-    // Saying so is the least it owes an edit it is about to discard.
-    if (sectionsText(diskText) != _configSections)
-        _error(
-            tr("The [server] and [vpn_profile] blocks of '%1' were edited by hand, and this save "
-               "writes the ones ngPost holds instead: those changes are lost. Change servers and "
-               "VPN profiles in the GUI, or with ngPost closed.")
-                .arg(conf));
     return belief;
 }
 
@@ -5628,10 +5628,10 @@ bool NgPost::_parseServerKey(const QString &opt, QString val, ConfigParseState &
         state.serverParams->useVpn = (val == "true" || val == "on" || val == "1");
     } else if (opt == sOptionNames[Opt::USER]) {
         state.serverParams->user = val.toStdString();
-        state.serverParams->auth = true;
+        state.serverParams->auth = !val.isEmpty();
     } else if (opt == sOptionNames[Opt::PASS]) {
+        // Without a user it is only kept: there is nobody to sign in.
         state.serverParams->pass = val.toStdString();
-        state.serverParams->auth = true;
     } else if (opt == sOptionNames[Opt::CONNECTION]) {
         int nb = val.toInt(&ok);
         if (ok)
@@ -6030,13 +6030,17 @@ QString NgPost::_parseConfig(const QString &configPath, bool isDefaultConfig)
 
     // Only the file saveConfig() writes can be merged with it later: a -c
     // configuration is read, never written back.
+    _configRead = false;
     _configBelief.clear();
     _configKeptForRestart.clear();
     _configSections.clear();
+    _ownSections.clear();
+    _sectionsKept = false;
     if (isDefaultConfig) {
         QFile snapshot(fileInfo.absoluteFilePath());
         if (snapshot.open(QIODevice::ReadOnly | QIODevice::Text)) {
             QString const text = QString::fromUtf8(snapshot.readAll());
+            _configRead = true; // even empty: what is added to it later is an edit
             _configBelief = topLevelSettings(text);
             _configSections = sectionsText(text);
         }
@@ -6060,6 +6064,8 @@ QString NgPost::_parseConfig(const QString &configPath, bool isDefaultConfig)
     _settleAutoPacking(state);
 
     _applyConfigVpnProfiles(state);
+
+    _ownSections = sectionsText(_ownSectionBlocks());
 
     if (err.isEmpty())
         _ensurePostHistoryHeader();
@@ -6896,7 +6902,7 @@ void NgPost::_writeConfigPacking(QTextStream &stream)
            << "\n"
            << tr("## use the same Password for all your Posts using compression") << "\n"
       #ifdef __USE_HMI__
-           << (_hmi?(_hmi->useFixedPassword()?"":"#"):(_rarPassFixed.isEmpty()  ? "#" : ""))
+           << (_rarPassFixed.isEmpty()  ? "#" : "")
       #else
            << (_rarPassFixed.isEmpty()  ? "#" : "")
       #endif
@@ -7064,7 +7070,16 @@ void NgPost::_writeConfigPar2(QTextStream &stream)
     // clang-format on
 }
 
-void NgPost::_writeConfigServers(QTextStream &stream)
+QString NgPost::_ownSectionBlocks()
+{
+    QString text;
+    QTextStream stream(&text);
+    _writeServerBlocks(stream);
+    _writeConfigVpnProfiles(stream);
+    return text;
+}
+
+void NgPost::_writeServerBlocks(QTextStream &stream) const
 {
     // clang-format off
     for (NntpServerParams *param : _nntpServers)
@@ -7081,6 +7096,21 @@ void NgPost::_writeConfigServers(QTextStream &stream)
                << "useVpn = " << (param->useVpn ? "true":"false") << "\n"
                << "\n\n";
     }
+    // clang-format on
+}
+
+void NgPost::_writeConfigSections(QTextStream &stream, const std::optional<FileSections> &kept)
+{
+    if (!kept)
+        _writeServerBlocks(stream);
+    // The file's own, a blank line before each block.
+    else if (!kept->blocks.isEmpty())
+        stream << QString(kept->blocks)
+                      .replace(QLatin1String("\n[server]\n"), QLatin1String("\n\n[server]\n"))
+                      .replace(QLatin1String("\n[vpn_profile]\n"),
+                               QLatin1String("\n\n[vpn_profile]\n"))
+               << "\n\n\n";
+    // clang-format off
     stream << tr("## You can add as many server if you have several providers by adding other \"server\" sections") << "\n"
            << "#[server]\n"
            << "#host = news.otherprovider.com\n"
@@ -7093,6 +7123,8 @@ void NgPost::_writeConfigServers(QTextStream &stream)
            << "#nzbCheck = false\n"
            << "\n";
     // clang-format on
+    if (!kept)
+        _writeConfigVpnProfiles(stream);
 }
 
 void NgPost::_writeConfigVpnProfiles(QTextStream &stream)
@@ -7114,23 +7146,173 @@ void NgPost::_writeConfigVpnProfiles(QTextStream &stream)
     // clang-format on
 }
 
-void NgPost::saveConfig(bool silent)
+QString NgPost::settingOf(const QString &line, Opt key)
+{
+    const int equal = line.indexOf(QLatin1Char('='));
+    return equal > 0 && line.left(equal).trimmed().toLower() == sOptionNames[key]
+        ? line.mid(equal + 1).trimmed()
+        : QString();
+}
+
+std::optional<NgPost::FileSections> NgPost::_editedSections(const QString &conf) const
+{
+    QFile file(conf);
+    if (!_configRead || !file.open(QIODevice::ReadOnly | QIODevice::Text))
+        return std::nullopt; // nothing tells an edit from ngPost's own state
+    const QString text = QString::fromUtf8(file.readAll());
+    FileSections theirs{ sectionsText(text),
+                         topLevelSettings(text).value(
+                             sOptionNames[Opt::VPN_ACTIVE_PROFILE].toLower()) };
+    // Emptied, or cut short: no edit of its blocks.
+    if (text.trimmed().isEmpty() || (theirs.blocks == _configSections && !_sectionsKept))
+        return std::nullopt;
+    return theirs;
+}
+
+std::optional<NgPost::FileSections> NgPost::_sectionsToKeep(const QString &conf)
+{
+    std::optional<FileSections> theirs = _editedSections(conf);
+    // Two blocks have no identity a merge could rely on: one side or the other.
+    // ngPost's own unchanged, there is nothing of it to lose.
+    const QString own = sectionsText(_ownSectionBlocks());
+    while (theirs && own != _ownSections) {
+        if (theirs->blocks == own)
+            return std::nullopt; // the same change on both sides
+        const bool keep = _askWhichSections(conf);
+        std::optional<FileSections> now = _editedSections(conf);
+        if (!now)
+            return std::nullopt; // back to what ngPost knows: nothing to choose
+        // Edited again meanwhile: the answer was not about that.
+        const bool same = now->blocks == theirs->blocks;
+        theirs = std::move(now);
+        if (!same && useHMI() && !isExiting())
+            continue;
+        if (keep)
+            break;
+        _error(
+            tr("The [server] and [vpn_profile] blocks of '%1' were edited by hand, and this save "
+               "writes the ones ngPost holds instead: those changes are lost. Change servers and "
+               "VPN profiles in the GUI, or with ngPost closed.")
+                .arg(conf));
+        return std::nullopt;
+    }
+    if (theirs && theirs->blocks != _configSections)
+        _log(tr("The servers or VPN profiles of '%1' were changed in the file while ngPost was "
+                "running: they are kept there, and used after a restart.")
+                 .arg(conf));
+    if (theirs)
+        _dropDeletedProfiles(*theirs);
+    return theirs;
+}
+
+void NgPost::_dropDeletedProfiles(FileSections &kept)
+{
+    // Deleted in ngPost, its tunnel file went with it: brought back by the
+    // file, it would be a VPN that cannot start, and posts that go without.
+    const auto namesOf = [](const QString &blocks) {
+        QStringList names;
+        for (const QString &line : blocks.split(QLatin1Char('\n')))
+            names << settingOf(line, Opt::VPN_PROFILE_NAME);
+        return names;
+    };
+    const QStringList known = namesOf(_ownSections);
+    const QStringList own = namesOf(sectionsText(_ownSectionBlocks()));
+    QStringList lines, block;
+    QString name;
+    VpnProfile profile;
+    const auto endBlock = [&] {
+        const bool deleted = !name.isEmpty() && known.contains(name) && !own.contains(name);
+        if (!deleted || QFileInfo::exists(profile.absoluteConfigPath()))
+            lines << block;
+        block.clear();
+        name.clear();
+        profile.configFileName.clear();
+    };
+    for (const QString &line : kept.blocks.split(QLatin1Char('\n'))) {
+        if (line.startsWith(QLatin1Char('[')))
+            endBlock();
+        block << line;
+        if (const QString value = settingOf(line, Opt::VPN_PROFILE_NAME); !value.isEmpty())
+            name = value;
+        if (const QString value = settingOf(line, Opt::VPN_PROFILE_CONFIG_FILE); !value.isEmpty())
+            profile.configFileName = value;
+    }
+    endBlock();
+    kept.blocks = lines.join(QLatin1Char('\n'));
+}
+
+void NgPost::_settleActiveProfile(const FileSections &written,
+                                  QString &text,
+                                  QMap<QString, QString> &belief) const
+{
+    // The one the merge settled on, else ngPost's, else the file's, as long as
+    // the blocks written hold it: one renamed or deleted in ngPost is not there.
+    const QString key = sOptionNames[Opt::VPN_ACTIVE_PROFILE].toLower();
+    const QStringList lines = written.blocks.split(QLatin1Char('\n'));
+    const auto held = [&lines](const QString &name) {
+        return std::any_of(lines.cbegin(), lines.cend(), [&name](const QString &line) {
+            return !name.isEmpty() && settingOf(line, Opt::VPN_PROFILE_NAME) == name;
+        });
+    };
+    const QString merged = topLevelSettings(text).value(key);
+    QString active;
+    for (const QString &name : { merged,
+                                 _vpnManager ? _vpnManager->activeProfileName() : QString(),
+                                 written.activeProfile })
+        if (active.isEmpty() && held(name))
+            active = name;
+    if (active == merged)
+        return;
+    setTopLevelValue(text, key, active, QString());
+    belief.insert(key, active);
+}
+
+bool NgPost::_askWhichSections(const QString &conf)
 {
 #ifdef __USE_HMI__
-    if (_hmi)
-        _hmi->updateConfigFromUi();
+    if (!_hmi || isExiting())
+        return true;
+    const auto shutdownHold = holdShutdown();
+    const QScopedValueRollback<bool> asking(_askingSections, true);
+    QMessageBox box(QMessageBox::Question,
+                    tr("Servers changed in two places"),
+                    tr("The servers or VPN profiles were changed in ngPost, and also in its "
+                       "configuration file:\n%1\n\nWhich ones do you want to keep?")
+                        .arg(QDir::toNativeSeparators(conf)),
+                    QMessageBox::NoButton,
+                    _hmi);
+    box.setObjectName(QStringLiteral("whichServersBox"));
+    box.setInformativeText(tr("Those of the file are used after a restart."));
+    QPushButton *theirs = box.addButton(tr("Keep those of the file"), QMessageBox::RejectRole);
+    QPushButton *mine = box.addButton(tr("Keep those of ngPost"), QMessageBox::AcceptRole);
+    box.setDefaultButton(theirs);
+    box.setEscapeButton(theirs);
+    box.exec();
+    return box.clickedButton() != mine;
+#else
+    Q_UNUSED(conf)
+    return true;
 #endif
+}
+
+void NgPost::saveConfig(bool silent)
+{
+    // What the windows show is not read here: a field reaches NgPost once it is
+    // validated, and only then the file.
+    if (_askingSections)
+        return; // a save under way waits for an answer, then writes all this too
 
     QString conf = PathHelper::configFilePath();
 
     // Opened before the text is built, as it always was: when the folder refuses a
-    // new file, the configuration is left alone and the writer -- which asks the
-    // windows for more than updateConfigFromUi() above took -- does not run.
+    // new file, the configuration is left alone and the writer does not run.
     QSaveFile file(conf);
     if (!file.open(QIODevice::WriteOnly | QIODevice::Text)) {
         _error(tr("Error: Couldn't write default configuration file: %1").arg(conf));
         return;
     }
+
+    const std::optional<FileSections> kept = _sectionsToKeep(conf);
 
     // Built in memory: this text is what ngPost holds, and the file may have
     // been edited since it was read. _mergeExternalConfigEdits() folds those
@@ -7148,8 +7330,7 @@ void NgPost::saveConfig(bool silent)
         _writeConfigPacking(stream);
         _writeConfigArchive(stream);
         _writeConfigPar2(stream);
-        _writeConfigServers(stream);
-        _writeConfigVpnProfiles(stream);
+        _writeConfigSections(stream, kept);
         stream.flush();
         if (stream.status() != QTextStream::Ok) {
             _error(tr("Error: Couldn't write default configuration file: %1").arg(conf));
@@ -7157,7 +7338,10 @@ void NgPost::saveConfig(bool silent)
         }
     }
 
-    QMap<QString, QString> const belief = _mergeExternalConfigEdits(text);
+    QMap<QString, QString> belief = _mergeExternalConfigEdits(text);
+    _settleActiveProfile(kept.value_or(FileSections{ sectionsText(_ownSectionBlocks()), {} }),
+                         text,
+                         belief);
     {
         QTextStream out(&file);
         out << text;
@@ -7181,7 +7365,10 @@ void NgPost::saveConfig(bool silent)
                   "you; anyone with an account on this machine may be able to read it")
                    .arg(conf));
     _configBelief = belief;
+    _configRead = true;
     _configSections = sectionsText(text);
+    _ownSections = sectionsText(_ownSectionBlocks());
+    _sectionsKept = kept.has_value();
     if (!silent)
         _log(tr("the config '%1' file has been updated").arg(conf));
 }

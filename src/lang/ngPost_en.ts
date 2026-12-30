@@ -5431,6 +5431,36 @@ One thing does change for such a script: the old configuration file has no POST_
         <translation>Nothing to upgrade: the history %1 is up to date, or does not exist yet.</translation>
     </message>
     <message>
+        <source>The servers or VPN profiles of &apos;%1&apos; were changed in the file while ngPost was running: they are kept there, and used after a restart.</source>
+        <translation>The servers or VPN profiles of &apos;%1&apos; were changed in the file while ngPost was running: they are kept there, and used after a restart.</translation>
+    </message>
+    <message>
+        <source>Servers changed in two places</source>
+        <translation>Servers changed in two places</translation>
+    </message>
+    <message>
+        <source>The servers or VPN profiles were changed in ngPost, and also in its configuration file:
+%1
+
+Which ones do you want to keep?</source>
+        <translation>The servers or VPN profiles were changed in ngPost, and also in its configuration file:
+%1
+
+Which ones do you want to keep?</translation>
+    </message>
+    <message>
+        <source>Those of the file are used after a restart.</source>
+        <translation>Those of the file are used after a restart.</translation>
+    </message>
+    <message>
+        <source>Keep those of the file</source>
+        <translation>Keep those of the file</translation>
+    </message>
+    <message>
+        <source>Keep those of ngPost</source>
+        <translation>Keep those of ngPost</translation>
+    </message>
+    <message>
         <source>Nobody can be asked here: the history was not changed, and nothing was posted. Add --upgrade_history backup to back it up (%1 needed, %2 free) and upgrade it, or --upgrade_history no_backup to upgrade it without a backup.</source>
         <translation>Nobody can be asked here: the history was not changed, and nothing was posted. Add --upgrade_history backup to back it up (%1 needed, %2 free) and upgrade it, or --upgrade_history no_backup to upgrade it without a backup.</translation>
     </message>

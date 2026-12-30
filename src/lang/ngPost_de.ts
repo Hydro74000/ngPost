@@ -5453,6 +5453,36 @@ Ihre aktive Konfigurationsdatei ist:
         <translation>Nichts zu aktualisieren: Der Verlauf %1 ist aktuell oder existiert noch nicht.</translation>
     </message>
     <message>
+        <source>The servers or VPN profiles of &apos;%1&apos; were changed in the file while ngPost was running: they are kept there, and used after a restart.</source>
+        <translation>Die Server oder VPN-Profile von „%1“ wurden in der Datei geändert, während ngPost lief: Sie bleiben dort erhalten und werden nach einem Neustart verwendet.</translation>
+    </message>
+    <message>
+        <source>Servers changed in two places</source>
+        <translation>Server an zwei Stellen geändert</translation>
+    </message>
+    <message>
+        <source>The servers or VPN profiles were changed in ngPost, and also in its configuration file:
+%1
+
+Which ones do you want to keep?</source>
+        <translation>Die Server oder VPN-Profile wurden in ngPost und auch in seiner Konfigurationsdatei geändert:
+%1
+
+Welche möchten Sie behalten?</translation>
+    </message>
+    <message>
+        <source>Those of the file are used after a restart.</source>
+        <translation>Die der Datei werden nach einem Neustart verwendet.</translation>
+    </message>
+    <message>
+        <source>Keep those of the file</source>
+        <translation>Die der Datei behalten</translation>
+    </message>
+    <message>
+        <source>Keep those of ngPost</source>
+        <translation>Die von ngPost behalten</translation>
+    </message>
+    <message>
         <source>Nobody can be asked here: the history was not changed, and nothing was posted. Add --upgrade_history backup to back it up (%1 needed, %2 free) and upgrade it, or --upgrade_history no_backup to upgrade it without a backup.</source>
         <translation>Hier kann niemand gefragt werden: Der Verlauf wurde nicht geändert und nichts wurde gepostet. Ergänzen Sie --upgrade_history backup, um ihn zu sichern (%1 benötigt, %2 frei) und zu aktualisieren, oder --upgrade_history no_backup, um ihn ohne Sicherung zu aktualisieren.</translation>
     </message>

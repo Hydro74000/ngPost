@@ -231,9 +231,17 @@ private slots:
     //! engine must neither empty the path nor keep a fallback the user replaced.
     void saving_the_parity_dialog_keeps_the_engine_fallback_right();
 
-    //! Servers and VPN profiles are written from ngPost's own state, never
-    //! merged: a block edited by hand is discarded, and that must be said.
+    //! Servers and VPN profiles are never merged: those edited by hand stay in
+    //! the file for a restart, unless ngPost's changed too: then it asks.
     void a_hand_edited_server_block_is_reported();
+    void servers_changed_on_both_sides_are_asked_about();
+    void blocks_kept_from_the_file_are_whole();
+    void a_deleted_vpn_profile_does_not_come_back_data();
+    void a_deleted_vpn_profile_does_not_come_back();
+    void the_password_shown_by_auto_posting_is_the_one_used();
+    void a_value_nobody_touched_is_kept();
+    void a_half_typed_setting_is_not_saved();
+    void what_is_added_to_an_empty_file_is_kept();
 
     //! A conflict names the line it drops, and the log panel ends up in bug
     //! reports: the value of a credential must never be one of those names.
@@ -5479,9 +5487,10 @@ void TestMainWindow::an_external_edit_ngPost_cannot_take_now_stays_in_the_file()
     QVERIFY2(saved.contains("PAR2_PCT = 12\n"), qPrintable(saved));
     QVERIFY2(log.contains("drops yours: par2_pct = 33"), qPrintable(log));
 
-    // A [server] key written at the top level is the one thing not merged back:
-    // it would add a second server on the next start.
+    // A [server] key written at the top level is not put back there: the server
+    // it stands for goes in a block, as ngPost writes them.
     QVERIFY2(!saved.contains("HOST = news.example.com"), qPrintable(saved));
+    QVERIFY2(saved.contains("\n[server]\nhost = news.example.com\n"), qPrintable(saved));
     QVERIFY2(log.contains("[server] section holds them now: host"), qPrintable(log));
 
     // Every save patches the two lines again, and says so only the first time.
@@ -5518,18 +5527,426 @@ void TestMainWindow::a_hand_edited_server_block_is_reported()
     }
     ngPost.saveConfig();
 
-    QFile file(conf);
-    QVERIFY(file.open(QIODevice::ReadOnly | QIODevice::Text));
-    QVERIFY2(!QString::fromUtf8(file.readAll()).contains("news.hand.example"),
-             "a hand written block is not merged: that is the documented limit");
+    const auto saved = [&conf] {
+        QFile file(conf);
+        return file.open(QIODevice::ReadOnly | QIODevice::Text) ? QString::fromUtf8(file.readAll())
+                                                                : QString();
+    };
+    // ngPost changed none itself: the block is left as it is.
+    QCOMPARE(saved().count("\n[server]\nhost = news.hand.example\nport = 563\n"), 1);
     auto log = [window]() {
         return window->findChild<QTextBrowser *>("logBrowser")->toPlainText();
     };
-    QVERIFY2(log().contains("were edited by hand"), qPrintable(log()));
+    QVERIFY2(log().contains("used after a restart"), qPrintable(log()));
 
     // Said for the edit, not for every save that follows.
     ngPost.saveConfig();
-    QCOMPARE(log().count("were edited by hand"), 1);
+    QCOMPARE(saved().count("\n[server]\nhost = news.hand.example\nport = 563\n"), 1);
+    QCOMPARE(log().count("used after a restart"), 1);
+
+    // Read back, it is the server of the next start.
+    QVERIFY(ngPost.parseDefaultConfig().isEmpty());
+    QCOMPARE(ngPost.nntpServerCountForTest(), 1);
+}
+
+// Changed by hand and in ngPost: asked, and the answer is what is written.
+void TestMainWindow::servers_changed_on_both_sides_are_asked_about()
+{
+    for (const bool fromFile : { true, false }) {
+        HomeSandbox sandbox;
+        int argc = 1;
+        QByteArray arg0("tst_MainWindow");
+        char *argv[] = { arg0.data(), nullptr };
+        NgPost ngPost(argc, argv);
+        QString error;
+        auto *window = bootWindow(ngPost,
+                                  "GROUPS = alt.binaries.test\n[server]\nhost = first.example\n"
+                                  "port = 563\nconnection = 5\n",
+                                  &error);
+        QVERIFY2(window, qPrintable(error));
+        ngPost.saveConfig();
+        const QString conf = PathHelper::configFilePath();
+        const auto saved = [&conf] {
+            QFile file(conf);
+            return file.open(QIODevice::ReadOnly | QIODevice::Text)
+                ? QString::fromUtf8(file.readAll())
+                : QString();
+        };
+        QString text = saved();
+        QVERIFY(text.contains("host = first.example\n"));
+        text.replace("host = first.example", "host = hand.example");
+        QFile file(conf);
+        QVERIFY(file.open(QIODevice::WriteOnly | QIODevice::Truncate | QIODevice::Text));
+        QVERIFY(file.write(text.toUtf8()) > 0);
+        file.close();
+
+        int asked = 0;
+        QTimer answer;
+        connect(&answer, &QTimer::timeout, this, [&] {
+            auto *box = qobject_cast<QMessageBox *>(QApplication::activeModalWidget());
+            if (!box || box->objectName() != QLatin1String("whichServersBox"))
+                return;
+            ++asked;
+            ngPost.saveConfig(); // another save meanwhile waits for the answer
+            for (QAbstractButton *button : box->buttons())
+                if (box->buttonRole(button)
+                    == (fromFile ? QMessageBox::RejectRole : QMessageBox::AcceptRole))
+                    button->click();
+        });
+        answer.start(20);
+        auto *host = window->findChild<QLineEdit *>("serverHostEdit_0");
+        QVERIFY(host);
+        host->setText("window.example");
+        emit host->editingFinished();
+        QCOMPARE(asked, 1);
+        QCOMPARE(saved().contains("host = hand.example\n"), fromFile);
+        QCOMPARE(saved().contains("host = window.example\n"), !fromFile);
+        // Answered: not asked again until something changes.
+        ngPost.saveConfig();
+        QCOMPARE(asked, 1);
+        QCOMPARE(saved().contains("host = hand.example\n"), fromFile);
+        // Kept for a restart, the file's are still at stake when ngPost's change.
+        host->setText("later.example");
+        emit host->editingFinished();
+        QCOMPARE(asked, fromFile ? 2 : 1);
+        if (fromFile)
+            continue;
+        // The same change on both sides is no question.
+        text = saved().replace("host = later.example", "host = same.example");
+        QVERIFY(file.open(QIODevice::WriteOnly | QIODevice::Truncate | QIODevice::Text));
+        QVERIFY(file.write(text.toUtf8()) > 0);
+        file.close();
+        host->setText("same.example");
+        emit host->editingFinished();
+        QCOMPARE(asked, 1);
+        QCOMPARE(saved().count("host = same.example\n"), 1);
+    }
+}
+
+// The file's blocks kept: nothing of it is lost, its legacy server nor its
+// active profile, and an edit made while the question waits is asked about too.
+void TestMainWindow::blocks_kept_from_the_file_are_whole()
+{
+    HomeSandbox sandbox;
+    int argc = 1;
+    QByteArray arg0("tst_MainWindow");
+    char *argv[] = { arg0.data(), nullptr };
+    NgPost ngPost(argc, argv);
+    QString error;
+    // Before [server] blocks: a single server above the settings.
+    auto *window = bootWindow(ngPost,
+                              "host = first.example\nssl = true\nport = 119\n"
+                              "GROUPS = alt.binaries.test\n",
+                              &error);
+    QVERIFY2(window, qPrintable(error));
+    const QString conf = PathHelper::configFilePath();
+    const auto append = [&conf](const QByteArray &text) {
+        QFile file(conf);
+        return file.open(QIODevice::Append | QIODevice::Text) && file.write(text) > 0;
+    };
+    const auto saved = [&conf] {
+        QFile file(conf);
+        return file.open(QIODevice::ReadOnly | QIODevice::Text) ? QString::fromUtf8(file.readAll())
+                                                                : QString();
+    };
+    QVERIFY(append("[server]\nhost = second.example\n"
+                   "[vpn_profile]\nname = A\nbackend = openvpn\nconfig_file = a.ovpn\n"));
+    ngPost.saveConfig();
+    QCOMPARE(saved().count("\n[server]\nhost = first.example\nssl = true\nport = 119\n"), 1);
+    QCOMPARE(saved().count("\n[server]\nhost = second.example\n"), 1);
+    QCOMPARE(saved().count("\n[vpn_profile]\nname = A\n"), 1);
+
+    // Edited again while it is asked: asked about that too, and kept.
+    int asked = 0;
+    bool edited = true;
+    QTimer answer;
+    connect(&answer, &QTimer::timeout, this, [&] {
+        auto *box = qobject_cast<QMessageBox *>(QApplication::activeModalWidget());
+        if (!box || box->objectName() != QLatin1String("whichServersBox"))
+            return;
+        if (++asked == 1)
+            edited = append("[server]\nhost = third.example\n");
+        for (QAbstractButton *button : box->buttons())
+            if (box->buttonRole(button) == QMessageBox::RejectRole)
+                button->click();
+    });
+    answer.start(20);
+    auto *host = window->findChild<QLineEdit *>("serverHostEdit_0");
+    QVERIFY(host);
+    host->setText("window.example");
+    emit host->editingFinished();
+    QCOMPARE(asked, 2);
+    QVERIFY(edited);
+    for (const char *kept : { "first", "second", "third" })
+        QCOMPARE(saved().count(QString("host = %1.example\n").arg(kept)), 1);
+    QVERIFY(!saved().contains("window.example"));
+
+    // A profile ngPost alone knows is not named as the active one of the file's.
+    QVERIFY(append("VPN_ACTIVE_PROFILE = A\n"));
+    ngPost.saveConfig();
+    QVERIFY2(saved().contains("\nVPN_ACTIVE_PROFILE = A\n"), qPrintable(saved()));
+}
+
+// A profile deleted in ngPost does not come back with the file's blocks: its
+// tunnel file is gone, and the posts would go without the VPN.
+void TestMainWindow::a_deleted_vpn_profile_does_not_come_back_data()
+{
+    QTest::addColumn<QString>("active");
+    QTest::newRow("active in both") << "A";
+    QTest::newRow("made active in the file") << "B";
+}
+
+void TestMainWindow::a_deleted_vpn_profile_does_not_come_back()
+{
+    QFETCH(const QString, active);
+    HomeSandbox sandbox;
+    int argc = 1;
+    QByteArray arg0("tst_MainWindow");
+    char *argv[] = { arg0.data(), nullptr };
+    QDir folder(PathHelper::vpnDir());
+    QVERIFY(folder.mkpath("."));
+    for (const char *name : { "a.ovpn", "b.ovpn" }) {
+        QFile file(folder.filePath(name));
+        QVERIFY(file.open(QIODevice::WriteOnly) && file.write("client\n") > 0);
+    }
+    NgPost ngPost(argc, argv);
+    QString error;
+    auto *window = bootWindow(
+        ngPost,
+        "GROUPS = alt.binaries.test\nVPN_ACTIVE_PROFILE = " + active
+            + "\n[server]\nhost = first.example\n"
+              "[vpn_profile]\nname = A\nbackend = openvpn\nconfig_file = a.ovpn\n"
+              "[vpn_profile]\nname = B\nbackend = openvpn\nconfig_file = b.ovpn\n",
+        &error);
+    QVERIFY2(window, qPrintable(error));
+    ngPost.saveConfig();
+    const auto saved = [] {
+        QFile file(PathHelper::configFilePath());
+        return file.open(QIODevice::ReadOnly | QIODevice::Text) ? QString::fromUtf8(file.readAll())
+                                                                : QString();
+    };
+    QString text = saved();
+    QCOMPARE(text.count("[vpn_profile]"), 2);
+    text.replace("host = first.example", "host = hand.example");
+    text.replace("VPN_ACTIVE_PROFILE = B", "VPN_ACTIVE_PROFILE = A");
+    {
+        QFile file(PathHelper::configFilePath());
+        QVERIFY(file.open(QIODevice::WriteOnly | QIODevice::Truncate | QIODevice::Text));
+        QVERIFY(file.write(text.toUtf8()) > 0);
+    }
+    QTimer answer;
+    connect(&answer, &QTimer::timeout, this, [] {
+        auto *box = qobject_cast<QMessageBox *>(QApplication::activeModalWidget());
+        if (box && box->objectName() == QLatin1String("whichServersBox"))
+            box->escapeButton()->click(); // those of the file
+    });
+    answer.start(20);
+    QVERIFY(ngPost.vpnManager()->removeProfile("A"));
+    text = saved();
+    QVERIFY2(text.contains("\nhost = hand.example\n"), qPrintable(text));
+    QVERIFY2(!text.contains("a.ovpn"), qPrintable(text));
+    QVERIFY2(text.contains("config_file = b.ovpn\n"), qPrintable(text));
+    QVERIFY2(text.contains("\nVPN_ACTIVE_PROFILE = B\n"), qPrintable(text));
+
+    // ngPost's own kept: one made active in the file, and gone with it, is not
+    // named either.
+    text.replace("VPN_ACTIVE_PROFILE = B", "VPN_ACTIVE_PROFILE = C");
+    text += "[vpn_profile]\nname = C\nbackend = openvpn\nconfig_file = c.ovpn\n";
+    {
+        QFile file(PathHelper::configFilePath());
+        QVERIFY(file.open(QIODevice::WriteOnly | QIODevice::Truncate | QIODevice::Text));
+        QVERIFY(file.write(text.toUtf8()) > 0);
+    }
+    answer.disconnect();
+    connect(&answer, &QTimer::timeout, this, [] {
+        auto *box = qobject_cast<QMessageBox *>(QApplication::activeModalWidget());
+        if (!box || box->objectName() != QLatin1String("whichServersBox"))
+            return;
+        for (QAbstractButton *button : box->buttons())
+            if (box->buttonRole(button) == QMessageBox::AcceptRole)
+                button->click();
+    });
+    auto *host = window->findChild<QLineEdit *>("serverHostEdit_0");
+    QVERIFY(host);
+    host->setText("window.example");
+    emit host->editingFinished();
+    text = saved();
+    QVERIFY2(text.contains("\nhost = window.example\n"), qPrintable(text));
+    QVERIFY2(!text.contains("c.ovpn"), qPrintable(text));
+    QVERIFY2(text.contains("\nVPN_ACTIVE_PROFILE = B\n"), qPrintable(text));
+}
+
+// The default password asked for and missing: "random" is shown, and stays the
+// choice once a default password is set.
+void TestMainWindow::the_password_shown_by_auto_posting_is_the_one_used()
+{
+    HomeSandbox sandbox;
+    int argc = 1;
+    QByteArray arg0("tst_MainWindow");
+    char *argv[] = { arg0.data(), nullptr };
+    NgPost ngPost(argc, argv);
+    QString error;
+    auto *window = bootWindow(ngPost,
+                              "GROUPS = alt.binaries.test\nAUTO_PACK = COMPRESS\n"
+                              "AUTO_PASS = default\n",
+                              &error);
+    QVERIFY2(window, qPrintable(error));
+    CompressionSettingsDialog dialog(&ngPost, window);
+    auto *use = dialog.findChild<QCheckBox *>("rarPassCB");
+    auto *pass = dialog.findChild<QLineEdit *>("rarPassEdit");
+    QVERIFY(use && pass);
+    use->setChecked(true);
+    pass->setText("hunter2");
+    dialog.accept();
+    auto *choice = window->autoWidget()->findChild<QComboBox *>("passModeCB");
+    QCOMPARE(choice->currentIndex(), 1);
+    QCOMPARE(ngPost.autoPassChoice(), NgPost::AutoPass::Random);
+
+    // Chosen, then taken away: saved at once as what is shown.
+    choice->setCurrentIndex(2);
+    QCOMPARE(ngPost.autoPassChoice(), NgPost::AutoPass::Default);
+    CompressionSettingsDialog without(&ngPost, window);
+    without.findChild<QCheckBox *>("rarPassCB")->setChecked(false);
+    without.accept();
+    QFile file(PathHelper::configFilePath());
+    QVERIFY(file.open(QIODevice::ReadOnly | QIODevice::Text));
+    QVERIFY(file.readAll().contains("\nAUTO_PASS = random\n"));
+}
+
+// Out of the range its box shows, a value of the file stays until the user
+// changes that very one; so does the password of a server without a user.
+void TestMainWindow::a_value_nobody_touched_is_kept()
+{
+    HomeSandbox sandbox;
+    int argc = 1;
+    QByteArray arg0("tst_MainWindow");
+    char *argv[] = { arg0.data(), nullptr };
+    NgPost ngPost(argc, argv);
+    QString error;
+    auto *window = bootWindow(ngPost,
+                              "GROUPS = alt.binaries.test\nretry = 20\nthread = 64\n"
+                              "AUTO_LENGTH_NAME = 80\n"
+                              "[server]\nhost = first.example\nuser = me\npass = secret\n",
+                              &error);
+    QVERIFY2(window, qPrintable(error));
+    window->findChild<QCheckBox *>("autoCloseCB")->toggle();
+    window->autoWidget()->findChild<QCheckBox *>("keepRarCB")->toggle();
+    auto *user = window->findChild<QLineEdit *>("serverUserEdit_0");
+    QVERIFY(user);
+    user->clear();
+    emit user->editingFinished(); // saves
+    const auto saved = [] {
+        QFile file(PathHelper::configFilePath());
+        return file.open(QIODevice::ReadOnly | QIODevice::Text) ? QString::fromUtf8(file.readAll())
+                                                                : QString();
+    };
+    for (const char *line : { "\nretry = 20\n",
+                              "\nthread  =  64\n",
+                              "\nAUTO_LENGTH_NAME = 80\n",
+                              "\npass = secret\n" })
+        QVERIFY2(saved().contains(line), qPrintable(line + saved()));
+    window->findChild<QSpinBox *>("threadSB")->setValue(3);
+    ngPost.saveConfig();
+    QVERIFY(saved().contains("\nthread  =  3\n"));
+    QVERIFY(saved().contains("\nretry = 20\n"));
+}
+
+// What is half typed is never saved: the last valid value is, whatever saves.
+void TestMainWindow::a_half_typed_setting_is_not_saved()
+{
+    HomeSandbox sandbox;
+    int argc = 1;
+    QByteArray arg0("tst_MainWindow");
+    char *argv[] = { arg0.data(), nullptr };
+    NgPost ngPost(argc, argv);
+    const QString root = sandbox.rootPath();
+    QVERIFY(QDir(root).mkpath("nzb"));
+    QString error;
+    auto *window = bootWindow(ngPost,
+                              QString("GROUPS = alt.binaries.test\nFROM = me@here.com\n"
+                                      "nzbPath = %1\ninputDir = %1\nMONITOR_EXTENSIONS = mkv\n"
+                                      "[server]\nhost = first.example\nport = 563\n"
+                                      "connection = 5\n")
+                                  .arg(root),
+                              &error);
+    QVERIFY2(window, qPrintable(error));
+    const auto saved = [] {
+        QFile file(PathHelper::configFilePath());
+        return file.open(QIODevice::ReadOnly | QIODevice::Text) ? QString::fromUtf8(file.readAll())
+                                                                : QString();
+    };
+    ngPost.saveConfig();
+    const QString before = saved();
+    const auto edit = [window](const char *name) { return window->findChild<QLineEdit *>(name); };
+    const auto type = [&](const char *name, const QString &text) { edit(name)->setText(text); };
+    QVERIFY(edit("articleSizeEdit")->hasAcceptableInput());
+    type("articleSizeEdit", "700,000"); // valid for some languages, but no number
+    QVERIFY(!edit("articleSizeEdit")->hasAcceptableInput());
+    type("articleSizeEdit", "12");
+    type("nzbPathEdit", root + "/nz");
+    type("fromEdit", "");
+    type("autoDirEdit", root + "/nowhere");
+    type("extensionFilterEdit", "mk");
+    type("serverHostEdit_0", "");
+    type("serverPortEdit_0", "");
+    type("serverNbConsEdit_0", "");
+    window->findChild<QTextEdit *>("groupsEdit")->setPlainText("alt.bin");
+    ngPost.saveConfig(); // by the VPN, the theme, an update...
+    QCOMPARE(saved(), before);
+
+    // Asked for: what is valid is taken, and the rest keeps its last value.
+    window->findChild<QTextEdit *>("groupsEdit")->setPlainText("alt.one, alt.two\nalt.three\n");
+    type("nzbPathEdit", root + "/nzb");
+    QVERIFY(QMetaObject::invokeMethod(window, "onSaveConfig", Qt::DirectConnection));
+    const QString after = saved();
+    for (const QString &line : { QString("GROUPS   = alt.one,alt.two,alt.three\n"),
+                                 QString("nzbPath  = %1/nzb\n").arg(root),
+                                 QString("inputDir = %1\n").arg(root),
+                                 QString("MONITOR_EXTENSIONS = mk\n"),
+                                 QString("host = first.example\nport = 563\n"),
+                                 QString("connection = 5\n") })
+        QVERIFY2(after.contains(line), qPrintable(line + after));
+    const auto sizeLine = [](const QString &text) {
+        return text.mid(text.indexOf("\narticle_size = "), 30).section('\n', 1, 1);
+    };
+    QCOMPARE(sizeLine(after), sizeLine(before));
+
+    // Validated one by one, each goes with the next save.
+    type("extensionFilterEdit", "mkv, iso");
+    emit edit("extensionFilterEdit")->editingFinished();
+    window->findChild<QCheckBox *>("autoCloseCB")->toggle();
+    window->findChild<QSpinBox *>("nbRetrySB")->setValue(7);
+    ngPost.saveConfig();
+    QVERIFY(saved().contains("\nMONITOR_EXTENSIONS = mkv,iso\n"));
+    QVERIFY(saved().contains("\nAUTO_CLOSE_TABS = true\n"));
+    QVERIFY(saved().contains("\nretry = 7\n"));
+}
+
+// A file read empty is a reference: what is added to it since is an edit.
+void TestMainWindow::what_is_added_to_an_empty_file_is_kept()
+{
+    HomeSandbox sandbox;
+    int argc = 1;
+    QByteArray arg0("tst_MainWindow");
+    char *argv[] = { arg0.data(), nullptr };
+    NgPost ngPost(argc, argv);
+    QString error;
+    auto *window = bootWindow(ngPost, "", &error);
+    QVERIFY2(window, qPrintable(error));
+    {
+        QFile file(PathHelper::configFilePath());
+        QVERIFY(file.open(QIODevice::WriteOnly | QIODevice::Truncate | QIODevice::Text));
+        QVERIFY(file.write("MY_OWN_NOTE = keep-me\nPAR2_PCT = 33\n"
+                           "[server]\nhost = hand.example\n")
+                > 0);
+    }
+    ngPost.saveConfig();
+    QFile file(PathHelper::configFilePath());
+    QVERIFY(file.open(QIODevice::ReadOnly | QIODevice::Text));
+    const QString saved = QString::fromUtf8(file.readAll());
+    QVERIFY2(saved.contains("MY_OWN_NOTE = keep-me\n"), qPrintable(saved));
+    QVERIFY2(saved.contains("\nPAR2_PCT = 33\n"), qPrintable(saved));
+    QVERIFY2(saved.contains("\n[server]\nhost = hand.example\n"), qPrintable(saved));
 }
 
 void TestMainWindow::a_conflict_on_a_password_does_not_print_it()
@@ -5749,14 +6166,14 @@ void TestMainWindow::a_setting_appended_below_the_servers_is_merged()
 
     QCOMPARE(ngPost.par2ArgsInUse(), mine);
     QVERIFY2(log().contains("taken from your file: par2_args_custom"), qPrintable(log()));
-    QVERIFY2(!log().contains("were edited by hand"), "a setting is not a change to a block");
+    QVERIFY2(!log().contains("used after a restart"), "a setting is not a change to a block");
     QString saved = configText();
     QCOMPARE(saved.count("PAR2_ARGS_CUSTOM = " + mine + "\n"), 1);
     QVERIFY2(saved.contains("MY_OWN_NOTE = keep-me\n"), qPrintable(saved));
     QVERIFY(saved.indexOf("PAR2_ARGS_CUSTOM = " + mine) < saved.indexOf("\n[server]\n"));
     QVERIFY2(saved.contains("host = news.example.com\n"), qPrintable(saved));
 
-    // A key the block owns is still a change to that block, and still said.
+    // A key the block owns is a change to that block: kept there, and said.
     {
         QFile file(conf);
         QVERIFY(file.open(QIODevice::WriteOnly | QIODevice::Truncate | QIODevice::Text));
@@ -5765,8 +6182,8 @@ void TestMainWindow::a_setting_appended_below_the_servers_is_merged()
                 > 0);
     }
     ngPost.saveConfig();
-    QVERIFY2(log().contains("were edited by hand"), qPrintable(log()));
-    QVERIFY(configText().contains("host = news.example.com\n"));
+    QVERIFY2(log().contains("used after a restart"), qPrintable(log()));
+    QVERIFY(configText().contains("host = news.other.example\n"));
 }
 
 void TestMainWindow::lengths_edited_in_the_file_are_not_reverted_by_the_tabs()
@@ -13128,7 +13545,7 @@ void TestMainWindow::monitored_posts_use_the_auto_posting_settings()
     quick->findChild<QSpinBox *>(QStringLiteral("nameLengthSB"))->setValue(12);
     quick->findChild<QCheckBox *>(QStringLiteral("keepRarCB"))->setChecked(false);
     ngPost.saveConfig();
-    window->updateAutoPostingParams(); // what every monitored file does first
+    window->takeSettings(); // what starting to monitor does
 
     PostingJobOptions const options = ngPost.monitoredPostOptionsForTest(QFileInfo(release));
     QVERIFY(options.doCompress);
@@ -13399,7 +13816,9 @@ void TestMainWindow::a_new_file_meets_the_filters_the_tab_shows()
     };
     QVERIFY(arrives("first.iso"));
     QCOMPARE(list->count(), 1); // filtered out
-    window->autoWidget()->findChild<QLineEdit *>("extensionFilterEdit")->setText("iso");
+    auto *extensions = window->autoWidget()->findChild<QLineEdit *>("extensionFilterEdit");
+    extensions->setText("iso");
+    emit extensions->editingFinished();
     QVERIFY(arrives("second.iso"));
     QCOMPARE(list->count(), 2);
     QVERIFY(arrives("third.mkv"));

@@ -5457,6 +5457,36 @@ Eén ding verandert wel voor zo&apos;n script: het oude configuratiebestand heef
         <translation>Niets bij te werken: de geschiedenis %1 is actueel of bestaat nog niet.</translation>
     </message>
     <message>
+        <source>The servers or VPN profiles of &apos;%1&apos; were changed in the file while ngPost was running: they are kept there, and used after a restart.</source>
+        <translation>De servers of VPN-profielen van &apos;%1&apos; zijn in het bestand gewijzigd terwijl ngPost draaide: ze blijven daar bewaard en worden na een herstart gebruikt.</translation>
+    </message>
+    <message>
+        <source>Servers changed in two places</source>
+        <translation>Servers op twee plaatsen gewijzigd</translation>
+    </message>
+    <message>
+        <source>The servers or VPN profiles were changed in ngPost, and also in its configuration file:
+%1
+
+Which ones do you want to keep?</source>
+        <translation>De servers of VPN-profielen zijn gewijzigd in ngPost en ook in het configuratiebestand:
+%1
+
+Welke wilt u behouden?</translation>
+    </message>
+    <message>
+        <source>Those of the file are used after a restart.</source>
+        <translation>Die van het bestand worden na een herstart gebruikt.</translation>
+    </message>
+    <message>
+        <source>Keep those of the file</source>
+        <translation>Die van het bestand behouden</translation>
+    </message>
+    <message>
+        <source>Keep those of ngPost</source>
+        <translation>Die van ngPost behouden</translation>
+    </message>
+    <message>
         <source>Nobody can be asked here: the history was not changed, and nothing was posted. Add --upgrade_history backup to back it up (%1 needed, %2 free) and upgrade it, or --upgrade_history no_backup to upgrade it without a backup.</source>
         <translation>Hier kan niemand antwoorden: de geschiedenis is niet gewijzigd en er is niets gepost. Voeg --upgrade_history backup toe om een back-up te maken (%1 nodig, %2 vrij) en bij te werken, of --upgrade_history no_backup om zonder back-up bij te werken.</translation>
     </message>

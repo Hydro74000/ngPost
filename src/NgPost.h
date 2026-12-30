@@ -23,6 +23,7 @@
 #include "utils/NativeFileIdentity.h"
 #include "utils/RandomToken.h"
 
+#include <atomic>
 #include <QCommandLineOption>
 #include <QDir>
 #include <QFileInfo>
@@ -771,18 +772,45 @@ private:
     //! Top-level configuration keys as ngPost believes them: what it read at
     //! startup, then what each save wrote. A value that differs from this on
     //! disk was edited behind ngPost's back, and _mergeExternalConfigEdits()
-    //! folds it back in. Empty when the parsed file is not the one saveConfig()
-    //! writes (-c), where nothing is ever written back.
+    //! folds it back in. Means nothing until _configRead.
     QMap<QString, QString> _configBelief;
+    //! Whether the file saveConfig() writes was read or written, were it empty:
+    //! never with a -c configuration, where nothing is ever written back.
+    bool _configRead = false;
     //! Top-level keys whose edited value ngPost keeps in the file without using
     //! it before the next start, with the value already announced for each: the
     //! saves that follow patch the line again, but say it only once.
     QMap<QString, QString> _configKeptForRestart;
     //! The [server] and [vpn_profile] blocks of the file as ngPost last read or
-    //! wrote them (sectionsText()). Those blocks are rewritten from memory,
-    //! never merged, so a difference here is an edit this save is about to
-    //! discard.
+    //! wrote them (sectionsText()). Never merged: a difference here is an edit,
+    //! kept as it is unless ngPost's own changed too, and then asked about.
     QString _configSections;
+    QString _ownSections;         //!< what ngPost held itself at that time
+    bool _sectionsKept = false;   //!< those of the file are not ngPost's: kept for a restart
+    bool _askingSections = false; //!< a save waits for the answer of _askWhichSections()
+
+    //! The blocks of the file, a legacy single server included, and the VPN
+    //! profile it names as the active one.
+    struct FileSections
+    {
+        QString blocks;
+        QString activeProfile;
+    };
+    //! Those of the file when they are not what ngPost last read or wrote.
+    std::optional<FileSections> _editedSections(const QString &conf) const;
+    //! Those to write back as they are, none for ngPost's own.
+    std::optional<FileSections> _sectionsToKeep(const QString &conf);
+    void _dropDeletedProfiles(FileSections &kept);
+    //! What @p line gives to @p key, empty for any other line.
+    static QString settingOf(const QString &line, Opt key);
+    //! VPN_ACTIVE_PROFILE names a profile of @p written, or none.
+    void _settleActiveProfile(const FileSections &written,
+                              QString &text,
+                              QMap<QString, QString> &belief) const;
+    //! Changed on both sides: true for the file's. Asked in the GUI; nothing
+    //! written by hand is lost where nobody can answer.
+    bool _askWhichSections(const QString &conf);
+    QString _ownSectionBlocks();
 
     //! Fold the edits made in the file since ngPost read it into \a text, and
     //! into memory for the keys that can be applied while it runs. Returns what
@@ -807,7 +835,7 @@ private:
     static constexpr const char *sDefaultShutdownCmdWindows = "shutdown /s /f /t 0";
     static constexpr const char *sDefaultShutdownCmdMacOS = "sudo -n shutdown -h now";
 
-    static qint64 sArticleSize;
+    static std::atomic<qint64> sArticleSize; //!< read by the connections' threads
     static const QString sSpace;
 
     static const char *sAppName;
@@ -1051,6 +1079,8 @@ public:
     //! What AUTO_PASS gives while it is not set: the default password when
     //! there is one, else a draw when GEN_PASS asks for it.
     AutoPass implicitAutoPass() const;
+    //! Set in the GUI; empty for none.
+    void setDefaultArchivePassword(const QString &pass);
     //! The password of a new Auto Posting archive, AUTO_PASS applied in the GUI.
     QString autoArchivePassword() const;
     //! AUTO_PASS as a post applies it: a default password that no longer
@@ -1487,7 +1517,9 @@ private:
     void _writeConfigAutoPosting(QTextStream &stream);
     void _writeConfigArchive(QTextStream &stream);
     void _writeConfigPar2(QTextStream &stream);
-    void _writeConfigServers(QTextStream &stream);
+    void _writeServerBlocks(QTextStream &stream) const;
+    //! @p kept: the blocks of the file, none for ngPost's own.
+    void _writeConfigSections(QTextStream &stream, const std::optional<FileSections> &kept);
     void _writeConfigVpnProfiles(QTextStream &stream);
 
     void _prepareCliOutput(const QCommandLineParser &parser);
