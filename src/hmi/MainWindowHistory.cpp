@@ -62,9 +62,6 @@ namespace
 constexpr int kHistorySearchDelayMs = 300;
 //! Told by their detail: shown in the table when asked for.
 constexpr std::array kHistoryHiddenColumns = { 6, 10 };
-constexpr int kStatusColumn = 2;
-constexpr int kFailedColumn = 7;
-constexpr int kPasswordColumn = 9;
 //! What a cell is sorted by, when it is not its text.
 constexpr int kSortRole = Qt::UserRole + 1;
 constexpr double kMega = 1024.0 * 1024.0;

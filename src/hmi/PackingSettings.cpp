@@ -520,7 +520,7 @@ std::vector<settingsform::Advice> PackingSettings::advice()
         const QString name = _levels->button(advised)->text();
         advice.push_back({ _levels->accessibleName(),
                            brings ? tr("%1 (with a random password)").arg(name) : name,
-                           [=, this] { _pickLevel(advised); } });
+                           [this, advised] { _pickLevel(advised); } });
     }
     if (_ngPost->_obfuscateFileName)
         advice.push_back(
