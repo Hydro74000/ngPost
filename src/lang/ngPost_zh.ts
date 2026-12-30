@@ -967,11 +967,6 @@ The Auto Posting tab keeps its own options. Unlike the per post box, this choice
         <translation>文字标签</translation>
     </message>
     <message>
-        <location line="+40"/>
-        <source>go command line (close the GUI and continue in the shell)</source>
-        <translation>转到命令行（关闭图形化界面并在命令行环境中继续）</translation>
-    </message>
-    <message>
         <location filename="../hmi/MainWindow.cpp" line="-1310"/>
         <source>on</source>
         <translation>启用</translation>
@@ -2999,6 +2994,166 @@ Setting: Button &apos;VPN...&apos; -&gt; &apos;Profiles&apos; &amp; &apos;Route 
         <location line="+1"/>
         <source>emit JSON output for script usage</source>
         <translation>输出 JSON 以便脚本使用</translation>
+    </message>
+    <message>
+        <source>list the posts queued in this database, with their owner and state (--json: a machine readable document)</source>
+        <translation>列出此数据库中排队的帖子及其所有者和状态（--json：机器可读的文档）</translation>
+    </message>
+    <message>
+        <source>take up the queues ended ngPost sessions left, post what can be posted, then report and exit</source>
+        <translation>接管已结束的 ngPost 会话留下的队列，发布可以发布的内容，然后报告并退出</translation>
+    </message>
+    <message>
+        <source>remove posts from the queues ended sessions left: post ids separated by commas, or all; needs --yes</source>
+        <translation>从已结束会话留下的队列中移除帖子：以逗号分隔的帖子 ID，或 all；需要 --yes</translation>
+    </message>
+    <message>
+        <source>move a post of a queue an ended session left to a position of its list: --queue_move &lt;id&gt; &lt;position&gt;</source>
+        <translation>将已结束会话留下的队列中的某个帖子移动到其列表中的某个位置：--queue_move &lt;id&gt; &lt;position&gt;</translation>
+    </message>
+    <message>
+        <source>Only one queue command at a time: %1.</source>
+        <translation>一次只能使用一个队列命令：%1。</translation>
+    </message>
+    <message>
+        <source>%1 does not take %2.</source>
+        <translation>%1 不接受 %2。</translation>
+    </message>
+    <message>
+        <source>%1 is given more than once.</source>
+        <translation>%1 被指定了多次。</translation>
+    </message>
+    <message>
+        <source>%1 takes a post id, then a position from 1: %1 12 3.</source>
+        <translation>%1 需要一个帖子 ID，然后是一个从 1 开始的位置：%1 12 3。</translation>
+    </message>
+    <message>
+        <source>%1 takes no other argument: %2.</source>
+        <translation>%1 不接受其他参数：%2。</translation>
+    </message>
+    <message>
+        <source>%1 takes post ids separated by commas, or all: %2.</source>
+        <translation>%1 需要以逗号分隔的帖子 ID，或 all：%2。</translation>
+    </message>
+    <message>
+        <source>%1 removes posts from their queue: add --yes to confirm.</source>
+        <translation>%1 会将帖子从其队列中移除：请添加 --yes 以确认。</translation>
+    </message>
+    <message>
+        <source>%1 needs the queue engine (NGPOST_QUEUE_ENGINE=1).</source>
+        <translation>%1 需要队列引擎（NGPOST_QUEUE_ENGINE=1）。</translation>
+    </message>
+    <message>
+        <source>The configuration %1 cannot be read: %2</source>
+        <translation>无法读取配置 %1：%2</translation>
+    </message>
+    <message>
+        <source>No post is queued.</source>
+        <translation>队列中没有帖子。</translation>
+    </message>
+    <message>
+        <source>Taken over from the queue: %1</source>
+        <translation>已从队列接管：%1</translation>
+    </message>
+    <message>
+        <source>Post %1 stays in the queue, blocked: %2</source>
+        <translation>帖子 %1 仍在队列中，已受阻：%2</translation>
+    </message>
+    <message>
+        <source>Sent: %1</source>
+        <translation>已发送：%1</translation>
+    </message>
+    <message>
+        <source>Not sent whole: %1</source>
+        <translation>未完整发送：%1</translation>
+    </message>
+    <message>
+        <source>Held, still in the queue: %1</source>
+        <translation>已暂停，仍在队列中：%1</translation>
+    </message>
+    <message>
+        <source>Interrupted, still in the queue: %1</source>
+        <translation>已中断，仍在队列中：%1</translation>
+    </message>
+    <message>
+        <source>a newer ngPost left it</source>
+        <translation>由更新版本的 ngPost 留下</translation>
+    </message>
+    <message>
+        <source>%1: post %2 is in no queue.</source>
+        <translation>%1：帖子 %2 不在任何队列中。</translation>
+    </message>
+    <message>
+        <source>%1: the list of post %2 ends at position %3.</source>
+        <translation>%1：帖子 %2 所在列表止于位置 %3。</translation>
+    </message>
+    <message>
+        <source>%1: post %2 is left as it is: %3.</source>
+        <translation>%1：帖子 %2 保持原样：%3。</translation>
+    </message>
+    <message>
+        <source>Post %1 is already at position %2.</source>
+        <translation>帖子 %1 已在位置 %2。</translation>
+    </message>
+    <message>
+        <source>Post %1 goes to position %2.</source>
+        <translation>帖子 %1 移至位置 %2。</translation>
+    </message>
+    <message>
+        <source>Removed from the queue: %1</source>
+        <translation>已从队列中移除：%1</translation>
+    </message>
+    <message>
+        <source>Can be resumed from the history: %1</source>
+        <translation>可从历史记录中恢复：%1</translation>
+    </message>
+    <message>
+        <source>Posted, their NZB may be missing: %1</source>
+        <translation>已发布，但可能缺少 NZB：%1</translation>
+    </message>
+    <message>
+        <source>Files left to put back or clean at the next start of ngPost: %1</source>
+        <translation>下次启动 ngPost 时需还原或清理的文件：%1</translation>
+    </message>
+    <message>
+        <source>QUEUE_KEEP_ON_CLOSE = clear: the queue is cleared before exiting.</source>
+        <translation>QUEUE_KEEP_ON_CLOSE = clear：退出前清空队列。</translation>
+    </message>
+    <message>
+        <source>The queue could not be cleared: what is left of it is kept.</source>
+        <translation>无法清空队列：剩余内容会保留。</translation>
+    </message>
+    <message>
+        <source>Posts an earlier session left in the queue, not sent by this run: %1 (see --queue_list and --queue_restore).</source>
+        <translation>之前的会话留在队列中、本次运行未发送的帖子：%1（参见 --queue_list 和 --queue_restore）。</translation>
+    </message>
+    <message>
+        <source>Queue %1 is left as it is: %2</source>
+        <translation>队列 %1 保持原样：%2</translation>
+    </message>
+    <message>
+        <source>Queue %1, set aside: %2</source>
+        <translation>队列 %1（已搁置）：%2</translation>
+    </message>
+    <message>
+        <source>Queue %1: %2</source>
+        <translation>队列 %1：%2</translation>
+    </message>
+    <message>
+        <source>its ngPost is running</source>
+        <translation>其 ngPost 正在运行</translation>
+    </message>
+    <message>
+        <source>its ngPost has ended</source>
+        <translation>其 ngPost 已结束</translation>
+    </message>
+    <message>
+        <source>no ngPost holds it</source>
+        <translation>没有 ngPost 持有它</translation>
+    </message>
+    <message>
+        <source>whether its ngPost still runs is unknown</source>
+        <translation>无法得知其 ngPost 是否仍在运行</translation>
     </message>
     <message>
         <location line="+1"/>

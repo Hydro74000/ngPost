@@ -13,6 +13,10 @@
 #      password, par2cmdline recovery files, articles to an NNTP server that
 #      checks the credentials, and an nzb that lists every one of them -- run as
 #      an unprivileged user on a read-only root filesystem.
+#   5. A container killed while it posts loses nothing: with a fixed host name
+#      and the host's PIDs, as the wiki documents, another one takes its queue
+#      over and sends only what is missing. Where the end of the first one
+#      cannot be told, the queue is said, kept, and nothing of it is sent.
 #
 # Run it locally with DOCKER=podman; the NNTP server is the mock of the test
 # suite, so python3 is needed on the host.
@@ -23,10 +27,13 @@ docker=${DOCKER:-docker}
 repo=$(cd "$(dirname "$0")/../.." && pwd)
 work=$(mktemp -d)
 mock_pid=
+slow_pid=
+killed="ngpost-restart-$$"
 cleanup() {
-    if [ -n "$mock_pid" ]; then
-        kill "$mock_pid" 2>/dev/null || true
-    fi
+    "$docker" rm -f "$killed" >/dev/null 2>&1 || true
+    for pid in $mock_pid $slow_pid; do
+        kill "$pid" 2>/dev/null || true
+    done
     rm -rf "$work"
 }
 trap cleanup EXIT
@@ -146,5 +153,123 @@ leftovers=$(find "$work/data/tmp" -type f | wc -l)
 if [ "$(find "$work/data" "$work/config" ! -user "$(id -u)" | wc -l)" -ne 0 ]; then
     fail "the container wrote files the user does not own"
 fi
+
+step "a killed container: its queue goes on in the next one"
+python3 "$repo/tests/fixtures/mock_nntp/server.py" --port 0 --port-file "$work/slow-port" \
+    --dump-dir "$work/slow-dump" --log-file "$work/slow.log" --require-auth myUser:myPass \
+    --slow-mode-ms 100 &
+slow_pid=$!
+for _ in $(seq 150); do
+    [ -s "$work/slow-port" ] && break
+    sleep 0.1
+done
+[ -s "$work/slow-port" ] || fail "the slow mock NNTP server did not start"
+# Its own history: only the two posts of this step.
+sed -i -e "s/^port *=.*/port = $(cat "$work/slow-port")/" -e 's/^connection *=.*/connection = 1/' \
+    -e 's|^POST_DB *=.*|POST_DB = /data/restart.sqlite\nARTICLE_SIZE = 65536|' \
+    "$work/config/ngPost/ngPost.conf"
+mkdir -p "$work/data/auto"
+head -c 2000000 /dev/urandom >"$work/data/auto/first.mkv"
+head -c 2000000 /dev/urandom >"$work/data/auto/second.mkv"
+
+# One value, or a column, of the history, read without changing it.
+history() {
+    python3 -I - "$work/data/restart.sqlite" "$1" <<'PY'
+import sqlite3
+import sys
+
+try:
+    with sqlite3.connect(f"file:{sys.argv[1]}?mode=ro", uri=True, timeout=5) as db:
+        for row in db.execute(sys.argv[2]):
+            print(row[0])
+except sqlite3.OperationalError:
+    pass  # not created yet, or busy: asked again
+PY
+}
+confirmed="SELECT msg_id FROM post_articles WHERE status='posted'"
+# Whether a process still runs is told by its PID and its machine's name: kept
+# the same from one container to the next, both can be.
+same=(--network host --hostname ngpost-ci --pid host)
+"$docker" run -d --name "$killed" "${user[@]}" --read-only --tmpfs /tmp \
+    -v "$work/config:/config" -v "$work/data:/data" "${same[@]}" \
+    "$image" --auto /data/auto --compress >/dev/null
+for _ in $(seq 300); do
+    queued=$(history "SELECT COUNT(*) FROM post_queue")
+    sent=$(history "$confirmed" | wc -l)
+    [ "${queued:-0}" -eq 2 ] && [ "$sent" -gt 0 ] && break
+    sleep 0.1
+done
+"$docker" kill -s KILL "$killed" >/dev/null || fail "the container ended before it was killed"
+"$docker" wait "$killed" >/dev/null
+"$docker" logs "$killed" 2>&1 | tail -20
+# The server may still be writing what it had read: until its last connection closes.
+for _ in $(seq 100); do
+    opened=$(grep -c '] connect (' "$work/slow.log" || true)
+    closed=$(grep -c '] disconnect (' "$work/slow.log" || true)
+    [ "$opened" -eq "$closed" ] && break
+    sleep 0.1
+done
+[ "$opened" -eq "$closed" ] || fail "the killed container still has a connection to the server"
+# What the server was still confirming is counted once the container is gone.
+history "$confirmed" >"$work/confirmed"
+sent=$(wc -l <"$work/confirmed")
+[ "$(history "SELECT COUNT(*) FROM post_queue")" -eq 2 ] || fail "two posts should be queued"
+[ "$sent" -gt 0 ] || fail "no article was confirmed before the kill"
+cp "$work/slow.log" "$work/slow-killed.log"
+
+owners() {
+    run "${same[@]}" "$image" --queue_list --json \
+        | python3 -I -c 'import json, sys
+print(" ".join(sorted(q["owner"] for q in json.load(sys.stdin)["queues"] for _ in q["entries"])))'
+}
+state=$(owners)
+[ "$state" = "ended ended" ] || fail "the killed container's posts read '$state', not ended"
+
+# Another machine's name: nothing tells whether that container still runs.
+code=0
+out=$(run --network host --hostname elsewhere --pid host "$image" --queue_restore 2>&1) || code=$?
+echo "$out"
+[ "$code" -ne 0 ] || fail "a queue left as it is should not read as a success"
+grep -q "is left as it is" <<<"$out" || fail "the queue left as it is was not said"
+[ "$(history "SELECT COUNT(*) FROM post_queue")" -eq 2 ] || fail "a queue nobody could tell was taken"
+cmp -s "$work/slow.log" "$work/slow-killed.log" \
+    || fail "the server was reached for a queue nobody could tell"
+
+out=$(run "${same[@]}" "$image" --queue_restore 2>&1) || {
+    echo "$out"
+    fail "the restoration failed"
+}
+echo "$out"
+[ "$(history "SELECT COUNT(*) FROM post_queue")" -eq 0 ] || fail "posts are still queued"
+for name in first second; do
+    nzb=$(find "$work/data/nzb" -name "$name*.nzb")
+    [ -f "$nzb" ] || fail "no nzb for $name"
+    python3 -I - "$nzb" "$work/slow-dump" <<'PY' || fail "the nzb of $name is not whole"
+import pathlib
+import re
+import sys
+import xml.etree.ElementTree as ET
+
+safe = {p.stem for p in pathlib.Path(sys.argv[2]).glob("*.eml")}
+files = [e for e in ET.parse(sys.argv[1]).iter() if e.tag.endswith("}file")]
+for file in files:
+    ids = [e.text for e in file.iter() if e.tag.endswith("}segment")]
+    total = int(re.search(r"\(1/(\d+)\) \d+$", file.get("subject")).group(1))
+    gone = [i for i in ids if "".join(c if c.isalnum() or c in "-_." else "_" for c in i) not in safe]
+    if len(ids) != total or gone:
+        sys.exit(f"{file.get('subject')}: {len(ids)}/{total} segments, not received: {gone}")
+sys.exit(0 if files else "no file")
+PY
+done
+while read -r id; do
+    file="$work/slow-dump/$(tr -c 'A-Za-z0-9._\n-' _ <<<"$id").eml"
+    [ -f "$file" ] || fail "$id is confirmed, and was never received"
+    # Sent again under another Message-ID, it would no longer be in the nzb.
+    grep -qF -- ">${id//[<>]/}</segment>" "$work"/data/nzb/{first,second}*.nzb \
+        || fail "$id was confirmed before the kill, and is not in its nzb"
+    if grep -q '^=== RESEND ===$' "$file"; then
+        fail "$id was confirmed before the kill, and sent again"
+    fi
+done <"$work/confirmed"
 
 step "all good"

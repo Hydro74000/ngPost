@@ -967,11 +967,6 @@ La pestaña de Publicación Automática conserva sus propias opciones. A diferen
         <translation>Etiqueta de texto</translation>
     </message>
     <message>
-        <location line="+40"/>
-        <source>go command line (close the GUI and continue in the shell)</source>
-        <translation>ir a línea de comandos (cerrar el GUI y continuar en el shell)</translation>
-    </message>
-    <message>
         <location filename="../hmi/MainWindow.cpp" line="-1309"/>
         <source>Host (name or IP)</source>
         <translation>Host (nombre o IP)</translation>
@@ -2988,6 +2983,166 @@ Ajuste: Botón &apos;VPN...&apos; -&gt; &apos;Profiles&apos; &amp; &apos;Route a
         <location line="+1"/>
         <source>emit JSON output for script usage</source>
         <translation>emitir salida JSON para uso en scripts</translation>
+    </message>
+    <message>
+        <source>list the posts queued in this database, with their owner and state (--json: a machine readable document)</source>
+        <translation>listar los posts en cola en esta base de datos, con su propietario y su estado (--json: un documento legible por máquina)</translation>
+    </message>
+    <message>
+        <source>take up the queues ended ngPost sessions left, post what can be posted, then report and exit</source>
+        <translation>retomar las colas que dejaron sesiones de ngPost terminadas, publicar lo que se pueda y luego informar y salir</translation>
+    </message>
+    <message>
+        <source>remove posts from the queues ended sessions left: post ids separated by commas, or all; needs --yes</source>
+        <translation>quitar posts de las colas que dejaron sesiones terminadas: identificadores separados por comas, o all; requiere --yes</translation>
+    </message>
+    <message>
+        <source>move a post of a queue an ended session left to a position of its list: --queue_move &lt;id&gt; &lt;position&gt;</source>
+        <translation>mover un post de una cola que dejó una sesión terminada a una posición de su lista: --queue_move &lt;id&gt; &lt;position&gt;</translation>
+    </message>
+    <message>
+        <source>Only one queue command at a time: %1.</source>
+        <translation>Solo un comando de cola a la vez: %1.</translation>
+    </message>
+    <message>
+        <source>%1 does not take %2.</source>
+        <translation>%1 no admite %2.</translation>
+    </message>
+    <message>
+        <source>%1 is given more than once.</source>
+        <translation>%1 se indica más de una vez.</translation>
+    </message>
+    <message>
+        <source>%1 takes a post id, then a position from 1: %1 12 3.</source>
+        <translation>%1 espera un identificador de post y luego una posición desde 1: %1 12 3.</translation>
+    </message>
+    <message>
+        <source>%1 takes no other argument: %2.</source>
+        <translation>%1 no admite otro argumento: %2.</translation>
+    </message>
+    <message>
+        <source>%1 takes post ids separated by commas, or all: %2.</source>
+        <translation>%1 espera identificadores de post separados por comas, o all: %2.</translation>
+    </message>
+    <message>
+        <source>%1 removes posts from their queue: add --yes to confirm.</source>
+        <translation>%1 quita posts de su cola: añada --yes para confirmar.</translation>
+    </message>
+    <message>
+        <source>%1 needs the queue engine (NGPOST_QUEUE_ENGINE=1).</source>
+        <translation>%1 requiere el motor de cola (NGPOST_QUEUE_ENGINE=1).</translation>
+    </message>
+    <message>
+        <source>The configuration %1 cannot be read: %2</source>
+        <translation>No se puede leer la configuración %1: %2</translation>
+    </message>
+    <message>
+        <source>No post is queued.</source>
+        <translation>No hay ningún post en cola.</translation>
+    </message>
+    <message>
+        <source>Taken over from the queue: %1</source>
+        <translation>Retomados de la cola: %1</translation>
+    </message>
+    <message>
+        <source>Post %1 stays in the queue, blocked: %2</source>
+        <translation>El post %1 sigue en la cola, bloqueado: %2</translation>
+    </message>
+    <message>
+        <source>Sent: %1</source>
+        <translation>Enviados: %1</translation>
+    </message>
+    <message>
+        <source>Not sent whole: %1</source>
+        <translation>No enviados por completo: %1</translation>
+    </message>
+    <message>
+        <source>Held, still in the queue: %1</source>
+        <translation>Suspendidos, aún en la cola: %1</translation>
+    </message>
+    <message>
+        <source>Interrupted, still in the queue: %1</source>
+        <translation>Interrumpidos, aún en la cola: %1</translation>
+    </message>
+    <message>
+        <source>a newer ngPost left it</source>
+        <translation>la dejó un ngPost más reciente</translation>
+    </message>
+    <message>
+        <source>%1: post %2 is in no queue.</source>
+        <translation>%1: el post %2 no está en ninguna cola.</translation>
+    </message>
+    <message>
+        <source>%1: the list of post %2 ends at position %3.</source>
+        <translation>%1: la lista del post %2 termina en la posición %3.</translation>
+    </message>
+    <message>
+        <source>%1: post %2 is left as it is: %3.</source>
+        <translation>%1: el post %2 se deja como está: %3.</translation>
+    </message>
+    <message>
+        <source>Post %1 is already at position %2.</source>
+        <translation>El post %1 ya está en la posición %2.</translation>
+    </message>
+    <message>
+        <source>Post %1 goes to position %2.</source>
+        <translation>El post %1 pasa a la posición %2.</translation>
+    </message>
+    <message>
+        <source>Removed from the queue: %1</source>
+        <translation>Quitados de la cola: %1</translation>
+    </message>
+    <message>
+        <source>Can be resumed from the history: %1</source>
+        <translation>Se pueden reanudar desde el historial: %1</translation>
+    </message>
+    <message>
+        <source>Posted, their NZB may be missing: %1</source>
+        <translation>Publicados, puede faltar su NZB: %1</translation>
+    </message>
+    <message>
+        <source>Files left to put back or clean at the next start of ngPost: %1</source>
+        <translation>Archivos por devolver a su sitio o limpiar en el próximo inicio de ngPost: %1</translation>
+    </message>
+    <message>
+        <source>QUEUE_KEEP_ON_CLOSE = clear: the queue is cleared before exiting.</source>
+        <translation>QUEUE_KEEP_ON_CLOSE = clear: la cola se vacía antes de salir.</translation>
+    </message>
+    <message>
+        <source>The queue could not be cleared: what is left of it is kept.</source>
+        <translation>No se pudo vaciar la cola: lo que queda se conserva.</translation>
+    </message>
+    <message>
+        <source>Posts an earlier session left in the queue, not sent by this run: %1 (see --queue_list and --queue_restore).</source>
+        <translation>Posts que una sesión anterior dejó en la cola, no enviados en esta ejecución: %1 (véase --queue_list y --queue_restore).</translation>
+    </message>
+    <message>
+        <source>Queue %1 is left as it is: %2</source>
+        <translation>La cola %1 se deja como está: %2</translation>
+    </message>
+    <message>
+        <source>Queue %1, set aside: %2</source>
+        <translation>Cola %1, apartada: %2</translation>
+    </message>
+    <message>
+        <source>Queue %1: %2</source>
+        <translation>Cola %1: %2</translation>
+    </message>
+    <message>
+        <source>its ngPost is running</source>
+        <translation>su ngPost está en marcha</translation>
+    </message>
+    <message>
+        <source>its ngPost has ended</source>
+        <translation>su ngPost ha terminado</translation>
+    </message>
+    <message>
+        <source>no ngPost holds it</source>
+        <translation>ningún ngPost la tiene</translation>
+    </message>
+    <message>
+        <source>whether its ngPost still runs is unknown</source>
+        <translation>no se sabe si su ngPost sigue en marcha</translation>
     </message>
     <message>
         <location line="+1"/>

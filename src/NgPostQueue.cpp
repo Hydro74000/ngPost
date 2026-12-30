@@ -49,6 +49,7 @@
 #include <QUuid>
 
 #include <limits>
+#include <memory>
 #include <utility>
 
 using namespace queue;
@@ -303,10 +304,11 @@ bool NgPost::_startQueue()
         [this](const QueueEntry &entry) { return _finalizeIfNothingLeft(entry); });
     // With a window, a failed preparation stays in the queue, blocked, its tab
     // and its Auto line saying so, for "Resolve…" (lot F5, reviews 66b.3,
-    // 66d.7); a command line run ends it as failed, as it always did.
-    _queueScheduler->setPreparationFailurePolicy(useHMI()
-                                                     ? QueueScheduler::PreparationFailure::Block
-                                                     : QueueScheduler::PreparationFailure::Retire);
+    // 66d.7); a command line run ends it as failed, as it always did, but for
+    // --queue_restore, that finds it there the next time (lot C8d).
+    const bool kept = useHMI() || _queueCommand.kind == QueueCommand::Kind::Restore;
+    _queueScheduler->setPreparationFailurePolicy(kept ? QueueScheduler::PreparationFailure::Block
+                                                      : QueueScheduler::PreparationFailure::Retire);
     _connectQueueVpn();
     _connectQueueEvents();
     emit queueStarted();
@@ -461,7 +463,9 @@ void NgPost::_claimAtStart(Domain into, orphanclaims::Result *claimed)
     const QString lockSpace = _queueLockSpace;
     const QString queueId = _sessionQueueId;
     const bool ran = _historyService->runOnStore([&](PostHistoryStore &store) {
-        *claimed = orphanclaims::claim(store, lockSpace, queueId, into);
+        *claimed = _queueCommand.kind == QueueCommand::Kind::Restore
+            ? orphanclaims::claimEverything(store, lockSpace, queueId)
+            : orphanclaims::claim(store, lockSpace, queueId, into);
         QString err;
         if (!store.normalizeAcquiredPosts(true, &err) && claimed->error.isEmpty())
             claimed->error = err;
@@ -579,7 +583,7 @@ bool NgPost::deferRestoredLot(QString *why)
     int unreadable = 0;
     for (qint64 id : lot)
         if (const QueueEntry *entry = _postQueue->find(id);
-            entry && entry->blocked.code == QLatin1String("options_unreadable"))
+            entry && entry->blocked.code == QLatin1String(queue::kOptionsUnreadable))
             ++unreadable;
     if (unreadable > 0) {
         if (why)
@@ -740,6 +744,8 @@ void NgPost::_connectQueueEvents()
             &QueueScheduler::technicalPauseChanged,
             this,
             [this](bool paused, const QString &reason) {
+        if (_leftRun)
+            _limitLeftRunWait(paused);
         if (paused) {
             // An unproven stop is no database error: the queue waits for a restart.
             if (reason == QLatin1String("quiesce_failed")
@@ -1629,7 +1635,8 @@ void NgPost::_onQueueRuntimeEnded(qint64 postId, PostingJob *job)
 void NgPost::_retryMonitoredAdmission(const QFileInfo &fileInfo,
                                       const QString &monitorFolder,
                                       quint64 arrival,
-                                      const PathIdentity &arrived)
+                                      const PathIdentity &arrived,
+                                      bool delFiles)
 {
     const QString path = fileInfo.absoluteFilePath();
     const int attempt = ++_admissionRetries[arrival];
@@ -1645,7 +1652,14 @@ void NgPost::_retryMonitoredAdmission(const QFileInfo &fileInfo,
     const quint64 generation = _monitorGeneration;
     QTimer::singleShot(delayMs,
                        this,
-                       [this, fileInfo, monitorFolder, generation, arrival, arrived] {
+                       [this,
+                        fileInfo,
+                        monitorFolder,
+                        generation,
+                        arrival,
+                        arrived,
+                        delFiles,
+                        withdrawals = _delWithdrawals] {
         if (generation != _monitorGeneration || !QFileInfo::exists(fileInfo.absoluteFilePath())) {
             // Monitoring stopped, or the file left: only this arrival's
             // attempts end, not another's at the same path (review 74.3).
@@ -1654,7 +1668,12 @@ void NgPost::_retryMonitoredAdmission(const QFileInfo &fileInfo,
             return;
         }
         // Checked again against what arrived, not what is there now (74.2).
-        _post(fileInfo, monitorFolder, arrival, arrived);
+        // Deleted once posted only if asked then, and never taken back since.
+        _post(fileInfo,
+              monitorFolder,
+              arrival,
+              arrived,
+              delFiles && withdrawals == _delWithdrawals);
     });
 }
 
@@ -1722,7 +1741,37 @@ void NgPost::requestGracefulExit()
         QCoreApplication::quit();
         return;
     }
-    _requestExit(ERROR_CODE::NONE, false);
+    // Asked for by the configuration, but never of posts other sessions left:
+    // a restoration interrupted leaves them queued (lot C8e).
+    if (_queueKeepOnClose == QLatin1String("clear") && !_leftRun && queueHasEntries())
+        _clearQueueThenExit();
+    else
+        _requestExit(ERROR_CODE::NONE, false);
+}
+
+void NgPost::_clearQueueThenExit()
+{
+    // What "Clear the queue and quit" does, with nobody to ask: what a post
+    // sent stays resumable from the history.
+    _log(tr("QUEUE_KEEP_ON_CLOSE = clear: the queue is cleared before exiting."));
+    if (!useHMI() && _err == ERROR_CODE::NONE)
+        _err = ERROR_CODE::COMPLETED_WITH_ERRORS; // the posts asked for were not sent
+    auto watch = std::make_shared<QMetaObject::Connection>();
+    auto settled = std::make_shared<bool>(false);
+    const auto check = [this, watch, settled] {
+        // Clearing until the cancel says it is over, done or refused.
+        if (*settled || (_cancelingAll && !queueTechnicallyPaused()))
+            return;
+        *settled = true;
+        disconnect(*watch);
+        if (queueHasEntries())
+            _error(tr("The queue could not be cleared: what is left of it is kept."));
+        _requestExit(ERROR_CODE::NONE, false);
+    };
+    *watch = connect(this, &NgPost::postingStateChanged, this, check);
+    _postQueue->refuseRestores();
+    cancelAllPostingJobs();
+    check();
 }
 
 void NgPost::_checkQueueClosed()
@@ -1753,7 +1802,7 @@ void NgPost::_checkQueueClosed()
                 _err = ERROR_CODE::ERR_HISTORY;
             _error(tr("Exiting without the queue saved: the interrupted posts can be resumed "
                       "from the history."));
-        } else if (!useHMI() && queueHasEntries() && !_queueLeftBlocked) {
+        } else if (!useHMI() && queueHasEntries() && !_queueLeftBlocked && !_leftRun) {
             // A command line run that leaves posts behind did not complete.
             _queueLeftBlocked = true;
             if (_err == ERROR_CODE::NONE)

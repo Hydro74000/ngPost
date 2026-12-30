@@ -256,9 +256,14 @@ const QMap<NgPost::Opt, QString> NgPost::sOptionNames =
     {Opt::DRY_RUN,                 "dry_run"},
     {Opt::YES,                     "yes"},
     {Opt::JSON,                    "json"},
+    {Opt::QUEUE_LIST,              "queue_list"},
+    {Opt::QUEUE_DROP,              "queue_drop"},
+    {Opt::QUEUE_MOVE,              "queue_move"},
 };
 // clang-format on
 
+// Predates .clang-format, which would rewrap the whole list around any edit.
+// clang-format off
 const QList<QCommandLineOption> NgPost::sCmdOptions = {
     { sOptionNames[Opt::HELP],                tr("Help: display syntax")},
     {{"v", sOptionNames[Opt::VERSION]},       tr( "app version")},
@@ -289,6 +294,11 @@ const QList<QCommandLineOption> NgPost::sCmdOptions = {
     { QStringList{sOptionNames[Opt::DRY_RUN], "dry-run"}, tr("simulate a resume command without posting")},
     { QStringList{sOptionNames[Opt::YES]}, tr("assume yes for non-interactive destructive commands")},
     { QStringList{sOptionNames[Opt::JSON]}, tr("emit JSON output for script usage")},
+    // Queue commands (lot C8): shown in the help as each one comes to run.
+    { QStringList{sOptionNames[Opt::QUEUE_LIST], "queue-list"}, tr("list the posts queued in this database, with their owner and state (--json: a machine readable document)")},
+    { QStringList{sOptionNames[Opt::QUEUE_RESTORE], "queue-restore"}, tr("take up the queues ended ngPost sessions left, post what can be posted, then report and exit")},
+    { QStringList{sOptionNames[Opt::QUEUE_DROP], "queue-drop"}, tr("remove posts from the queues ended sessions left: post ids separated by commas, or all; needs --yes"), QStringLiteral("ids|all")},
+    { QStringList{sOptionNames[Opt::QUEUE_MOVE], "queue-move"}, tr("move a post of a queue an ended session left to a position of its list: --queue_move <id> <position>"), QStringLiteral("id")},
     { sOptionNames[Opt::POST_DB],            tr("structured SQLite history database path"), sOptionNames[Opt::POST_DB]},
 
 // automated posting (scanning and/or monitoring)
@@ -370,6 +380,7 @@ const QList<QCommandLineOption> NgPost::sCmdOptions = {
     { sOptionNames[Opt::VPN_CLEANUP_UNATTRIBUTED],
       tr("remove unowned ngPost VPN resources after rechecking them (requires --yes)")},
 };
+// clang-format on
 
 bool NgPost::_isVpnOverrideOption(QCommandLineOption const &option)
 {
@@ -550,8 +561,11 @@ void NgPost::_initVpnManager()
     _vpnManager    = new VpnManager(this);
     _vpnManager->setCliMode(!useHMI());
     // Best-effort sweep of any stale VPN state from a previous crashed run.
-    // No-op (and no prompt) if the VPN helper hasn't been installed yet.
-    _vpnManager->runStartupStaleCleanup();
+    // No-op (and no prompt) if the VPN helper hasn't been installed yet. The
+    // command line sweeps once its line is checked: a refused or read-only
+    // command (--help, a queue command) leaves it all as it was (lot C8a).
+    if (useHMI())
+        _vpnManager->runStartupStaleCleanup();
     // Phase 3 — auto-persist VPN preferences as they change so the user
     // doesn't have to click "Save Config" after every tweak.
     connect(_vpnManager, &VpnManager::configChanged,
@@ -1807,6 +1821,12 @@ void NgPost::onNewFileToProcess(const QFileInfo &fileInfo)
 
 void NgPost::onNewFileArrived(const QFileInfo &fileInfo, const PathIdentity &identity)
 {
+#ifdef __USE_HMI__
+    // The filters below as the Auto Posting tab shows them now, not as they
+    // were at the last file that passed them.
+    if (_hmi)
+        _hmi->autoWidget()->udatePostingParams();
+#endif
     if (fileInfo.isDir())
     {
         if (_monitorIgnoreDir)
@@ -1929,6 +1949,13 @@ void NgPost::reportNzbCheckSslUnavailable()
         _nzbCheck->reportUnusable(tr("SSL support is unavailable"));
 }
 
+void NgPost::reportNothingSentWithoutSsl()
+{
+    _endLeftRun();
+    if (_err == ERROR_CODE::NONE)
+        _err = ERROR_CODE::COMPLETED_WITH_ERRORS;
+}
+
 bool NgPost::doNzbPostCMD(PostingJob *job)
 {
     if (!_postCmdRunner)
@@ -2041,6 +2068,7 @@ void NgPost::maybeFinishApplication()
 #ifdef NGPOST_TESTING
         ++_exitRequestCount;
 #endif
+        _endLeftRun();
         QCoreApplication::exit(_pendingExitCode);
         return;
     }
@@ -2054,7 +2082,7 @@ void NgPost::maybeFinishApplication()
         // a command line run ends in error and leaves them in the queue.
         if (useHMI())
             return;
-        if (!_queueLeftBlocked) {
+        if (!_queueLeftBlocked && !_leftRun) {
             _queueLeftBlocked = true;
             if (_err == ERROR_CODE::NONE)
                 _err = ERROR_CODE::COMPLETED_WITH_ERRORS;
@@ -2069,6 +2097,15 @@ void NgPost::maybeFinishApplication()
         return;
     }
     _waitingForPostCmds = false;
+    if (_leftRun) {
+        // --queue_restore: a one-shot run, that says what became of each post
+        // and never powers off on one left behind.
+        _endLeftRun();
+        if (_err != ERROR_CODE::NONE || !_transferEndedSinceShutdownArmed) {
+            QCoreApplication::quit();
+            return;
+        }
+    }
 
     if (_doShutdownWhenDone && !_shutdownCmd.isEmpty()) {
         // UI changes only re-evaluate an already eligible shutdown. Arming
@@ -2234,7 +2271,8 @@ qint64 NgPost::recursiveSize(const QFileInfo &fi)
 void NgPost::_post(const QFileInfo &fileInfo,
                    const QString &monitorFolder,
                    quint64 arrival,
-                   const std::optional<PathIdentity> &arrived)
+                   const std::optional<PathIdentity> &arrived,
+                   std::optional<bool> delFiles)
 {
     if (!arrival)
         arrival = ++_arrivals; // a scan at startup: its attempts are its own too
@@ -2264,10 +2302,11 @@ void NgPost::_post(const QFileInfo &fileInfo,
 
     PostingJobOptions options = _baseJobOptions();
     _packMonitoredPost(options);
+    options.delFilesAfterPost = delFiles.value_or(_delAuto);
 
     qDebug() << "Start posting job for " << _nzbName << " with rar_name: " << options.rarName
              << " and archive password set: " << !options.rarPass.isEmpty()
-             << " (auto delete: " << _delAuto << ")";
+             << " (auto delete: " << options.delFilesAfterPost << ")";
 
     QFileInfoList postFiles{fileInfo};
     QFileInfo nfo = _autoSiblingNfo(fileInfo);
@@ -2305,7 +2344,11 @@ void NgPost::_post(const QFileInfo &fileInfo,
         if (!_lastPostingStartCanceled) {
             // The watcher will not report it again; its line goes on with it.
             retrying = true;
-            _retryMonitoredAdmission(fileInfo, monitorFolder, arrival, seen);
+            _retryMonitoredAdmission(fileInfo,
+                                     monitorFolder,
+                                     arrival,
+                                     seen,
+                                     options.delFilesAfterPost);
             return;
         }
         break;
@@ -3180,7 +3223,6 @@ bool NgPost::parseCommandLine(int argc, char *argv[])
         parser.addOptions(options);
     }
 
-
     // Process the actual command line arguments given by the user
     QStringList args = _commandLineArguments();
     if (!parser.parse(args))
@@ -3201,6 +3243,14 @@ bool NgPost::parseCommandLine(int argc, char *argv[])
 
     _prepareCliOutput(parser);
 
+    // Checked whole before anything else is done, --help included (lot C8a).
+    if (!_parseQueueCommand(parser, args, &_queueCommand))
+        return false;
+    // --queue_restore posts: with the whole configuration, further down.
+    if (_queueCommand.kind != QueueCommand::Kind::None
+        && _queueCommand.kind != QueueCommand::Kind::Restore)
+        return _runQueueCommand(parser);
+
     // Inspection commands must stay read-only. In particular, a renamed
     // AppImage invoked only for --help/--version must not adopt configuration
     // files as a side effect. Honor an explicit language for their output,
@@ -3214,6 +3264,8 @@ bool NgPost::parseCommandLine(int argc, char *argv[])
         return false;
     }
 
+    if (_vpnManager)
+        _vpnManager->runStartupStaleCleanup();
     if (!_loadCliConfig(parser))
         return false;
 
@@ -3235,6 +3287,8 @@ bool NgPost::parseCommandLine(int argc, char *argv[])
 
     _parseCliDisplayOptions(parser);
 
+    if (_queueCommand.kind == QueueCommand::Kind::Restore)
+        return _restoreLeftQueues();
     if (parser.isSet(sOptionNames[Opt::CHECK]))
         return _startCliNzbCheck(parser);
 
@@ -3290,9 +3344,11 @@ bool NgPost::parseCommandLine(int argc, char *argv[])
 
     // A daemon of the queue engine: what an earlier session left is restored,
     // as QUEUE_RESTORE says, before its first scan or watch; a classic command
-    // line run claims nothing (lot C6.6b).
+    // line run claims nothing (lot C6.6b), and says so (lot C8e).
     if (_queueEngine && (isMonitoring || !_autoDirs.isEmpty()))
         _restorePersistedQueue(false);
+    else if (_queueEngine && !_quiet)
+        _tellLeftPosts();
     for (const QString &folder : std::exchange(_monitorFoldersAfterRestore, {})) {
         if (_folderMonitor)
             _folderMonitor->addFolder(folder);
@@ -3303,7 +3359,6 @@ bool NgPost::parseCommandLine(int argc, char *argv[])
     bool startEventLoopFromHistory = false;
     if (_handleHistoryCommand(parser, &startEventLoopFromHistory))
         return startEventLoopFromHistory;
-
 
     QList<QFileInfo> filesToUpload;
     QStringList rawInputPaths;
@@ -3319,8 +3374,7 @@ void NgPost::_prepareCliOutput(const QCommandLineParser &parser)
     // already has things to say (a migrated config, for one) and stdout is
     // about to carry a record sheet someone will pipe.
     const bool jsonStdout = parser.isSet(sOptionNames[Opt::JSON])
-        && (parser.isSet(sOptionNames[Opt::HISTORY])
-            || parser.isSet(sOptionNames[Opt::RESUME_LIST])
+        && (parser.isSet(sOptionNames[Opt::HISTORY]) || parser.isSet(sOptionNames[Opt::RESUME_LIST])
             || parser.isSet(QStringLiteral("resume-list")));
     const bool regeneratedNzbStdout =
         (parser.isSet(sOptionNames[Opt::REGENERATE_NZB])
@@ -3332,7 +3386,10 @@ void NgPost::_prepareCliOutput(const QCommandLineParser &parser)
         && !parser.isSet(sOptionNames[Opt::OUTPUT]);
     const bool checkJsonStdout = parser.isSet(sOptionNames[Opt::CHECK])
                                  && parser.isSet(sOptionNames[Opt::CHECK_JSON]);
-    _stdoutIsData = jsonStdout || regeneratedNzbStdout || postInfoStdout || checkJsonStdout;
+    // --queue_list's table is data as well as its JSON.
+    const bool queueStdout = parser.isSet(sOptionNames[Opt::QUEUE_LIST]);
+    _stdoutIsData = queueStdout || jsonStdout || regeneratedNzbStdout || postInfoStdout
+        || checkJsonStdout;
     if (_stdoutIsData)
     {
         // Everything ngPost says normally goes to _cout, from 40-odd places.
@@ -4049,7 +4106,7 @@ bool NgPost::_parseCliServerList(const QCommandLineParser &parser)
         for (const QString &serverParam : parser.values(sOptionNames[Opt::SERVER]))
         {
             QRegularExpressionMatch match = regExp.match(serverParam);
-            if (match.hasMatch())
+            if (match.hasMatch() && match.captured(5).toUShort() > 0) // 0 above 65535 too
             {
                 bool    auth  = !match.captured(1).isEmpty();
                 QString user  = match.captured(2);
@@ -4071,11 +4128,11 @@ bool NgPost::_parseCliServerList(const QCommandLineParser &parser)
                                                                 nbCon,
                                                                 ssl);
                 _nntpServers << server;
-            }
-            else
-            {
-                _error(tr("Syntax error on server details for %1, the format should be: %2").arg(
-                           serverParam).arg("(<user>:<pass>@@@)?<host>:<port>:<nbCons>:(no)?ssl"),
+            } else {
+                // Its rank, not its text: that may hold a password.
+                _error(tr("Syntax error on server details for %1, the format should be: %2")
+                           .arg(QStringLiteral("#%1").arg(_nntpServers.size() + 1),
+                                "(<user>:<pass>@@@)?<host>:<port>:<nbCons>:(no)?ssl"),
                        ERROR_CODE::ERR_SERVER_REGEX);
                 return false;
             }
@@ -4377,7 +4434,14 @@ QString NgPost::_queueRestoreLine() const
 
 bool NgPost::isKnownSetting(QString const &key)
 {
-    static QSet<QString> const names(sOptionNames.cbegin(), sOptionNames.cend());
+    // The queue commands are the command line's only (lot C8): a line of the
+    // file under one of their names is the user's, kept as any other.
+    static QSet<QString> const names = [] {
+        QSet<QString> all(sOptionNames.cbegin(), sOptionNames.cend());
+        for (const Opt command : { Opt::QUEUE_LIST, Opt::QUEUE_DROP, Opt::QUEUE_MOVE })
+            all.remove(sOptionNames[command]);
+        return all;
+    }();
     return names.contains(key);
 }
 
@@ -4453,7 +4517,9 @@ static void splitConfigText(QString const &text,
             continue;
         }
         int const equal = line.indexOf(QLatin1Char('='));
-        if (equal <= 0)
+        // A proxy without its key is no setting to keep, nor to name in the
+        // log: read as the proxy, it is written back with it.
+        if (equal <= 0 || NgPost::isProxyWithoutKey(line))
             continue;
         QString const key = line.left(equal).trimmed().toLower();
         bool const owned = (area != Area::Settings && serverKeys.contains(key))
@@ -5601,6 +5667,17 @@ void NgPost::_scanConfigLanguage(QFile &file)
 }
 
 
+//! A proxy as saveConfig() wrote it up to 5.7: its value alone, without the
+//! "PROXY_SOCKS5 = " that names it, so the next start went without the proxy.
+//! The key of a "key = value" line holds no ':', which tells it from a value
+//! whose password has a '='.
+bool NgPost::isProxyWithoutKey(const QString &line)
+{
+    const qsizetype equal = line.indexOf('='), colon = line.indexOf(':');
+    return (equal < 0 || (colon >= 0 && colon < equal))
+        && QRegularExpression(sProxyStrRegExp).match(line).hasMatch();
+}
+
 void NgPost::_readConfigFile(const QFileInfo &fileInfo, ConfigParseState &state, QString &err)
 {
     QFile file(fileInfo.absoluteFilePath());
@@ -5644,6 +5721,9 @@ void NgPost::_readConfigFile(const QFileInfo &fileInfo, ConfigParseState &state,
                 state.inVpnProfile = true;
                 state.currentVpn = VpnProfile();
                 state.currentVpn.configBaseDir = _loadedConfigDir;
+            } else if (_proxyUrl.isEmpty() && !state.serverParams && !state.inVpnProfile
+                       && isProxyWithoutKey(line)) {
+                _parseConfigKey(sOptionNames[Opt::PROXY_SOCKS5], line, state, err);
             } else {
                 const int equalIdx = line.indexOf('=');
                 if (equalIdx > 0) {
@@ -6479,7 +6559,7 @@ void NgPost::_writeConfigGeneral(QTextStream &stream)
            << "lang = " << _lang.toUpper() << "\n"
            << "\n"
            << tr("## use Proxy (only Socks5 type!)") << "\n"
-           << (_proxyUrl.isEmpty()  ? "#PROXY_SOCKS5 = user:pass@192.168.1.1:5555" : _proxyUrl)  << "\n"
+           << (_proxyUrl.isEmpty() ? QStringLiteral("#PROXY_SOCKS5 = user:pass@192.168.1.1:5555") : "PROXY_SOCKS5 = " + _proxyUrl) << "\n"
            << "\n"
            << tr("## destination folder for all your nzb") << "\n"
            << tr("## if you don't put anything, the nzb will be generated in the folder of ngPost on Windows and in /tmp on Linux") << "\n"
@@ -7063,13 +7143,14 @@ void NgPost::saveConfig(bool silent)
         _log(tr("the config '%1' file has been updated").arg(conf));
 }
 
-void NgPost::setDelFilesAfterPosted(bool delFiles)
+void NgPost::keepFilesOfCurrentPosts()
 {
+    ++_delWithdrawals; // nor a file still waiting for another attempt to queue it
     // Thread safe, only main thread is using this (NgPost or HMI)
     if (_activeJob)
-        _activeJob->setDelFilesAfterPosted(delFiles);
+        _activeJob->setDelFilesAfterPosted(false);
     for (PostingJob *job : _pendingJobs)
-        job->setDelFilesAfterPosted(delFiles);
+        job->setDelFilesAfterPosted(false);
 }
 
 void NgPost::addMonitoringFolder(const QString &dirPath)

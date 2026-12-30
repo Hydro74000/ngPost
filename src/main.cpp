@@ -569,7 +569,8 @@ int main(int argc, char* argv[])
             // with --check_json, its promised machine-readable report.
             app->reportNzbCheckSslUnavailable();
             exitCode = app->nzbCheckExitCode();
-        }
+        } else
+            app->reportNothingSentWithoutSsl();
 #ifdef __DEBUG__
         if (!app->stdoutIsData()) {
             std::cout << app->appName() << " closed properly!\n";

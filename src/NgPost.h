@@ -11,6 +11,8 @@
 #include "history/NzbSecret.h"
 #include "PostingJobOptionsCodec.h"
 #include "history/PostHistoryStore.h"
+#include "queue/ForeignQueues.h"
+#include "queue/QueueEdits.h"
 #include "queue/QueueTypes.h"
 #include "par2/Par2Settings.h"
 #include "tools/ExternalToolResolver.h"
@@ -258,7 +260,10 @@ public:
         RESUME_PURGE,
         DRY_RUN,
         YES,
-        JSON
+        JSON,
+        QUEUE_LIST, //!< CLI-only, lot C8 (QUEUE_RESTORE is both a key and a command)
+        QUEUE_DROP,
+        QUEUE_MOVE
     };
 
     //! The password of the archives the GUI's Auto Posting builds (AUTO_PASS).
@@ -478,6 +483,8 @@ private:
     bool _queueExitRequested = false; //!< a fatal exit already closed the queue
     bool _stopRequested = false;      //!< requestGracefulExit() ran
     void _checkQueueClosed();
+    //! A stop asked for under QUEUE_KEEP_ON_CLOSE = clear (lot C8e).
+    void _clearQueueThenExit();
     void _connectQueueExecutor(); //!< runtimes and post actions, for _ensureQueueEngine()
     void _connectQueueEvents();   //!< scheduler and queue, for _ensureQueueEngine()
     //! Some queue entry still has a runtime (transfer, preparation, finalization).
@@ -511,6 +518,7 @@ private:
     FoldersMonitorForNewFiles *_folderMonitor;
     QThread *_monitorThread;
     bool _delAuto;
+    quint64 _delWithdrawals = 0; //!< times "delete once posted" was taken back
 
     bool _monitor_nzb_folders;
     QStringList _monitorExtensions;
@@ -671,7 +679,8 @@ private:
     void _retryMonitoredAdmission(const QFileInfo &fileInfo,
                                   const QString &monitorFolder,
                                   quint64 arrival,
-                                  const PathIdentity &arrived);
+                                  const PathIdentity &arrived,
+                                  bool delFiles);
     //! Something will still happen without the user: not only blocked or held.
     bool _queueCanProgress() const;
     //! The arguments parseCommandLine() reads: the process's own.
@@ -887,6 +896,8 @@ public:
     void checkForNewVersion() override;
     bool checkSupportSSL();
     void reportNzbCheckSslUnavailable();
+    //! A command line run ended before its first post: never a success.
+    void reportNothingSentWithoutSsl();
 #ifdef __USE_HMI__
     int startHMI() override;
 #endif
@@ -921,12 +932,18 @@ public:
     void restorePersistedQueueForTest(bool gui) { _restorePersistedQueue(gui); }
     bool queueRestorePausedForTest() const { return _queueRestorePaused; }
     void postMonitoredForTest(const QFileInfo &file) { _post(file, QString()); }
+    void setAutoDeleteForTest(bool delFiles) { _delAuto = delFiles; }
     //! As the watcher reports @p file, @p identity being what it saw then.
     void reportArrivalForTest(const QFileInfo &file, const PathIdentity &identity)
     {
         onNewFileArrived(file, identity);
     }
     void setAdmissionRetryBaseMsForTest(int ms) { _admissionRetryBaseMs = ms; }
+    void setLeftRunWaitMsForTest(int ms) { _leftRunWaitMs = ms; }
+    QList<qint64> interruptedLeftPostsForTest() const
+    {
+        return _leftRun ? _leftRun->interrupted : QList<qint64>();
+    }
     int pendingAdmissionRetriesForTest() const { return int(_admissionRetries.size()); }
     bool cancelingAllForTest() const { return _cancelingAll; }
     bool hasPendingReleasesForTest() const { return !_pendingReleases.isEmpty(); }
@@ -1068,7 +1085,9 @@ public:
 
     UpdateChecker *updateChecker() const { return _updateChecker; }
 
-    void setDelFilesAfterPosted(bool delFiles);
+    //! No post under way or waiting deletes its files any more.
+    void keepFilesOfCurrentPosts();
+    static bool isProxyWithoutKey(const QString &line);
     void addMonitoringFolder(const QString &dirPath);
 
     void changeLanguage(const QString &lang);
@@ -1374,11 +1393,13 @@ private:
 
     //! @p arrival: its line in the Auto Posting tab, 0 when it has none.
     //! Posts a monitored file; @p arrived is what its path named when it was
-    //! reported (now when not given).
+    //! reported (now when not given). Another attempt gives @p delFiles, what
+    //! was asked when it arrived.
     void _post(const QFileInfo &fileInfo,
                const QString &monitorFolder = "",
                quint64 arrival = 0,
-               const std::optional<PathIdentity> &arrived = std::nullopt);
+               const std::optional<PathIdentity> &arrived = std::nullopt,
+               std::optional<bool> delFiles = std::nullopt);
     //! The packing of a monitored post: the Auto Posting tab's in the GUI, the
     //! command line's otherwise.
     void _packMonitoredPost(PostingJobOptions &options);
@@ -1565,6 +1586,92 @@ private:
     //! after the restoration of what an earlier session left.
     bool _historyCommandQueuesPosts(const QCommandLineParser &parser) const;
     bool _handleHistoryCommand(QCommandLineParser &parser, bool *startEventLoop = nullptr);
+    //! A queue command of the command line (plan_queue.md §7, lot C8).
+    struct QueueCommand
+    {
+        enum class Kind {
+            None,
+            List,
+            Restore,
+            Drop,
+            Move
+        };
+        Kind kind = Kind::None;
+        QString name;      //!< "--queue_drop", for what is said
+        bool all = false;  //!< --queue_drop all
+        QList<qint64> ids; //!< --queue_drop's, or --queue_move's one
+        int position = 0;  //!< --queue_move's, from 1
+        //! As read: "--queue_drop 3,1", "--queue_move 12 3".
+        QString describe() const;
+    };
+    //! Reads and checks a queue command before anything else is done: no
+    //! configuration read, no database opened (lot C8a). @p args are the
+    //! arguments as given, for the order of --queue_move's values. False,
+    //! said, when it is wrong; none on the command line is Kind::None.
+    bool _parseQueueCommand(const QCommandLineParser &parser,
+                            const QStringList &args,
+                            QueueCommand *command);
+    //! Whether @p name, as QCommandLineParser found it, is one of @p allowed.
+    static bool _isOneOf(const QString &name, const QList<Opt> &allowed);
+    //! Why @p command cannot run with the options given: one it does not
+    //! take, or itself twice. Empty when none.
+    static QString _queueOptionsRefusal(const QCommandLineParser &parser,
+                                        const QueueCommand &command,
+                                        Opt commandOpt);
+    //! Its values read into @p command: --queue_move's post and position,
+    //! --queue_drop's posts and --yes, no other argument. Why not, or empty.
+    static QString _readQueueValues(const QCommandLineParser &parser,
+                                    const QStringList &args,
+                                    QueueCommand *command);
+    //! --queue_move's post, then its position right after it in @p args
+    //! (plan_queue.md §7): why not, or empty.
+    static QString _readQueueMove(const QCommandLineParser &parser,
+                                  const QStringList &args,
+                                  QueueCommand *command);
+    //! Runs the command _parseQueueCommand() read; what parseCommandLine()
+    //! returns (lots C8b to C8d).
+    bool _runQueueCommand(const QCommandLineParser &parser);
+    //! --queue_list: every queue of the history, as a table or as one JSON
+    //! document. Reads the configuration for POST_DB and LANG alone, and
+    //! writes nothing, whatever runs meanwhile (lot C8b).
+    void _listQueues(const QCommandLineParser &parser);
+    static QString _ownerText(queue::ForeignQueue::Owner owner);
+    //! POST_DB, and the language to say things in, as the configuration file
+    //! or the command line give them. False, said, when -c names no such file.
+    bool _readQueueConfig(const QCommandLineParser &parser);
+    //! --queue_drop and --queue_move, on the queues other ngPost left (lot
+    //! C8c): nothing posted, nothing changed when anything asked cannot be.
+    void _editQueues(const QCommandLineParser &parser);
+    //! Why @p report changed nothing, as it is said; empty when it did.
+    QString _queueEditRefusal(const queue::QueueEditReport &report) const;
+    void _tellQueueEdit(const queue::QueueEditReport &report) const;
+    static QString _leftText(queue::QueueEditReport::Reason reason);
+    //! --queue_restore (lot C8d): every queue other ngPost left, what they set
+    //! aside too, taken over at once, then sent as this run's. True when there
+    //! is something to run. What appears in the history later is not its own.
+    bool _restoreLeftQueues();
+    //! What blocked them before is looked at again; false when the history fails.
+    bool _retryLeftBlocks();
+    //! What became of each post it took, said once, and the exit code with it.
+    void _endLeftRun();
+    //! What --queue_restore took, as it took it, and what it left to others.
+    struct LeftRun
+    {
+        QList<qint64> posts;
+        QList<queue::QueueEditReport::Left> left;
+        bool ended = false;
+        QList<qint64> interrupted; //!< told as such when it ended
+        int waits = 0;             //!< the queue's waits on its history, begun and over
+    };
+    std::optional<LeftRun> _leftRun;
+    //! A one-shot run never waits for good on a history that refuses what was
+    //! sent: past this, it ends as a stop signal would.
+    int _leftRunWaitMs = 60 * 1000;
+    void _limitLeftRunWait(bool waiting);
+    //! A classic command line run says what it leaves alone (lot C8e).
+    void _tellLeftPosts();
+    void _historyFailedLeftRun(); //!< the exit code of a history that failed it
+    QueueCommand _queueCommand; //!< of the command line, if any (lot C8)
     void _printHistory(bool jsonOutput = false);
     void _printHistoryShow(qint64 postId, bool includePassword);
     bool _newerHistoryAllows(qint64 postId, const QString &outPath, QString *error);

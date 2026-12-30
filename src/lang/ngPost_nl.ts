@@ -969,11 +969,6 @@ Het Auto Posting-tabblad houdt zijn eigen opties. Anders dan het vakje per post 
         <translation>Tekst label</translation>
     </message>
     <message>
-        <location line="+40"/>
-        <source>go command line (close the GUI and continue in the shell)</source>
-        <translation>go command line (close the GUI and continue in the shell)</translation>
-    </message>
-    <message>
         <location filename="../hmi/MainWindow.cpp" line="-1310"/>
         <source>on</source>
         <translation>aan</translation>
@@ -3282,6 +3277,166 @@ Gebruik --par2_pct of stel PAR2_PCT of PAR2_ARGS in het configuratiebestand in.<
         <location line="+1"/>
         <source>emit JSON output for script usage</source>
         <translation>JSON-uitvoer produceren voor gebruik in scripts</translation>
+    </message>
+    <message>
+        <source>list the posts queued in this database, with their owner and state (--json: a machine readable document)</source>
+        <translation>de posts in de wachtrij van deze database tonen, met hun eigenaar en status (--json: een machineleesbaar document)</translation>
+    </message>
+    <message>
+        <source>take up the queues ended ngPost sessions left, post what can be posted, then report and exit</source>
+        <translation>de wachtrijen van beëindigde ngPost-sessies overnemen, posten wat gepost kan worden, dan rapporteren en afsluiten</translation>
+    </message>
+    <message>
+        <source>remove posts from the queues ended sessions left: post ids separated by commas, or all; needs --yes</source>
+        <translation>posts verwijderen uit de wachtrijen van beëindigde sessies: post-id's gescheiden door komma's, of all; vereist --yes</translation>
+    </message>
+    <message>
+        <source>move a post of a queue an ended session left to a position of its list: --queue_move &lt;id&gt; &lt;position&gt;</source>
+        <translation>een post uit de wachtrij van een beëindigde sessie naar een positie in zijn lijst verplaatsen: --queue_move &lt;id&gt; &lt;position&gt;</translation>
+    </message>
+    <message>
+        <source>Only one queue command at a time: %1.</source>
+        <translation>Slechts één wachtrijopdracht tegelijk: %1.</translation>
+    </message>
+    <message>
+        <source>%1 does not take %2.</source>
+        <translation>%1 accepteert %2 niet.</translation>
+    </message>
+    <message>
+        <source>%1 is given more than once.</source>
+        <translation>%1 is meer dan eens opgegeven.</translation>
+    </message>
+    <message>
+        <source>%1 takes a post id, then a position from 1: %1 12 3.</source>
+        <translation>%1 verwacht een post-id en daarna een positie vanaf 1: %1 12 3.</translation>
+    </message>
+    <message>
+        <source>%1 takes no other argument: %2.</source>
+        <translation>%1 accepteert geen ander argument: %2.</translation>
+    </message>
+    <message>
+        <source>%1 takes post ids separated by commas, or all: %2.</source>
+        <translation>%1 verwacht post-id's gescheiden door komma's, of all: %2.</translation>
+    </message>
+    <message>
+        <source>%1 removes posts from their queue: add --yes to confirm.</source>
+        <translation>%1 verwijdert posts uit hun wachtrij: voeg --yes toe om te bevestigen.</translation>
+    </message>
+    <message>
+        <source>%1 needs the queue engine (NGPOST_QUEUE_ENGINE=1).</source>
+        <translation>%1 vereist de wachtrij-engine (NGPOST_QUEUE_ENGINE=1).</translation>
+    </message>
+    <message>
+        <source>The configuration %1 cannot be read: %2</source>
+        <translation>De configuratie %1 kan niet worden gelezen: %2</translation>
+    </message>
+    <message>
+        <source>No post is queued.</source>
+        <translation>Er staat geen post in de wachtrij.</translation>
+    </message>
+    <message>
+        <source>Taken over from the queue: %1</source>
+        <translation>Overgenomen uit de wachtrij: %1</translation>
+    </message>
+    <message>
+        <source>Post %1 stays in the queue, blocked: %2</source>
+        <translation>Post %1 blijft geblokkeerd in de wachtrij: %2</translation>
+    </message>
+    <message>
+        <source>Sent: %1</source>
+        <translation>Verzonden: %1</translation>
+    </message>
+    <message>
+        <source>Not sent whole: %1</source>
+        <translation>Niet volledig verzonden: %1</translation>
+    </message>
+    <message>
+        <source>Held, still in the queue: %1</source>
+        <translation>Opgeschort, nog in de wachtrij: %1</translation>
+    </message>
+    <message>
+        <source>Interrupted, still in the queue: %1</source>
+        <translation>Onderbroken, nog in de wachtrij: %1</translation>
+    </message>
+    <message>
+        <source>a newer ngPost left it</source>
+        <translation>een nieuwere ngPost heeft deze achtergelaten</translation>
+    </message>
+    <message>
+        <source>%1: post %2 is in no queue.</source>
+        <translation>%1: post %2 staat in geen enkele wachtrij.</translation>
+    </message>
+    <message>
+        <source>%1: the list of post %2 ends at position %3.</source>
+        <translation>%1: de lijst van post %2 eindigt op positie %3.</translation>
+    </message>
+    <message>
+        <source>%1: post %2 is left as it is: %3.</source>
+        <translation>%1: post %2 blijft zoals hij is: %3.</translation>
+    </message>
+    <message>
+        <source>Post %1 is already at position %2.</source>
+        <translation>Post %1 staat al op positie %2.</translation>
+    </message>
+    <message>
+        <source>Post %1 goes to position %2.</source>
+        <translation>Post %1 gaat naar positie %2.</translation>
+    </message>
+    <message>
+        <source>Removed from the queue: %1</source>
+        <translation>Uit de wachtrij verwijderd: %1</translation>
+    </message>
+    <message>
+        <source>Can be resumed from the history: %1</source>
+        <translation>Kunnen worden hervat vanuit de geschiedenis: %1</translation>
+    </message>
+    <message>
+        <source>Posted, their NZB may be missing: %1</source>
+        <translation>Gepost, hun NZB ontbreekt mogelijk: %1</translation>
+    </message>
+    <message>
+        <source>Files left to put back or clean at the next start of ngPost: %1</source>
+        <translation>Bestanden die bij de volgende start van ngPost worden teruggezet of opgeruimd: %1</translation>
+    </message>
+    <message>
+        <source>QUEUE_KEEP_ON_CLOSE = clear: the queue is cleared before exiting.</source>
+        <translation>QUEUE_KEEP_ON_CLOSE = clear: de wachtrij wordt geleegd voor het afsluiten.</translation>
+    </message>
+    <message>
+        <source>The queue could not be cleared: what is left of it is kept.</source>
+        <translation>De wachtrij kon niet worden geleegd: wat overblijft, blijft bewaard.</translation>
+    </message>
+    <message>
+        <source>Posts an earlier session left in the queue, not sent by this run: %1 (see --queue_list and --queue_restore).</source>
+        <translation>Posts die een eerdere sessie in de wachtrij achterliet, niet verzonden door deze uitvoering: %1 (zie --queue_list en --queue_restore).</translation>
+    </message>
+    <message>
+        <source>Queue %1 is left as it is: %2</source>
+        <translation>Wachtrij %1 blijft zoals ze is: %2</translation>
+    </message>
+    <message>
+        <source>Queue %1, set aside: %2</source>
+        <translation>Wachtrij %1, apart gezet: %2</translation>
+    </message>
+    <message>
+        <source>Queue %1: %2</source>
+        <translation>Wachtrij %1: %2</translation>
+    </message>
+    <message>
+        <source>its ngPost is running</source>
+        <translation>de ngPost ervan draait</translation>
+    </message>
+    <message>
+        <source>its ngPost has ended</source>
+        <translation>de ngPost ervan is beëindigd</translation>
+    </message>
+    <message>
+        <source>no ngPost holds it</source>
+        <translation>geen enkele ngPost houdt haar vast</translation>
+    </message>
+    <message>
+        <source>whether its ngPost still runs is unknown</source>
+        <translation>onbekend of de ngPost ervan nog draait</translation>
     </message>
     <message>
         <location line="+1"/>

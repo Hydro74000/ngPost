@@ -34,7 +34,7 @@
 # -----------------------------
 # Linux measured 2026-09-14 (Qt 6.11.1, NGPOST_BIN set), refreshed 2026-09-17
 # from CI run 2f55212 — the three suites that had grown well past their floor
-# (tst_MainWindow 72 -> 140, tst_PostFlow 16 -> 22, tst_Par2Settings 10 -> 17).
+# (tst_MainWindow 72 -> 140, tst_PostFlow 19 -> 22, tst_Par2Settings 10 -> 17).
 # Darwin and Windows come from that same run: macos-15 and windows-latest, Qt
 # 6.8.2, where the Windows job runs elevated enough for the ACL fixtures.
 #
@@ -48,16 +48,16 @@
 # engine skip instead: tst_Par2Settings reports 15 rather than 17 on Linux. Fetch
 # the tools before reading a local failure as a lost test.
 
-tst_CliParser                 68  Linux
+tst_CliParser                114  Linux
 tst_FoldersMonitor            10  Linux
 tst_GoldenNzb                  4  Linux
-tst_MainWindow               295  Linux
+tst_MainWindow               303  Linux
 tst_MockNntp                   8  Linux
 tst_NntpFile                  29  Linux
 tst_OpenVpnConfigPolicy       74  Linux
 tst_Par2Settings              18  Linux
 tst_PathHelper                45  Linux
-tst_PostFlow                  40  Linux
+tst_PostFlow                  45  Linux
 tst_PostHistory               65  Linux
 tst_PostInfoTemplate          39  Linux
 tst_PostQueue                 37  Linux
@@ -65,14 +65,14 @@ tst_QueueEta                  15  Linux
 tst_PostingJobOptionsCodec    28  Linux
 tst_QueuePanel                137  Linux
 tst_QueueScheduler            74  Linux
-tst_QueueStoreSqlite         140  Linux
+tst_QueueStoreSqlite         153  Linux
 tst_PostingJobExecutor       116  Linux
 tst_PreparationWorkspace      14  Linux
 tst_SourceMoves               24  Linux
 tst_PathKey                   11  Linux
 tst_AtomicPublish             11  Linux
 tst_ExternalToolProcess       18  Linux
-tst_NgPostQueue               95  Linux
+tst_NgPostQueue               104  Linux
 tst_RandomToken                3  Linux
 tst_SecretMasker              25  Linux
 tst_UpdateChecker             46  Linux
@@ -96,16 +96,16 @@ tst_Yenc                      30  Linux
 # Since 2026-12-20 macOS proves the stop of a tool by its session: the tool
 # supervision tests run there as on Linux (tst_ExternalToolProcess skips the
 # three hooks of the Linux supervisor and adds two of its own).
-tst_CliParser                 63  Darwin
+tst_CliParser                109  Darwin
 tst_FoldersMonitor            10  Darwin
 tst_GoldenNzb                  4  Darwin
-tst_MainWindow               294  Darwin
+tst_MainWindow               302  Darwin
 tst_MockNntp                   8  Darwin
 tst_NntpFile                  29  Darwin
 tst_OpenVpnConfigPolicy       74  Darwin
 tst_Par2Settings              18  Darwin
 tst_PathHelper                45  Darwin
-tst_PostFlow                  40  Darwin
+tst_PostFlow                  45  Darwin
 tst_PostHistory               65  Darwin
 tst_PostInfoTemplate          39  Darwin
 tst_PostQueue                 37  Darwin
@@ -113,14 +113,14 @@ tst_QueueEta                  15  Darwin
 tst_PostingJobOptionsCodec    28  Darwin
 tst_QueuePanel                137  Darwin
 tst_QueueScheduler            74  Darwin
-tst_QueueStoreSqlite         140  Darwin
+tst_QueueStoreSqlite         153  Darwin
 tst_PostingJobExecutor       116  Darwin
 tst_PreparationWorkspace      14  Darwin
 tst_SourceMoves               24  Darwin
 tst_PathKey                   11  Darwin
 tst_AtomicPublish             11  Darwin
 tst_ExternalToolProcess       17  Darwin
-tst_NgPostQueue               95  Darwin
+tst_NgPostQueue               104  Darwin
 tst_RandomToken                3  Darwin
 tst_SecretMasker              25  Darwin
 tst_UpdateChecker             46  Darwin
@@ -142,16 +142,16 @@ tst_Yenc                      30  Darwin
 # and the one built on a symbolic link; tst_SourceMoves, tst_PathKey and
 # tst_QueueStoreSqlite, their symbolic link cases; tst_AtomicPublish, its hard
 # link fallback (MoveFileExW never replaces) and its symbolic link case.
-tst_CliParser                 65  Windows
+tst_CliParser                111  Windows
 tst_FoldersMonitor            10  Windows
 tst_GoldenNzb                  4  Windows
-tst_MainWindow               282  Windows
+tst_MainWindow               290  Windows
 tst_MockNntp                   8  Windows
 tst_NntpFile                  29  Windows
 tst_OpenVpnConfigPolicy       74  Windows
 tst_Par2Settings              19  Windows
 tst_PathHelper                38  Windows
-tst_PostFlow                  31  Windows
+tst_PostFlow                  35  Windows
 tst_PostHistory               65  Windows
 tst_PostInfoTemplate          36  Windows
 tst_PostQueue                 37  Windows
@@ -159,14 +159,14 @@ tst_QueueEta                  15  Windows
 tst_PostingJobOptionsCodec    28  Windows
 tst_QueuePanel                137  Windows
 tst_QueueScheduler            74  Windows
-tst_QueueStoreSqlite         135  Windows
+tst_QueueStoreSqlite         147  Windows
 tst_PostingJobExecutor       112  Windows
 tst_PreparationWorkspace      14  Windows
 tst_SourceMoves               23  Windows
 tst_PathKey                    7  Windows
 tst_AtomicPublish              8  Windows
 tst_ExternalToolProcess       17  Windows
-tst_NgPostQueue               87  Windows
+tst_NgPostQueue               96  Windows
 tst_RandomToken                3  Windows
 tst_SecretMasker              25  Windows
 tst_UpdateChecker             46  Windows

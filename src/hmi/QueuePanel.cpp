@@ -120,6 +120,8 @@ QString refusalText(const QString &code)
         { QStringLiteral("already_held"), QT_TRANSLATE_NOOP("QueuePanel", "Already held") },
         { QStringLiteral("not_held"), QT_TRANSLATE_NOOP("QueuePanel", "Not held") },
     };
+    if (code == QLatin1String(queue::kOptionsUnreadable))
+        return QueueTableModel::blockText({ code, {} });
     const char *text = texts.value(code, nullptr);
     return text ? QCoreApplication::translate("QueuePanel", text)
                 : QCoreApplication::translate("QueuePanel", "Not possible now (%1)").arg(code);

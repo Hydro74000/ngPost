@@ -319,6 +319,20 @@ private slots:
         QVERIFY(reloaded.load());
         QVERIFY(reloaded.find(a));
         QCOMPARE(reloaded.find(a)->blocked.code, QStringLiteral("options_unreadable"));
+        // Its options in memory are not its own: neither changed, copied nor
+        // tried, and never written over what the history holds.
+        for (const auto action : { Action::Edit, Action::Duplicate, Action::Revalidate })
+            QCOMPARE(reloaded.capabilityOf(action, a).reason, QStringLiteral("options_unreadable"));
+        // Whatever its life cycle (review 223.4).
+        QueueEntry ending = *reloaded.find(a);
+        ending.lifecycle = Lifecycle::Finalizing;
+        for (const auto action : { Action::Duplicate, Action::RetryFinalization })
+            QVERIFY(!capability(action, ending).allowed);
+        ending.lifecycle = Lifecycle::Recovering;
+        QVERIFY(!capability(Action::Revalidate, ending).allowed);
+        QVERIFY(!reloaded.setHeld({ a }, true, reloaded.view()).ok());
+        QCOMPARE(f.scalar(QStringLiteral("SELECT options_json FROM post_queue")).toString(),
+                 QStringLiteral("{\"version\":999}"));
         QCOMPARE(reloaded.order(), QList<qint64>{ a });
     }
 
@@ -3135,6 +3149,212 @@ private slots:
         QVERIFY(again->at(0).deferred);
     }
 
+    //! --queue_list reads a history no session holds open: every list of it,
+    //! through a read-only connection, nothing changed in its file (lot C8b).
+    void everyQueueIsReadWithoutWritingTheHistory()
+    {
+        Fixture f;
+        const QString db = f.dir.filePath(QStringLiteral("history.sqlite"));
+        const qint64 a = f.add(QStringLiteral("a"));
+        const qint64 b = f.add(QStringLiteral("b"));
+        const qint64 c = f.add(QStringLiteral("c"));
+        QVERIFY(f.queue->setHeld({ b }, true, f.queue->view()).ok());
+        QVERIFY(f.queue->deferEntries({ c }).ok());
+        f.scalar(QStringLiteral("UPDATE post_queue SET blocked_reason='resources', "
+                                "blocked_params_json='{\"required\":12}' WHERE post_id=?"),
+                 { a });
+        const auto contents = [&db] {
+            QFile file(db);
+            return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
+        };
+        const QByteArray before = contents();
+        const QStringList connections = QSqlDatabase::connectionNames();
+        QString error;
+        const auto lists = PostHistoryStore::readAllQueues(db, &error);
+        QVERIFY2(lists, qPrintable(error));
+        QCOMPARE(contents(), before);
+        QCOMPARE(QSqlDatabase::connectionNames(), connections); // its own is gone
+        QCOMPARE(QFileInfo(lists->database).canonicalFilePath(), QFileInfo(db).canonicalFilePath());
+        QCOMPARE(lists->lists.size(), 2);
+        QCOMPARE(lists->lists.at(0).queueId, QStringLiteral("queue-A"));
+        QVERIFY(!lists->lists.at(0).deferred && lists->lists.at(1).deferred);
+        QCOMPARE(lists->lists.at(0).owner,
+                 ForeignQueue::Owner::Unknown); // "owner-A" is no owner id
+        QCOMPARE(lists->lists.at(0).rows.size(), 2);
+        QCOMPARE(lists->lists.at(0).rows.at(0).postId, a);
+        QCOMPARE(lists->lists.at(0).rows.at(0).block.code, QStringLiteral("resources"));
+        QCOMPARE(
+            lists->lists.at(0).rows.at(0).block.params.value(QStringLiteral("required")).toInt(),
+            12);
+        QVERIFY(!lists->lists.at(0).rows.at(1).blocked && lists->lists.at(0).rows.at(1).held);
+        QCOMPARE(lists->lists.at(0).rows.at(1).rank, 2);
+        QCOMPARE(lists->lists.at(1).rows.at(0).postId, c);
+        QCOMPARE(lists->lists.at(1).rows.at(0).rank, 1);
+
+        // Closed by its last session, WAL mode kept and no "-wal" left: read
+        // without leaving one, from a folder that takes no new file either.
+        f.queue.reset();
+        f.adapter.reset();
+        f.store.reset();
+        const auto files = [&f] {
+            return QDir(f.dir.path()).entryList(QDir::Files | QDir::Hidden, QDir::Name);
+        };
+        const QStringList closed = files();
+        QVERIFY(!closed.contains(QStringLiteral("history.sqlite-wal")));
+        const auto alone = PostHistoryStore::readAllQueues(db, &error);
+        QVERIFY2(alone, qPrintable(error));
+        QCOMPARE(alone->lists.size(), 2);
+        QCOMPARE(alone->lists.at(0).rows.size(), 2);
+        QCOMPARE(files(), closed);
+    }
+
+    //! A history without WAL mode, a crash's journal beside it: what that
+    //! journal takes back is never shown.
+    void aListedHistoryNeverShowsWhatItsJournalTakesBack()
+    {
+        QTemporaryDir dir;
+        const QString db = dir.filePath(QStringLiteral("rollback.sqlite"));
+        {
+            PostHistoryStore store(db, true);
+            HistoryQueueStore adapter(&store);
+            PostQueue queue(&adapter, QStringLiteral("queue-A"));
+            QVERIFY(queue.submit(makeOptions(QStringLiteral("a")), Origin::Cli, 0).ok());
+        }
+        const QString crashed = dir.filePath(QStringLiteral("crashed.sqlite"));
+        const QString journal = QStringLiteral("-journal");
+        {
+            QSqlDatabase raw = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"),
+                                                         QStringLiteral("raw-crash"));
+            raw.setDatabaseName(db);
+            QVERIFY(raw.open());
+            QSqlQuery q(raw);
+            QVERIFY(q.exec(QStringLiteral("PRAGMA journal_mode=DELETE")) && q.next());
+            QCOMPARE(q.value(0).toString(), QStringLiteral("delete"));
+            q.finish();
+            // Pages spilled to the file before the commit, as a crash leaves
+            // them: the queue's one, the rest of the file as it was.
+            for (const char *sql : { "CREATE TABLE spill(x)",
+                                     "PRAGMA cache_size=1",
+                                     "PRAGMA cache_spill=1",
+                                     "BEGIN",
+                                     "UPDATE post_queue SET held=1",
+                                     "INSERT INTO spill WITH RECURSIVE n(i) AS (SELECT 1 UNION "
+                                     "ALL SELECT i+1 FROM n WHERE i<200) SELECT "
+                                     "randomblob(3000) FROM n" })
+                QVERIFY2(q.exec(QLatin1String(sql)), sql);
+            QVERIFY(QFile::copy(db, crashed));
+            QVERIFY(QFile::copy(db + journal, crashed + journal));
+            QVERIFY(q.exec(QStringLiteral("ROLLBACK")));
+        }
+        QSqlDatabase::removeDatabase(QStringLiteral("raw-crash"));
+        QString error;
+        const auto read = PostHistoryStore::readAllQueues(crashed, &error);
+        // Read only, SQLite cannot roll it back: refused, said, left as it is.
+        QVERIFY(!read && !error.isEmpty());
+        QVERIFY(QFileInfo::exists(crashed + journal));
+        // Without a crash, that mode is read as any other.
+        const auto whole = PostHistoryStore::readAllQueues(db, &error);
+        QVERIFY2(whole && whole->lists.size() == 1, qPrintable(error));
+        QVERIFY(!whole->lists.first().rows.first().held);
+    }
+
+    //! The history as SQLite names it, whatever its name holds, and an access
+    //! refused is not a history that is not there.
+    void aListedHistoryIsTheOneSqliteOpens()
+    {
+#ifdef Q_OS_WIN
+        QSKIP("POSIX links and permissions");
+#else
+        QTemporaryDir dir;
+        const QString real = dir.filePath(QStringLiteral("real/in"));
+        QVERIFY(QDir().mkpath(real));
+        const QString odd = dir.filePath(QStringLiteral("real/a ?&#%20é.sqlite"));
+        {
+            PostHistoryStore store(odd, true);
+            HistoryQueueStore adapter(&store);
+            PostQueue queue(&adapter, QStringLiteral("queue-A"));
+            QVERIFY(queue.submit(makeOptions(QStringLiteral("a")), Origin::Cli, 0).ok());
+        }
+        QString error;
+        auto read = PostHistoryStore::readAllQueues(odd, &error);
+        QVERIFY2(read && read->lists.size() == 1, qPrintable(error));
+        // "link/..": the folder of what the link leads to, not of the link.
+        QVERIFY(QFile::link(real, dir.filePath(QStringLiteral("link"))));
+        read = PostHistoryStore::readAllQueues(dir.filePath(
+                                                   QStringLiteral("link/../a ?&#%20é.sqlite")),
+                                               &error);
+        QVERIFY2(read && read->lists.size() == 1, qPrintable(error));
+        // Two names: refused, as a session refuses it.
+        QCOMPARE(::link(QFile::encodeName(odd).constData(),
+                        QFile::encodeName(odd + QStringLiteral(".too")).constData()),
+                 0);
+        QVERIFY(!PostHistoryStore::readAllQueues(odd, &error));
+        QVERIFY(QFile::remove(odd + QStringLiteral(".too")));
+        if (::geteuid() == 0)
+            return; // reads through any permission
+        const QString folder = dir.filePath(QStringLiteral("real"));
+        QVERIFY(QFile::setPermissions(folder, QFile::WriteOwner));
+        error.clear();
+        const bool readShut = PostHistoryStore::readAllQueues(odd, &error).has_value();
+        QVERIFY(
+            QFile::setPermissions(folder, QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner));
+        QVERIFY(!readShut && !error.isEmpty());
+#endif
+    }
+
+    void aHistoryWithoutAQueueIsListedEmptyOrRefused_data()
+    {
+        QTest::addColumn<QString>("version"); // of the history; "-": no file, "": not one
+        QTest::addColumn<QString>("compat");
+        QTest::addColumn<bool>("read");
+        QTest::newRow("no history") << "-" << "" << true;
+        QTest::newRow("older than the queue") << "5" << "" << true;
+        QTest::newRow("a version that is none") << "six" << "" << false;
+        QTest::newRow("a newer one's alone") << "99" << "" << false;
+        QTest::newRow("a newer one's, shared, its queue gone") << "99" << "6" << false;
+        QTest::newRow("no database") << "" << "" << false;
+    }
+
+    void aHistoryWithoutAQueueIsListedEmptyOrRefused()
+    {
+        QFETCH(QString, version);
+        QFETCH(QString, compat);
+        QFETCH(bool, read);
+        QTemporaryDir dir;
+        const QString db = dir.filePath(QStringLiteral("other.sqlite"));
+        if (version.isEmpty()) {
+            QFile file(db);
+            QVERIFY(file.open(QIODevice::WriteOnly) && file.write(QByteArray(4096, 'x')) > 0);
+        } else if (version != QLatin1String("-")) {
+            {
+                QSqlDatabase raw = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"),
+                                                             QStringLiteral("raw-list"));
+                raw.setDatabaseName(db);
+                QVERIFY(raw.open());
+                QSqlQuery q(raw);
+                QVERIFY(q.exec(
+                    QStringLiteral("CREATE TABLE schema_meta(key TEXT PRIMARY KEY, value TEXT)")));
+                QVERIFY(q.exec(
+                    QStringLiteral("INSERT INTO schema_meta VALUES('version','%1')").arg(version)));
+                if (!compat.isEmpty())
+                    QVERIFY(q.exec(QStringLiteral("INSERT INTO schema_meta VALUES('compat','%1')")
+                                       .arg(compat)));
+            }
+            QSqlDatabase::removeDatabase(QStringLiteral("raw-list"));
+        }
+        const QStringList before = QDir(dir.path()).entryList(QDir::Files);
+        QString error;
+        const auto lists = PostHistoryStore::readAllQueues(db, &error);
+        QCOMPARE(lists.has_value(), read);
+        QVERIFY(!read || lists->lists.isEmpty());
+        QVERIFY(!read || lists->database.isEmpty() == (version == QLatin1String("-")));
+        QCOMPARE(error.isEmpty(), read);
+        // Refused for what it is, not for what it lacks.
+        QCOMPARE(error.contains(QStringLiteral("written by a newer ngPost")),
+                 version == QLatin1String("99") && compat.isEmpty());
+        QCOMPARE(QDir(dir.path()).entryList(QDir::Files), before); // no file made
+    }
+
     //! A view's look at another owner's lock never takes it, so that a claim
     //! at another instance's start finds it as it is (review 134.1).
     void anOwnerLockIsPeekedWithoutTakingIt()
@@ -3610,6 +3830,394 @@ private slots:
         PostQueue session(&adapter, QStringLiteral("queue-S"));
         QVERIFY(session.load());
         QCOMPARE(session.order(Domain::Session), (QList<qint64>{ o1, o2, n1 }));
+    }
+
+    //! The command line's edits of the queues left behind (lot C8c): a post
+    //! moved in its own list, posts dropped, the rest and its order kept; or,
+    //! when anything asked cannot be done, nothing changed, owners included.
+    void aLeftQueueIsChangedWholeOrNotAtAll()
+    {
+        Fixture f;
+        const QString db = f.dir.filePath(QStringLiteral("history.sqlite"));
+        const auto left = [&](const QString &queueId, const QStringList &names) {
+            PostQueue queue(f.adapter.get(), queueId);
+            QList<qint64> ids;
+            for (const QString &name : names)
+                ids << queue.submit(makeOptions(name), Origin::Cli).postIds.value(0);
+            return ids;
+        };
+        const QList<qint64> a = left(QStringLiteral("queue-1"), { "a", "b", "c", "d", "e" });
+        const QList<qint64> r = left(QStringLiteral("queue-2"), { "running" });
+        const QList<qint64> u = left(QStringLiteral("queue-3"), { "u1", "u2" });
+        f.scalar(QStringLiteral("INSERT INTO post_queue_orders VALUES('queue-1', 'deferred', 4)"));
+        f.scalar(QStringLiteral(
+                     "UPDATE post_queue SET restore_state='deferred', position=position-3 "
+                     "WHERE post_id IN (?, ?)"),
+                 { a.at(3), a.at(4) });
+        const QString file = f.store->databaseFile();
+        const QString gone = deadOwner(file);
+        const QString gone2 = deadOwner(file);
+        OwnerLock running(file);
+        QVERIFY(running.acquire());
+        const auto give = [&f](const QList<qint64> &posts, const QVariant &owner) {
+            for (const qint64 id : posts)
+                f.scalar(QStringLiteral("UPDATE posts SET owner_id=? WHERE id=?"), { owner, id });
+        };
+        give(a, gone);
+        give({ a.at(1) }, gone2); // two owners gone, one post nobody's
+        give({ a.at(2) }, QVariant());
+        give(r, running.ownerId());
+        give({ u.at(0) }, gone);
+        give({ u.at(1) }, QStringLiteral("")); // no owner's id
+        const auto state = [&f] {
+            return f
+                .scalar(QStringLiteral(
+                    "SELECT group_concat(x, ' ') FROM (SELECT q.queue_id || ':' || "
+                    "q.restore_state || ':' || q.position || ':' || q.post_id || ':' || "
+                    "COALESCE(p.owner_id, '-') AS x FROM post_queue q JOIN posts p ON "
+                    "p.id=q.post_id ORDER BY q.post_id)"))
+                .toString();
+        };
+        const auto order = [&f](const char *list) {
+            return f
+                .scalar(QStringLiteral("SELECT group_concat(post_id) FROM (SELECT post_id FROM "
+                                       "post_queue WHERE queue_id='queue-1' AND "
+                                       "restore_state=? ORDER BY position)"),
+                        { QLatin1String(list) })
+                .toString();
+        };
+        const auto ids = [](const QList<qint64> &posts) {
+            QStringList text;
+            for (const qint64 id : posts)
+                text << QString::number(id);
+            return text.join(QLatin1Char(','));
+        };
+        using Refusal = QueueEditReport::Refusal;
+        using Reason = QueueEditReport::Reason;
+        const QString before = state();
+        QVERIFY(!before.isEmpty());
+
+        // Refused, the first posts asked being fine.
+        QueueEditReport said = orphanclaims::edit(file, { false, false, { a.at(0), 999 }, 0 });
+        QCOMPARE(said.refusal, Refusal::UnknownPost);
+        QCOMPARE(said.post, qint64(999));
+        said = orphanclaims::edit(file, { false, false, { a.at(0), r.at(0) }, 0 });
+        QCOMPARE(said.refusal, Refusal::QueueLeft);
+        QCOMPARE(said.post, r.at(0));
+        QCOMPARE(said.left.value(0).reason, Reason::Alive);
+        said = orphanclaims::edit(file, { true, false, { u.at(0) }, 1 }); // there already
+        QCOMPARE(said.refusal, Refusal::QueueLeft);
+        QCOMPARE(said.left.value(0).reason, Reason::Unknown);
+        said = orphanclaims::edit(file, { true, false, { a.at(4) }, 3 }); // two set aside
+        QCOMPARE(said.refusal, Refusal::NoSuchPlace);
+        QCOMPARE(said.listSize, 2);
+        said = orphanclaims::edit(file, { true, false, { a.at(1) }, 2 }); // there already
+        QCOMPARE(said.refusal, Refusal::None);
+        QCOMPARE(said.from, 2);
+        // An owner's id and a line end: no owner's id, whatever lock it names.
+        give({ u.at(1) }, gone2 + QLatin1Char('\n'));
+        said = orphanclaims::edit(file, { false, false, { u.at(0) }, 0 });
+        QCOMPARE(said.refusal, Refusal::QueueLeft);
+        QCOMPARE(said.left.value(0).reason, Reason::Unknown);
+        give({ u.at(1) }, QStringLiteral(""));
+        QCOMPARE(state(), before);
+
+        // Moved within its list, the other one left alone; its queue left
+        // behind again, whole, by one owner.
+        said = orphanclaims::edit(file, { true, false, { a.at(2) }, 1 });
+        QCOMPARE(said.refusal, Refusal::None);
+        QCOMPARE(said.from, 3);
+        QCOMPARE(order("session"), ids({ a.at(2), a.at(0), a.at(1) }));
+        QCOMPARE(order("deferred"), ids({ a.at(3), a.at(4) }));
+        said = orphanclaims::edit(file, { true, false, { a.at(3) }, 2 });
+        QCOMPARE(order("deferred"), ids({ a.at(4), a.at(3) }));
+        QCOMPARE(f.scalar(QStringLiteral("SELECT order_revision FROM post_queue_orders WHERE "
+                                         "queue_id='queue-1' AND restore_state='deferred'"))
+                     .toInt(),
+                 5);
+        QCOMPARE(f.scalar(QStringLiteral("SELECT COUNT(DISTINCT owner_id) FROM posts WHERE id IN "
+                                         "(SELECT post_id FROM post_queue WHERE "
+                                         "queue_id='queue-1')"))
+                     .toInt(),
+                 1);
+
+        // Dropped by id: the lists close up, one left empty goes.
+        said = orphanclaims::edit(file, { false, false, { a.at(4), a.at(0), a.at(3) }, 0 });
+        QCOMPARE(said.refusal, Refusal::None);
+        QCOMPARE(said.removed.size(), 3);
+        QVERIFY(said.left.isEmpty() && said.resumable.isEmpty() && said.recovering.isEmpty());
+        QCOMPARE(order("session"), ids({ a.at(2), a.at(1) }));
+        QCOMPARE(f.scalar(QStringLiteral("SELECT MAX(position) FROM post_queue WHERE "
+                                         "queue_id='queue-1'"))
+                     .toInt(),
+                 1);
+        QCOMPARE(f.scalar(QStringLiteral("SELECT COUNT(*) FROM post_queue_orders WHERE "
+                                         "queue_id='queue-1'"))
+                     .toInt(),
+                 1);
+        QCOMPARE(f.scalar(QStringLiteral("SELECT status || COALESCE(owner_id, '') FROM posts "
+                                         "WHERE id=?"),
+                          { a.at(0) })
+                     .toString(),
+                 QStringLiteral("cancelled"));
+
+        // All of them: the queues left behind, never one held or untold.
+        said = orphanclaims::edit(file, { false, true, {}, 0 });
+        QCOMPARE(said.refusal, Refusal::None);
+        QCOMPARE(said.removed, (QList<qint64>{ a.at(2), a.at(1) }));
+        QCOMPARE(said.left.size(), 2);
+        QCOMPARE(said.left.at(0).queueId, QStringLiteral("queue-2"));
+        QCOMPARE(said.left.at(0).reason, Reason::Alive);
+        QCOMPARE(said.left.at(1).reason, Reason::Unknown);
+        QCOMPARE(f.scalar(QStringLiteral("SELECT COUNT(*) FROM post_queue")).toInt(), 3);
+    }
+
+    //! What a post dropped from a queue left behind had sent stays: its
+    //! articles, its result, its archives; what is to recover is left to the
+    //! next start, which takes it (lot C8c).
+    void aDroppedPostKeepsWhatItDid()
+    {
+        Fixture f;
+        const qint64 sending = f.add(QStringLiteral("sending"));
+        const qint64 again = f.add(QStringLiteral("again"));
+        const qint64 bare = f.add(QStringLiteral("bare"));
+        const qint64 sent = f.add(QStringLiteral("sent"), true);
+        const qint64 whole = f.add(QStringLiteral("whole"));
+        const qint64 tool = f.add(QStringLiteral("tool"), true);
+        const qint64 away = f.add(QStringLiteral("away"), true);
+        const QString file = f.store->databaseFile();
+        f.scalar(QStringLiteral("UPDATE posts SET owner_id=?"), { deadOwner(file) });
+        const auto set = [&f](qint64 post, const char *posts, const char *runs) {
+            f.scalar(QStringLiteral("UPDATE posts SET %1 WHERE id=?").arg(QLatin1String(posts)),
+                     { post });
+            f.scalar(
+                QStringLiteral("UPDATE post_runs SET %1 WHERE post_id=?").arg(QLatin1String(runs)),
+                { post });
+        };
+        for (const qint64 post : { sending, again, sent }) {
+            f.scalar(QStringLiteral("INSERT INTO post_files(post_id, ordinal, original_path, "
+                                    "size_bytes, total_articles, status) VALUES(?, 1, '/f', 100, "
+                                    "2, 'posting')"),
+                     { post });
+            f.scalar(QStringLiteral("INSERT INTO post_articles(file_id, part, status, msg_id) "
+                                    "SELECT id, 1, 'posted', 'one@x' FROM post_files WHERE "
+                                    "post_id=?"),
+                     { post });
+        }
+        f.scalar(QStringLiteral("INSERT INTO post_articles(file_id, part, status, msg_id) SELECT "
+                                "id, 2, 'posting', 'two@x' FROM post_files WHERE post_id=?"),
+                 { sending });
+        set(sending, "status='posting'", "state='posting'");
+        set(again, "status='partial'", "state='queued'");
+        set(bare, "status='posting'", "state='posting'");
+        set(sent,
+            "status='success'",
+            "state='settling', result='success', result_recorded=1, end_cause='normal', "
+            "finalization_state='nzb_pending'");
+        set(whole,
+            "status='success'",
+            "state='terminal', result='success', result_recorded=1, end_cause='normal', "
+            "finalization_state='complete'");
+        const auto prepared = [&f](qint64 post, const char *state, const char *toolState) {
+            f.scalar(QStringLiteral(
+                         "INSERT INTO post_artifact_sets(artifact_set_id, post_id, created_by_run, "
+                         "generation, recipe_revision, state, tool_state, retention_known, root, "
+                         "created_at) SELECT 'set-' || post_id, post_id, run_id, 1, 0, ?, ?, 1, "
+                         "'/r' || post_id, 'now' FROM post_queue WHERE post_id=?"),
+                     { QLatin1String(state), QLatin1String(toolState), post });
+        };
+        prepared(sent, "verified", "stopped_verified");
+        prepared(tool, "preparing", "running");
+        prepared(away, "preparing", "idle");
+        f.scalar(QStringLiteral("INSERT INTO post_source_moves(post_id, run_id, artifact_set_id, "
+                                "sequence, source_path, staged_path, native_identity_json, state) "
+                                "SELECT post_id, created_by_run, artifact_set_id, 0, '/s', "
+                                "'/r/a/s', '{}', 'moved' FROM post_artifact_sets WHERE post_id=?"),
+                 { away });
+        const auto places = [&f](qint64 post) {
+            return f
+                .scalar(QStringLiteral("SELECT COUNT(*) FROM post_path_refs WHERE post_id=? "
+                                       "AND role='nzb' AND released_at IS NULL"),
+                        { post })
+                .toInt();
+        };
+        QCOMPARE(places(tool), 1);
+
+        const QueueEditReport said = orphanclaims::edit(file, { false, true, {}, 0 });
+        QVERIFY2(said.refusal == QueueEditReport::Refusal::None, qPrintable(said.error));
+        QCOMPARE(said.removed.size(), 7);
+        QCOMPARE(said.resumable, (QList<qint64>{ sending, again }));
+        QCOMPARE(said.withoutNzb, QList<qint64>{ sent });
+        QCOMPARE(said.recovering, (QList<qint64>{ sent, tool, away }));
+
+        const auto facts = [&f](qint64 post) {
+            return f
+                .scalar(QStringLiteral(
+                            "SELECT p.status || ' ' || r.state || ' ' || r.result || ' ' || "
+                            "r.end_cause || ' ' || r.finalization_state FROM posts p JOIN "
+                            "post_runs r ON r.post_id=p.id WHERE p.id=?"),
+                        { post })
+                .toString();
+        };
+        QCOMPARE(facts(sending), QStringLiteral("resumable terminal interrupted abandon none"));
+        QCOMPARE(facts(again), QStringLiteral("partial terminal cancelled abandon none"));
+        QCOMPARE(facts(bare), QStringLiteral("cancelled terminal interrupted abandon none"));
+        QCOMPARE(facts(sent), QStringLiteral("success terminal success normal abandoned"));
+        QCOMPARE(facts(whole), QStringLiteral("success terminal success normal complete"));
+        QCOMPARE(f.scalar(QStringLiteral("SELECT group_concat(a.status || a.msg_id) FROM "
+                                         "post_articles a JOIN post_files f ON f.id=a.file_id "
+                                         "WHERE f.post_id=?"),
+                          { sending })
+                     .toString(),
+                 QStringLiteral("postedone@x,unknowntwo@x"));
+        QCOMPARE(places(sending), 0);
+        for (const qint64 post : { sent, tool, away })
+            QCOMPARE(places(post), 1);
+
+        // The next start takes those, and only those.
+        PostHistoryStore next(file, true);
+        QString error;
+        QVERIFY2(next.initialize(&error), qPrintable(error));
+        OwnerLock self(next.databaseFile());
+        QVERIFY(self.acquire());
+        next.setOwnerId(self.ownerId());
+        const orphanclaims::Result claimed = orphanclaims::claim(next,
+                                                                 next.databaseFile(),
+                                                                 QStringLiteral("queue-S"),
+                                                                 Domain::Session);
+        QVERIFY2(claimed.error.isEmpty(), qPrintable(claimed.error));
+        QCOMPARE(claimed.queues, 0);
+        QCOMPARE(next.postsToRecover(&error).value_or(QList<qint64>()),
+                 (QList<qint64>{ sent, tool, away }));
+    }
+
+    //! A queue a newer ngPost left is not changed; nor is a history gone
+    //! since it was read, or older than the queue, made or migrated (C8c).
+    void aLeftQueueEditNeverMakesNorMigratesAHistory()
+    {
+        Fixture f;
+        const qint64 newer = f.add(QStringLiteral("newer"));
+        const qint64 beside = f.add(QStringLiteral("beside"));
+        const QString file = f.store->databaseFile();
+        f.scalar(QStringLiteral("UPDATE posts SET owner_id=?"), { deadOwner(file) });
+        f.scalar(QStringLiteral("UPDATE posts SET min_schema=7 WHERE id=?"), { newer });
+        f.scalar(QStringLiteral("UPDATE schema_meta SET value='7' WHERE key='version'"));
+        f.scalar(QStringLiteral("INSERT OR REPLACE INTO schema_meta VALUES('compat', '6')"));
+        QueueEditReport said = orphanclaims::edit(file, { false, false, { beside }, 0 });
+        QCOMPARE(said.refusal, QueueEditReport::Refusal::QueueLeft);
+        QCOMPARE(said.left.value(0).reason, QueueEditReport::Reason::Newer);
+        said = orphanclaims::edit(file, { false, true, {}, 0 });
+        QCOMPARE(said.refusal, QueueEditReport::Refusal::None);
+        QVERIFY(said.removed.isEmpty());
+        QCOMPARE(said.left.size(), 1);
+
+        const QString absent = f.dir.filePath(QStringLiteral("absent.sqlite"));
+        said = orphanclaims::edit(absent, { false, true, {}, 0 });
+        QCOMPARE(said.refusal, QueueEditReport::Refusal::History);
+        QVERIFY(!said.error.isEmpty());
+        QVERIFY(!QFileInfo::exists(absent));
+        // Emptied, as one another program would have just made.
+        QFile hollow(absent);
+        QVERIFY(hollow.open(QIODevice::WriteOnly));
+        hollow.close();
+        said = orphanclaims::edit(absent, { false, true, {}, 0 });
+        QCOMPARE(said.refusal, QueueEditReport::Refusal::History);
+        PostHistoryStore probe(absent);
+        probe.openExistingOnly();
+        QVERIFY(!probe.initialize());
+
+#ifndef Q_OS_WIN
+        // A link put where the history read was: another file, never changed,
+        // not even in how it is written or who may read it.
+        const QString link = f.dir.filePath(QStringLiteral("link.sqlite"));
+        const auto open = QFile::ReadOwner | QFile::WriteOwner | QFile::ReadGroup;
+        QVERIFY(QFile::link(file, link) && QFile::setPermissions(file, open));
+        said = orphanclaims::edit(link, { false, true, {}, 0 });
+        QCOMPARE(said.refusal, QueueEditReport::Refusal::History);
+        QVERIFY2(said.error.contains(QStringLiteral("lock_space_mismatch")),
+                 qPrintable(said.error));
+        QVERIFY(QFile::permissions(file).testFlag(QFile::ReadGroup));
+#endif
+
+        // Of this schema, but not whole yet: the next ngPost completes it.
+        Fixture early;
+        QVERIFY(early.add(QStringLiteral("early")) > 0);
+        const QString old = early.store->databaseFile();
+        early.scalar(QStringLiteral("DROP INDEX idx_posts_min_schema"));
+        early.store->closeConnection();
+        said = orphanclaims::edit(old, { true, false, { 1 }, 1 });
+        QCOMPARE(said.refusal, QueueEditReport::Refusal::History);
+        QCOMPARE(early
+                     .scalar(QStringLiteral("SELECT COUNT(*) FROM sqlite_master WHERE "
+                                            "name='idx_posts_min_schema'"))
+                     .toInt(),
+                 0);
+    }
+
+    //! Asked for everything, what gone owners set aside comes too, each list
+    //! by its first post, in one go; a list held stays where it is (lot C8d).
+    void everythingLeftComesInOldestFirst()
+    {
+        Fixture f;
+        const auto left = [&](const QString &queueId, const char *name) {
+            PostQueue queue(f.adapter.get(), queueId);
+            queue.load();
+            return queue.submit(makeOptions(QLatin1String(name)), Origin::Cli).postIds.value(0);
+        };
+        const qint64 n1 = left(QStringLiteral("queue-N"), "n1");
+        const qint64 aside = left(QStringLiteral("queue-N"), "aside");
+        const qint64 aside2 = left(QStringLiteral("queue-N"), "aside2");
+        const qint64 o1 = left(QStringLiteral("queue-O"), "o1");
+        const qint64 held = left(QStringLiteral("queue-R"), "held");
+        const QString file = f.store->databaseFile();
+        OwnerLock running(file);
+        QVERIFY(running.acquire());
+        f.scalar(QStringLiteral("UPDATE posts SET owner_id=?"), { deadOwner(file) });
+        f.scalar(QStringLiteral("UPDATE posts SET owner_id=? WHERE id=?"),
+                 { running.ownerId(), held });
+        f.scalar(QStringLiteral("UPDATE posts SET owner_id=? WHERE id=?"), { deadOwner(file), o1 });
+        f.scalar(QStringLiteral("INSERT INTO post_queue_orders VALUES('queue-N', 'deferred', 0)"));
+        f.scalar(QStringLiteral(
+                     "UPDATE post_queue SET restore_state='deferred', position=position-1 "
+                     "WHERE post_id IN (?, ?)"),
+                 { aside, aside2 });
+        const auto queuedAt = [&f](qint64 post, const char *when) {
+            f.scalar(QStringLiteral("UPDATE post_queue SET enqueued_at=? WHERE post_id=?"),
+                     { QLatin1String(when), post });
+        };
+        queuedAt(aside, "2026-01-01T00:00:00");
+        queuedAt(o1, "2026-01-02T00:00:00");
+        queuedAt(n1, "2026-01-03T00:00:00");
+        queuedAt(aside2, "2026-01-04T00:00:00");
+        f.scalar(QStringLiteral("INSERT INTO post_queue_intents(intent_id, queue_id, "
+                                "target_post_id, target_recipe_revision, active_run_id, state, "
+                                "created_at) SELECT 'i', 'queue-O', post_id, recipe_revision, "
+                                "run_id, 'pending', '2026' FROM post_queue WHERE post_id=?"),
+                 { o1 });
+
+        PostHistoryStore next(file, true);
+        QString error;
+        QVERIFY2(next.initialize(&error), qPrintable(error));
+        OwnerLock self(next.databaseFile());
+        QVERIFY(self.acquire());
+        next.setOwnerId(self.ownerId());
+        const orphanclaims::Result claimed = orphanclaims::claimEverything(next,
+                                                                           next.databaseFile(),
+                                                                           QStringLiteral("own"));
+        QVERIFY2(claimed.error.isEmpty(), qPrintable(claimed.error));
+        QCOMPARE(claimed.posts, (QList<qint64>{ aside, aside2, o1, n1 }));
+        QCOMPARE(claimed.queues, 2);
+        QCOMPARE(claimed.abandonedIntents, 1); // never replayed
+        QCOMPARE(claimed.left.size(), 1);
+        QCOMPARE(claimed.left.first().queueId, QStringLiteral("queue-R"));
+        QCOMPARE(claimed.left.first().reason, QueueEditReport::Reason::Alive);
+        HistoryQueueStore adapter(&next);
+        PostQueue session(&adapter, QStringLiteral("own"));
+        QVERIFY(session.load());
+        QCOMPARE(session.order(Domain::Session), claimed.posts);
+        QCOMPARE(session.order(Domain::Deferred), QList<qint64>());
+        QCOMPARE(f.scalar(QStringLiteral("SELECT COUNT(*) FROM post_queue_orders")).toInt(), 2);
+        QVERIFY(next.postStatuses({ n1, 999 }, &error).value().size() == 1);
     }
 
     //! The queue engine's start normalizes only posts out of any queue that
@@ -5174,6 +5782,14 @@ private slots:
         QCOMPARE(OwnerLock::probe(db, gone, &guard), OwnerLock::Vitality::Dead);
         QVERIFY(guard && guard->isLocked()); // held until the claim is committed
         QCOMPARE(OwnerLock::probe(db, QStringLiteral("not-an-id")), OwnerLock::Vitality::Unknown);
+        // Another machine's: neither gone nor known to run, and left as it is.
+        const QString elsewhere = QStringLiteral("0123abcd-0000-4000-8000-000000000001");
+        QFile lock(OwnerLock::lockPath(db, elsewhere));
+        QVERIFY(lock.open(QIODevice::WriteOnly)
+                && lock.write("1\nngPost\nanother-host-name\nnot-this-machine\n") > 0);
+        lock.close();
+        QCOMPARE(OwnerLock::probe(db, elsewhere), OwnerLock::Vitality::Unknown);
+        QVERIFY(lock.exists());
     }
 
     // --- forward compatibility (AGENTS.md, history schema evolution) ---

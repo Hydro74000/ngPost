@@ -34,6 +34,9 @@ struct QueueEntry;
 struct QueueTransaction;
 struct SwitchGuard;
 struct QueueSnapshot;
+struct QueueEdit;
+struct QueueEditReport;
+struct LeftQueuesTaken;
 struct RunOutcome;
 struct AttemptResult;
 struct FinalizationStep;
@@ -458,6 +461,7 @@ public:
     //! Before any bump, read docs/history-schema-evolution.md: from v6 on, an
     //! older ngPost keeps working on a newer history that follows it.
     static constexpr int kSchemaVersion = 6;
+    static constexpr int kQueueSchemaVersion = 6; //!< the first one with a queue
 
     // --- forward compatibility, implemented in PostHistoryStoreCompat.cpp ---
     //! SQL condition on the posts row @p alias: a newer ngPost marked it as
@@ -595,6 +599,43 @@ public:
     //! when it cannot be read; never writes.
     std::optional<QList<queue::ForeignQueue>> foreignQueues(const QString &localQueueId,
                                                             QString *error = nullptr);
+    //! Every list of the history at @p configured, whoever holds it, read
+    //! through a read-only connection of its own (lot C8b): nothing created,
+    //! migrated, normalized or claimed. No list when there is no history yet,
+    //! or one older than the queue (v5); nothing and an error when it cannot
+    //! be read, or when only a newer ngPost may.
+    static std::optional<queue::QueueListing> readAllQueues(const QString &configured,
+                                                            QString *error = nullptr);
+
+    // --- queues left behind, changed (lot C8c), PostHistoryStoreQueueEdits.cpp ---
+    //! From now on, initialize() only opens a history already there and of this
+    //! schema or a later one: nothing created, nothing migrated. Its path is
+    //! one readAllQueues() gave, refused if it leads elsewhere since.
+    void openExistingOnly() { _existingOnly = true; }
+    //! The owners of the queues holding @p posts (empty: of every queue).
+    std::optional<QStringList> queueOwners(const QList<qint64> &posts, QString *error = nullptr);
+    //! Does @p edit whole, or changes nothing: a queue is touched only when
+    //! all its posts are nobody's or of owners @p gone, whose locks the caller
+    //! holds; @p alive are those still running. Each queue touched becomes
+    //! this session's, its id, its lists and their order kept. False with
+    //! @p report's refusal, or with @p error alone.
+    bool editLeftQueues(const queue::QueueEdit &edit,
+                        const QStringList &gone,
+                        const QStringList &alive,
+                        queue::QueueEditReport *report,
+                        QString *error = nullptr);
+    //! Takes over, for this session, every queue that may be (as above), what
+    //! was set aside too, at the end of its list @p toQueueId: each list in its
+    //! own order, the one whose first post was enqueued first before the
+    //! others (plan_queue.md §5.1). All of them, or none.
+    bool takeLeftQueues(const QStringList &gone,
+                        const QStringList &alive,
+                        const QString &toQueueId,
+                        queue::LeftQueuesTaken *taken,
+                        QString *error = nullptr);
+    //! posts.status of each of @p posts the history holds.
+    std::optional<QHash<qint64, QString>> postStatuses(const QList<qint64> &posts,
+                                                       QString *error = nullptr);
 
     // --- recoverable preparation (plan_queue.md §5.5, lot C5), PostHistoryStorePreparation.cpp ---
     //! Where a set of archives is prepared: recorded before anything is created
@@ -958,7 +999,52 @@ private:
     QSqlDatabase _database(QString *error);
     static QString _now();
     static void _setQueryError(QString *error, const QSqlQuery &q);
+    //! readAllQueues() of the resolved @p file; @p unshared: as a file nobody
+    //! writes, which leaves no "-wal" or "-shm" behind.
+    static std::optional<queue::QueueListing> _readListing(const QString &file,
+                                                           bool unshared,
+                                                           QString *error);
+    //! The file initialize() opens for @p configured, under the same checks,
+    //! but never created, nor its folder.
+    static std::optional<QString> _existingDatabaseFile(const QString &configured, QString *error);
     bool _migrateToV6(QSqlDatabase &db, QString *error);
+
+    // Queues left behind (PostHistoryStoreQueueEdits.cpp).
+    bool _existingOnly = false;
+    struct LeftEntry;
+    struct LeftQueue;
+    static bool _readLeftQueues(QSqlDatabase &db,
+                                const QStringList &gone,
+                                const QStringList &alive,
+                                QMap<QString, LeftQueue> *queues,
+                                QString *error);
+    bool _takeLeftQueue(QSqlDatabase &db,
+                        const QString &queueId,
+                        const LeftQueue &queue,
+                        QString *error);
+    bool _moveLeftEntry(QSqlDatabase &db,
+                        const queue::QueueEdit &edit,
+                        const QString &queueId,
+                        const LeftQueue &queue,
+                        queue::QueueEditReport *report,
+                        QString *error);
+    static bool _renumberLeftList(QSqlDatabase &db,
+                                  const QString &queueId,
+                                  bool deferred,
+                                  const QList<qint64> &order,
+                                  QString *error);
+    bool _dropLeftEntries(QSqlDatabase &db,
+                          const queue::QueueEdit &edit,
+                          const QString &queueId,
+                          const LeftQueue &queue,
+                          queue::QueueEditReport *report,
+                          QString *error);
+    bool _dropLeftEntry(QSqlDatabase &db,
+                        const LeftEntry &entry,
+                        queue::QueueEditReport *report,
+                        QString *error);
+    //! SQL condition on the posts row p: the history can resume it.
+    static QString resumableSql();
 
     // Forward compatibility (PostHistoryStoreCompat.cpp).
     //! schema_meta as found: the version that wrote the history last, and the
@@ -1047,6 +1133,9 @@ private:
                         int *runNo,
                         QString *error,
                         bool technical = false);
+    //! The current run of a post leaving the queue ended, and the post's own
+    //! state with it: cancelled when it never started, resumable otherwise.
+    static bool _closeRetiredRun(QSqlDatabase &db, qint64 postId, QString *error);
     bool _retireQueueEntry(QSqlDatabase &db,
                            qint64 postId,
                            QString *error,

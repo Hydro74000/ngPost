@@ -403,6 +403,8 @@ void MainWindow::init(NgPost *ngPost)
             this,
             &MainWindow::onNewQuickTab);
     _ui->postTabWidget->setTabsClosable(true);
+    for (FixedTab tab : { FixedTab::History, FixedTab::Auto, FixedTab::Quick })
+        _pinTab(_fixedTab(tab));
     _buildPostingControls();
     _ui->postTabWidget->installEventFilter(this);
     // The queue tab, first in the bar (lot C7a.6, design 154).
@@ -434,7 +436,6 @@ void MainWindow::init(NgPost *ngPost)
         applyUiZoom(_ngPost->uiZoom(), false);
     applyUiTheme(_ngPost->uiTheme(), false);
 
-    _ui->goCmdButton->hide();
     updateProgressBar(0, 0);
 }
 
@@ -1743,6 +1744,29 @@ void MainWindow::_initPostingBox()
     connect(_ui->nzbPathEdit, &QLineEdit::returnPressed, this, &MainWindow::_offerNzbPathToTabs);
 }
 
+//! The port of a server's row: the last valid one while the field holds none
+//! (emptied, or being typed), as a port above 65535 used to be saved as 0.
+static ushort portOf(QLineEdit *portEdit)
+{
+    // 0 for what is no port: empty, or above 65535.
+    if (const ushort port = portEdit->text().toUShort())
+        portEdit->setProperty("validPort", port);
+    return static_cast<ushort>(portEdit->property("validPort").toUInt());
+}
+
+static void setUpPortEdit(QLineEdit *portEdit, ushort port)
+{
+    portEdit->setFrame(false);
+    auto *ports = new QIntValidator(1, 65535, portEdit);
+    QLocale digits = QLocale::c();
+    digits.setNumberOptions(QLocale::RejectGroupSeparator); // no "1,119"
+    ports->setLocale(digits);
+    portEdit->setValidator(ports);
+    portEdit->setProperty("validPort", port);
+    portEdit->setText(QString::number(port));
+    portEdit->setAlignment(Qt::AlignCenter);
+}
+
 void MainWindow::updateServers()
 {
     // A post under way keeps reading the ones it connected with.
@@ -1765,7 +1789,7 @@ void MainWindow::updateServers()
         QLineEdit *userEdit = static_cast<QLineEdit*>(_ui->serversTable->cellWidget(row, col++));
         QLineEdit *passEdit = static_cast<QLineEdit*>(_ui->serversTable->cellWidget(row, col++));
 
-        NntpServerParams *srvParams = new NntpServerParams(hostEdit->text(), portEdit->text().toUShort());
+        NntpServerParams *srvParams = new NntpServerParams(hostEdit->text(), portOf(portEdit));
         srvParams->useSSL = sslCb->isChecked();
         srvParams->useVpn = vpnCb->isChecked();
         srvParams->nbCons = nbConsEdit->text().toInt();
@@ -2896,10 +2920,7 @@ void MainWindow::_addServer(NntpServerParams *serverParam)
 
     QLineEdit *portEdit = new QLineEdit(_ui->serversTable);
     portEdit->setObjectName(QStringLiteral("serverPortEdit") + suffix);
-    portEdit->setFrame(false);
-    portEdit->setValidator(new QIntValidator(1, 99999, portEdit));
-    portEdit->setText(QString::number(serverParam ? serverParam->port : sDefaultServerPort));
-    portEdit->setAlignment(Qt::AlignCenter);
+    setUpPortEdit(portEdit, serverParam ? serverParam->port : sDefaultServerPort);
     _ui->serversTable->setCellWidget(nbRows, col++, portEdit);
     connect(portEdit, &QLineEdit::editingFinished,
             this, &MainWindow::_onServerFieldEdited);
@@ -3337,6 +3358,14 @@ void MainWindow::onNewQuickTab()
 {
     // Selecting it is also what scrolls a full tab bar to it.
     _ui->postTabWidget->setCurrentWidget(addNewQuickTab());
+}
+
+//! A tab that never closes shows no close button.
+void MainWindow::_pinTab(int index)
+{
+    QTabBar *bar = _ui->postTabWidget->tabBar();
+    bar->setTabButton(index, QTabBar::LeftSide, nullptr);
+    bar->setTabButton(index, QTabBar::RightSide, nullptr);
 }
 
 void MainWindow::onCloseJob(int index)

@@ -61,7 +61,7 @@ OwnerLock::~OwnerLock() = default;
 bool OwnerLock::isValidOwnerId(const QString &ownerId)
 {
     static const QRegularExpression shape(
-        QStringLiteral("^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"));
+        QStringLiteral("^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\\z"));
     return shape.match(ownerId).hasMatch();
 }
 
@@ -119,7 +119,11 @@ OwnerLock::Vitality OwnerLock::probe(const QString &dbPath,
             *guard = std::move(lock);
         return Vitality::Dead;
     }
-    return lock->error() == QLockFile::LockFailedError ? Vitality::Alive : Vitality::Unknown;
+    // Held, as far as QLockFile tells: it says so of another machine's process
+    // too, which it cannot look for (review 227.2).
+    return lock->error() == QLockFile::LockFailedError && peek(dbPath, ownerId) != Vitality::Unknown
+        ? Vitality::Alive
+        : Vitality::Unknown;
 }
 
 namespace

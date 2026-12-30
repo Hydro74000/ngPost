@@ -177,6 +177,10 @@ struct QueueView
     QHash<qint64, quint64> recipeRevisions; //!< post id -> recipe revision seen
 };
 
+//! An entry whose recipe this build cannot read: its options in memory are
+//! only defaults, never to be written, copied or run in place of its own.
+inline constexpr char kOptionsUnreadable[] = "options_unreadable";
+
 struct QueueCommandResult
 {
     enum class Status {

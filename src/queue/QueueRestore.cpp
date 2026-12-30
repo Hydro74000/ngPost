@@ -67,7 +67,7 @@ RestoreDecision decideRestore(const QueueEntry &entry,
                               const RestoreChecks &checks)
 {
     // A recipe this build cannot read stays as it is.
-    if (entry.blocked.code == QLatin1String("options_unreadable"))
+    if (entry.blocked.code == QLatin1String(kOptionsUnreadable))
         return step(RestoreStep::Keep);
     // Its sources and its tools first: nothing else while they are not settled.
     if (!checks.recoveryBlock.isEmpty())

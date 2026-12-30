@@ -18,6 +18,9 @@
 #include <QtTest>
 #include <QDateTime>
 #include <QDir>
+#include <QCryptographicHash>
+#include <QDirIterator>
+#include <QHash>
 #include <QElapsedTimer>
 #include <QRegularExpression>
 #include <QFile>
@@ -25,9 +28,12 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QLockFile>
 #include <QLibraryInfo>
 #include <QProcess>
 #include <QProcessEnvironment>
+#include <QSqlDatabase>
+#include <QSqlQuery>
 #include <QStandardPaths>
 #include <QTcpServer>
 #include "vpn/VpnPlatform.h"
@@ -63,6 +69,7 @@ struct RunResult
     //! made this suite report success. exitCode is forced to kCrashedExitCode
     //! so no assertion can ever match it by accident.
     bool    crashed;
+    QByteArray stdoutRaw = {}; //!< as written: JSON is UTF-8 whatever the code page
 };
 
 //! Impossible for ngPost to return: every ERROR_CODE is a non-negative ushort.
@@ -71,10 +78,13 @@ constexpr int kCrashedExitCode = -3;
 RunResult run(const QString &bin,
               const QStringList &args,
               const QString &sandboxHome,
-              const QString &workingDirectory = QString())
+              const QString &workingDirectory = QString(),
+              const QHash<QString, QString> &extraEnv = {})
 {
     QProcess p;
     QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
+    for (auto it = extraEnv.cbegin(); it != extraEnv.cend(); ++it)
+        env.insert(it.key(), it.value());
     env.insert("HOME", sandboxHome);
     env.insert("XDG_CONFIG_HOME", sandboxHome + QStringLiteral("/.config"));
     env.insert("APPDATA", sandboxHome);
@@ -92,7 +102,8 @@ RunResult run(const QString &bin,
         p.waitForFinished(2000);
         return r;
     }
-    r.stdoutText = QString::fromLocal8Bit(p.readAllStandardOutput());
+    r.stdoutRaw = p.readAllStandardOutput();
+    r.stdoutText = QString::fromLocal8Bit(r.stdoutRaw);
     r.stderrText = QString::fromLocal8Bit(p.readAllStandardError());
     r.crashed    = p.exitStatus() == QProcess::CrashExit;
     if (r.crashed) {
@@ -211,6 +222,25 @@ private slots:
     //! ERR_WRONG_ARG = 3 but tests assert "non-zero" for resilience to enum
     //! reordering.
     void unknown_flag_rejected();
+
+    //! A queue command is checked whole before anything is read or written:
+    //! one at a time, only the options it takes, its values, --yes for a
+    //! removal, the queue engine for a change (plan_queue.md §7, lot C8a).
+    void queue_commands_are_checked_before_anything_is_written_data();
+    void queue_commands_are_checked_before_anything_is_written();
+    //! Each command with every option it takes passes that check.
+    void queue_commands_take_their_options_data();
+    void queue_commands_take_their_options();
+    //! --queue_list tells what a run left queued, as one JSON document or a
+    //! table, engine or not, and changes nothing (lot C8b).
+    void queue_list_tells_what_was_left();
+    void queue_list_without_a_queue_data();
+    void queue_list_without_a_queue();
+    //! --queue_move and --queue_drop change the queue a run left, or say why
+    //! not and change nothing; a queue held is never touched (lot C8c).
+    void queue_edits_change_what_was_left();
+    //! The help shows every queue command.
+    void queue_commands_are_in_the_help();
 
     //! `--vpn --no_vpn` together is contradictory and must be rejected with a
     //! "mutually exclusive" message.
@@ -536,6 +566,9 @@ void TestCliParser::cli_server_replacements_data()
         << QStringList{ "-S", "127.0.0.1:119:1:nossl", "-h", "127.0.0.2" } << 0;
     QTest::newRow("invalid-second-server")
         << QStringList{ "-S", "127.0.0.1:119:1:nossl", "-S", "invalid" } << 14; // ERR_SERVER_REGEX
+    QTest::newRow("port above 65535")
+        << QStringList{ "-S", "demo:s3cret@@@127.0.0.1:70000:1:nossl" } << 14;
+    QTest::newRow("no-separator") << QStringList{ "-S", "demo:s3cret:127.0.0.1:119:1:ssl" } << 14;
     QTest::newRow("invalid-host-port")
         << QStringList{ "-h", "127.0.0.1", "-P", "invalid" } << 15; // ERR_SERVER_PORT
 }
@@ -570,6 +603,7 @@ void TestCliParser::cli_server_replacements()
     QVERIFY2(!result.stderrText.contains(QStringLiteral("Sanitizer")),
              qPrintable(result.stderrText));
     QCOMPARE(result.exitCode, expectedExit);
+    QVERIFY(!(result.stdoutText + result.stderrText).contains(QStringLiteral("s3cret")));
     if (expectedExit == 0) {
         const QJsonDocument history = QJsonDocument::fromJson(result.stdoutText.toUtf8());
         QVERIFY2(history.isArray(), qPrintable(result.stdoutText));
@@ -1992,6 +2026,428 @@ void TestCliParser::unknown_flag_rejected()
     QVERIFY2(out.contains("syntax", Qt::CaseInsensitive)
                  || out.contains("Unknown option", Qt::CaseInsensitive),
              qPrintable(QStringLiteral("expected a syntax error message, got: %1").arg(out)));
+}
+
+namespace
+{
+//! Everything under @p root: each folder, each file with a digest of what it
+//! holds. Two inventories differ as soon as a run wrote anything.
+QStringList entriesUnder(const QString &root)
+{
+    QStringList entries;
+    QDirIterator it(root,
+                    QDir::AllEntries | QDir::Hidden | QDir::System | QDir::NoDotAndDotDot,
+                    QDirIterator::Subdirectories);
+    while (it.hasNext()) {
+        it.next();
+        const QFileInfo info = it.fileInfo();
+        QString entry = it.filePath();
+        if (info.isDir()) {
+            entry += QLatin1Char('/');
+        } else {
+            QFile file(it.filePath());
+            const QByteArray content = file.open(QIODevice::ReadOnly) ? file.readAll()
+                                                                      : QByteArray("?");
+            entry += QLatin1Char(' ')
+                + QString::fromLatin1(
+                         QCryptographicHash::hash(content, QCryptographicHash::Sha256).toHex());
+        }
+        entries << entry;
+    }
+    entries.sort();
+    return entries;
+}
+
+//! A queue command run in a sandbox whose configuration, given by -c, writes
+//! as it is read: its csv history gets its header. @p unchanged tells whether
+//! the sandbox is as it was.
+RunResult runQueueCommand(const QString &bin, const QStringList &args, bool engine, bool *unchanged)
+{
+    HomeSandbox sandbox;
+    const QString root = sandbox.rootPath();
+    const QString conf = root + QStringLiteral("/queue.conf");
+    {
+        QFile file(conf);
+        if (!file.open(QIODevice::WriteOnly))
+            return RunResult{ -1, QString(), QStringLiteral("no configuration"), false, false };
+        file.write("POST_HISTORY = " + root.toUtf8() + "/posts.csv\n");
+    }
+    // What a crashed run's VPN left: the Windows startup sweep deletes it, so
+    // a command that writes nothing must not have swept (review 206.4).
+    const QString runtime = root
+#if defined(Q_OS_WIN)
+        + QStringLiteral("/ngPost/vpn/runtime");
+#elif defined(Q_OS_MACOS)
+        + QStringLiteral("/Library/Application Support/ngPost/vpn/runtime");
+#else
+        + QStringLiteral("/.config/ngPost/vpn/runtime");
+#endif
+    QFile witness(runtime + QStringLiteral("/management-witness"));
+    if (!QDir().mkpath(runtime) || !witness.open(QIODevice::WriteOnly)
+        || witness.write("left by a crashed run") < 0)
+        return RunResult{ -1, QString(), QStringLiteral("no VPN witness"), false, false };
+    witness.close();
+    const QStringList before = entriesUnder(root);
+    const RunResult r = run(
+        bin,
+        args + QStringList{ "--post_db", root + QStringLiteral("/queue.sqlite"), "-c", conf },
+        root,
+        {},
+        { { QStringLiteral("NGPOST_QUEUE_ENGINE"),
+            engine ? QStringLiteral("1") : QStringLiteral("0") } });
+    *unchanged = entriesUnder(root) == before;
+    return r;
+}
+} // namespace
+
+void TestCliParser::queue_commands_are_checked_before_anything_is_written_data()
+{
+    QTest::addColumn<QStringList>("args");
+    QTest::addColumn<bool>("engine");
+    QTest::addColumn<QString>("said");
+    QTest::newRow("two commands") << QStringList{ "--queue_list", "--queue_restore" } << true
+                                  << "Only one queue command at a time";
+    QTest::newRow("json elsewhere") << QStringList{ "--queue_restore", "--json" } << true
+                                    << "--queue_restore does not take --json";
+    QTest::newRow("an input") << QStringList{ "--queue_list", "-i", "post.bin" } << true
+                              << "--queue_list does not take -i";
+    QTest::newRow("a monitor") << QStringList{ "--queue_drop", "1", "--yes", "--monitor", "." }
+                               << true << "--queue_drop does not take --monitor";
+    QTest::newRow("an auto") << QStringList{ "--queue_restore", "--auto", "." } << true
+                             << "--queue_restore does not take --auto";
+    QTest::newRow("a resume") << QStringList{ "--queue-move", "1", "2", "--resume_all" } << true
+                              << "--queue_move does not take --resume_all";
+    QTest::newRow("a resumed post") << QStringList{ "--queue_list", "--resume_post", "5" } << true
+                                    << "--queue_list does not take --resume_post";
+    QTest::newRow("no --yes") << QStringList{ "--queue_drop", "1,2" } << true << "add --yes";
+    QTest::newRow("an empty id") << QStringList{ "--queue_drop", "1,,2", "--yes" } << true
+                                 << "takes post ids separated by commas, or all";
+    QTest::newRow("id 0") << QStringList{ "--queue_drop", "0", "--yes" } << true
+                          << "takes post ids separated by commas, or all";
+    QTest::newRow("no position") << QStringList{ "--queue_move", "12" } << true
+                                 << "takes a post id, then a position from 1";
+    QTest::newRow("position 0") << QStringList{ "--queue_move", "12", "0" } << true
+                                << "takes a post id, then a position from 1";
+    QTest::newRow("position past an int") << QStringList{ "--queue_move", "12", "2147483648" }
+                                          << true << "takes a post id, then a position from 1";
+    QTest::newRow("position first") << QStringList{ "3", "--queue_move", "12" } << true
+                                    << "takes a post id, then a position from 1";
+    QTest::newRow("position apart") << QStringList{ "--queue-move=12", "-q", "3" } << true
+                                    << "takes a post id, then a position from 1";
+    QTest::newRow("one value more") << QStringList{ "--queue_move", "12", "2", "3" } << true
+                                    << "takes a post id, then a position from 1";
+    QTest::newRow("a value taken for it")
+        << QStringList{ "-c", "--queue_move=1", "3", "--queue_move", "12" } << true
+        << "takes a post id, then a position from 1";
+    QTest::newRow("a stray argument") << QStringList{ "--queue_list", "stray" } << true
+                                      << "--queue_list takes no other argument: stray";
+    QTest::newRow("help with two") << QStringList{ "--help", "--queue_list", "--queue_restore" }
+                                   << true << "Only one queue command at a time";
+    QTest::newRow("help") << QStringList{ "--queue_list", "--help" } << true
+                          << "--queue_list does not take --help";
+    QTest::newRow("version") << QStringList{ "--version", "--queue_drop", "1", "--yes" } << true
+                             << "--queue_drop does not take --version";
+    QTest::newRow("twice") << QStringList{ "--queue_list", "--queue-list" } << true
+                           << "--queue_list is given more than once";
+    QTest::newRow("twice with values")
+        << QStringList{ "--queue_drop", "1", "--queue_drop", "2", "--yes" } << true
+        << "--queue_drop is given more than once";
+    QTest::newRow("drop, no engine") << QStringList{ "--queue_drop", "all", "--yes" } << false
+                                     << "--queue_drop needs the queue engine";
+    QTest::newRow("move, no engine") << QStringList{ "--queue_move", "1", "2" } << false
+                                     << "--queue_move needs the queue engine";
+    QTest::newRow("restore, no engine")
+        << QStringList{ "--queue_restore" } << false << "--queue_restore needs the queue engine";
+}
+
+void TestCliParser::queue_commands_are_checked_before_anything_is_written()
+{
+    QFETCH(QStringList, args);
+    QFETCH(bool, engine);
+    QFETCH(QString, said);
+    bool unchanged = false;
+    const RunResult r = runQueueCommand(_bin, args, engine, &unchanged);
+    QVERIFY2(!r.timedOut && !r.crashed, qPrintable(r.stderrText));
+    QCOMPARE(r.exitCode, 3); // ERR_WRONG_ARG
+    QVERIFY2(r.stderrText.contains(said), qPrintable(r.stderrText));
+    QVERIFY2(!r.stderrText.contains(QStringLiteral("QCommandLineParser")),
+             qPrintable(r.stderrText));
+    // Nothing read that writes: no configuration read or adopted, no database.
+    QVERIFY(unchanged);
+}
+
+void TestCliParser::queue_commands_take_their_options_data()
+{
+    QTest::addColumn<QStringList>("args");
+    QTest::addColumn<bool>("engine");
+    QTest::addColumn<QString>("said");
+    QTest::addColumn<int>("expectedExit");
+    const QString unknown = QStringLiteral(": post %1 is in no queue");
+    QTest::newRow("restore") << QStringList{ "--queue-restore",
+                                             "--disp_progress",
+                                             "BAR",
+                                             "--fulldebug" }
+                             << true << "" << 0;
+    QTest::newRow("drop") << QStringList{ "--queue_drop", "3,1,3", "--yes", "--debug" } << true
+                          << "--queue_drop 3,1" + unknown.arg(3) << 3;
+    QTest::newRow("drop all") << QStringList{ "-q", "--queue-drop", "all", "--yes" } << true << ""
+                              << 0;
+    QTest::newRow("move") << QStringList{ "--queue_move=12", "3", "-l", "fr" } << true
+                          << "--queue_move 12 3 : le post 12 n'est dans aucune file" << 3;
+    QTest::newRow("move, options first") << QStringList{ "-q", "--queue-move", "12", "4" } << true
+                                         << "--queue_move 12 4" + unknown.arg(12) << 3;
+    QTest::newRow("move, after a value like it")
+        << QStringList{ "-c", "--queue_move=1", "--queue_move", "12", "5" } << true
+        << "--queue_move 12 5" + unknown.arg(12) << 3;
+    QTest::newRow("move, after a long option's value")
+        << QStringList{ "--conf", "--queue_move=1", "--queue_move", "12", "6" } << true
+        << "--queue_move 12 6" + unknown.arg(12) << 3;
+    QTest::newRow("move, after grouped short options")
+        << QStringList{ "-qc", "--queue_move=1", "--queue_move", "12", "7" } << true
+        << "--queue_move 12 7" + unknown.arg(12) << 3;
+}
+
+void TestCliParser::queue_commands_take_their_options()
+{
+    QFETCH(QStringList, args);
+    QFETCH(bool, engine);
+    QFETCH(QString, said);
+    QFETCH(int, expectedExit);
+    bool unchanged = false;
+    const RunResult r = runQueueCommand(_bin, args, engine, &unchanged);
+    QVERIFY2(!r.timedOut && !r.crashed, qPrintable(r.stderrText));
+    // Past the check, as it was read: no history there, and none made.
+    QCOMPARE(r.exitCode, expectedExit);
+    QVERIFY2(r.stderrText.contains(said), qPrintable(r.stderrText));
+    QVERIFY2(!r.stderrText.contains(QStringLiteral("QCommandLineParser")),
+             qPrintable(r.stderrText));
+    // The one that posts starts as a run that posts does (its VPN cleaned up).
+    QVERIFY(unchanged || args.first() == QLatin1String("--queue-restore"));
+}
+
+void TestCliParser::queue_list_tells_what_was_left()
+{
+    HomeSandbox sandbox;
+    const QString root = sandbox.rootPath();
+    const QString conf = root + QStringLiteral("/left.conf");
+    const QString db = root + QStringLiteral("/left.sqlite");
+    QFile input(root + QStringLiteral("/lefté.bin")), config(conf);
+    QVERIFY(input.open(QIODevice::WriteOnly) && input.write("payload") == 7);
+    input.close();
+    // Its server needs a VPN there is none of: queued, never sent. A csv
+    // history that reading this configuration as a post does would create.
+    QVERIFY(config.open(QIODevice::WriteOnly));
+    config.write("LANG = fr\nLANG = de\nPOST_DB = elsewhere.sqlite\nPOST_DB = " + db.toUtf8()
+                 + "\n[server]\nhost = news.example.invalid\nport = 119\n"
+                   "enabled = true\nuser = demo\npass = s3cret\nuseVpn = true\nconnection = 1\n");
+    config.close();
+    const RunResult left = run(_bin,
+                               { "-c", conf, "-i", input.fileName() },
+                               root,
+                               {},
+                               { { QStringLiteral("NGPOST_QUEUE_ENGINE"), QStringLiteral("1") } });
+    QVERIFY2(!left.timedOut && !left.crashed, qPrintable(left.stderrText));
+    QVERIFY(config.open(QIODevice::Append));
+    config.write(("POST_HISTORY = " + root + "/posts.csv\n").toUtf8());
+    config.close();
+    // Why it waits: a text of a tool, which the document leaves out.
+    {
+        QSqlDatabase history = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), db);
+        history.setDatabaseName(db);
+        QVERIFY(history.open());
+        QVERIFY(QSqlQuery(history).exec(
+            QStringLiteral("UPDATE post_queue SET blocked_reason='preparation_failed', "
+                           "blocked_params_json='{\"error\":\"-hps3cret\"}'")));
+    }
+    QSqlDatabase::removeDatabase(db);
+    const QStringList before = entriesUnder(root);
+    const auto list = [&](const QStringList &args, const char *engine) {
+        return run(_bin,
+                   QStringList{ "--queue_list", "-c", conf } + args,
+                   root,
+                   {},
+                   { { QStringLiteral("NGPOST_QUEUE_ENGINE"), QLatin1String(engine) } });
+    };
+
+    const RunResult json = list({ "--json", "-q" }, "0");
+    QCOMPARE(json.exitCode, 0);
+    const QJsonObject document = QJsonDocument::fromJson(json.stdoutRaw).object();
+    QCOMPARE(QFileInfo(document["database"].toString()).canonicalFilePath(),
+             QFileInfo(db).canonicalFilePath());
+    QCOMPARE(document["schema"].toString(), QStringLiteral("ngpost.queue_list"));
+    QCOMPARE(document["version"].toInt(), 1);
+    QVERIFY(QDateTime::fromString(document["generated_at"].toString(), Qt::ISODate).isValid());
+    QCOMPARE(document["queues"].toArray().size(), 1);
+    const QJsonObject queue = document["queues"].toArray().first().toObject();
+    QCOMPARE(queue["owner"].toString(), QStringLiteral("ended"));
+    QCOMPARE(queue["domain"].toString(), QStringLiteral("session"));
+    QVERIFY(!queue["queue_id"].toString().isEmpty() && !queue["owner_id"].toString().isEmpty());
+    QCOMPARE(queue["entries"].toArray().size(), 1);
+    const QJsonObject entry = queue["entries"].toArray().first().toObject();
+    QVERIFY(entry["post_id"].toInt() > 0);
+    QCOMPARE(entry["position"].toInt(), 1);
+    QCOMPARE(entry["name"].toString(), QStringLiteral("lefté"));
+    QCOMPARE(entry["size_bytes"].toInt(), 7);
+    QCOMPARE(entry["origin"].toString(), QStringLiteral("cli"));
+    QCOMPARE(entry["stage"].toString(), QStringLiteral("queued"));
+    QCOMPARE(entry["held"].toBool(true), false);
+    QCOMPARE(entry["blocked"].toObject(),
+             (QJsonObject{ { "code", "preparation_failed" }, { "params", QJsonObject() } }));
+    QVERIFY(entry["enqueued_at"].toString().endsWith('Z'));
+    QVERIFY(!json.stdoutText.contains(QStringLiteral("s3cret")));
+
+    // The table, in the language of the configuration, then of the line.
+    const RunResult table = list({}, "1");
+    QCOMPARE(table.exitCode, 0);
+    QVERIFY2(table.stdoutText.contains(QStringLiteral("son ngPost s'est arr")),
+             qPrintable(table.stdoutText));
+    QVERIFY2(table.stdoutText.contains(QStringLiteral("\tblocked:preparation_failed\tcli\t")),
+             qPrintable(table.stdoutText));
+    const RunResult english = list({ "--lang", "en" }, "1");
+    QVERIFY2(english.stdoutText.contains(QStringLiteral("its ngPost has ended")),
+             qPrintable(english.stdoutText));
+    QCOMPARE(entriesUnder(root), before);
+}
+
+void TestCliParser::queue_list_without_a_queue_data()
+{
+    QTest::addColumn<QStringList>("args");
+    QTest::addColumn<int>("expectedExit");
+    QTest::addColumn<QString>("said");
+    QTest::newRow("no history") << QStringList{ "--post_db", "%1/none.sqlite" } << 0
+                                << "No post is queued.";
+    QTest::newRow("no history, json")
+        << QStringList{ "--post_db", "%1/none.sqlite", "--json" } << 0 << "\"queues\":[]";
+    QTest::newRow("no history kept")
+        << QStringList{ "--post_db", "", "--json" } << 0 << "\"database\":null";
+    QTest::newRow("nothing configured") << QStringList{} << 0 << "No post is queued.";
+    QTest::newRow("no such configuration")
+        << QStringList{ "-c", "%1/none.conf" } << 2 << "cannot be read";
+    QTest::newRow("a folder for configuration")
+        << QStringList{ "-c", "%1", "--json" } << 2 << "cannot be read";
+    QTest::newRow("not a database") << QStringList{ "--post_db", "%1/broken.sqlite", "--json" }
+                                    << 18 << "History database error";
+}
+
+void TestCliParser::queue_list_without_a_queue()
+{
+    QFETCH(QStringList, args);
+    QFETCH(int, expectedExit);
+    QFETCH(QString, said);
+    HomeSandbox sandbox;
+    const QString root = sandbox.rootPath();
+    QFile broken(root + QStringLiteral("/broken.sqlite"));
+    QVERIFY(broken.open(QIODevice::WriteOnly) && broken.write(QByteArray(4096, 'x')) > 0);
+    broken.close();
+    for (QString &arg : args)
+        arg.replace(QStringLiteral("%1"), root);
+    const QStringList before = entriesUnder(root);
+    const RunResult r = run(_bin, QStringList{ "--queue-list", "--lang", "en" } + args, root);
+    QCOMPARE(r.exitCode, expectedExit);
+    // What goes wrong is never on stdout, where the document alone goes.
+    QVERIFY2((expectedExit ? r.stderrText : r.stdoutText).contains(said),
+             qPrintable(r.stdoutText + r.stderrText));
+    QVERIFY(expectedExit == 0 || !args.contains("--json") || r.stdoutText.isEmpty());
+    QCOMPARE(entriesUnder(root), before);
+}
+
+void TestCliParser::queue_edits_change_what_was_left()
+{
+    HomeSandbox sandbox;
+    const QString root = sandbox.rootPath();
+    const QString conf = root + QStringLiteral("/left.conf");
+    const QString db = root + QStringLiteral("/left.sqlite");
+    QFile config(conf);
+    QVERIFY(config.open(QIODevice::WriteOnly));
+    config.write("LANG = en\nPOST_DB = " + db.toUtf8()
+                 + "\n[server]\nhost = news.example.invalid\nport = 119\n"
+                   "enabled = true\nuser = demo\npass = demo\nuseVpn = true\nconnection = 1\n");
+    config.close();
+    const auto ngPost = [&](const QStringList &args) {
+        return run(_bin,
+                   args + QStringList{ "-c", conf },
+                   root,
+                   {},
+                   { { QStringLiteral("NGPOST_QUEUE_ENGINE"), QStringLiteral("1") } });
+    };
+    for (const char *name : { "one", "two", "three" }) {
+        QFile input(root + QLatin1Char('/') + QLatin1String(name) + QStringLiteral(".bin"));
+        QVERIFY(input.open(QIODevice::WriteOnly) && input.write("payload") == 7);
+        input.close();
+        QVERIFY(!ngPost({ "-i", input.fileName() }).crashed);
+    }
+    // Three runs, three queues; the first two made one.
+    const auto sql = [&db](const QString &statement) {
+        QString value;
+        {
+            QSqlDatabase history = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), db);
+            history.setDatabaseName(db);
+            QSqlQuery q(history.open() ? history : QSqlDatabase());
+            if (q.exec(statement) && q.next())
+                value = q.value(0).toString();
+        }
+        QSqlDatabase::removeDatabase(db);
+        return value;
+    };
+    sql("UPDATE post_queue SET position=1, queue_id=(SELECT queue_id FROM post_queue WHERE "
+        "post_id=1) WHERE post_id=2");
+    const auto state = [&sql] {
+        return sql("SELECT group_concat(post_id || '@' || position) FROM (SELECT * FROM post_queue "
+                   "ORDER BY post_id)");
+    };
+    QCOMPARE(state(), QStringLiteral("1@0,2@1,3@0"));
+
+    RunResult r = ngPost({ "--queue_move", "2", "3" });
+    QCOMPARE(r.exitCode, 3);
+    QVERIFY2(r.stderrText.contains("--queue_move 2 3: the list of post 2 ends at position 2"),
+             qPrintable(r.stderrText));
+    r = ngPost({ "--queue_drop", "1,9", "--yes" });
+    QCOMPARE(r.exitCode, 3);
+    r = ngPost({ "--queue_move", "2", "2" });
+    QCOMPARE(r.exitCode, 0);
+    QVERIFY2(r.stdoutText.contains("Post 2 is already at position 2."), qPrintable(r.stdoutText));
+    QCOMPARE(state(), QStringLiteral("1@0,2@1,3@0"));
+    r = ngPost({ "--queue_move", "2", "1" });
+    QVERIFY2(r.exitCode == 0 && r.stdoutText.contains("Post 2 goes to position 1."),
+             qPrintable(r.stdoutText + r.stderrText));
+    QCOMPARE(state(), QStringLiteral("1@1,2@0,3@0"));
+
+    // Held by an ngPost that runs, this very process: never touched, and said.
+    sql("UPDATE posts SET owner_id='01234567-89ab-cdef-0123-456789abcdef' WHERE id=3");
+    QLockFile held(db + QStringLiteral(".owner-01234567-89ab-cdef-0123-456789abcdef.lock"));
+    held.setStaleLockTime(0);
+    QVERIFY(held.tryLock());
+    r = ngPost({ "--queue_drop", "1,3", "--yes" });
+    QCOMPARE(r.exitCode, 18);
+    QVERIFY2(r.stderrText.contains("post 3 is left as it is: its ngPost is running"),
+             qPrintable(r.stderrText));
+    QCOMPARE(state(), QStringLiteral("1@1,2@0,3@0"));
+    r = ngPost({ "--queue_drop", "2", "--yes", "-q" });
+    QCOMPARE(r.exitCode, 0);
+    QCOMPARE(r.stdoutText, QString());
+    QCOMPARE(state(), QStringLiteral("1@0,3@0"));
+    r = ngPost({ "--queue_drop", "all", "--yes" });
+    QCOMPARE(r.exitCode, 0);
+    QVERIFY2(r.stdoutText.contains("Removed from the queue: 1\n")
+                 || r.stdoutText.contains("Removed from the queue: 1\r\n"),
+             qPrintable(r.stdoutText));
+    QVERIFY2(r.stdoutText.contains("is left as it is: its ngPost is running"),
+             qPrintable(r.stdoutText));
+    QCOMPARE(state(), QStringLiteral("3@0"));
+    QCOMPARE(sql("SELECT group_concat(status) FROM posts WHERE id<3"),
+             QStringLiteral("cancelled,cancelled"));
+    QVERIFY(QFileInfo::exists(root + QStringLiteral("/one.bin")));
+}
+
+void TestCliParser::queue_commands_are_in_the_help()
+{
+    HomeSandbox sandbox;
+    const RunResult r = run(_bin, { "--help" }, sandbox.rootPath());
+    QVERIFY2(!r.timedOut && !r.crashed, qPrintable(r.stderrText));
+    const QString help = r.stdoutText + r.stderrText;
+    QVERIFY2(help.contains(QStringLiteral("--resume_all")), qPrintable(help));
+    for (const char *command : { "queue_list", "queue_restore", "queue_drop", "queue_move" })
+        QVERIFY2(help.contains(QStringLiteral("--") + QLatin1String(command)), command);
 }
 
 void TestCliParser::vpn_and_no_vpn_mutually_exclusive()

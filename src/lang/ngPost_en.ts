@@ -958,11 +958,6 @@ The Auto Posting tab keeps its own options. Unlike the per post box, this choice
         <translation></translation>
     </message>
     <message>
-        <location line="+40"/>
-        <source>go command line (close the GUI and continue in the shell)</source>
-        <translation>Switch to the command line (close the GUI and continue the program in the shell)</translation>
-    </message>
-    <message>
         <location filename="../hmi/MainWindow.cpp" line="-1309"/>
         <source>Host (name or IP)</source>
         <translation></translation>
@@ -3267,6 +3262,166 @@ Either use --par2_pct or set PAR2_PCT or PAR2_ARGS in the config file.</source>
         <location line="+1"/>
         <source>emit JSON output for script usage</source>
         <translation>emit JSON output for script usage</translation>
+    </message>
+    <message>
+        <source>list the posts queued in this database, with their owner and state (--json: a machine readable document)</source>
+        <translation>list the posts queued in this database, with their owner and state (--json: a machine readable document)</translation>
+    </message>
+    <message>
+        <source>take up the queues ended ngPost sessions left, post what can be posted, then report and exit</source>
+        <translation>take up the queues ended ngPost sessions left, post what can be posted, then report and exit</translation>
+    </message>
+    <message>
+        <source>remove posts from the queues ended sessions left: post ids separated by commas, or all; needs --yes</source>
+        <translation>remove posts from the queues ended sessions left: post ids separated by commas, or all; needs --yes</translation>
+    </message>
+    <message>
+        <source>move a post of a queue an ended session left to a position of its list: --queue_move &lt;id&gt; &lt;position&gt;</source>
+        <translation>move a post of a queue an ended session left to a position of its list: --queue_move &lt;id&gt; &lt;position&gt;</translation>
+    </message>
+    <message>
+        <source>Only one queue command at a time: %1.</source>
+        <translation>Only one queue command at a time: %1.</translation>
+    </message>
+    <message>
+        <source>%1 does not take %2.</source>
+        <translation>%1 does not take %2.</translation>
+    </message>
+    <message>
+        <source>%1 is given more than once.</source>
+        <translation>%1 is given more than once.</translation>
+    </message>
+    <message>
+        <source>%1 takes a post id, then a position from 1: %1 12 3.</source>
+        <translation>%1 takes a post id, then a position from 1: %1 12 3.</translation>
+    </message>
+    <message>
+        <source>%1 takes no other argument: %2.</source>
+        <translation>%1 takes no other argument: %2.</translation>
+    </message>
+    <message>
+        <source>%1 takes post ids separated by commas, or all: %2.</source>
+        <translation>%1 takes post ids separated by commas, or all: %2.</translation>
+    </message>
+    <message>
+        <source>%1 removes posts from their queue: add --yes to confirm.</source>
+        <translation>%1 removes posts from their queue: add --yes to confirm.</translation>
+    </message>
+    <message>
+        <source>%1 needs the queue engine (NGPOST_QUEUE_ENGINE=1).</source>
+        <translation>%1 needs the queue engine (NGPOST_QUEUE_ENGINE=1).</translation>
+    </message>
+    <message>
+        <source>The configuration %1 cannot be read: %2</source>
+        <translation>The configuration %1 cannot be read: %2</translation>
+    </message>
+    <message>
+        <source>No post is queued.</source>
+        <translation>No post is queued.</translation>
+    </message>
+    <message>
+        <source>Taken over from the queue: %1</source>
+        <translation>Taken over from the queue: %1</translation>
+    </message>
+    <message>
+        <source>Post %1 stays in the queue, blocked: %2</source>
+        <translation>Post %1 stays in the queue, blocked: %2</translation>
+    </message>
+    <message>
+        <source>Sent: %1</source>
+        <translation>Sent: %1</translation>
+    </message>
+    <message>
+        <source>Not sent whole: %1</source>
+        <translation>Not sent whole: %1</translation>
+    </message>
+    <message>
+        <source>Held, still in the queue: %1</source>
+        <translation>Held, still in the queue: %1</translation>
+    </message>
+    <message>
+        <source>Interrupted, still in the queue: %1</source>
+        <translation>Interrupted, still in the queue: %1</translation>
+    </message>
+    <message>
+        <source>a newer ngPost left it</source>
+        <translation>a newer ngPost left it</translation>
+    </message>
+    <message>
+        <source>%1: post %2 is in no queue.</source>
+        <translation>%1: post %2 is in no queue.</translation>
+    </message>
+    <message>
+        <source>%1: the list of post %2 ends at position %3.</source>
+        <translation>%1: the list of post %2 ends at position %3.</translation>
+    </message>
+    <message>
+        <source>%1: post %2 is left as it is: %3.</source>
+        <translation>%1: post %2 is left as it is: %3.</translation>
+    </message>
+    <message>
+        <source>Post %1 is already at position %2.</source>
+        <translation>Post %1 is already at position %2.</translation>
+    </message>
+    <message>
+        <source>Post %1 goes to position %2.</source>
+        <translation>Post %1 goes to position %2.</translation>
+    </message>
+    <message>
+        <source>Removed from the queue: %1</source>
+        <translation>Removed from the queue: %1</translation>
+    </message>
+    <message>
+        <source>Can be resumed from the history: %1</source>
+        <translation>Can be resumed from the history: %1</translation>
+    </message>
+    <message>
+        <source>Posted, their NZB may be missing: %1</source>
+        <translation>Posted, their NZB may be missing: %1</translation>
+    </message>
+    <message>
+        <source>Files left to put back or clean at the next start of ngPost: %1</source>
+        <translation>Files left to put back or clean at the next start of ngPost: %1</translation>
+    </message>
+    <message>
+        <source>QUEUE_KEEP_ON_CLOSE = clear: the queue is cleared before exiting.</source>
+        <translation>QUEUE_KEEP_ON_CLOSE = clear: the queue is cleared before exiting.</translation>
+    </message>
+    <message>
+        <source>The queue could not be cleared: what is left of it is kept.</source>
+        <translation>The queue could not be cleared: what is left of it is kept.</translation>
+    </message>
+    <message>
+        <source>Posts an earlier session left in the queue, not sent by this run: %1 (see --queue_list and --queue_restore).</source>
+        <translation>Posts an earlier session left in the queue, not sent by this run: %1 (see --queue_list and --queue_restore).</translation>
+    </message>
+    <message>
+        <source>Queue %1 is left as it is: %2</source>
+        <translation>Queue %1 is left as it is: %2</translation>
+    </message>
+    <message>
+        <source>Queue %1, set aside: %2</source>
+        <translation>Queue %1, set aside: %2</translation>
+    </message>
+    <message>
+        <source>Queue %1: %2</source>
+        <translation>Queue %1: %2</translation>
+    </message>
+    <message>
+        <source>its ngPost is running</source>
+        <translation>its ngPost is running</translation>
+    </message>
+    <message>
+        <source>its ngPost has ended</source>
+        <translation>its ngPost has ended</translation>
+    </message>
+    <message>
+        <source>no ngPost holds it</source>
+        <translation>no ngPost holds it</translation>
+    </message>
+    <message>
+        <source>whether its ngPost still runs is unknown</source>
+        <translation>whether its ngPost still runs is unknown</translation>
     </message>
     <message>
         <location line="+1"/>

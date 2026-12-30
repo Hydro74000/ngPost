@@ -353,7 +353,11 @@ void AutoPostWidget::onDelFilesToggled(bool checked)
         QMessageBox::warning(this,
                          tr("Deleting files/folders once posted"),
                          tr("You're about to delete files from your computer once they've been posted!\nUse it at your own risk!\nIt will be irreversible..."));
-    _ngPost->setDelFilesAfterPosted(checked);
+    // Ticked, it is for the files this tab posts from now on, which read it when
+    // they arrive: a post under way may be another tab's, whose files nobody
+    // asked to delete. Unticked, no post deletes anything any more.
+    else
+        _ngPost->keepFilesOfCurrentPosts();
 }
 
 void AutoPostWidget::onAddMonitoringFolder()

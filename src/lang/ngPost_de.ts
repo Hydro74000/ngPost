@@ -968,11 +968,6 @@ Der Auto-Posting-Tab behält seine eigenen Optionen. Anders als das Kästchen pr
         <translation>TextKennzeichnung</translation>
     </message>
     <message>
-        <location line="+40"/>
-        <source>go command line (close the GUI and continue in the shell)</source>
-        <translation>Zur Befehlszeile wechseln (GUI schliessen und das Program in der Shell weiterführen)</translation>
-    </message>
-    <message>
         <location filename="../hmi/MainWindow.cpp" line="-1309"/>
         <source>Host (name or IP)</source>
         <translation>Host (Name oder IP)</translation>
@@ -2964,6 +2959,166 @@ Einstellung: Button &apos;VPN...&apos; -&gt; &apos;Profiles&apos; &amp; &apos;Ro
         <location line="+1"/>
         <source>emit JSON output for script usage</source>
         <translation>JSON-Ausgabe für Skripte erzeugen</translation>
+    </message>
+    <message>
+        <source>list the posts queued in this database, with their owner and state (--json: a machine readable document)</source>
+        <translation>die in dieser Datenbank eingereihten Posts mit Besitzer und Zustand auflisten (--json: ein maschinenlesbares Dokument)</translation>
+    </message>
+    <message>
+        <source>take up the queues ended ngPost sessions left, post what can be posted, then report and exit</source>
+        <translation>die Warteschlangen beendeter ngPost-Sitzungen übernehmen, posten, was gepostet werden kann, dann Bilanz ziehen und beenden</translation>
+    </message>
+    <message>
+        <source>remove posts from the queues ended sessions left: post ids separated by commas, or all; needs --yes</source>
+        <translation>Posts aus den Warteschlangen beendeter Sitzungen entfernen: Post-IDs durch Kommas getrennt, oder all; erfordert --yes</translation>
+    </message>
+    <message>
+        <source>move a post of a queue an ended session left to a position of its list: --queue_move &lt;id&gt; &lt;position&gt;</source>
+        <translation>einen Post aus der Warteschlange einer beendeten Sitzung an eine Position seiner Liste verschieben: --queue_move &lt;id&gt; &lt;position&gt;</translation>
+    </message>
+    <message>
+        <source>Only one queue command at a time: %1.</source>
+        <translation>Nur ein Warteschlangenbefehl auf einmal: %1.</translation>
+    </message>
+    <message>
+        <source>%1 does not take %2.</source>
+        <translation>%1 akzeptiert %2 nicht.</translation>
+    </message>
+    <message>
+        <source>%1 is given more than once.</source>
+        <translation>%1 wurde mehr als einmal angegeben.</translation>
+    </message>
+    <message>
+        <source>%1 takes a post id, then a position from 1: %1 12 3.</source>
+        <translation>%1 erwartet eine Post-ID, dann eine Position ab 1: %1 12 3.</translation>
+    </message>
+    <message>
+        <source>%1 takes no other argument: %2.</source>
+        <translation>%1 erwartet kein weiteres Argument: %2.</translation>
+    </message>
+    <message>
+        <source>%1 takes post ids separated by commas, or all: %2.</source>
+        <translation>%1 erwartet durch Kommas getrennte Post-IDs oder all: %2.</translation>
+    </message>
+    <message>
+        <source>%1 removes posts from their queue: add --yes to confirm.</source>
+        <translation>%1 entfernt Posts aus ihrer Warteschlange: fügen Sie --yes zur Bestätigung hinzu.</translation>
+    </message>
+    <message>
+        <source>%1 needs the queue engine (NGPOST_QUEUE_ENGINE=1).</source>
+        <translation>%1 benötigt die Warteschlangen-Engine (NGPOST_QUEUE_ENGINE=1).</translation>
+    </message>
+    <message>
+        <source>The configuration %1 cannot be read: %2</source>
+        <translation>Die Konfiguration %1 kann nicht gelesen werden: %2</translation>
+    </message>
+    <message>
+        <source>No post is queued.</source>
+        <translation>Kein Post in der Warteschlange.</translation>
+    </message>
+    <message>
+        <source>Taken over from the queue: %1</source>
+        <translation>Aus der Warteschlange übernommen: %1</translation>
+    </message>
+    <message>
+        <source>Post %1 stays in the queue, blocked: %2</source>
+        <translation>Post %1 bleibt blockiert in der Warteschlange: %2</translation>
+    </message>
+    <message>
+        <source>Sent: %1</source>
+        <translation>Gesendet: %1</translation>
+    </message>
+    <message>
+        <source>Not sent whole: %1</source>
+        <translation>Nicht vollständig gesendet: %1</translation>
+    </message>
+    <message>
+        <source>Held, still in the queue: %1</source>
+        <translation>Angehalten, noch in der Warteschlange: %1</translation>
+    </message>
+    <message>
+        <source>Interrupted, still in the queue: %1</source>
+        <translation>Unterbrochen, noch in der Warteschlange: %1</translation>
+    </message>
+    <message>
+        <source>a newer ngPost left it</source>
+        <translation>ein neueres ngPost hat sie hinterlassen</translation>
+    </message>
+    <message>
+        <source>%1: post %2 is in no queue.</source>
+        <translation>%1: Post %2 ist in keiner Warteschlange.</translation>
+    </message>
+    <message>
+        <source>%1: the list of post %2 ends at position %3.</source>
+        <translation>%1: Die Liste von Post %2 endet bei Position %3.</translation>
+    </message>
+    <message>
+        <source>%1: post %2 is left as it is: %3.</source>
+        <translation>%1: Post %2 bleibt unverändert: %3.</translation>
+    </message>
+    <message>
+        <source>Post %1 is already at position %2.</source>
+        <translation>Post %1 ist bereits an Position %2.</translation>
+    </message>
+    <message>
+        <source>Post %1 goes to position %2.</source>
+        <translation>Post %1 geht an Position %2.</translation>
+    </message>
+    <message>
+        <source>Removed from the queue: %1</source>
+        <translation>Aus der Warteschlange entfernt: %1</translation>
+    </message>
+    <message>
+        <source>Can be resumed from the history: %1</source>
+        <translation>Können aus dem Verlauf fortgesetzt werden: %1</translation>
+    </message>
+    <message>
+        <source>Posted, their NZB may be missing: %1</source>
+        <translation>Gepostet, ihre NZB fehlt möglicherweise: %1</translation>
+    </message>
+    <message>
+        <source>Files left to put back or clean at the next start of ngPost: %1</source>
+        <translation>Dateien, die beim nächsten Start von ngPost zurückgelegt oder aufgeräumt werden: %1</translation>
+    </message>
+    <message>
+        <source>QUEUE_KEEP_ON_CLOSE = clear: the queue is cleared before exiting.</source>
+        <translation>QUEUE_KEEP_ON_CLOSE = clear: Die Warteschlange wird vor dem Beenden geleert.</translation>
+    </message>
+    <message>
+        <source>The queue could not be cleared: what is left of it is kept.</source>
+        <translation>Die Warteschlange konnte nicht geleert werden: Was übrig ist, bleibt erhalten.</translation>
+    </message>
+    <message>
+        <source>Posts an earlier session left in the queue, not sent by this run: %1 (see --queue_list and --queue_restore).</source>
+        <translation>Von einer früheren Sitzung in der Warteschlange hinterlassene Posts, von diesem Lauf nicht gesendet: %1 (siehe --queue_list und --queue_restore).</translation>
+    </message>
+    <message>
+        <source>Queue %1 is left as it is: %2</source>
+        <translation>Warteschlange %1 bleibt unverändert: %2</translation>
+    </message>
+    <message>
+        <source>Queue %1, set aside: %2</source>
+        <translation>Warteschlange %1, zurückgestellt: %2</translation>
+    </message>
+    <message>
+        <source>Queue %1: %2</source>
+        <translation>Warteschlange %1: %2</translation>
+    </message>
+    <message>
+        <source>its ngPost is running</source>
+        <translation>ihr ngPost läuft</translation>
+    </message>
+    <message>
+        <source>its ngPost has ended</source>
+        <translation>ihr ngPost wurde beendet</translation>
+    </message>
+    <message>
+        <source>no ngPost holds it</source>
+        <translation>kein ngPost hält sie</translation>
+    </message>
+    <message>
+        <source>whether its ngPost still runs is unknown</source>
+        <translation>ob ihr ngPost noch läuft, ist unbekannt</translation>
     </message>
     <message>
         <location line="+1"/>
