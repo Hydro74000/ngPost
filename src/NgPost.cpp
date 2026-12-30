@@ -222,6 +222,7 @@ const QMap<NgPost::Opt, QString> NgPost::sOptionNames =
 
     {Opt::CHECK_FOR_UPDATES, "check_for_updates"},
     {Opt::LAST_UPDATE_CHECK, "last_update_check"},
+    {Opt::UPDATE_CHANNEL, "update_channel"},
     {Opt::UI_ZOOM, "ui_zoom"},
     {Opt::UI_THEME, "ui_theme"},
 
@@ -4621,6 +4622,16 @@ static void removeTopLevelLine(QString &text, QString const &key)
     text = lines.join(QLatin1Char('\n'));
 }
 
+//! UPDATE_CHANNEL edited in the file; no value once its line is commented out.
+static bool adoptUpdateChannel(UpdateChecker *checker, const QString &value)
+{
+    const auto channel = UpdateChecker::channelFromName(value);
+    if (!channel && !value.isEmpty())
+        return false;
+    checker->chooseChannel(channel);
+    return true;
+}
+
 bool NgPost::_adoptConfigValue(QString const &key, QString const &value)
 {
     // Only the settings that are nothing but a value in memory. A path, an
@@ -4674,7 +4685,9 @@ bool NgPost::_adoptConfigValue(QString const &key, QString const &value)
         if (!isUiTheme(value))
             return false;
         _uiTheme = value.trimmed().toLower();
-    } else if (key == sOptionNames[Opt::PAR2_PCT]) {
+    } else if (key == sOptionNames[Opt::UPDATE_CHANNEL])
+        return adoptUpdateChannel(_updateChecker, value);
+    else if (key == sOptionNames[Opt::PAR2_PCT]) {
         uint percentage = 0;
         if (!number(percentage))
             return false;
@@ -4996,6 +5009,12 @@ bool NgPost::_parseConfigDisplayKey(const QString &opt, QString val)
         _checkForUpdates = (val == "true" || val == "on" || val == "1");
     } else if (opt == sOptionNames[Opt::LAST_UPDATE_CHECK]) {
         // Retired with the daily check; known, so the next save drops the line.
+    } else if (opt == sOptionNames[Opt::UPDATE_CHANNEL]) {
+        const auto channel = UpdateChecker::channelFromName(val);
+        if (channel)
+            _updateChecker->chooseChannel(channel);
+        else
+            _error(tr("UPDATE_CHANNEL must be stable, unstable or preview."));
     } else if (opt == sOptionNames[Opt::UI_ZOOM]) {
         int const nb = val.toInt(&ok);
         if (ok && nb >= 80 && nb <= 150) // the range the zoom slider offers
@@ -6754,6 +6773,9 @@ void NgPost::_writeConfigPosting(QTextStream &stream)
            << "\n"
            << tr("## check GitHub (Hydro74000/ngPost) for a new ngPost release at each GUI start") << "\n"
            << "CHECK_FOR_UPDATES = " << (_checkForUpdates ? "true" : "false") << "\n"
+           << tr("## where the updates come from: stable, unstable or preview (default: where this ngPost came from)") << "\n"
+           << (_updateChecker->isChannelChosen() ? "" : "#") << "UPDATE_CHANNEL = "
+           << UpdateChecker::channelName(_updateChecker->channel()) << "\n"
            << "\n"
            << tr("## User interface zoom percentage (80 to 150, default 100)") << "\n"
            << "UI_ZOOM = " << _uiZoom << "\n"

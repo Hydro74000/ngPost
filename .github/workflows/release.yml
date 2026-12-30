@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - devel
+      - devel-preview
       - master
   workflow_dispatch:
     inputs:
@@ -40,9 +41,11 @@ permissions:
 # re-tagged or replaced asset would be picked up silently, and these binaries
 # run on the user's machine with the files they are about to post.
 
+# queue: every push waits its turn; the default drops one that waits already.
 concurrency:
   group: release-${{ github.ref }}
   cancel-in-progress: false
+  queue: max
 
 jobs:
   test-update:
@@ -141,30 +144,41 @@ jobs:
               exit 1
             fi
 
-            # An unstable tag sorts below the stable release of its own number
+            # devel-preview publishes the preview channel: what is ahead of
+            # devel. Everything else is an unstable build. The in-app update
+            # check tells the two apart by this word (docs/update-channels.md).
+            channel="unstable"
+            label="Unstable"
+            if [ "${GITHUB_REF}" = "refs/heads/devel-preview" ]; then
+              channel="preview"
+              label="Preview"
+            fi
+
+            # Such a tag sorts below the stable release of its own number
             # (v5.7 supersedes v5.7-unstable.*): with VERSION already reached by
-            # a stable release, every unstable build offered that older stable as
-            # an update. devel carries the next version; refuse to publish otherwise.
+            # a stable release, every such build offered that older stable as an
+            # update. Both branches carry the next version; refuse to publish otherwise.
             if [ "$GITHUB_EVENT_NAME" != workflow_dispatch ] || [ "$PUBLISH_REQUESTED" = true ]; then
               latest_stable="$(git ls-remote --tags --refs origin 'refs/tags/v*' \
                 | sed -nE 's#^.*refs/tags/v([0-9]+([.][0-9]+){1,2})$#\1#p' | sort -V | tail -1)"
               if [ -n "$latest_stable" ] \
                 && [ "$(printf '%s\n' "$base_version" "$latest_stable" | sort -V | head -1)" = "$base_version" ]; then
                 echo "VERSION ${base_version} (src/ngPost_core.pri) is not ahead of the stable v${latest_stable}:" >&2
-                echo "its unstable builds would offer v${latest_stable} as an update. Raise VERSION first." >&2
+                echo "its ${channel} builds would offer v${latest_stable} as an update. Raise VERSION first." >&2
                 exit 1
               fi
             fi
 
             date_id="$(date -u +%Y%m%d)"
             short_sha="$(git rev-parse --short=7 HEAD)"
-            tag="v${base_version}-unstable.${date_id}.${GITHUB_RUN_NUMBER}.${short_sha}"
+            tag="v${base_version}-${channel}.${date_id}.${GITHUB_RUN_NUMBER}.${short_sha}"
             package_version="$tag"
-            release_name="Unstable $tag"
+            release_name="$label $tag"
             prerelease="true"
-            channel="unstable"
+            # The latest pre-release, whichever channel it is from: each one
+            # also carries the .zsync of the other (add-other-channel-zsync.py).
             appimage_update_tag="latest-pre"
-            appimage_update_glob="ngPost-v*-unstable.*-x86_64.AppImage.zsync"
+            appimage_update_glob="ngPost-v*-${channel}.*-x86_64.AppImage.zsync"
           fi
 
           {
@@ -1133,7 +1147,7 @@ jobs:
     permissions:
       contents: read
       packages: write
-    # Same rule as the release job: a push to master/devel publishes, a manual
+    # Same rule as the release job: a push to a release branch publishes, a manual
     # run only when its "publish" input is checked.
     if: ${{ github.event_name != 'workflow_dispatch' || inputs.publish }}
     steps:
@@ -1184,7 +1198,13 @@ jobs:
       contents: write
       id-token: write
       attestations: write
-    # Push to master/devel always publishes. A manual workflow_dispatch only
+    # One at a time over every branch: a pre-release carries the .zsync of the
+    # other channel's last one, which must not be on its way at that moment.
+    concurrency:
+      group: publish-release
+      cancel-in-progress: false
+      queue: max
+    # Push to master/devel/devel-preview always publishes. A manual workflow_dispatch only
     # publishes when its "publish" input is checked — leaving it unchecked
     # gives a build-only run (artifacts uploaded, no GitHub release created).
     if: ${{ github.event_name != 'workflow_dispatch' || inputs.publish }}
@@ -1226,6 +1246,15 @@ jobs:
               exit 1
             }
           done
+      - name: Keep the AppImages of the other channel updatable
+        if: ${{ needs.release-metadata.outputs.channel == 'unstable' || needs.release-metadata.outputs.channel == 'preview' }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          CHANNEL: ${{ needs.release-metadata.outputs.channel }}
+        # Not worth losing a release over: the next one adds it.
+        run: |
+          python3 .github/scripts/add-other-channel-zsync.py "$CHANNEL" artifacts \
+            || echo "::warning::the .zsync of the other channel could not be added"
       - name: Generate SPDX SBOM
         uses: anchore/sbom-action@e22c389904149dbc22b58101806040fa8d37a610 # v0
         with:
@@ -1258,10 +1287,24 @@ jobs:
 
           git fetch --tags --force
 
+          # Read back by the in-app update check, which refuses to move to a
+          # release that could not open the user's history.
+          history_format="$(sed -nE 's/.*kSchemaVersion = ([0-9]+);.*/\1/p' src/history/PostHistoryStore.h)"
+          [[ "$history_format" =~ ^[0-9]+$ ]] || {
+            echo "Unable to read kSchemaVersion from src/history/PostHistoryStore.h" >&2
+            exit 1
+          }
+
+          last_build_of() {
+            gh release list --limit 100 --json tagName,isPrerelease \
+              --jq "[.[] | select(.isPrerelease and (.tagName | test(\"-$1\\\\.\")))][0].tagName // \"\""
+          }
+
           previous_tag=""
-          if [ "$CHANNEL" = "unstable" ]; then
-            previous_tag="$(gh release list --limit 100 --json tagName,isPrerelease \
-              --jq '[.[] | select(.isPrerelease and (.tagName | test("-unstable\\.")))][0].tagName // ""')"
+          if [ "$CHANNEL" = "unstable" ] || [ "$CHANNEL" = "preview" ]; then
+            previous_tag="$(last_build_of "$CHANNEL")"
+            # The first preview tells what it adds to the unstable builds.
+            [ -n "$previous_tag" ] || previous_tag="$(last_build_of unstable)"
           else
             # Stable and named pre-releases compare against the latest
             # published stable release, never against a newer unstable build.
@@ -1290,14 +1333,15 @@ jobs:
             echo
             echo "- Channel: ${CHANNEL}"
             echo "- Commit: ${GITHUB_SHA}"
+            echo "- History format: ${history_format}"
             if [ -n "$previous_tag" ]; then
               echo "- Previous release: ${previous_tag}"
             else
               echo "- Previous release: none found"
             fi
             echo
-            if [ "$CHANNEL" = "unstable" ] && [ -n "$range" ]; then
-              # An unstable build leads with its own increment; the cumulative
+            if { [ "$CHANNEL" = "unstable" ] || [ "$CHANNEL" = "preview" ]; } && [ -n "$range" ]; then
+              # Such a build leads with its own increment; the cumulative
               # notes of the version in preparation follow, for installs that
               # are several builds behind.
               echo "## What's new since ${previous_tag}"

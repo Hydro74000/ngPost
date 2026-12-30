@@ -132,6 +132,16 @@ private:
     QString _updateTag, _updateNotes;
     QUrl _updateReleasePage;
     void _showUpdateLink();
+    //! The update channel (MainWindowUpdate.cpp).
+    void _initUpdateChannel();
+    void _retranslateUpdateChannel();
+    void _pickUpdateChannel(int index);
+    void _onUpdateChannelChanged();
+    void _onNothingOffered(int reason, const QString &tag);
+    QString _updateChannelLabel() const;
+    QString _updateHeader(const QString &tag, const QUrl &releasePage) const;
+    bool _promptingUpdate = false;    //!< its popup is open: never two of them
+    bool _updateChannelAsked = false; //!< the user waits for the answer of a check
     void _promptUpdate();
     QDialog *_createUpdateDialog(const QString &tag,
                                  const QString &notes,

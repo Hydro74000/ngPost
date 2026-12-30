@@ -58,8 +58,9 @@ because Inno Setup writes the production AppId to the registry.
 | Headless / Docker | No interactive updater | Rebuild / pull container using the existing container CI |
 
 No update is offered to a stable build for a prerelease. Stable supersedes an
-unstable of the same version; newer unstable builds remain discoverable by
-unstable builds. AppImage versions already shipped with checks disabled cannot
+unstable or preview of the same version; newer builds of a channel remain
+discoverable by the builds of that channel, and by any build whose user chose
+it (docs/update-channels.md). AppImage versions already shipped with checks disabled cannot
 be made to display the new notification retroactively.
 
 The Windows journal flush regression exposed by these tests prevents the old

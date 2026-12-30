@@ -280,6 +280,7 @@ SOURCES += \
     $$PWD/hmi/UiTheme.cpp \
     $$PWD/hmi/MainWindow.cpp \
     $$PWD/hmi/ForeignQueuesView.cpp \
+    $$PWD/hmi/MainWindowUpdate.cpp \
     $$PWD/hmi/MainWindowQueue.cpp \
     $$PWD/hmi/QueueIcons.cpp \
     $$PWD/hmi/QueueItemDelegate.cpp \

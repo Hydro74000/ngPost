@@ -15,6 +15,8 @@
 #include <QFile>
 #include <memory>
 #include <functional>
+#include <optional>
+#include <QStringList>
 
 class QNetworkAccessManager;
 class QNetworkReply;
@@ -26,10 +28,51 @@ class UpdateChecker : public QObject
 {
     Q_OBJECT
 public:
+    //! Where updates come from: the releases of master, the builds of devel, or
+    //! those of devel-preview, which show what is ahead of devel. The two last
+    //! also get the stable releases that supersede them.
+    enum class Channel {
+        Stable,
+        Unstable,
+        Preview
+    };
+    //! What a release is to the running build. A build never goes back to an
+    //! older one by itself: only a channel its user chose may lead there.
+    enum class Offer {
+        None,
+        Update,
+        ChannelSwitch
+    };
+    //! Why a check that went through offers nothing.
+    enum class NoOffer {
+        UpToDate,
+        NothingPublished, //!< the chosen channel has no release yet
+        HistoryTooNew     //!< the release could not open this version's history
+    };
+
     explicit UpdateChecker(QNetworkAccessManager *netMgr, QObject *parent = nullptr);
     ~UpdateChecker() override;
 
     void checkLatestRelease();
+
+    //! The chosen channel, else the one this build came from.
+    Channel channel() const { return _chosenChannel.value_or(channelOf(buildTag())); }
+    bool isChannelChosen() const { return _chosenChannel.has_value(); }
+    //! None: back to the channel of this build. Forgets what the previous
+    //! channel was asked or offered.
+    void chooseChannel(std::optional<Channel> chosen);
+    //! The channel that publishes such a tag. Any pre-release that does not say
+    //! "preview" is an unstable one, as it was before there were two kinds.
+    static Channel channelOf(const QString &tag);
+    //! UPDATE_CHANNEL: stable, unstable or preview.
+    static QString channelName(Channel channel);
+    static std::optional<Channel> channelFromName(const QString &name);
+    static Offer offerFor(const QString &tag, const QString &current, Channel channel);
+    //! The newest history schema a release reads, from its notes; without the
+    //! line, from its number: 5.8 was the first to read the current one.
+    static int historyFormat(const QString &tag, const QString &notes);
+    //! True when \a tag carries a smaller version number than \a current.
+    static bool isOlderVersion(const QString &tag, const QString &current);
 
     static bool isAppImage();
     static QString installationDirectory();
@@ -77,19 +120,46 @@ signals:
     void installStarting();
     //! The release check did not complete (network, oversized or invalid reply).
     void checkFailed(const QString &reason);
+    //! The check went through and offers nothing; \a tag names the refused
+    //! release of HistoryTooNew.
+    void nothingOffered(UpdateChecker::NoOffer reason, const QString &tag);
+    //! Another channel: what was offered so far no longer is.
+    void channelChanged();
 
 public slots:
     void startDownloadAndInstall();
     void cancelDownload();
 
-private slots:
-    void onReleaseInfoReceived();
-
 private:
 #ifdef NGPOST_TESTING
     friend class TestUpdateChecker;
+
+public:
+    void setNetworkForTest(QNetworkAccessManager *network) { _netMgr = network; }
+
+private:
 #endif
-    static QJsonObject selectRelease(const QJsonDocument &document, const QString &current);
+    //! Among the \a published tags, the ones \a channel may offer to
+    //! \a current, newest first.
+    static QStringList offeredTags(const QStringList &published,
+                                   const QString &current,
+                                   Channel channel);
+    using ReplyHandler = std::function<void(const QJsonDocument &)>;
+    //! A bounded GitHub API request. \a missing, when given, takes a 404.
+    void _request(const QUrl &url,
+                  const ReplyHandler &done,
+                  const std::function<void()> &missing = {});
+    void _takeReply(QNetworkReply *reply,
+                    const ReplyHandler &done,
+                    const std::function<void()> &missing);
+    void _takeTags(const QJsonDocument &document);
+    //! Asks for the next release of _candidates, a tag whose release is gone
+    //! leaving its place to the one before it.
+    void _requestCandidate();
+    //! Forgets the check under way, without a word.
+    void _dropCheck();
+    //! False when \a release is not one to offer.
+    bool _offerRelease(const QJsonObject &release);
     QString assetNameForCurrentOS(const QString &tag) const;
     void downloadFile(const QUrl &url,
                       const QString &name,
@@ -113,17 +183,23 @@ private:
     bool _markCancelledForInstaller();
 
     static const QString sReleaseApiUrl;
-    static const QString sReleaseListApiUrl;
+    static const QString sReleaseByTagApiUrl;
+    static const QString sTagsApiUrl;
     static const QString sRepoOwner;
     static const QString sRepoName;
     static constexpr qint64 sPromptIntervalSeconds = qint64(24) * 3600;
     //! Bound on a release check reply. A release weighs ~70 KB of JSON, its
     //! notes and assets; 1 MB no longer held a list of 20 and every unstable
-    //! build stopped seeing its successors, silently.
+    //! build stopped seeing its successors, silently. The list is gone, the
+    //! room stays.
+    //! Tags whose release may be missing before a check gives up.
+    static constexpr int sMaxCandidates = 5;
     static constexpr qint64 sMaxReleaseInfoBytes = qint64(8) * 1024 * 1024;
 
     QNetworkAccessManager *_netMgr;
-    QNetworkReply         *_reply;
+    QPointer<QNetworkReply> _reply; //!< the check under way
+    std::optional<Channel> _chosenChannel;
+    QStringList _candidates;
     QPointer<QNetworkReply> _downloadReply;
     QPointer<QProcess> _installer;
     std::unique_ptr<QTemporaryDir> _work;

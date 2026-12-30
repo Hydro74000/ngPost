@@ -1165,6 +1165,7 @@ void MainWindow::_retranslate()
     QTabBar *tabBar = _ui->postTabWidget->tabBar();
     qDebug() << "MainWindow::changeEvent";
     _ui->retranslateUi(this);
+    _retranslateUpdateChannel();
     if (_par2SettingsButton)
         _par2SettingsButton->setText(tr("PAR2 Settings…"));
     updatePostAllButton();
@@ -1427,7 +1428,9 @@ void MainWindow::onNewVersionAvailable(const QString &tag, const QString &notes,
     // Between two popups, and after "Later", the status-bar link keeps the
     // update visible and reopens the popup.
     _showUpdateLink();
-    if (claimUpdatePrompt())
+    // Asked for by choosing a channel: at once, whenever the last popup was.
+    const bool due = claimUpdatePrompt();
+    if (std::exchange(_updateChannelAsked, false) || due)
         _promptUpdate();
 }
 
@@ -1436,15 +1439,25 @@ void MainWindow::onNewVersionAvailable(const QString &tag, const QString &notes,
 void MainWindow::_promptUpdate()
 {
     UpdateChecker *uc = _ngPost->updateChecker();
-    if (!uc || _updateTag.isEmpty())
+    if (!uc || _updateTag.isEmpty() || _promptingUpdate)
         return;
+    const QString shown = _updateTag;
     const bool install = uc->canInstallAutomatically();
     const QUrl releasePage = _updateReleasePage;
     const auto shutdownHold = _ngPost->holdShutdown();
     const std::unique_ptr<QDialog> dialog(
         _createUpdateDialog(_updateTag, _updateNotes, releasePage, install));
-    if (dialog->exec() != QDialog::Accepted)
+    _promptingUpdate = true;
+    const bool accepted = dialog->exec() == QDialog::Accepted;
+    _promptingUpdate = false;
+    if (!accepted)
         return;
+    // A check ended while the popup was open: what it showed is not what
+    // would be installed any more.
+    if (_updateTag != shown) {
+        _promptUpdate();
+        return;
+    }
     if (install)
         _downloadUpdate(uc);
     else
@@ -1460,16 +1473,14 @@ QDialog *MainWindow::_createUpdateDialog(const QString &tag,
 {
     auto *dialog = new QDialog(this);
     dialog->setObjectName(QStringLiteral("updateDialog"));
-    dialog->setWindowTitle(tr("New version available"));
+    const bool moves = UpdateChecker::offerFor(tag,
+                                               UpdateChecker::buildTag(),
+                                               _ngPost->updateChecker()->channel())
+        == UpdateChecker::Offer::ChannelSwitch;
+    dialog->setWindowTitle(moves ? tr("Update channel") : tr("New version available"));
     dialog->setMinimumWidth(QFontMetrics(font()).averageCharWidth() * 60);
     auto *layout = new QVBoxLayout(dialog);
-    auto *header = new QLabel(tr("<h3>New version available: <b>ngPost %1</b></h3>"
-                                 "<p>Current: v%2</p>"
-                                 "<p><a href=\"%3\">View release on GitHub</a></p>")
-                                  .arg(tag,
-                                       UpdateChecker::stripVersionPrefix(UpdateChecker::buildTag()),
-                                       releasePage.toString()),
-                              dialog);
+    auto *header = new QLabel(_updateHeader(tag, releasePage), dialog);
     header->setObjectName(QStringLiteral("updateHeader"));
     header->setTextFormat(Qt::RichText);
     header->setWordWrap(true);
@@ -1679,6 +1690,7 @@ void MainWindow::_initPostingBox()
     _ui->autoCompressCB->setChecked(_ngPost->_packAuto);
     _ui->autoCloseCB->setChecked(_ngPost->_autoCloseTabs);
     _ui->checkForUpdatesCB->setChecked(_ngPost->_checkForUpdates);
+    _initUpdateChannel();
 
     connect(_ui->vpnSettingsBtn, &QAbstractButton::clicked, this, &MainWindow::onVpnSettingsClicked);
     if (VpnManager *vpn = _ngPost->vpnManager()) {

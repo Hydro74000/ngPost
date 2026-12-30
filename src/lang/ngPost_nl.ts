@@ -2525,6 +2525,84 @@ De wachtrij hervatten en alle tabbladen posten, of ze toevoegen terwijl de wacht
         <source>Display mode: %1 (click for %2)</source>
         <translation>Weergavemodus: %1 (klik voor %2)</translation>
     </message>
+    <message>
+        <source>Stable</source>
+        <translation>Stable</translation>
+    </message>
+    <message>
+        <source>Unstable</source>
+        <translation>Unstable</translation>
+    </message>
+    <message>
+        <source>Preview</source>
+        <translation>Preview</translation>
+    </message>
+    <message>
+        <source>Where the updates come from. Choosing another channel looks for its newest version at once</source>
+        <translation>Waar de updates vandaan komen. Een ander kanaal kiezen zoekt meteen naar de nieuwste versie ervan</translation>
+    </message>
+    <message>
+        <source>Unstable: the next release while it is being prepared.</source>
+        <translation>Unstable: de volgende versie terwijl die wordt voorbereid.</translation>
+    </message>
+    <message>
+        <source>Preview: work in progress, ahead of the unstable versions and less tested.</source>
+        <translation>Preview: werk in uitvoering, vóór op de unstable-versies en minder getest.</translation>
+    </message>
+    <message>
+        <source>Stable: finished releases, the safest choice.</source>
+        <translation>Stable: voltooide versies, de veiligste keuze.</translation>
+    </message>
+    <message>
+        <source>Update channel</source>
+        <translation>Updatekanaal</translation>
+    </message>
+    <message>
+        <source>The %1 channel is saved, but GitHub could not be asked for its newest version:
+%2</source>
+        <translation>Het kanaal %1 is opgeslagen, maar GitHub kon niet naar de nieuwste versie ervan worden gevraagd:
+%2</translation>
+    </message>
+    <message>
+        <source>Looking for the newest version of the %1 channel...</source>
+        <translation>Zoeken naar de nieuwste versie van het kanaal %1...</translation>
+    </message>
+    <message>
+        <source>The newest version of the %1 channel, ngPost %2, cannot open your posting history: it is older than the history this version uses.
+
+You keep your current version, with your history. The next version of that channel that can open it will be offered.</source>
+        <translation>De nieuwste versie van het kanaal %1, ngPost %2, kan uw geschiedenis niet openen: ze is ouder dan de geschiedenis die deze versie gebruikt.
+
+U behoudt uw huidige versie, met uw geschiedenis. De volgende versie van dat kanaal die ze kan openen, wordt aangeboden.</translation>
+    </message>
+    <message>
+        <source>Nothing has been published on the %1 channel yet. Its first version will be offered.</source>
+        <translation>Er is nog niets gepubliceerd op het kanaal %1. De eerste versie wordt aangeboden.</translation>
+    </message>
+    <message>
+        <source>The %1 channel has no other version for you now. Its next one will be offered.</source>
+        <translation>Het kanaal %1 heeft nu geen andere versie voor u. De volgende wordt aangeboden.</translation>
+    </message>
+    <message>
+        <source>&quot;%1&quot; is off: tick it to be told.</source>
+        <translation>&quot;%1&quot; staat uit: vink het aan om op de hoogte te worden gebracht.</translation>
+    </message>
+    <message>
+        <source>&lt;h3&gt;Move to the %1 channel: &lt;b&gt;ngPost %2&lt;/b&gt;&lt;/h3&gt;&lt;p&gt;Current: v%3&lt;/p&gt;</source>
+        <translation>&lt;h3&gt;Overstappen naar het kanaal %1: &lt;b&gt;ngPost %2&lt;/b&gt;&lt;/h3&gt;&lt;p&gt;Huidig: v%3&lt;/p&gt;</translation>
+    </message>
+    <message>
+        <source>This version is older than yours: it does not have the latest additions.</source>
+        <translation>Deze versie is ouder dan de uwe: de laatste toevoegingen ontbreken.</translation>
+    </message>
+    <message>
+        <source>Your settings and your history are kept.</source>
+        <translation>Uw instellingen en uw geschiedenis blijven behouden.</translation>
+    </message>
+    <message>
+        <source>&lt;p&gt;&lt;a href=&quot;%1&quot;&gt;View release on GitHub&lt;/a&gt;&lt;/p&gt;</source>
+        <translation>&lt;p&gt;&lt;a href=&quot;%1&quot;&gt;Release op GitHub bekijken&lt;/a&gt;&lt;/p&gt;</translation>
+    </message>
 </context>
 <context>
     <name>NgPost</name>
@@ -5301,6 +5379,14 @@ Eén ding verandert wel voor zo&apos;n script: het oude configuratiebestand heef
     <message>
         <source>## User interface theme: auto (follows the system, default), light or dark</source>
         <translation>## Thema van de interface: auto (volgt het systeem, standaard), light of dark</translation>
+    </message>
+    <message>
+        <source>UPDATE_CHANNEL must be stable, unstable or preview.</source>
+        <translation>UPDATE_CHANNEL moet stable, unstable of preview zijn.</translation>
+    </message>
+    <message>
+        <source>## where the updates come from: stable, unstable or preview (default: where this ngPost came from)</source>
+        <translation>## waar de updates vandaan komen: stable, unstable of preview (standaard: waar deze ngPost vandaan komt)</translation>
     </message>
 </context>
 <context>

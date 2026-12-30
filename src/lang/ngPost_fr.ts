@@ -2514,6 +2514,84 @@ La reprendre et poster tous les onglets, ou les ajouter à la file en la laissan
         <source>Display mode: %1 (click for %2)</source>
         <translation>Mode d'affichage : %1 (clic pour %2)</translation>
     </message>
+    <message>
+        <source>Stable</source>
+        <translation>Stable</translation>
+    </message>
+    <message>
+        <source>Unstable</source>
+        <translation>Unstable</translation>
+    </message>
+    <message>
+        <source>Preview</source>
+        <translation>Preview</translation>
+    </message>
+    <message>
+        <source>Where the updates come from. Choosing another channel looks for its newest version at once</source>
+        <translation>D&apos;où viennent les mises à jour. Choisir un autre canal cherche aussitôt sa dernière version</translation>
+    </message>
+    <message>
+        <source>Unstable: the next release while it is being prepared.</source>
+        <translation>Unstable : la prochaine version, pendant sa préparation.</translation>
+    </message>
+    <message>
+        <source>Preview: work in progress, ahead of the unstable versions and less tested.</source>
+        <translation>Preview : les travaux en cours, en avance sur les versions unstable et moins testés.</translation>
+    </message>
+    <message>
+        <source>Stable: finished releases, the safest choice.</source>
+        <translation>Stable : les versions terminées, le choix le plus sûr.</translation>
+    </message>
+    <message>
+        <source>Update channel</source>
+        <translation>Canal de mise à jour</translation>
+    </message>
+    <message>
+        <source>The %1 channel is saved, but GitHub could not be asked for its newest version:
+%2</source>
+        <translation>Le canal %1 est enregistré, mais GitHub n&apos;a pas pu être interrogé sur sa dernière version :
+%2</translation>
+    </message>
+    <message>
+        <source>Looking for the newest version of the %1 channel...</source>
+        <translation>Recherche de la dernière version du canal %1...</translation>
+    </message>
+    <message>
+        <source>The newest version of the %1 channel, ngPost %2, cannot open your posting history: it is older than the history this version uses.
+
+You keep your current version, with your history. The next version of that channel that can open it will be offered.</source>
+        <translation>La dernière version du canal %1, ngPost %2, ne peut pas ouvrir votre historique : elle est plus ancienne que l&apos;historique utilisé par cette version.
+
+Vous gardez votre version actuelle, avec votre historique. La prochaine version de ce canal capable de l&apos;ouvrir vous sera proposée.</translation>
+    </message>
+    <message>
+        <source>Nothing has been published on the %1 channel yet. Its first version will be offered.</source>
+        <translation>Rien n&apos;a encore été publié sur le canal %1. Sa première version vous sera proposée.</translation>
+    </message>
+    <message>
+        <source>The %1 channel has no other version for you now. Its next one will be offered.</source>
+        <translation>Le canal %1 n&apos;a pas d&apos;autre version pour vous actuellement. La prochaine vous sera proposée.</translation>
+    </message>
+    <message>
+        <source>&quot;%1&quot; is off: tick it to be told.</source>
+        <translation>« %1 » est décoché : cochez cette case pour en être averti.</translation>
+    </message>
+    <message>
+        <source>&lt;h3&gt;Move to the %1 channel: &lt;b&gt;ngPost %2&lt;/b&gt;&lt;/h3&gt;&lt;p&gt;Current: v%3&lt;/p&gt;</source>
+        <translation>&lt;h3&gt;Passer au canal %1 : &lt;b&gt;ngPost %2&lt;/b&gt;&lt;/h3&gt;&lt;p&gt;Actuelle : v%3&lt;/p&gt;</translation>
+    </message>
+    <message>
+        <source>This version is older than yours: it does not have the latest additions.</source>
+        <translation>Cette version est plus ancienne que la vôtre : elle n&apos;a pas les derniers ajouts.</translation>
+    </message>
+    <message>
+        <source>Your settings and your history are kept.</source>
+        <translation>Vos réglages et votre historique sont conservés.</translation>
+    </message>
+    <message>
+        <source>&lt;p&gt;&lt;a href=&quot;%1&quot;&gt;View release on GitHub&lt;/a&gt;&lt;/p&gt;</source>
+        <translation>&lt;p&gt;&lt;a href=&quot;%1&quot;&gt;Voir la release sur GitHub&lt;/a&gt;&lt;/p&gt;</translation>
+    </message>
 </context>
 <context>
     <name>NgPost</name>
@@ -5287,6 +5365,14 @@ Votre fichier de configuration actif est :
     <message>
         <source>## User interface theme: auto (follows the system, default), light or dark</source>
         <translation>## Thème de l'interface : auto (suit le système, par défaut), light ou dark</translation>
+    </message>
+    <message>
+        <source>UPDATE_CHANNEL must be stable, unstable or preview.</source>
+        <translation>UPDATE_CHANNEL doit valoir stable, unstable ou preview.</translation>
+    </message>
+    <message>
+        <source>## where the updates come from: stable, unstable or preview (default: where this ngPost came from)</source>
+        <translation>## d&apos;où viennent les mises à jour : stable, unstable ou preview (par défaut : d&apos;où vient ce ngPost)</translation>
     </message>
 </context>
 <context>

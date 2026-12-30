@@ -51,7 +51,7 @@
 tst_CliParser                114  Linux
 tst_FoldersMonitor            10  Linux
 tst_GoldenNzb                  4  Linux
-tst_MainWindow               303  Linux
+tst_MainWindow               310  Linux
 tst_MockNntp                   8  Linux
 tst_NntpFile                  29  Linux
 tst_OpenVpnConfigPolicy       74  Linux
@@ -75,7 +75,7 @@ tst_ExternalToolProcess       18  Linux
 tst_NgPostQueue               104  Linux
 tst_RandomToken                3  Linux
 tst_SecretMasker              25  Linux
-tst_UpdateChecker             46  Linux
+tst_UpdateChecker             66  Linux
 tst_VpnDnsResolver             8  Linux
 tst_VpnE2E_WireGuard           7  Linux
 tst_VpnProfile                63  Linux
@@ -99,7 +99,7 @@ tst_Yenc                      30  Linux
 tst_CliParser                109  Darwin
 tst_FoldersMonitor            10  Darwin
 tst_GoldenNzb                  4  Darwin
-tst_MainWindow               302  Darwin
+tst_MainWindow               309  Darwin
 tst_MockNntp                   8  Darwin
 tst_NntpFile                  29  Darwin
 tst_OpenVpnConfigPolicy       74  Darwin
@@ -123,7 +123,7 @@ tst_ExternalToolProcess       17  Darwin
 tst_NgPostQueue               104  Darwin
 tst_RandomToken                3  Darwin
 tst_SecretMasker              25  Darwin
-tst_UpdateChecker             46  Darwin
+tst_UpdateChecker             66  Darwin
 tst_VpnDnsResolver             8  Darwin
 tst_VpnProfile                61  Darwin
 tst_VpnSocketBinder            8  Darwin
@@ -145,7 +145,7 @@ tst_Yenc                      30  Darwin
 tst_CliParser                111  Windows
 tst_FoldersMonitor            10  Windows
 tst_GoldenNzb                  4  Windows
-tst_MainWindow               290  Windows
+tst_MainWindow               297  Windows
 tst_MockNntp                   8  Windows
 tst_NntpFile                  29  Windows
 tst_OpenVpnConfigPolicy       74  Windows
@@ -169,7 +169,7 @@ tst_ExternalToolProcess       17  Windows
 tst_NgPostQueue               96  Windows
 tst_RandomToken                3  Windows
 tst_SecretMasker              25  Windows
-tst_UpdateChecker             46  Windows
+tst_UpdateChecker             66  Windows
 tst_VpnDnsResolver             8  Windows
 tst_VpnProfile                63  Windows
 tst_VpnSocketBinder            8  Windows

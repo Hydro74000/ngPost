@@ -2524,6 +2524,84 @@ Resume it and post all the tabs, or add them to the queue while it stays paused?
         <source>Display mode: %1 (click for %2)</source>
         <translation>显示模式：%1（点击切换为%2）</translation>
     </message>
+    <message>
+        <source>Stable</source>
+        <translation>Stable</translation>
+    </message>
+    <message>
+        <source>Unstable</source>
+        <translation>Unstable</translation>
+    </message>
+    <message>
+        <source>Preview</source>
+        <translation>Preview</translation>
+    </message>
+    <message>
+        <source>Where the updates come from. Choosing another channel looks for its newest version at once</source>
+        <translation>更新的来源。选择其他渠道会立即查找该渠道的最新版本</translation>
+    </message>
+    <message>
+        <source>Unstable: the next release while it is being prepared.</source>
+        <translation>Unstable：准备中的下一个版本。</translation>
+    </message>
+    <message>
+        <source>Preview: work in progress, ahead of the unstable versions and less tested.</source>
+        <translation>Preview：开发中的内容，领先于 unstable 版本，测试也更少。</translation>
+    </message>
+    <message>
+        <source>Stable: finished releases, the safest choice.</source>
+        <translation>Stable：已完成的版本，最稳妥的选择。</translation>
+    </message>
+    <message>
+        <source>Update channel</source>
+        <translation>更新渠道</translation>
+    </message>
+    <message>
+        <source>The %1 channel is saved, but GitHub could not be asked for its newest version:
+%2</source>
+        <translation>已保存 %1 渠道，但无法向 GitHub 查询其最新版本：
+%2</translation>
+    </message>
+    <message>
+        <source>Looking for the newest version of the %1 channel...</source>
+        <translation>正在查找 %1 渠道的最新版本...</translation>
+    </message>
+    <message>
+        <source>The newest version of the %1 channel, ngPost %2, cannot open your posting history: it is older than the history this version uses.
+
+You keep your current version, with your history. The next version of that channel that can open it will be offered.</source>
+        <translation>%1 渠道的最新版本 ngPost %2 无法打开您的发布历史：它比此版本所用的历史记录更旧。
+
+您将保留当前版本和历史记录。该渠道下一个能打开它的版本会提供给您。</translation>
+    </message>
+    <message>
+        <source>Nothing has been published on the %1 channel yet. Its first version will be offered.</source>
+        <translation>%1 渠道尚未发布任何版本。其首个版本会提供给您。</translation>
+    </message>
+    <message>
+        <source>The %1 channel has no other version for you now. Its next one will be offered.</source>
+        <translation>%1 渠道目前没有其他版本可供您使用。下一个版本会提供给您。</translation>
+    </message>
+    <message>
+        <source>&quot;%1&quot; is off: tick it to be told.</source>
+        <translation>“%1”已关闭：勾选后才会收到通知。</translation>
+    </message>
+    <message>
+        <source>&lt;h3&gt;Move to the %1 channel: &lt;b&gt;ngPost %2&lt;/b&gt;&lt;/h3&gt;&lt;p&gt;Current: v%3&lt;/p&gt;</source>
+        <translation>&lt;h3&gt;切换到 %1 渠道：&lt;b&gt;ngPost %2&lt;/b&gt;&lt;/h3&gt;&lt;p&gt;当前：v%3&lt;/p&gt;</translation>
+    </message>
+    <message>
+        <source>This version is older than yours: it does not have the latest additions.</source>
+        <translation>此版本比您的版本旧：没有最新增加的内容。</translation>
+    </message>
+    <message>
+        <source>Your settings and your history are kept.</source>
+        <translation>您的设置和历史记录会保留。</translation>
+    </message>
+    <message>
+        <source>&lt;p&gt;&lt;a href=&quot;%1&quot;&gt;View release on GitHub&lt;/a&gt;&lt;/p&gt;</source>
+        <translation>&lt;p&gt;&lt;a href=&quot;%1&quot;&gt;在 GitHub 上查看版本&lt;/a&gt;&lt;/p&gt;</translation>
+    </message>
 </context>
 <context>
     <name>NgPost</name>
@@ -5297,6 +5375,14 @@ Your active configuration file is:
     <message>
         <source>## User interface theme: auto (follows the system, default), light or dark</source>
         <translation>## 界面主题：auto（跟随系统，默认）、light 或 dark</translation>
+    </message>
+    <message>
+        <source>UPDATE_CHANNEL must be stable, unstable or preview.</source>
+        <translation>UPDATE_CHANNEL 必须为 stable、unstable 或 preview。</translation>
+    </message>
+    <message>
+        <source>## where the updates come from: stable, unstable or preview (default: where this ngPost came from)</source>
+        <translation>## 更新的来源：stable、unstable 或 preview（默认：此 ngPost 的来源）</translation>
     </message>
 </context>
 <context>

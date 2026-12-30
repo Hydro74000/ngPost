@@ -229,6 +229,7 @@ public:
         NZBCHECK,
         CHECK_FOR_UPDATES,
         LAST_UPDATE_CHECK,
+        UPDATE_CHANNEL,
         UI_ZOOM,
         UI_THEME,
         VPN_AUTO_CONNECT,
@@ -1671,7 +1672,7 @@ private:
     //! A classic command line run says what it leaves alone (lot C8e).
     void _tellLeftPosts();
     void _historyFailedLeftRun(); //!< the exit code of a history that failed it
-    QueueCommand _queueCommand; //!< of the command line, if any (lot C8)
+    QueueCommand _queueCommand;   //!< of the command line, if any (lot C8)
     void _printHistory(bool jsonOutput = false);
     void _printHistoryShow(qint64 postId, bool includePassword);
     bool _newerHistoryAllows(qint64 postId, const QString &outPath, QString *error);

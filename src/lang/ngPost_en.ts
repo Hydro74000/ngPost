@@ -2512,6 +2512,84 @@ Resume it and post all the tabs, or add them to the queue while it stays paused?
         <source>Display mode: %1 (click for %2)</source>
         <translation>Display mode: %1 (click for %2)</translation>
     </message>
+    <message>
+        <source>Stable</source>
+        <translation>Stable</translation>
+    </message>
+    <message>
+        <source>Unstable</source>
+        <translation>Unstable</translation>
+    </message>
+    <message>
+        <source>Preview</source>
+        <translation>Preview</translation>
+    </message>
+    <message>
+        <source>Where the updates come from. Choosing another channel looks for its newest version at once</source>
+        <translation>Where the updates come from. Choosing another channel looks for its newest version at once</translation>
+    </message>
+    <message>
+        <source>Unstable: the next release while it is being prepared.</source>
+        <translation>Unstable: the next release while it is being prepared.</translation>
+    </message>
+    <message>
+        <source>Preview: work in progress, ahead of the unstable versions and less tested.</source>
+        <translation>Preview: work in progress, ahead of the unstable versions and less tested.</translation>
+    </message>
+    <message>
+        <source>Stable: finished releases, the safest choice.</source>
+        <translation>Stable: finished releases, the safest choice.</translation>
+    </message>
+    <message>
+        <source>Update channel</source>
+        <translation>Update channel</translation>
+    </message>
+    <message>
+        <source>The %1 channel is saved, but GitHub could not be asked for its newest version:
+%2</source>
+        <translation>The %1 channel is saved, but GitHub could not be asked for its newest version:
+%2</translation>
+    </message>
+    <message>
+        <source>Looking for the newest version of the %1 channel...</source>
+        <translation>Looking for the newest version of the %1 channel...</translation>
+    </message>
+    <message>
+        <source>The newest version of the %1 channel, ngPost %2, cannot open your posting history: it is older than the history this version uses.
+
+You keep your current version, with your history. The next version of that channel that can open it will be offered.</source>
+        <translation>The newest version of the %1 channel, ngPost %2, cannot open your posting history: it is older than the history this version uses.
+
+You keep your current version, with your history. The next version of that channel that can open it will be offered.</translation>
+    </message>
+    <message>
+        <source>Nothing has been published on the %1 channel yet. Its first version will be offered.</source>
+        <translation>Nothing has been published on the %1 channel yet. Its first version will be offered.</translation>
+    </message>
+    <message>
+        <source>The %1 channel has no other version for you now. Its next one will be offered.</source>
+        <translation>The %1 channel has no other version for you now. Its next one will be offered.</translation>
+    </message>
+    <message>
+        <source>&quot;%1&quot; is off: tick it to be told.</source>
+        <translation>&quot;%1&quot; is off: tick it to be told.</translation>
+    </message>
+    <message>
+        <source>&lt;h3&gt;Move to the %1 channel: &lt;b&gt;ngPost %2&lt;/b&gt;&lt;/h3&gt;&lt;p&gt;Current: v%3&lt;/p&gt;</source>
+        <translation>&lt;h3&gt;Move to the %1 channel: &lt;b&gt;ngPost %2&lt;/b&gt;&lt;/h3&gt;&lt;p&gt;Current: v%3&lt;/p&gt;</translation>
+    </message>
+    <message>
+        <source>This version is older than yours: it does not have the latest additions.</source>
+        <translation>This version is older than yours: it does not have the latest additions.</translation>
+    </message>
+    <message>
+        <source>Your settings and your history are kept.</source>
+        <translation>Your settings and your history are kept.</translation>
+    </message>
+    <message>
+        <source>&lt;p&gt;&lt;a href=&quot;%1&quot;&gt;View release on GitHub&lt;/a&gt;&lt;/p&gt;</source>
+        <translation>&lt;p&gt;&lt;a href=&quot;%1&quot;&gt;View release on GitHub&lt;/a&gt;&lt;/p&gt;</translation>
+    </message>
 </context>
 <context>
     <name>NgPost</name>
@@ -5275,6 +5353,14 @@ One thing does change for such a script: the old configuration file has no POST_
     <message>
         <source>## User interface theme: auto (follows the system, default), light or dark</source>
         <translation>## User interface theme: auto (follows the system, default), light or dark</translation>
+    </message>
+    <message>
+        <source>UPDATE_CHANNEL must be stable, unstable or preview.</source>
+        <translation>UPDATE_CHANNEL must be stable, unstable or preview.</translation>
+    </message>
+    <message>
+        <source>## where the updates come from: stable, unstable or preview (default: where this ngPost came from)</source>
+        <translation>## where the updates come from: stable, unstable or preview (default: where this ngPost came from)</translation>
     </message>
 </context>
 <context>

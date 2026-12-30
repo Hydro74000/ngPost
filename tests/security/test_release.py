@@ -1,4 +1,5 @@
 import hashlib
+import importlib.util
 import json
 import os
 from pathlib import Path
@@ -167,3 +168,71 @@ class ReleaseNotesDeltaTests(unittest.TestCase):
         for expected in ('old detail', 'new detail', 'other detail', 'ancien détail'):
             self.assertIn(expected, out)
         self.assertNotIn('Older release entry', out)
+
+
+ZSYNC = Path(__file__).resolve().parents[2] / '.github/scripts/add-other-channel-zsync.py'
+spec = importlib.util.spec_from_file_location('add_other_channel_zsync', ZSYNC)
+zsync = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(zsync)
+
+
+class OtherChannelZsyncTests(unittest.TestCase):
+    """What keeps the AppImages of a channel updatable when the other one publishes."""
+
+    def test_the_last_build_of_a_channel_is_the_first_listed_one(self):
+        releases = [{'tagName': t, 'isPrerelease': p, 'isDraft': d} for t, p, d in (
+            ('v5.8-unstable.20261231.301.aaaaaaa', True, True),
+            ('v5.8-preview.20261231.300.bbbbbbb', True, False),
+            ('v5.8-unstable.20261230.299.ccccccc', True, False),
+            ('v5.8-unstable.20261229.298.ddddddd', True, False),
+            ('v5.7', False, False))]
+        self.assertEqual(zsync.last_build(releases, 'unstable'), releases[2]['tagName'])
+        self.assertEqual(zsync.last_build(releases, 'preview'), releases[1]['tagName'])
+        self.assertIsNone(zsync.last_build(releases[4:], 'preview'))
+        self.assertIsNone(zsync.last_build([dict(releases[1], tagName='v5.8-preview.1/../x')], 'preview'))
+
+    def test_the_copy_names_its_appimage_by_its_full_address(self):
+        tag = 'v5.8-preview.20261231.300.bbbbbbb'
+        appimage = f'ngPost-{tag}-x86_64.AppImage'
+        # The checksums may hold anything, a line that looks like a header included.
+        checksums = b'\x00\xff\n\nURL: x\n\x01'
+        header = f'zsync: 0.6.2\nFilename: {appimage}\nLength: 9\nURL: {appimage}\nSHA-1: ab'
+        out = zsync.with_full_address(header.encode() + b'\n\n' + checksums, tag, appimage)
+        self.assertTrue(out.endswith(b'\nSHA-1: ab\n\n' + checksums))
+        self.assertIn(f'\nURL: https://github.com/Hydro74000/ngPost/releases/download/{tag}/{appimage}\n'
+                      .encode(), out)
+        for broken in (b'', b'not found', header.replace('URL: ', 'Url: ').encode() + b'\n\n',
+                       header.replace(appimage, 'other.AppImage').encode() + b'\n\n'):
+            with self.assertRaises(SystemExit):
+                zsync.with_full_address(broken, tag, appimage)
+
+
+class ReleaseIdentityTests(unittest.TestCase):
+    """The tag a push publishes under: what the in-app update check reads."""
+
+    def identity(self, ref):
+        workflow = (Path(__file__).resolve().parents[2] / '.github/workflows/release.yml').read_text(encoding='utf-8')
+        script = workflow.split('id: metadata', 1)[1].split('run: |\n', 1)[1].split('\n  build-linux:', 1)[0]
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            (root / 'src').mkdir()
+            (root / 'src/ngPost_core.pri').write_text('VERSION = 9.9\n')
+            stub = root / 'git'
+            stub.write_text('#!/bin/sh\n[ "$1" = rev-parse ] && echo abcdef0\nexit 0\n')
+            stub.chmod(0o755)
+            env = dict(os.environ, PATH=f'{root}{os.pathsep}{os.environ["PATH"]}', UPDATES_ONLY='false',
+                       PUBLISH_REQUESTED='false', RELEASE_INPUT='', PRERELEASE_INPUT='false',
+                       GITHUB_REF=ref, GITHUB_EVENT_NAME='push', GITHUB_RUN_NUMBER='300',
+                       GITHUB_OUTPUT=str(root / 'output'))
+            subprocess.run(['bash', '-c', script], cwd=root, env=env, check=True, capture_output=True)
+            return dict(line.split('=', 1) for line in (root / 'output').read_text().splitlines())
+
+    def test_each_branch_publishes_its_own_channel(self):
+        for branch, channel in (('devel', 'unstable'), ('devel-preview', 'preview')):
+            out = self.identity('refs/heads/' + branch)
+            self.assertRegex(out['release_tag'], rf'^v9\.9-{channel}\.[0-9]{{8}}\.300\.abcdef0$')
+            self.assertEqual(out['channel'], channel)
+            self.assertEqual(out['prerelease'], 'true')
+            self.assertEqual(out['appimage_update_glob'], f'ngPost-v*-{channel}.*-x86_64.AppImage.zsync')
+        out = self.identity('refs/heads/master')
+        self.assertEqual((out['release_tag'], out['channel'], out['prerelease']), ('v9.9', 'stable', 'false'))

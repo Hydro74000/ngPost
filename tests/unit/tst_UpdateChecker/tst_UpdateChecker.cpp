@@ -38,18 +38,25 @@ public:
     }
     void deliver(QByteArray bytes) { body = bytes; emit readyRead(); }
     void finish() { emit finished(); }
+    void notFound() { setError(ContentNotFoundError, "not found"); }
 };
 class FakeUpdateNetwork : public QNetworkAccessManager {
 public:
     FakeUpdateReply *last = nullptr;
     QHash<QString, QByteArray> responses;
+    QStringList missing; //!< answered with a 404
+    QStringList asked;
     QNetworkReply *createRequest(Operation, const QNetworkRequest &request, QIODevice *) override
     {
         last = new FakeUpdateReply(this);
+        asked << request.url().toString();
         if (!responses.isEmpty()) {
             auto reply = last;
             const auto bytes = responses.value(request.url().toString());
-            QTimer::singleShot(0, reply, [reply, bytes] {
+            const bool gone = missing.contains(request.url().toString());
+            QTimer::singleShot(0, reply, [reply, bytes, gone] {
+                if (gone)
+                    reply->notFound();
                 reply->deliver(bytes);
                 reply->finish();
             });
@@ -57,6 +64,14 @@ public:
         return last;
     }
 };
+//! What GitHub answers to matching-refs.
+QByteArray refs(const QStringList &tags)
+{
+    QJsonArray list;
+    for (const QString &tag : tags)
+        list << QJsonObject{ { "ref", "refs/tags/" + tag }, { "node_id", "x" } };
+    return QJsonDocument(list).toJson();
+}
 }
 
 class TestUpdateChecker : public QObject
@@ -64,39 +79,213 @@ class TestUpdateChecker : public QObject
     Q_OBJECT
 
 private slots:
-    void release_channels_data()
+    void the_channel_decides_what_is_offered_data()
     {
         QTest::addColumn<QString>("current");
+        QTest::addColumn<QString>("channel");
         QTest::addColumn<QString>("expected");
-        QTest::newRow("stable-to-stable") << QString("v5.5.1") << QString("v5.6");
-        QTest::newRow("stable-stays-stable") << QString("v5.6") << QString();
-        QTest::newRow("unstable-to-stable")
-            << QString("v5.6-unstable.1") << QString("v5.7-unstable.2");
-        QTest::newRow("unstable-to-new-build")
-            << QString("v5.7-unstable.1") << QString("v5.7-unstable.2");
-        QTest::newRow("unstable-current") << QString("v5.7-unstable.2") << QString();
-        QTest::newRow("never-downgrade") << QString("v6.0") << QString();
+        const QString unstable("v5.8-unstable.20261221.208.a495395");
+        const QString preview("v5.8-preview.20261230.300.abcdef0");
+        // The channel of the build itself: forward only.
+        QTest::newRow("stable-to-stable") << QString("v5.6") << "stable" << "v5.7";
+        QTest::newRow("stable-current") << QString("v5.7") << "stable" << QString();
+        QTest::newRow("stable-never-back") << QString("v6.0") << "stable" << QString();
+        QTest::newRow("unstable-to-unstable")
+            << QString("v5.8-unstable.20261220.99.a") << "unstable" << unstable;
+        QTest::newRow("unstable-current") << unstable << "unstable" << QString();
+        QTest::newRow("unstable-never-back")
+            << QString("v5.8-unstable.20270101.400.a") << "unstable" << QString();
+        QTest::newRow("preview-to-preview")
+            << QString("v5.8-preview.20261229.299.a") << "preview" << preview;
+        QTest::newRow("preview-current") << preview << "preview" << QString();
+        QTest::newRow("unstable-to-its-stable")
+            << QString("v5.6-unstable.1.1.a") << "stable" << QString("v5.7");
+        // A chosen channel leads to its newest version, older or not.
+        QTest::newRow("unstable-to-preview") << unstable << "preview" << preview;
+        QTest::newRow("newer-unstable-to-preview")
+            << QString("v5.8-unstable.20270101.400.a") << "preview" << preview;
+        QTest::newRow("preview-to-unstable") << preview << "unstable" << unstable;
+        QTest::newRow("next-preview-to-unstable")
+            << QString("v5.9-preview.20270101.400.a") << "unstable" << unstable;
+        QTest::newRow("unstable-to-stable") << unstable << "stable" << QString("v5.7");
+        QTest::newRow("stable-to-unstable") << QString("v5.7") << "unstable" << unstable;
+        QTest::newRow("stable-to-preview") << QString("v5.7") << "preview" << preview;
     }
-    void release_channels()
+    void the_channel_decides_what_is_offered()
     {
         QFETCH(QString, current);
+        QFETCH(QString, channel);
         QFETCH(QString, expected);
-        const QJsonArray releases{
-            QJsonObject{ { "tag_name", "v100.0" }, { "draft", true } },
-            QJsonObject{ { "tag_name", "v99.0/bad" } },
-            QJsonObject{ { "tag_name", "v5.7-unstable.2" }, { "prerelease", true } },
-            QJsonObject{ { "tag_name", "v5.6" } },
-            QJsonObject{ { "tag_name", "v5.6-unstable.3" }, { "prerelease", true } }
-        };
-        QCOMPARE(UpdateChecker::selectRelease(QJsonDocument(releases), current)
-                     .value("tag_name")
-                     .toString(),
-                 expected);
-        const QJsonArray sameNumber{ releases.at(3), releases.at(4) };
-        QCOMPARE(UpdateChecker::selectRelease(QJsonDocument(sameNumber), "v5.6-unstable.1")
-                     .value("tag_name")
-                     .toString(),
-                 QString("v5.6"));
+        // As GitHub lists tags: in no order worth anything, with others in between.
+        const QStringList published{ "v5.7",
+                                     "v5.8-preview.20261230.300.abcdef0",
+                                     "v5.8-preview.20261229.299.a",
+                                     "v5.7-unstable.20261220.207.ccb37ca",
+                                     "v5.8-unstable.20261221.208.a495395",
+                                     "v5.8-unstable.20261220.99.a",
+                                     "v99.0/bad",
+                                     "vpn-test",
+                                     "v5.6" };
+        const auto wanted = UpdateChecker::channelFromName(channel);
+        QVERIFY(wanted.has_value());
+        QCOMPARE(UpdateChecker::offeredTags(published, current, *wanted).value(0), expected);
+    }
+    //! The stable release of a number supersedes the builds that led to it.
+    void a_stable_release_closes_the_builds_of_its_number()
+    {
+        using Channel = UpdateChecker::Channel;
+        const QStringList published{ "v5.8-unstable.1.1.a", "v5.8-preview.1.2.a", "v5.8" };
+        for (const Channel channel : { Channel::Stable, Channel::Unstable, Channel::Preview })
+            for (const QString &build : { published[0], published[1] })
+                QCOMPARE(UpdateChecker::offeredTags(published, build, channel).value(0),
+                         QString("v5.8"));
+        // Running it already, no channel leads back to them.
+        QCOMPARE(UpdateChecker::offeredTags(published, "v5.8", Channel::Preview), QStringList());
+        // Not even when the next preview has a tag and no release.
+        QCOMPARE(UpdateChecker::offeredTags(published + QStringList{ "v5.9-preview.1.3.a" },
+                                            "v5.8",
+                                            Channel::Preview),
+                 QStringList("v5.9-preview.1.3.a"));
+        // Between two builds of one number, an update is never offered unasked.
+        QCOMPARE(UpdateChecker::offerFor(published[0], published[1], Channel::Preview),
+                 UpdateChecker::Offer::None);
+        QCOMPARE(UpdateChecker::offerFor(published[0], published[1], Channel::Unstable),
+                 UpdateChecker::Offer::ChannelSwitch);
+        QCOMPARE(UpdateChecker::offerFor("v5.8", published[1], Channel::Preview),
+                 UpdateChecker::Offer::Update);
+    }
+    void channels_have_stable_names()
+    {
+        using Channel = UpdateChecker::Channel;
+        for (const Channel channel : { Channel::Stable, Channel::Unstable, Channel::Preview })
+            QCOMPARE(UpdateChecker::channelFromName(UpdateChecker::channelName(channel)),
+                     std::optional<Channel>(channel));
+        QCOMPARE(UpdateChecker::channelFromName(" Preview "),
+                 std::optional<Channel>(Channel::Preview));
+        QVERIFY(!UpdateChecker::channelFromName("beta").has_value());
+        QCOMPARE(UpdateChecker::channelOf("v5.8"), Channel::Stable);
+        QCOMPARE(UpdateChecker::channelOf("v5.8-preview.1.2.a"), Channel::Preview);
+        QCOMPARE(UpdateChecker::channelOf("v5.8-previews.1"), Channel::Unstable);
+        QCOMPARE(UpdateChecker::channelOf("v5.8-rc.1"), Channel::Unstable);
+    }
+    void the_history_a_release_reads_comes_from_its_notes()
+    {
+        const QString notes("# Preview v5.9\r\n\r\n- Channel: preview\r\n- History format: 7\r\n"
+                            "- Previous release: none found\r\n");
+        QCOMPARE(UpdateChecker::historyFormat("v5.9-preview.1.1.a", notes), 7);
+        QCOMPARE(UpdateChecker::historyFormat("v5.7", "no such line"), 5);
+        QCOMPARE(UpdateChecker::historyFormat("v5.7-unstable.1.1.a", QString()), 5);
+        QCOMPARE(UpdateChecker::historyFormat("v5.8-unstable.20261221.208.a495395", QString()), 6);
+        QCOMPARE(UpdateChecker::historyFormat("v5.8", "the - History format: 3 changed"), 6);
+    }
+    //! The tags first, then the release of the newest one of the channel; one
+    //! whose release was deleted leaves its place to the one before it.
+    void a_chosen_channel_is_looked_up_by_its_tags()
+    {
+        FakeUpdateNetwork network;
+        const QString api = "https://api.github.com/repos/Hydro74000/ngPost/";
+        const QString gone = "v99.0-preview.2.2.b", kept = "v99.0-preview.1.1.a";
+        network.responses[api + "git/matching-refs/tags/v"] = refs(
+            { kept, "v99.1-unstable.3.3.c", gone, "v5.7" });
+        network.responses[api + "releases/tags/" + kept] =
+            QJsonDocument(QJsonObject{ { "tag_name", kept }, { "prerelease", true } }).toJson();
+        network.missing << api + "releases/tags/" + gone;
+        UpdateChecker checker(&network);
+        QCOMPARE(checker.channel(), UpdateChecker::channelOf(UpdateChecker::buildTag()));
+        QVERIFY(!checker.isChannelChosen());
+        checker.chooseChannel(UpdateChecker::Channel::Preview);
+        QVERIFY(checker.isChannelChosen());
+        QSignalSpy available(&checker, &UpdateChecker::newVersionAvailable);
+        QSignalSpy failed(&checker, &UpdateChecker::checkFailed);
+        checker.checkLatestRelease();
+        QTRY_COMPARE(available.size(), 1);
+        QCOMPARE(available.first().first().toString(), kept);
+        QCOMPARE(failed.size(), 0);
+        QCOMPARE(network.asked.size(), 3);
+    }
+    void a_check_that_offers_nothing_says_why_data()
+    {
+        QTest::addColumn<QString>("channel");
+        QTest::addColumn<QStringList>("tags");
+        QTest::addColumn<QString>("release");
+        QTest::addColumn<int>("reason");
+        QTest::addColumn<QString>("named");
+        const int current = int(UpdateChecker::NoOffer::UpToDate);
+        const int empty = int(UpdateChecker::NoOffer::NothingPublished);
+        const int refused = int(UpdateChecker::NoOffer::HistoryTooNew);
+        QTest::newRow("no-preview-yet")
+            << "preview" << QStringList{ "v5.7", "v5.8-unstable.1.1.a" } << "" << empty << "";
+        QTest::newRow("no-tag-at-all") << "unstable" << QStringList() << "" << empty << "";
+        QTest::newRow("release-deleted")
+            << "preview" << QStringList{ "v5.8-preview.1.1.a" } << "" << current << "";
+        QTest::newRow("history-too-new")
+            << "unstable" << QStringList{ "v5.7-unstable.1.1.a" } << "v5.7-unstable.1.1.a"
+            << refused << "v5.7-unstable.1.1.a";
+    }
+    //! And never by itself goes back to a version that could not open the history.
+    void a_check_that_offers_nothing_says_why()
+    {
+        QFETCH(QString, channel);
+        QFETCH(QStringList, tags);
+        QFETCH(QString, release);
+        QFETCH(int, reason);
+        QFETCH(QString, named);
+        FakeUpdateNetwork network;
+        const QString api = "https://api.github.com/repos/Hydro74000/ngPost/";
+        network.responses[api + "git/matching-refs/tags/v"] = refs(tags);
+        for (const QString &tag : tags)
+            if (tag == release)
+                network.responses[api + "releases/tags/" + tag] =
+                    QJsonDocument(QJsonObject{ { "tag_name", tag }, { "prerelease", true } })
+                        .toJson();
+            else
+                network.missing << api + "releases/tags/" + tag;
+        UpdateChecker checker(&network);
+        checker.chooseChannel(UpdateChecker::channelFromName(channel));
+        QSignalSpy available(&checker, &UpdateChecker::newVersionAvailable);
+        QSignalSpy nothing(&checker, &UpdateChecker::nothingOffered);
+        checker.checkLatestRelease();
+        QTRY_COMPARE(nothing.size(), 1);
+        QCOMPARE(int(nothing.first().at(0).value<UpdateChecker::NoOffer>()), reason);
+        QCOMPARE(nothing.first().at(1).toString(), named);
+        QCOMPARE(available.size(), 0);
+    }
+    //! Accepted while another check runs: its answer must not replace the
+    //! offer being downloaded.
+    void an_installation_drops_the_check_under_way()
+    {
+        FakeUpdateNetwork network;
+        UpdateChecker checker(&network);
+        checker.checkLatestRelease();
+        QPointer<FakeUpdateReply> check = network.last;
+        checker.startDownloadAndInstall(); // no asset here: refused, but settled
+        QVERIFY(check && check->aborted);
+    }
+    //! Another channel chosen while a check is under way: the answer to the
+    //! first one must not come back as an offer.
+    void a_new_channel_drops_the_check_under_way()
+    {
+        FakeUpdateNetwork network;
+        UpdateChecker checker(&network);
+        checker.chooseChannel(UpdateChecker::Channel::Stable);
+        QSignalSpy available(&checker, &UpdateChecker::newVersionAvailable);
+        QSignalSpy failed(&checker, &UpdateChecker::checkFailed);
+        checker.checkLatestRelease();
+        QPointer<FakeUpdateReply> first = network.last;
+        QSignalSpy changed(&checker, &UpdateChecker::channelChanged);
+        checker.chooseChannel(UpdateChecker::Channel::Preview);
+        QCOMPARE(changed.size(), 1);
+        QVERIFY(first && first->aborted);
+        checker.checkLatestRelease();
+        QVERIFY(network.last != first);
+        QVERIFY(network.asked.last().endsWith("matching-refs/tags/v"));
+        QCOMPARE(available.size(), 0);
+        QCOMPARE(failed.size(), 0);
+        // The same channel again changes nothing, and lets the check go on.
+        const auto *second = network.last;
+        checker.chooseChannel(UpdateChecker::Channel::Preview);
+        QVERIFY(!second->aborted);
+        QCOMPARE(changed.size(), 1);
     }
     void release_notification_data()
     {
@@ -142,24 +331,23 @@ private slots:
             QCOMPARE(checker._assetSize, 123);
         }
     }
-    //! Twenty releases with full notes weigh over 1 MB: the old bound dropped
-    //! such a list on the floor, and unstable builds never saw a successor.
-    void a_release_list_over_one_megabyte_is_read()
+    //! Release notes and assets may weigh over 1 MB: the first bound dropped
+    //! such a reply on the floor, and unstable builds never saw a successor.
+    void a_reply_over_one_megabyte_is_read()
     {
         FakeUpdateNetwork network;
         UpdateChecker checker(&network);
         QSignalSpy available(&checker, &UpdateChecker::newVersionAvailable);
         QSignalSpy failed(&checker, &UpdateChecker::checkFailed);
-        QJsonArray releases;
-        for (int i = 0; i < 20; ++i)
-            releases.append(QJsonObject{ { "tag_name", QString("v99.%1").arg(20 - i) },
-                                         { "body", QString(70 * 1024, QChar('n')) } });
-        const QByteArray list = QJsonDocument(releases).toJson(QJsonDocument::Compact);
-        QVERIFY(list.size() > 1024 * 1024);
+        const QByteArray release = QJsonDocument(
+                                       QJsonObject{ { "tag_name", "v99.20" },
+                                                    { "body", QString(1400 * 1024, QChar('n')) } })
+                                       .toJson(QJsonDocument::Compact);
+        QVERIFY(release.size() > 1024 * 1024);
         checker.checkLatestRelease();
         QVERIFY(network.last);
-        for (qsizetype at = 0; at < list.size(); at += 65536)
-            network.last->deliver(list.mid(at, 65536));
+        for (qsizetype at = 0; at < release.size(); at += 65536)
+            network.last->deliver(release.mid(at, 65536));
         network.last->finish();
         QCOMPARE(failed.size(), 0);
         QCOMPARE(available.size(), 1);

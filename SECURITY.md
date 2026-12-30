@@ -12,7 +12,8 @@ than a public issue.
 | --- | --- |
 | Latest stable release (currently 5.5.x) | Yes |
 | Latest unstable build of `devel` (`v5.6-unstable.*`) | Yes |
-| Any older release or unstable build | No: update first |
+| Latest preview build of `devel-preview` (`-preview.*`) | Yes: fixed from `devel` |
+| Any older release, unstable or preview build | No: update first |
 
 This covers every package of those versions: Windows installer and portable
 zip, macOS zip, Linux archive and AppImage. From the next release on, it also
@@ -22,8 +23,11 @@ stable release.
 How a version reaches users:
 
 - the in-app update check offers stable builds the latest stable release only,
-  and unstable builds a newer unstable build or the stable release that
-  supersedes them;
+  and unstable or preview builds a newer build of their channel or the stable
+  release that supersedes them;
+- another channel can be chosen in the main window; ngPost then offers its
+  newest version, even an older one, unless it could not open the history any
+  more;
 - it installs the update itself only for a packaged installation, and only when
   Python 3.9 or later is available; otherwise it asks for a manual install
   after checking the published SHA-256;
@@ -69,7 +73,7 @@ wait for, or ship with, unrelated work:
 | Branch | Based on | Released through |
 | --- | --- | --- |
 | `stable-security` | `master` | merged into `master`: a stable release |
-| `devel-security` | `devel` | merged into `devel`: an unstable build |
+| `devel-security` | `devel` | merged into `devel`: an unstable build, then into `devel-preview`: a preview |
 
 A fix is written once, ported to the other branch, and released on both lines
 together:

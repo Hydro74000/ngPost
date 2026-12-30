@@ -55,7 +55,9 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
+#include <QNetworkAccessManager>
 #include <QNetworkProxy>
+#include <QNetworkRequest>
 #include <QPushButton>
 #include <QPlainTextEdit>
 #include <QAction>
@@ -131,6 +133,49 @@ public slots:
     void open(const QUrl &value) { url = value; }
 };
 
+namespace
+{
+//! The configuration file as ngPost last wrote it.
+QString savedConfiguration()
+{
+    QFile file(PathHelper::configFilePath());
+    return file.open(QIODevice::ReadOnly | QIODevice::Text) ? QString::fromUtf8(file.readAll())
+                                                            : QString();
+}
+} // namespace
+
+//! GitHub's API as the update check asks for it, without the network: each
+//! address answers its canned text, any other one a 404.
+class CannedGitHub : public QNetworkAccessManager
+{
+public:
+    QHash<QString, QByteArray> answers;
+    static QString api(const QString &path)
+    {
+        return QStringLiteral("https://api.github.com/repos/Hydro74000/ngPost/") + path;
+    }
+    void publish(const QStringList &tags)
+    {
+        QStringList refs;
+        for (const QString &tag : tags) {
+            refs << QStringLiteral("{\"ref\": \"refs/tags/%1\"}").arg(tag);
+            answers[api("releases/tags/" + tag)] =
+                QStringLiteral("{\"tag_name\": \"%1\", \"body\": \"notes\"}").arg(tag).toUtf8();
+        }
+        answers[api("git/matching-refs/tags/v")] = '[' + refs.join(',').toUtf8() + ']';
+    }
+
+protected:
+    QNetworkReply *createRequest(Operation op, const QNetworkRequest &req, QIODevice *data) override
+    {
+        const QString asked = req.url().toString();
+        const QUrl url = answers.contains(asked)
+            ? QUrl("data:application/json;base64," + QString(answers.value(asked).toBase64()))
+            : QUrl("file:///nowhere/ngPost");
+        return QNetworkAccessManager::createRequest(op, QNetworkRequest(url), data);
+    }
+};
+
 class TestMainWindow : public QObject
 {
     Q_OBJECT
@@ -163,6 +208,12 @@ private slots:
     void update_popup_without_notes_links_the_release();
     //! LAST_UPDATE_CHECK paced the retired daily check: the next save drops it.
     void a_retired_update_timestamp_is_dropped_on_save();
+    void the_update_channel_chosen_is_saved_and_its_version_offered();
+    void an_update_popup_never_installs_another_version();
+    void a_channel_with_nothing_to_offer_says_why_data();
+    void a_channel_with_nothing_to_offer_says_why();
+    void a_channel_chosen_in_the_window_beats_a_line_just_added();
+    void the_update_channel_follows_the_configuration_file();
     void an_external_edit_ngPost_cannot_take_now_stays_in_the_file();
     //! The parser reads a setting wherever it stands, below the [server] blocks
     //! included -- where appending a line puts it. The merge must read it there too.
@@ -5126,6 +5177,252 @@ void TestMainWindow::a_retired_update_timestamp_is_dropped_on_save()
     QVERIFY2(!saved.contains("LAST_UPDATE_CHECK", Qt::CaseInsensitive), qPrintable(saved));
     QVERIFY2(!saved.contains("## Added to your configuration file"), qPrintable(saved));
     QVERIFY2(saved.contains("CHECK_FOR_UPDATES = true\n"), qPrintable(saved));
+}
+
+//! A local build says it is a stable one: every other channel is a choice.
+void TestMainWindow::the_update_channel_chosen_is_saved_and_its_version_offered()
+{
+    HomeSandbox sandbox;
+    int argc = 1;
+    QByteArray arg0("tst_MainWindow");
+    char *argv[] = { arg0.data(), nullptr };
+    NgPost ngPost(argc, argv);
+    QString error;
+    // Not even the check at each start is needed: the choice itself asks.
+    auto *window = bootWindow(ngPost,
+                              "GROUPS = alt.binaries.test\nCHECK_FOR_UPDATES = false\n",
+                              &error);
+    QVERIFY2(window, qPrintable(error));
+    CannedGitHub github;
+    const QString version = UpdateChecker::stripVersionPrefix(UpdateChecker::buildTag()),
+                  preview = "v" + version + "-preview.20261230.300.a";
+    github.publish({ preview, "v" + version + "-unstable.20261230.299.b", "v5.7" });
+    ngPost.updateChecker()->setNetworkForTest(&github);
+    connect(ngPost.updateChecker(),
+            &UpdateChecker::newVersionAvailable,
+            window,
+            &MainWindow::onNewVersionAvailable);
+
+    auto *channels = window->findChild<QComboBox *>("updateChannelCB");
+    QVERIFY(channels);
+    QCOMPARE(channels->currentText(), QString("Stable"));
+    ngPost.saveConfig(true);
+    QVERIFY2(savedConfiguration().contains("\n#UPDATE_CHANNEL = stable\n"),
+             qPrintable(savedConfiguration()));
+
+    QString header, title;
+    int popups = 0;
+    QTimer answer;
+    connect(&answer, &QTimer::timeout, window, [&] {
+        auto *dialog = qobject_cast<QDialog *>(QApplication::activeModalWidget());
+        if (!dialog || dialog->property("answered").toBool())
+            return;
+        dialog->setProperty("answered", true);
+        ++popups;
+        title = dialog->windowTitle();
+        if (auto *label = dialog->findChild<QLabel *>("updateHeader"))
+            header = label->text();
+        dialog->reject();
+    });
+    answer.start(10);
+    channels->setCurrentIndex(2);
+    emit channels->activated(2);
+    QVERIFY2(savedConfiguration().contains("\nUPDATE_CHANNEL = preview\n"),
+             qPrintable(savedConfiguration()));
+    QTRY_COMPARE(popups, 1);
+    QVERIFY2(header.contains(preview) && header.contains("Preview"), qPrintable(header));
+    QVERIFY2(!header.contains("older than yours"), qPrintable(header));
+    auto *link = window->statusBar()->findChild<QLabel *>("updateAvailableLabel");
+    QVERIFY(link && !link->isHidden());
+
+    // Another channel, the same day: its popup comes too, and the preview goes.
+    channels->setCurrentIndex(1);
+    emit channels->activated(1);
+    QTRY_COMPARE(popups, 2);
+    QVERIFY2(header.contains("-unstable.") && !header.contains("-preview."), qPrintable(header));
+    QVERIFY(savedConfiguration().contains("\nUPDATE_CHANNEL = unstable\n"));
+    QVERIFY(link->text().contains("-unstable."));
+}
+
+//! A newer offer comes in while the popup of the previous one is open.
+void TestMainWindow::an_update_popup_never_installs_another_version()
+{
+    HomeSandbox sandbox;
+    int argc = 1;
+    QByteArray arg0("tst_MainWindow");
+    char *argv[] = { arg0.data(), nullptr };
+    NgPost ngPost(argc, argv);
+    QString error;
+    auto *window = bootWindow(ngPost,
+                              "GROUPS = alt.binaries.test\nCHECK_FOR_UPDATES = false\n",
+                              &error);
+    QVERIFY2(window, qPrintable(error));
+    UpdateLinkReceiver receiver;
+    QDesktopServices::setUrlHandler("https", &receiver, "open");
+    const auto restoreHandler = qScopeGuard([] { QDesktopServices::unsetUrlHandler("https"); });
+    const QUrl second("https://github.com/Hydro74000/ngPost/releases/tag/v99.1");
+    QStringList headers;
+    QTimer answer;
+    connect(&answer, &QTimer::timeout, window, [&] {
+        auto *dialog = qobject_cast<QDialog *>(QApplication::activeModalWidget());
+        if (!dialog || dialog->property("answered").toBool())
+            return;
+        dialog->setProperty("answered", true);
+        headers << dialog->findChild<QLabel *>("updateHeader")->text();
+        if (headers.size() == 1)
+            window->onNewVersionAvailable("v99.1", "", second);
+        dialog->accept();
+    });
+    answer.start(10);
+    window->onNewVersionAvailable("v99.0", "", QUrl("https://github.com/first"));
+    QCOMPARE(headers.size(), 2);
+    QVERIFY(headers.first().contains("v99.0") && headers.last().contains("v99.1"));
+    QCOMPARE(receiver.url, second);
+}
+
+void TestMainWindow::a_channel_with_nothing_to_offer_says_why_data()
+{
+    QTest::addColumn<QStringList>("published");
+    QTest::addColumn<QString>("said");
+    QTest::newRow("no-preview-yet") << QStringList{ "v5.7" } << "Nothing has been published";
+    QTest::newRow("history-too-new")
+        << QStringList{ "v5.7-preview.1.1.a" } << "cannot open your posting history";
+    QTest::newRow("github-out-of-reach") << QStringList() << "GitHub could not be asked";
+}
+
+void TestMainWindow::a_channel_with_nothing_to_offer_says_why()
+{
+    QFETCH(QStringList, published);
+    QFETCH(QString, said);
+    HomeSandbox sandbox;
+    int argc = 1;
+    QByteArray arg0("tst_MainWindow");
+    char *argv[] = { arg0.data(), nullptr };
+    NgPost ngPost(argc, argv);
+    QString error;
+    auto *window = bootWindow(ngPost,
+                              "GROUPS = alt.binaries.test\nCHECK_FOR_UPDATES = false\n",
+                              &error);
+    QVERIFY2(window, qPrintable(error));
+    CannedGitHub github;
+    if (!published.isEmpty())
+        github.publish(published);
+    ngPost.updateChecker()->setNetworkForTest(&github);
+    QStringList texts;
+    QTimer answer;
+    connect(&answer, &QTimer::timeout, window, [&] {
+        if (auto *box = qobject_cast<QMessageBox *>(QApplication::activeModalWidget())) {
+            texts << box->text();
+            box->reject();
+        }
+    });
+    answer.start(10);
+    // A check nobody asked for stays silent.
+    ngPost.updateChecker()->chooseChannel(UpdateChecker::Channel::Preview);
+    QSignalSpy nothing(ngPost.updateChecker(), &UpdateChecker::nothingOffered);
+    QSignalSpy failed(ngPost.updateChecker(), &UpdateChecker::checkFailed);
+    ngPost.updateChecker()->checkLatestRelease();
+    QTRY_COMPARE(nothing.size() + failed.size(), 1);
+    QTest::qWait(50);
+    QCOMPARE(texts, QStringList());
+
+    auto *channels = window->findChild<QComboBox *>("updateChannelCB");
+    QVERIFY(channels);
+    emit channels->activated(2);
+    QTRY_COMPARE(texts.size(), 1);
+    QVERIFY2(texts.first().contains(said), qPrintable(texts.first()));
+}
+
+//! UPDATE_CHANNEL added to the file while ngPost runs, then another one chosen
+//! in the window: the last choice wins.
+void TestMainWindow::a_channel_chosen_in_the_window_beats_a_line_just_added()
+{
+    HomeSandbox sandbox;
+    int argc = 1;
+    QByteArray arg0("tst_MainWindow");
+    char *argv[] = { arg0.data(), nullptr };
+    NgPost ngPost(argc, argv);
+    QString error;
+    auto *window = bootWindow(ngPost,
+                              "GROUPS = alt.binaries.test\nCHECK_FOR_UPDATES = false\n",
+                              &error);
+    QVERIFY2(window, qPrintable(error));
+    CannedGitHub github;
+    ngPost.updateChecker()->setNetworkForTest(&github);
+    QTimer answer;
+    connect(&answer, &QTimer::timeout, window, [] {
+        if (auto *box = qobject_cast<QMessageBox *>(QApplication::activeModalWidget()))
+            box->reject();
+    });
+    answer.start(10);
+    ngPost.saveConfig(true);
+    QFile file(PathHelper::configFilePath());
+    QVERIFY(file.open(QIODevice::Append | QIODevice::Text));
+    // Above the [server] blocks or without any: a top level line either way.
+    file.write("\nUPDATE_CHANNEL = unstable\n");
+    file.close();
+    auto *channels = window->findChild<QComboBox *>("updateChannelCB");
+    QVERIFY(channels);
+    QSignalSpy failed(ngPost.updateChecker(), &UpdateChecker::checkFailed);
+    emit channels->activated(2);
+    QCOMPARE(channels->currentText(), QString("Preview"));
+    QCOMPARE(ngPost.updateChecker()->channel(), UpdateChecker::Channel::Preview);
+    const QString saved = savedConfiguration();
+    QVERIFY2(saved.contains("\nUPDATE_CHANNEL = preview\n"), qPrintable(saved));
+    QVERIFY2(!saved.contains("\nUPDATE_CHANNEL = unstable"), qPrintable(saved));
+    QTRY_COMPARE(failed.size(), 1);
+
+    // Commented out in the file, then chosen again: still an explicit choice.
+    QString text = savedConfiguration();
+    text.replace("\nUPDATE_CHANNEL = ", "\n#UPDATE_CHANNEL = ");
+    QVERIFY(file.open(QIODevice::WriteOnly | QIODevice::Text));
+    file.write(text.toUtf8());
+    file.close();
+    emit channels->activated(0);
+    QVERIFY(ngPost.updateChecker()->isChannelChosen());
+    QVERIFY2(savedConfiguration().contains("\nUPDATE_CHANNEL = stable\n"),
+             qPrintable(savedConfiguration()));
+    QTRY_COMPARE(failed.size(), 2);
+}
+
+void TestMainWindow::the_update_channel_follows_the_configuration_file()
+{
+    HomeSandbox sandbox;
+    int argc = 1;
+    QByteArray arg0("tst_MainWindow");
+    char *argv[] = { arg0.data(), nullptr };
+    NgPost ngPost(argc, argv);
+    QString error;
+    auto *window = bootWindow(ngPost,
+                              "GROUPS = alt.binaries.test\nCHECK_FOR_UPDATES = false\n"
+                              "UPDATE_CHANNEL = Preview\n",
+                              &error);
+    QVERIFY2(window, qPrintable(error));
+    auto *channels = window->findChild<QComboBox *>("updateChannelCB");
+    QVERIFY(channels);
+    QCOMPARE(channels->currentText(), QString("Preview"));
+    ngPost.saveConfig(true);
+
+    // Edited while ngPost runs: the next save takes it, the window follows and
+    // what the previous channel offered goes.
+    QTimer::singleShot(0, window, [] { // the popup of the day
+        if (auto *dialog = qobject_cast<QDialog *>(QApplication::activeModalWidget()))
+            dialog->reject();
+    });
+    window->onNewVersionAvailable("v99.0-preview.1.1.a", "", QUrl("https://github.com/x"));
+    auto *link = window->statusBar()->findChild<QLabel *>("updateAvailableLabel");
+    QVERIFY(link && !link->isHidden());
+    QString text = savedConfiguration();
+    QVERIFY(text.contains("\nUPDATE_CHANNEL = preview\n"));
+    text.replace("\nUPDATE_CHANNEL = preview\n", "\nUPDATE_CHANNEL = unstable\n");
+    QFile file(PathHelper::configFilePath());
+    QVERIFY(file.open(QIODevice::WriteOnly | QIODevice::Text));
+    file.write(text.toUtf8());
+    file.close();
+    ngPost.saveConfig(true);
+    QCOMPARE(channels->currentText(), QString("Unstable"));
+    QVERIFY(link->isHidden());
+    QVERIFY(savedConfiguration().contains("\nUPDATE_CHANNEL = unstable\n"));
 }
 
 void TestMainWindow::an_external_edit_ngPost_cannot_take_now_stays_in_the_file()
@@ -12569,14 +12866,6 @@ void TestMainWindow::auto_post_list_follows_the_started_job()
 
 namespace
 {
-
-//! The configuration file as ngPost last wrote it.
-QString savedConfiguration()
-{
-    QFile file(PathHelper::configFilePath());
-    return file.open(QIODevice::ReadOnly | QIODevice::Text) ? QString::fromUtf8(file.readAll())
-                                                            : QString();
-}
 
 //! A file to post, whose archive would be named "My.Release" after it.
 QString releaseFile(HomeSandbox const &sandbox)

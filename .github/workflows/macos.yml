@@ -11,6 +11,7 @@ on:
   push:
     branches-ignore:
       - devel
+      - devel-preview
       - master
   pull_request:
   workflow_dispatch:

@@ -22,21 +22,28 @@
 #include <QTimer>
 #include <QRegularExpression>
 
+#include <algorithm>
+
 #include "NgPost.h"
+#include "history/PostHistoryStore.h"
 
 const QString UpdateChecker::sRepoOwner     = "Hydro74000";
 const QString UpdateChecker::sRepoName      = "ngPost";
 const QString UpdateChecker::sReleaseApiUrl =
         QStringLiteral("https://api.github.com/repos/%1/%2/releases/latest")
         .arg(UpdateChecker::sRepoOwner, UpdateChecker::sRepoName);
-const QString UpdateChecker::sReleaseListApiUrl =
-    QStringLiteral("https://api.github.com/repos/%1/%2/releases?per_page=10")
+const QString UpdateChecker::sReleaseByTagApiUrl =
+    QStringLiteral("https://api.github.com/repos/%1/%2/releases/tags/")
+        .arg(UpdateChecker::sRepoOwner, UpdateChecker::sRepoName);
+//! Every version tag in one light reply. The list of releases carries their
+//! notes: a page of it is heavy, and could hold only the other channel's.
+const QString UpdateChecker::sTagsApiUrl =
+    QStringLiteral("https://api.github.com/repos/%1/%2/git/matching-refs/tags/v")
         .arg(UpdateChecker::sRepoOwner, UpdateChecker::sRepoName);
 
 UpdateChecker::UpdateChecker(QNetworkAccessManager *netMgr, QObject *parent)
     : QObject(parent)
     , _netMgr(netMgr)
-    , _reply(nullptr)
     , _assetSize(0)
 {}
 
@@ -230,24 +237,188 @@ bool UpdateChecker::isVersionNewer(const QString &candidate, const QString &curr
     return compareDotted(candidateSuffix, currentSuffix, false) > 0;
 }
 
+UpdateChecker::Channel UpdateChecker::channelOf(const QString &tag)
+{
+    QString numbers, suffix;
+    splitTag(stripVersionPrefix(tag), &numbers, &suffix);
+    if (suffix.isEmpty())
+        return Channel::Stable;
+    return suffix.section(QLatin1Char('.'), 0, 0) == QLatin1String("preview") ? Channel::Preview
+                                                                              : Channel::Unstable;
+}
+
+QString UpdateChecker::channelName(Channel channel)
+{
+    switch (channel) {
+    case Channel::Unstable: return QStringLiteral("unstable");
+    case Channel::Preview: return QStringLiteral("preview");
+    case Channel::Stable: break;
+    }
+    return QStringLiteral("stable");
+}
+
+std::optional<UpdateChecker::Channel> UpdateChecker::channelFromName(const QString &name)
+{
+    const QString wanted = name.trimmed().toLower();
+    for (const Channel channel : { Channel::Stable, Channel::Unstable, Channel::Preview })
+        if (wanted == channelName(channel))
+            return channel;
+    return std::nullopt;
+}
+
+bool UpdateChecker::isOlderVersion(const QString &tag, const QString &current)
+{
+    QString numbers, currentNumbers, suffix;
+    splitTag(stripVersionPrefix(tag), &numbers, &suffix);
+    splitTag(stripVersionPrefix(current), &currentNumbers, &suffix);
+    return compareDotted(numbers, currentNumbers, true) < 0;
+}
+
+UpdateChecker::Offer UpdateChecker::offerFor(const QString &tag,
+                                             const QString &current,
+                                             Channel channel)
+{
+    const Channel published = channelOf(tag), running = channelOf(current);
+    if (published != channel && published != Channel::Stable)
+        return Offer::None;
+    if (stripVersionPrefix(tag) == stripVersionPrefix(current))
+        return Offer::None;
+    // The build ordinals of two channels say nothing about each other: between
+    // an unstable and a preview, only the choice of the user decides.
+    if ((published == running || published == Channel::Stable) && isVersionNewer(tag, current))
+        return Offer::Update;
+    return channel == running ? Offer::None : Offer::ChannelSwitch;
+}
+
+int UpdateChecker::historyFormat(const QString &tag, const QString &notes)
+{
+    static const QRegularExpression line(QStringLiteral("^- History format: ([0-9]{1,6})\\s*$"),
+                                         QRegularExpression::MultilineOption);
+    if (const auto match = line.match(notes); match.hasMatch())
+        return match.captured(1).toInt();
+    return isOlderVersion(tag, QStringLiteral("5.8")) ? 5 : 6;
+}
+
+QStringList UpdateChecker::offeredTags(const QStringList &published,
+                                       const QString &current,
+                                       Channel channel)
+{
+    static const QRegularExpression validTag(
+        QStringLiteral("^[vV]?[0-9]+(?:[.][0-9]+)+(?:-[A-Za-z0-9.-]+)?$"));
+    QStringList tags;
+    for (const QString &tag : published) {
+        const Channel from = channelOf(tag);
+        if (validTag.match(tag).hasMatch() && (from == channel || from == Channel::Stable))
+            tags << tag;
+    }
+    std::sort(tags.begin(), tags.end(), &UpdateChecker::isVersionNewer);
+    // Nothing under the running version: a stable release supersedes the builds
+    // that led to it, even when a newer tag turns out to have no release.
+    const auto running = std::find_if(tags.cbegin(), tags.cend(), [&current](const QString &tag) {
+        return stripVersionPrefix(tag) == stripVersionPrefix(current);
+    });
+    tags.erase(running, tags.cend());
+    tags.removeIf([&current, channel](const QString &tag) {
+        return offerFor(tag, current, channel) == Offer::None;
+    });
+    return tags;
+}
+
+void UpdateChecker::chooseChannel(std::optional<Channel> chosen)
+{
+    const Channel previous = channel();
+    _chosenChannel = chosen;
+    const bool moved = channel() != previous;
+    if (!moved || _busy)
+        return;
+    _dropCheck(); // asked for the previous channel: its answer means nothing now
+    _latestTag.clear();
+    _assetUrl.clear();
+    _assetSize = 0;
+    emit channelChanged();
+}
+
+void UpdateChecker::_dropCheck()
+{
+    _candidates.clear();
+    if (!_reply)
+        return;
+    QNetworkReply *reply = _reply;
+    _reply = nullptr;
+    disconnect(reply, nullptr, this, nullptr);
+    reply->abort();
+    reply->deleteLater();
+}
+
 void UpdateChecker::checkLatestRelease()
 {
     if (_reply || _busy)
         return;
 
-    // A stable build asks GitHub for "the latest release", which by definition
-    // ignores pre-releases. A pre-release build has to look at the list: what
-    // supersedes it may be a newer unstable build, or the stable it leads to.
-    const QUrl url(isPreRelease(buildTag()) ? QUrl(sReleaseListApiUrl) : QUrl(sReleaseApiUrl));
+    // The stable channel asks GitHub for "the latest release", which by
+    // definition ignores pre-releases. The two others look for the newest tag
+    // they may offer, then for its release.
+    if (channel() != Channel::Stable) {
+        _request(QUrl(sTagsApiUrl), [this](const QJsonDocument &tags) { _takeTags(tags); });
+        return;
+    }
+    _request(QUrl(sReleaseApiUrl), [this](const QJsonDocument &document) {
+        const QString tag = document.object().value("tag_name").toString();
+        if (offeredTags({ tag }, buildTag(), channel()).isEmpty()
+            || !_offerRelease(document.object()))
+            emit nothingOffered(NoOffer::UpToDate, QString());
+    });
+}
+
+void UpdateChecker::_takeTags(const QJsonDocument &document)
+{
+    QStringList published;
+    const auto refs = document.array();
+    for (const auto &ref : refs)
+        published << ref.toObject().value("ref").toString().section(QLatin1Char('/'), 2);
+    _candidates = offeredTags(published, buildTag(), channel()).mid(0, sMaxCandidates);
+    const bool ownRelease = std::any_of(published.cbegin(),
+                                        published.cend(),
+                                        [this](const auto &tag) {
+        return channelOf(tag) == channel();
+    });
+    // A channel nobody published on yet: the stable releases older than this
+    // build are no reason to go back.
+    if (!ownRelease)
+        _candidates.removeIf([](const QString &tag) { return !isVersionNewer(tag, buildTag()); });
+    if (_candidates.isEmpty())
+        emit nothingOffered(ownRelease ? NoOffer::UpToDate : NoOffer::NothingPublished, QString());
+    else
+        _requestCandidate();
+}
+
+void UpdateChecker::_requestCandidate()
+{
+    if (_candidates.isEmpty()) {
+        emit nothingOffered(NoOffer::UpToDate, QString());
+        return;
+    }
+    const QString tag = _candidates.takeFirst();
+    _request(QUrl(sReleaseByTagApiUrl + tag), [this, tag](const QJsonDocument &document) {
+        const QJsonObject release = document.object();
+        if (release.value("tag_name").toString() != tag || !_offerRelease(release))
+            _requestCandidate();
+    }, [this] { _requestCandidate(); });
+}
+
+void UpdateChecker::_request(const QUrl &url,
+                             const ReplyHandler &done,
+                             const std::function<void()> &missing)
+{
     QNetworkRequest req(url);
     req.setRawHeader("User-Agent", "ngPost C++ app");
     req.setRawHeader("Accept",     "application/vnd.github+json");
     req.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::SameOriginRedirectPolicy);
     req.setTransferTimeout(30000);
 
-    _reply = _netMgr->get(req);
-    _reply->setReadBufferSize(65536);
-    QNetworkReply *reply = _reply;
+    QNetworkReply *reply = _netMgr->get(req);
+    _reply = reply;
+    reply->setReadBufferSize(65536);
     connect(reply, &QIODevice::readyRead, this, [reply] {
         QByteArray body = reply->property("boundedBody").toByteArray();
         const QByteArray chunk = reply->read(65536);
@@ -259,18 +430,27 @@ void UpdateChecker::checkLatestRelease()
         body += chunk;
         reply->setProperty("boundedBody", body);
     });
-    connect(_reply, &QNetworkReply::finished, this, &UpdateChecker::onReleaseInfoReceived);
+    connect(reply, &QNetworkReply::finished, this, [this, reply, done, missing] {
+        _takeReply(reply, done, missing);
+    });
 }
 
-void UpdateChecker::onReleaseInfoReceived()
+void UpdateChecker::_takeReply(QNetworkReply *reply,
+                               const ReplyHandler &done,
+                               const std::function<void()> &missing)
 {
-    QNetworkReply *reply = static_cast<QNetworkReply *>(sender());
     reply->deleteLater();
+    if (_reply != reply)
+        return;
     _reply = nullptr;
 
     const QByteArray body = reply->property("boundedBody").toByteArray() + reply->readAll();
     if (reply->property("oversized").toBool() || body.size() > sMaxReleaseInfoBytes) {
         _failCheck(QStringLiteral("reply over %1 bytes").arg(sMaxReleaseInfoBytes));
+        return;
+    }
+    if (missing && reply->error() == QNetworkReply::ContentNotFoundError) {
+        missing();
         return;
     }
     if (reply->error() != QNetworkReply::NoError) {
@@ -284,11 +464,23 @@ void UpdateChecker::onReleaseInfoReceived()
         _failCheck(QStringLiteral("invalid JSON from GitHub: %1").arg(err.errorString()));
         return;
     }
+    done(doc);
+}
 
-    const QJsonObject root = selectRelease(doc, buildTag());
-    if (root.isEmpty())
-        return;
-    _latestTag        = root.value("tag_name").toString();
+bool UpdateChecker::_offerRelease(const QJsonObject &root)
+{
+    const QString tag = root.value("tag_name").toString();
+    // A tag without a suffix that GitHub calls a pre-release is no stable one.
+    if (root.value("draft").toBool()
+        || (root.value("prerelease").toBool() && channelOf(tag) == Channel::Stable))
+        return false;
+    // This version opens no history that asks for more than its own schema
+    // (docs/history-schema-evolution.md): a release that reads as much opens it.
+    if (historyFormat(tag, root.value("body").toString()) < PostHistoryStore::kSchemaVersion) {
+        emit nothingOffered(NoOffer::HistoryTooNew, tag);
+        return true;
+    }
+    _latestTag = tag;
     _releaseNotes     = root.value("body").toString();
     _releasePageUrl   = QUrl(root.value("html_url").toString());
     _assetUrl         = QUrl();
@@ -320,6 +512,7 @@ void UpdateChecker::onReleaseInfoReceived()
     }
 
     emit newVersionAvailable(_latestTag, _releaseNotes, _releasePageUrl);
+    return true;
 }
 
 //! qWarning, not qDebug: release builds define QT_NO_DEBUG_OUTPUT, and a check
@@ -328,28 +521,6 @@ void UpdateChecker::_failCheck(const QString &reason)
 {
     qWarning().noquote() << QStringLiteral("[UpdateChecker] release check failed: %1").arg(reason);
     emit checkFailed(reason);
-}
-
-QJsonObject UpdateChecker::selectRelease(const QJsonDocument &document, const QString &current)
-{
-    // GitHub's list is ordered by creation date, not version. A stable build
-    // must filter prereleases before choosing the best remaining candidate.
-    const auto releases = document.isArray() ? document.array() : QJsonArray{ document.object() };
-    const QRegularExpression validTag(
-        QStringLiteral("^[vV]?[0-9]+(?:[.][0-9]+)+(?:-[A-Za-z0-9.-]+)?$"));
-    QJsonObject best;
-    for (const auto &entry : releases) {
-        const auto release = entry.toObject();
-        const auto tag = release.value("tag_name").toString();
-        if (release.value("draft").toBool() || !validTag.match(tag).hasMatch()
-            || (!isPreRelease(current)
-                && (release.value("prerelease").toBool() || isPreRelease(tag)))
-            || !isVersionNewer(tag, current))
-            continue;
-        if (best.isEmpty() || isVersionNewer(tag, best.value("tag_name").toString()))
-            best = release;
-    }
-    return best;
 }
 
 QString UpdateChecker::assetNameForCurrentOS(const QString &tag) const
@@ -461,6 +632,8 @@ void UpdateChecker::failDownload(const QString &message)
 void UpdateChecker::startDownloadAndInstall()
 {
     if (_busy || isAppImage()) return;
+    // The accepted offer stays as it is until its installation ends.
+    _dropCheck();
     ++_generation;
     _cancelled = false;
     // A previous attempt that reached startDetached() and then failed its

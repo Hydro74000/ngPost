@@ -1,0 +1,6 @@
+# GitHub documents "queue" for concurrency groups; actionlint 1.7.12, the last
+# one published, does not know it yet. To drop with the next version.
+paths:
+  .github/workflows/release.yml:
+    ignore:
+      - 'unexpected key "queue" for "concurrency" section'

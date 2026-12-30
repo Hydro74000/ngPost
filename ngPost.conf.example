@@ -226,10 +226,11 @@ NZB_RM_ACCENTS = true
 ## close Quick Post Tabs when posted successfully (for the GUI)
 #AUTO_CLOSE_TABS = true
 
-## check once a day for a new ngPost release on GitHub (Hydro74000/ngPost)
+## check GitHub (Hydro74000/ngPost) for a new ngPost release at each GUI start
 #CHECK_FOR_UPDATES = true
-## (internal) last update check timestamp, epoch seconds — managed automatically
-LAST_UPDATE_CHECK = 0
+## where the updates come from: stable, unstable or preview
+## (default: where this ngPost came from)
+#UPDATE_CHANNEL = stable
 
 ## tunnel selected NNTP connections through the active VPN profile
 VPN_AUTO_CONNECT = false

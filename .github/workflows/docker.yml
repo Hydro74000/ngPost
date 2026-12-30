@@ -10,7 +10,7 @@ name: Docker image
 # or withdrawn package breaks the image without any commit to show for it.
 on:
   push:
-    branches: [master, devel]
+    branches: [master, devel, devel-preview]
     paths:
       - Dockerfile
       - .dockerignore
