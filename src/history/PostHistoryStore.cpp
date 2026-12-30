@@ -59,6 +59,22 @@ QString nowIso()
     return QDateTime::currentDateTimeUtc().toString(Qt::ISODate);
 }
 
+//! A day of the user as the history dates its posts, in UTC: from its first
+//! second to its last one.
+QString dayBegins(const QString &day)
+{
+    const QString utc =
+        QDate::fromString(day, Qt::ISODate).startOfDay().toUTC().toString(Qt::ISODate);
+    return utc.isEmpty() ? day : utc;
+}
+
+QString dayEnds(const QString &day)
+{
+    const QString utc =
+        QDate::fromString(day, Qt::ISODate).endOfDay().toUTC().toString(Qt::ISODate);
+    return utc.isEmpty() ? day + QStringLiteral("T23:59:59") : utc;
+}
+
 QString joinGroups(const QStringList &groups)
 {
     return groups.join(QStringLiteral(","));
@@ -2152,9 +2168,9 @@ void bindListFilterValues(QSqlQuery *q, const PostHistoryStore::ListFilter &f)
     if (!f.group.isEmpty())
         q->bindValue(QStringLiteral(":group"), f.group);
     if (!f.dateFrom.isEmpty())
-        q->bindValue(QStringLiteral(":dateFrom"), f.dateFrom);
+        q->bindValue(QStringLiteral(":dateFrom"), dayBegins(f.dateFrom));
     if (!f.dateTo.isEmpty())
-        q->bindValue(QStringLiteral(":dateTo"), f.dateTo + QStringLiteral("T23:59:59"));
+        q->bindValue(QStringLiteral(":dateTo"), dayEnds(f.dateTo));
 }
 
 } // anonymous namespace
@@ -2308,7 +2324,7 @@ QList<PostHistoryStore::DayStats> PostHistoryStore::statsByDay(const QString &da
     QSqlDatabase db = dbFor(_connectionName(), _dbPath, error);
 
     QString sql = QStringLiteral(
-        "SELECT substr(p.created_at,1,10) AS day,"
+        "SELECT COALESCE(date(p.created_at,'localtime'),substr(p.created_at,1,10)) AS day,"
         " COUNT(*) AS nb_posts,"
         " SUM(p.nb_failed_articles) AS nb_failed,"
         " SUM(p.size_bytes) AS total_bytes,"
@@ -2341,9 +2357,9 @@ QList<PostHistoryStore::DayStats> PostHistoryStore::statsByDay(const QString &da
         return out;
     }
     if (!dateFrom.isEmpty())
-        q.bindValue(QStringLiteral(":dateFrom"), dateFrom);
+        q.bindValue(QStringLiteral(":dateFrom"), dayBegins(dateFrom));
     if (!dateTo.isEmpty())
-        q.bindValue(QStringLiteral(":dateTo"), dateTo + QStringLiteral("T23:59:59"));
+        q.bindValue(QStringLiteral(":dateTo"), dayEnds(dateTo));
     if (!group.isEmpty())
         q.bindValue(QStringLiteral(":group"), group);
     if (!q.exec()) {
@@ -2395,9 +2411,9 @@ QList<PostHistoryStore::GroupStats> PostHistoryStore::statsByGroup(const QString
         return out;
     }
     if (!dateFrom.isEmpty())
-        q.bindValue(QStringLiteral(":dateFrom"), dateFrom);
+        q.bindValue(QStringLiteral(":dateFrom"), dayBegins(dateFrom));
     if (!dateTo.isEmpty())
-        q.bindValue(QStringLiteral(":dateTo"), dateTo + QStringLiteral("T23:59:59"));
+        q.bindValue(QStringLiteral(":dateTo"), dayEnds(dateTo));
     if (!q.exec()) {
         setError(error, q);
         return out;

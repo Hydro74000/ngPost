@@ -41,6 +41,7 @@
 #include <windows.h>
 #else
 #include <sys/stat.h>
+#include <time.h>
 #endif
 
 class TestPostHistory : public QObject
@@ -54,6 +55,7 @@ private slots:
     //! ever resolved, even when POST_DB pointed elsewhere.
     void service_construction_creates_no_database();
     void service_answers_only_receivers_of_its_thread();
+    void a_day_of_the_history_is_one_of_the_user();
 
     //! And when the path is reconfigured, only the configured database is
     //! ever created — never the one the service was built with.
@@ -3701,6 +3703,64 @@ void TestPostHistory::existing_database_with_entries_is_never_reset()
     QCOMPARE(posts.first().id, postId);
     QCOMPARE(posts.first().nzbName, QStringLiteral("precious.nzb"));
     QVERIFY2(QFileInfo(dbPath).size() >= sizeBefore, "the database shrank");
+}
+
+//! The history dates its posts in UTC: a day asked for is the one of the user's
+//! clock, where an evening in America is already the next day.
+void TestPostHistory::a_day_of_the_history_is_one_of_the_user()
+{
+#ifdef Q_OS_UNIX
+    const QByteArray zone = qgetenv("TZ");
+    const bool hadZone = qEnvironmentVariableIsSet("TZ");
+    const auto usual = qScopeGuard([zone, hadZone] {
+        hadZone ? qputenv("TZ", zone) : qunsetenv("TZ");
+        tzset();
+    });
+    qputenv("TZ", "America/Los_Angeles");
+    tzset();
+#endif
+    QTemporaryDir folder;
+    const QString path = folder.filePath("history.sqlite");
+    QString err;
+    PostHistoryStore store(path, true);
+    QVERIFY2(store.initialize(&err), qPrintable(err));
+    const QDate day(2026, 11, 20);
+    const QList<QDateTime> times{ day.startOfDay().addSecs(-1),
+                                  day.startOfDay(),
+                                  day.addDays(1).startOfDay().addSecs(-1),
+                                  day.addDays(1).startOfDay() };
+    {
+        QSqlDatabase db = QSqlDatabase::addDatabase("QSQLITE", "days");
+        db.setDatabaseName(path);
+        QVERIFY(db.open());
+        for (const QDateTime &time : times) {
+            const qint64 id = createStoredPost(store,
+                                               time.toString("HHmmss-dd") + ".nzb",
+                                               "success",
+                                               { "alt.days" },
+                                               &err);
+            QVERIFY2(id > 0, qPrintable(err));
+            QSqlQuery query(db);
+            QVERIFY(query.exec(QString("UPDATE posts SET created_at='%1' WHERE id=%2")
+                                   .arg(time.toUTC().toString(Qt::ISODate))
+                                   .arg(id)));
+        }
+        db.close();
+    }
+    QSqlDatabase::removeDatabase("days");
+    const QString asked = day.toString(Qt::ISODate);
+    const QList<PostHistoryStore::DayStats> days = store.statsByDay(asked, asked, {}, &err);
+    QCOMPARE(days.size(), 1);
+    QCOMPARE(days.first().date, asked);
+    QCOMPARE(days.first().nbPosts, 2);
+    QCOMPARE(store.statsByDay({}, {}, {}, &err).size(), 3);
+    const QList<PostHistoryStore::GroupStats> groups = store.statsByGroup(asked, asked, &err);
+    QCOMPARE(groups.size(), 1);
+    QCOMPARE(groups.first().nbPosts, 2);
+    PostHistoryStore::ListFilter filter;
+    filter.dateFrom = filter.dateTo = asked;
+    QCOMPARE(store.listPosts(filter, &err).size(), 2);
+    store.closeConnection();
 }
 
 QTEST_MAIN(TestPostHistory)
