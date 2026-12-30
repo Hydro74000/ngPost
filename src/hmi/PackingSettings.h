@@ -49,6 +49,8 @@ public:
     std::vector<settingsform::Advice> advice();
     //! What the options amount to.
     Level level() const;
+    //! The options of @p level, as its button gives them.
+    void pickLevel(Level level) { _pickLevel(level); }
 
 signals:
     //! A validated setting is not what it was: to be saved.

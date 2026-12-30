@@ -11674,4 +11674,95 @@ Se eliminarán su archivo de configuración bajo &lt;configDir&gt;/vpn/ y sus cr
         <translation>Es la base de datos del historial: elija otro archivo.</translation>
     </message>
 </context>
+<context>
+    <name>WelcomeDialog</name>
+    <message>
+        <source>Welcome to ngPost</source>
+        <translation>Bienvenido a ngPost</translation>
+    </message>
+    <message>
+        <source>Your server is all it takes to start. Everything can be changed later in the settings.</source>
+        <translation>Su servidor basta para empezar. Todo se puede cambiar después en los ajustes.</translation>
+    </message>
+    <message>
+        <source>Usenet server</source>
+        <translation>Servidor Usenet</translation>
+    </message>
+    <message>
+        <source>Address</source>
+        <translation>Dirección</translation>
+    </message>
+    <message>
+        <source>Port</source>
+        <translation>Puerto</translation>
+    </message>
+    <message>
+        <source>Username</source>
+        <translation>Usuario</translation>
+    </message>
+    <message>
+        <source>Connections</source>
+        <translation>Conexiones</translation>
+    </message>
+    <message>
+        <source>Password</source>
+        <translation>Contraseña</translation>
+    </message>
+    <message>
+        <source>Your posts</source>
+        <translation>Sus publicaciones</translation>
+    </message>
+    <message>
+        <source>Direct: files as they are</source>
+        <translation>Directo: archivos tal cual</translation>
+    </message>
+    <message>
+        <source>Repairable: files as they are, with PAR2 repair files</source>
+        <translation>Reparable: archivos tal cual y reparación PAR2</translation>
+    </message>
+    <message>
+        <source>Protected: archive with a password, with PAR2 repair files</source>
+        <translation>Protegido: archivo comprimido con contraseña y reparación PAR2</translation>
+    </message>
+    <message>
+        <source>Secret: like Protected, with the subjects and the poster hidden</source>
+        <translation>Secreto: como Protegido, con los asuntos y el remitente ocultos</translation>
+    </message>
+    <message>
+        <source>%1 and %2 found on this computer</source>
+        <translation>%1 y %2 encontrados en este ordenador</translation>
+    </message>
+    <message>
+        <source>%1 found on this computer, but no archive tool: install 7-Zip to protect your posts with a password.</source>
+        <translation>%1 encontrado en este ordenador, pero ninguna herramienta de archivado: instale 7-Zip para proteger sus publicaciones con una contraseña.</translation>
+    </message>
+    <message>
+        <source>No PAR2 tool was found on this computer: a damaged post could not be repaired.</source>
+        <translation>No se ha encontrado ninguna herramienta PAR2 en este ordenador: una publicación dañada no se podría reparar.</translation>
+    </message>
+    <message>
+        <source>Select a Folder</source>
+        <translation>Seleccione una carpeta</translation>
+    </message>
+    <message>
+        <source>NZB files go to</source>
+        <translation>Archivos NZB guardados en</translation>
+    </message>
+    <message>
+        <source>Later</source>
+        <translation>Más tarde</translation>
+    </message>
+    <message>
+        <source>Start</source>
+        <translation>Empezar</translation>
+    </message>
+    <message>
+        <source>This folder cannot be used: nothing can be written in it.</source>
+        <translation>Esta carpeta no se puede usar: no se puede escribir nada en ella.</translation>
+    </message>
+    <message>
+        <source>The temporary folder cannot be written in: archives and repair files need one. Choose another one in the settings.</source>
+        <translation>No se puede escribir en la carpeta temporal: los archivos comprimidos y de reparación la necesitan. Elija otra en los ajustes.</translation>
+    </message>
+</context>
 </TS>

@@ -9,6 +9,7 @@
 #ifndef SETTINGSPAGE_H
 #define SETTINGSPAGE_H
 
+#include "hmi/ProtectionPicker.h"
 #include "hmi/QueueIcons.h"
 #include "hmi/SettingsForm.h"
 
@@ -33,6 +34,7 @@ class AfterPostingSettings;
 class PackingSettings;
 class QueueSettings;
 class ServerList;
+class WelcomeDialog;
 
 class SettingsPage : public QWidget
 {
@@ -72,6 +74,9 @@ public:
     void showAsksPostNow(bool asks);
     //! That one has a file of its own: whether it could be written there.
     void showAsksPostNowSaved(bool written);
+    //! What the first start asked: taken as if typed here.
+    void takeWelcome(const WelcomeDialog &welcome);
+    protection::Level level() const;
     //! The theme and the zoom, changed elsewhere.
     void showLook();
     //! The pages a start can show, by their id, and the one it does.

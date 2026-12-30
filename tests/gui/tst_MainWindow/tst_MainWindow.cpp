@@ -85,6 +85,7 @@
 #include <QUuid>
 #include <QScrollBar>
 #include <QDirIterator>
+#include <QRadioButton>
 #include <QRegularExpression>
 #include <QTableWidget>
 #include <QTextStream>
@@ -722,6 +723,9 @@ private slots:
     void an_older_history_is_upgraded_only_when_agreed_data();
     void an_older_history_is_upgraded_only_when_agreed();
     void without_room_the_history_upgrade_offers_to_go_on_without_a_backup();
+    void the_first_start_asks_for_a_server_and_the_protection();
+    void the_welcome_put_off_keeps_what_was_prepared();
+    void a_computer_that_has_ngpost_is_not_welcomed();
 
     //! Phase 4 follow-up: a click-driven "delete row" test belongs here but
     //! requires the row's QPushButton to receive a real mouse event;
@@ -15305,4 +15309,130 @@ void TestMainWindow::without_room_the_history_upgrade_offers_to_go_on_without_a_
     QVERIFY(goOn);
     QCOMPARE(schemaOf(history), QStringLiteral("6"));
     QCOMPARE(QDir(root).entryList({ "*backup*" }).size(), 0);
+}
+
+namespace
+{
+//! ngPost started without any configuration file.
+MainWindow *firstWindow(NgPost &ngPost, QString *error)
+{
+    *error = ngPost.parseDefaultConfig();
+    MainWindow *window = error->isEmpty() ? ngPost.mainWindowForTest() : nullptr;
+    if (window)
+        window->init(&ngPost);
+    return window;
+}
+
+//! What is done in the welcome while MainWindow::welcome() waits for it.
+bool inWelcome(MainWindow *window, const std::function<void(QDialog *)> &act)
+{
+    bool seen = false;
+    QTimer::singleShot(0, window, [&seen, &act] {
+        auto *dialog = qobject_cast<QDialog *>(QApplication::activeModalWidget());
+        if (!dialog)
+            return;
+        seen = dialog->objectName() == QLatin1String("welcomeDialog");
+        if (seen)
+            act(dialog);
+        if (dialog->isVisible())
+            dialog->reject();
+    });
+    window->welcome();
+    return seen;
+}
+} // namespace
+
+void TestMainWindow::the_first_start_asks_for_a_server_and_the_protection()
+{
+    HomeSandbox sandbox;
+    int argc = 1;
+    QByteArray arg0("tst_MainWindow");
+    char *argv[] = { arg0.data(), nullptr };
+    NgPost ngPost(argc, argv);
+    QString error;
+    auto *window = firstWindow(ngPost, &error);
+    QVERIFY2(window, qPrintable(error));
+    QVERIFY(ngPost.isFirstStart());
+    QVERIFY(QFile::exists(PathHelper::configFilePath()));
+    const QString nzb = sandbox.rootPath() + "/my nzb";
+    bool startable = true, refused = false;
+    QVERIFY(inWelcome(window, [&](QDialog *dialog) {
+        auto *start = dialog->findChild<QPushButton *>("welcomeStartButton");
+        startable = start->isEnabled(); // not without a server
+        dialog->findChild<QLineEdit *>("welcomeHostEdit")->setText(" news.example.net:8119 ");
+        dialog->findChild<QCheckBox *>("welcomeSslCB")->setChecked(false);
+        dialog->findChild<QLineEdit *>("welcomeUserEdit")->setText("me");
+        dialog->findChild<QLineEdit *>("welcomePassEdit")->setText("wo\nrd ");
+        dialog->findChild<QSpinBox *>("welcomeConnectionsSB")->setValue(7);
+        dialog->findChild<QRadioButton *>("welcomeDirect")->setChecked(true);
+        auto *folder = dialog->findChild<QLineEdit *>("welcomeFolderEdit");
+        folder->setText(PathHelper::configFilePath() + "/nzb"); // below a file
+        start->click();
+        refused = dialog->isVisible()
+            && !dialog->findChild<QLabel *>("welcomeFolderError")->isHidden();
+        folder->setText(QDir::toNativeSeparators(nzb));
+        start->click();
+    }));
+    QVERIFY(!startable);
+    QVERIFY(refused);
+    QVERIFY(QFileInfo(nzb).isDir());
+    QCOMPARE(ngPost.nntpServers().size(), 1);
+    QVERIFY(window->findChild<QLabel *>("idleLabel")->text().contains("7"));
+    const auto *post = window->findChild<QTabWidget *>("postTabWidget")->widget(quickAt());
+    QVERIFY(post->findChild<QLineEdit *>("nzbFileEdit")->placeholderText().contains("my nzb"));
+    QTRY_VERIFY(savedConfiguration().contains("\nhost = news.example.net\n"));
+    const QString saved = savedConfiguration().replace(QRegularExpression(" +="), " =");
+    for (const QString &line : { QString("port = 8119"),
+                                 QString("ssl = false"),
+                                 QString("user = me"),
+                                 QString("pass = word"),
+                                 QString("connection = 7"),
+                                 "nzbPath = " + nzb })
+        QVERIFY2(saved.contains("\n" + line + "\n"), qPrintable(line + "\n" + saved));
+    QVERIFY(!QRegularExpression("^PACK = .*(COMPRESS|PAR2)", QRegularExpression::MultilineOption)
+                 .match(saved)
+                 .hasMatch());
+}
+
+void TestMainWindow::the_welcome_put_off_keeps_what_was_prepared()
+{
+    HomeSandbox sandbox;
+    int argc = 1;
+    QByteArray arg0("tst_MainWindow");
+    char *argv[] = { arg0.data(), nullptr };
+    NgPost ngPost(argc, argv);
+    QString error;
+    auto *window = firstWindow(ngPost, &error);
+    QVERIFY2(window, qPrintable(error));
+    QVERIFY(inWelcome(window, [](QDialog *dialog) {
+        dialog->findChild<QLineEdit *>("welcomeHostEdit")->setText("news.example.net");
+        dialog->findChild<QPushButton *>("welcomeLaterButton")->click();
+    }));
+    QVERIFY(ngPost.nntpServers().isEmpty());
+    const QString saved = savedConfiguration();
+    QVERIFY(!saved.contains("news.example.net"));
+    for (const char *line :
+         { "PAR2_PCT = 10", "LENGTH_PASS = 16", "GEN_FROM = true", "QUEUE_PREPARED_MAX = 2" })
+        QVERIFY2(saved.contains(QString("\n%1\n").arg(line)), qPrintable(line + ("\n" + saved)));
+    // Asked once: what is there from now on is a configuration, which starts
+    // without the empty folder that was made for it too.
+    const QString nzb = sandbox.rootPath() + "/Documents/NZB";
+    QVERIFY(QDir().rmdir(nzb));
+    NgPost again(argc, argv);
+    QVERIFY2(firstWindow(again, &error), qPrintable(error));
+    QVERIFY(QFileInfo(nzb).isDir());
+    QVERIFY(!again.isFirstStart());
+}
+
+void TestMainWindow::a_computer_that_has_ngpost_is_not_welcomed()
+{
+    HomeSandbox sandbox;
+    int argc = 1;
+    QByteArray arg0("tst_MainWindow");
+    char *argv[] = { arg0.data(), nullptr };
+    NgPost ngPost(argc, argv);
+    QString error;
+    QVERIFY(bootWindow(ngPost, "# nothing\n", &error));
+    QVERIFY(!ngPost.isFirstStart());
+    QCOMPARE(savedConfiguration(), QString("# nothing\n"));
 }

@@ -160,6 +160,7 @@ SOURCES += \
         $$PWD/NntpCheckCon.cpp \
         $$PWD/NntpConnection.cpp \
         $$PWD/NzbCheck.cpp \
+        $$PWD/FirstConfig.cpp \
         $$PWD/PostCmdRunner.cpp \
         $$PWD/Poster.cpp \
         $$PWD/PostingJob.cpp \
@@ -221,6 +222,7 @@ HEADERS += \
     $$PWD/NntpCheckCon.h \
     $$PWD/NntpConnection.h \
     $$PWD/NzbCheck.h \
+    $$PWD/FirstConfig.h \
     $$PWD/PostCmdRunner.h \
     $$PWD/Poster.h \
     $$PWD/PostingJob.h \
@@ -297,6 +299,7 @@ SOURCES += \
     $$PWD/hmi/SettingsForm.cpp \
     $$PWD/hmi/SettingsPage.cpp \
     $$PWD/hmi/HistoryUpgradeDialog.cpp \
+    $$PWD/hmi/WelcomeDialog.cpp \
     $$PWD/hmi/MainWindowQueue.cpp \
     $$PWD/hmi/QueueIcons.cpp \
     $$PWD/hmi/QueueItemDelegate.cpp \
@@ -326,6 +329,7 @@ HEADERS += \
     $$PWD/hmi/UiTheme.h \
     $$PWD/hmi/ForeignQueuesView.h \
     $$PWD/hmi/HistoryUpgradeDialog.h \
+    $$PWD/hmi/WelcomeDialog.h \
     $$PWD/hmi/MainWindow.h \
     $$PWD/hmi/QueueIcons.h \
     $$PWD/hmi/ServerSettings.h \

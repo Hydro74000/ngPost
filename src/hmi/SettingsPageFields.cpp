@@ -14,6 +14,7 @@
 #include "hmi/QueueSettings.h"
 #include "hmi/ServerSettings.h"
 #include "hmi/UiTheme.h"
+#include "hmi/WelcomeDialog.h"
 #include "nntp/Nntp.h"
 #include "utils/PathHelper.h"
 #include "vpn/VpnManager.h"
@@ -790,6 +791,22 @@ void SettingsPage::_takeNzbPath()
     _nzbPath->setText(path);
     if (other)
         emit nzbFolderChanged(path);
+}
+
+protection::Level SettingsPage::level() const
+{
+    return _packing->level();
+}
+
+void SettingsPage::takeWelcome(const WelcomeDialog &welcome)
+{
+    load();
+    _packing->pickLevel(welcome.level());
+    _nzbPath->setText(welcome.nzbFolder());
+    _takeNzbPath();
+    _ngPost->setNntpServers(_ngPost->nntpServers() << welcome.server());
+    _servers->load();
+    emit serversChanged();
 }
 
 void SettingsPage::_browseNzbPath()

@@ -113,6 +113,7 @@ class NgPost : public QObject, public CmdOrGuiApp
     friend class Par2SettingsDialog;
     friend class QueueSettings;
     friend class SettingsPage;
+    friend class WelcomeDialog;
     friend class PostingJob;
     friend class UpdateChecker;
 
@@ -803,6 +804,7 @@ private:
     //! Whether the file saveConfig() writes was read or written, were it empty:
     //! never with a -c configuration, where nothing is ever written back.
     bool _configRead = false;
+    bool _firstStart = false;
     //! Top-level keys whose edited value ngPost keeps in the file without using
     //! it before the next start, with the value already announced for each: the
     //! saves that follow patch the line again, but say it only once.
@@ -969,6 +971,8 @@ public:
     inline int errCode() const;
 
     QString parseDefaultConfig();
+    //! The configuration was made by this start: ngPost was never used here.
+    bool isFirstStart() const { return _firstStart; }
 
 #if defined(NGPOST_TESTING) && defined(__USE_HMI__)
     inline MainWindow *mainWindowForTest() const;
@@ -1652,6 +1656,8 @@ private:
                                 QString val,
                                 ConfigParseState &state,
                                 QString &err);
+    //! What parseDefaultConfig() reads once the migrations are over.
+    QString _readDefaultConfig(const QString &conf);
     bool _parseConfigPackingKey(const QString &opt,
                                 QString val,
                                 ConfigParseState &state,
@@ -1660,8 +1666,6 @@ private:
                                  const QString &val,
                                  ConfigParseState &state,
                                  QString &err);
-    //! Gives the Auto Posting tab what the configuration left unsaid: what it
-    //! did before it had settings of its own, so an upgrade changes nothing.
     //! The archive tool, as the user knows it.
     QString archiverName() const
     {
@@ -1671,6 +1675,8 @@ private:
     Obfuscation _autoObfuscation() const;
     //! Before ngPost changes obfuscate: the Auto Posting keeps what it had.
     void _keepAutoObfuscation() { _autoPacking.obfuscation = _autoObfuscation(); }
+    //! Gives the Auto Posting tab what the configuration left unsaid: what it
+    //! did before it had settings of its own, so an upgrade changes nothing.
     void _settleAutoPacking(const ConfigParseState &state);
     bool _parseConfigPar2Key(const QString &opt,
                              const QString &val,
@@ -1995,9 +2001,9 @@ QString NgPost::nzbPath() const
     if (_nzbPath.isEmpty())
         return _nzbName;
     else
-        return QString("%1\\%2").arg(_nzbPath).arg(_nzbName);
+        return QString("%1\\%2").arg(_nzbPath, _nzbName);
 #else
-    return QString("%1/%2").arg(_nzbPath).arg(_nzbName);
+    return QString("%1/%2").arg(_nzbPath, _nzbName);
 #endif
 }
 

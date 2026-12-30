@@ -164,6 +164,8 @@ struct Advice
 };
 //! A folder where files can be written.
 bool isWritableFolder(const QString &path);
+//! What was typed, as one line of the configuration gives it back.
+QString oneLine(const QString &typed);
 //! @p others have nothing to say while @p address is empty.
 void needs(const QLineEdit *address, const QList<QLineEdit *> &others);
 

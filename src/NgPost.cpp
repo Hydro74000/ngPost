@@ -14,6 +14,7 @@
 #include "nntp/NntpArticle.h"
 #include "nntp/NntpServerParams.h"
 #include "FileUploader.h"
+#include "FirstConfig.h"
 #include "NzbCheck.h"
 #include "history/PostHistoryService.h"
 #include "history/PostHistoryStore.h"
@@ -74,6 +75,15 @@ bool isUiTheme(const QString &value)
     const QString theme = value.trimmed().toLower();
     return theme == QLatin1String("auto") || theme == QLatin1String("light")
         || theme == QLatin1String("dark");
+}
+
+//! A folder of the configuration deleted since, a cache emptied for instance,
+//! must not keep ngPost from starting. Not a whole path: a disk may be away.
+void remakeFolder(const QString &path)
+{
+    const QFileInfo folder(path);
+    if (!folder.exists() && QFileInfo(folder.absolutePath()).isDir())
+        QDir().mkdir(folder.absoluteFilePath());
 }
 } // namespace
 
@@ -1732,7 +1742,11 @@ int NgPost::startHMI()
     });
 
     // run after parseDefaultConfig so CHECK_FOR_UPDATES is loaded
-    checkForNewVersion();
+    QTimer::singleShot(0, this, [this] {
+        if (_firstStart)
+            _hmi->welcome();
+        checkForNewVersion();
+    });
 
     return _app->exec();
 }
@@ -4536,12 +4550,12 @@ QString NgPost::nzbPath(const QString &monitorFolder)
         if (_nzbPath.isEmpty())
             path = monitorFolder;
         else
-            path = QString("%1/%2").arg(_nzbPath).arg(monitorFolder);
+            path = QString("%1/%2").arg(_nzbPath, monitorFolder);
         QDir dir(path);
         if (!dir.exists())
             QDir().mkdir(path);
 
-        return QString("%1/%2").arg(path).arg(_nzbName);
+        return QString("%1/%2").arg(path, _nzbName);
     }
 }
 
@@ -5086,6 +5100,7 @@ bool NgPost::_parseConfigTransferKey(const QString &opt, QString val, QString &e
             _nzbPath.clear();
             _nzbPathConf.clear();
         } else {
+            remakeFolder(val);
             QFileInfo nzbFI(val);
             if (nzbFI.exists() && nzbFI.isDir() && nzbFI.isWritable()) {
                 _nzbPath = val;
@@ -5546,9 +5561,11 @@ bool NgPost::_parseConfigArchiveKey(const QString &opt,
                                     QString &err)
 {
     bool ok = false;
-    if (opt == sOptionNames[Opt::TMP_DIR])
+    if (opt == sOptionNames[Opt::TMP_DIR]) {
         _tmpPath = val;
-    else if (opt == sOptionNames[Opt::RAR_PATH])
+        if (!val.isEmpty())
+            remakeFolder(val);
+    } else if (opt == sOptionNames[Opt::RAR_PATH])
         _rarPathConfig = val;
     else if (opt == sOptionNames[Opt::RAR_TOOL])
         state.rarToolLine = val;
@@ -6565,6 +6582,17 @@ QString NgPost::parseDefaultConfig()
     for (QString const &problem : hardening.unrepairable)
         _error(tr("Warning: %1").arg(problem));
 
+#ifdef __USE_HMI__
+    if (useHMI() && firstconfig::isFirstStart())
+        _firstStart = firstconfig::write(conf,
+                                         firstconfig::text(
+                                             firstconfig::lookAround(_translators.keys())));
+#endif
+    return _readDefaultConfig(conf);
+}
+
+QString NgPost::_readDefaultConfig(const QString &conf)
+{
     QString err;
     QFileInfo defaultConf(conf);
     if (defaultConf.exists() && defaultConf.isFile())
@@ -6575,7 +6603,6 @@ QString NgPost::parseDefaultConfig()
     }
     else
         qCritical() << "The default config file doesn't exist: " << conf;
-
     return err;
 }
 

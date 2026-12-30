@@ -1240,4 +1240,10 @@ QString adoptedLegacyHistoryPath()
     return db.isEmpty() ? QString() : QDir::cleanPath(db);
 }
 
+bool configDirWasUsed()
+{
+    const QFileInfo marker(migrationStampPath(configDirPath()));
+    return marker.exists() || marker.isSymLink() || hasHistoryBundle(configDirPath());
+}
+
 } // namespace PathHelper

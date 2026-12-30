@@ -500,8 +500,21 @@ QString marked(const QString &text, const QString &query)
 
 bool isWritableFolder(const QString &path)
 {
+    if (oneLine(path) != path) // read back as another one
+        return false;
     const QFileInfo folder(path);
+#ifndef Q_OS_WIN
+    if (!folder.isExecutable()) // written in only when it can be entered too
+        return false;
+#endif
     return folder.isDir() && folder.isWritable();
+}
+
+QString oneLine(const QString &typed)
+{
+    QString line = typed;
+    line.removeIf([](QChar c) { return c.category() == QChar::Other_Control; });
+    return line.trimmed();
 }
 
 void needs(const QLineEdit *address, const QList<QLineEdit *> &others)

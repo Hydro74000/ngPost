@@ -354,6 +354,8 @@ public:
     bool postDetailShown() const { return _postDetailShown; }
     void setPostDetailShown(bool shown);
     SettingsPage *settingsPage() const { return _settings; }
+    //! The first start of all: the server, the protection, the NZB folder.
+    void welcome();
 
     QString fixedArchivePassword() const;
 

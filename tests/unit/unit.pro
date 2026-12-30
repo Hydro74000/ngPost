@@ -11,6 +11,7 @@ SUBDIRS = \
     tst_SecretMasker \
     tst_NntpFile \
     tst_VpnSocketBinder \
+    tst_FirstConfig \
     tst_PathHelper \
     tst_PostHistory \
     tst_PostInfoTemplate \

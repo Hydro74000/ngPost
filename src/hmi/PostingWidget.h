@@ -269,6 +269,8 @@ public:
     void retranslate();
     //! A narrow window says less.
     void refreshCompact();
+    //! The folder its NZB goes to, among others.
+    void refreshFilesArea() { _refreshFilesArea(); }
     //! Files are held over the window: where they would land shows it.
     void showDropTarget(bool over);
     uint displayNumber() const { return _jobNumber; }

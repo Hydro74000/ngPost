@@ -11672,4 +11672,95 @@ Seine Konfigurationsdatei unter &lt;configDir&gt;/vpn/ und seine Zugangsdaten im
         <translation>Das ist die Datenbank des Verlaufs: Wählen Sie eine andere Datei.</translation>
     </message>
 </context>
+<context>
+    <name>WelcomeDialog</name>
+    <message>
+        <source>Welcome to ngPost</source>
+        <translation>Willkommen bei ngPost</translation>
+    </message>
+    <message>
+        <source>Your server is all it takes to start. Everything can be changed later in the settings.</source>
+        <translation>Ihr Server genügt für den Anfang. Alles lässt sich später in den Einstellungen ändern.</translation>
+    </message>
+    <message>
+        <source>Usenet server</source>
+        <translation>Usenet-Server</translation>
+    </message>
+    <message>
+        <source>Address</source>
+        <translation>Adresse</translation>
+    </message>
+    <message>
+        <source>Port</source>
+        <translation>Port</translation>
+    </message>
+    <message>
+        <source>Username</source>
+        <translation>Benutzername</translation>
+    </message>
+    <message>
+        <source>Connections</source>
+        <translation>Verbindungen</translation>
+    </message>
+    <message>
+        <source>Password</source>
+        <translation>Passwort</translation>
+    </message>
+    <message>
+        <source>Your posts</source>
+        <translation>Ihre Posts</translation>
+    </message>
+    <message>
+        <source>Direct: files as they are</source>
+        <translation>Direkt: Dateien unverändert</translation>
+    </message>
+    <message>
+        <source>Repairable: files as they are, with PAR2 repair files</source>
+        <translation>Reparierbar: Dateien unverändert, mit PAR2-Reparaturdateien</translation>
+    </message>
+    <message>
+        <source>Protected: archive with a password, with PAR2 repair files</source>
+        <translation>Geschützt: Archiv mit Passwort und PAR2-Reparaturdateien</translation>
+    </message>
+    <message>
+        <source>Secret: like Protected, with the subjects and the poster hidden</source>
+        <translation>Geheim: wie Geschützt, mit verborgenen Betreffs und verborgenem Absender</translation>
+    </message>
+    <message>
+        <source>%1 and %2 found on this computer</source>
+        <translation>%1 und %2 auf diesem Computer gefunden</translation>
+    </message>
+    <message>
+        <source>%1 found on this computer, but no archive tool: install 7-Zip to protect your posts with a password.</source>
+        <translation>%1 auf diesem Computer gefunden, aber kein Archivprogramm: Installieren Sie 7-Zip, um Ihre Posts mit einem Passwort zu schützen.</translation>
+    </message>
+    <message>
+        <source>No PAR2 tool was found on this computer: a damaged post could not be repaired.</source>
+        <translation>Auf diesem Computer wurde kein PAR2-Programm gefunden: Ein beschädigter Post könnte nicht repariert werden.</translation>
+    </message>
+    <message>
+        <source>Select a Folder</source>
+        <translation>Ordner auswählen</translation>
+    </message>
+    <message>
+        <source>NZB files go to</source>
+        <translation>NZB-Dateien speichern in</translation>
+    </message>
+    <message>
+        <source>Later</source>
+        <translation>Später</translation>
+    </message>
+    <message>
+        <source>Start</source>
+        <translation>Loslegen</translation>
+    </message>
+    <message>
+        <source>This folder cannot be used: nothing can be written in it.</source>
+        <translation>Dieser Ordner ist nicht verwendbar: Es kann nichts hineingeschrieben werden.</translation>
+    </message>
+    <message>
+        <source>The temporary folder cannot be written in: archives and repair files need one. Choose another one in the settings.</source>
+        <translation>In den temporären Ordner kann nichts geschrieben werden: Archive und Reparaturdateien brauchen einen. Wählen Sie in den Einstellungen einen anderen.</translation>
+    </message>
+</context>
 </TS>

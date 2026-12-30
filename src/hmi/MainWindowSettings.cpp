@@ -15,6 +15,7 @@
 #include "QueuePanel.h"
 #include "SettingsPage.h"
 #include "VpnSettingsDialog.h"
+#include "WelcomeDialog.h"
 #include "utils/PathHelper.h"
 #include "vpn/VpnManager.h"
 
@@ -90,6 +91,8 @@ void MainWindow::_initSettings()
             this,
             &MainWindow::onVpnSettingsClicked);
     connect(_settings, &SettingsPage::nzbFolderChanged, this, [this](const QString &folder) {
+        for (auto *post : _postingWidgets())
+            post->refreshFilesArea();
         if (!_takingSettings)
             _offerNzbPathToTabs(folder);
     });
@@ -100,6 +103,15 @@ void MainWindow::_initSettings()
                 post->takeNfoDefault();
     });
     _initUpdateChannel();
+}
+
+void MainWindow::welcome()
+{
+    const auto shutdownHold = _ngPost->holdShutdown();
+    WelcomeDialog dialog(_ngPost, _settings->level(), this);
+    if (dialog.exec() == QDialog::Accepted)
+        _settings->takeWelcome(dialog);
+    _refreshBottomBar(); // which says whether there is a server
 }
 
 void MainWindow::setPackingDefaultsEnabled(bool enabled)

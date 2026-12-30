@@ -7,6 +7,7 @@
 
 #include "hmi/ServerSettings.h"
 #include "hmi/QueueIcons.h"
+#include "hmi/SettingsForm.h"
 #include "hmi/UiTheme.h"
 #include "NgPost.h"
 #include "vpn/VpnManager.h"
@@ -114,21 +115,21 @@ ServerEditDialog::ServerEditDialog(const NntpServerParams &server, bool added, Q
 
 void ServerEditDialog::_refresh()
 {
-    _save->setEnabled(!_host->text().trimmed().isEmpty());
+    _save->setEnabled(!settingsform::oneLine(_host->text()).isEmpty());
 }
 
 NntpServerParams ServerEditDialog::server() const
 {
     NntpServerParams server = _server;
-    server.host = _host->text().trimmed();
+    server.host = settingsform::oneLine(_host->text());
     server.port = static_cast<ushort>(_port->value());
     server.useSSL = _ssl->isChecked();
     server.nbCons = _connections->value();
     // As the file gives them back: a space around them, often pasted with
     // them, would sign in until the next start only.
-    server.user = _user->text().trimmed().toStdString();
+    server.user = settingsform::oneLine(_user->text()).toStdString();
     // Kept while there is no user, for the day there is one again.
-    server.pass = _pass->text().trimmed().toStdString();
+    server.pass = settingsform::oneLine(_pass->text()).toStdString();
     server.auth = !server.user.empty();
     server.useVpn = _vpn->isChecked();
     server.nzbCheck = _nzbCheck->isChecked();

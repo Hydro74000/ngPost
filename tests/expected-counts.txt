@@ -49,9 +49,10 @@
 # the tools before reading a local failure as a lost test.
 
 tst_CliParser                114  Linux
+tst_FirstConfig               11  Linux
 tst_FoldersMonitor            10  Linux
 tst_GoldenNzb                  4  Linux
-tst_MainWindow               350  Linux
+tst_MainWindow               353  Linux
 tst_MockNntp                   8  Linux
 tst_NntpFile                  29  Linux
 tst_OpenVpnConfigPolicy       74  Linux
@@ -98,9 +99,10 @@ tst_Yenc                      30  Linux
 # supervision tests run there as on Linux (tst_ExternalToolProcess skips the
 # three hooks of the Linux supervisor and adds two of its own).
 tst_CliParser                109  Darwin
+tst_FirstConfig               11  Darwin
 tst_FoldersMonitor            10  Darwin
 tst_GoldenNzb                  4  Darwin
-tst_MainWindow               349  Darwin
+tst_MainWindow               352  Darwin
 tst_MockNntp                   8  Darwin
 tst_NntpFile                  29  Darwin
 tst_OpenVpnConfigPolicy       74  Darwin
@@ -145,9 +147,10 @@ tst_Yenc                      30  Darwin
 # tst_QueueStoreSqlite, their symbolic link cases; tst_AtomicPublish, its hard
 # link fallback (MoveFileExW never replaces) and its symbolic link case.
 tst_CliParser                111  Windows
+tst_FirstConfig               11  Windows
 tst_FoldersMonitor            10  Windows
 tst_GoldenNzb                  4  Windows
-tst_MainWindow               335  Windows
+tst_MainWindow               338  Windows
 tst_MockNntp                   8  Windows
 tst_NntpFile                  29  Windows
 tst_OpenVpnConfigPolicy       74  Windows

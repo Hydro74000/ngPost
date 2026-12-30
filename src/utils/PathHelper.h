@@ -290,6 +290,10 @@ QString adoptedLegacyConfigDir();
 //! configuration at, read back from the same marker. Empty when adoption kept
 //! no database, which is also when there is nothing to diverge from.
 QString adoptedLegacyHistoryPath();
+
+//! configDir() was used before: a history there, whole or not, or the marker of
+//! an adoption, readable or not.
+bool configDirWasUsed();
 }
 
 #endif // PATHHELPER_H

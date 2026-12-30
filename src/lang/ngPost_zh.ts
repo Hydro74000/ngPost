@@ -11659,4 +11659,95 @@ Its config file under &lt;configDir&gt;/vpn/ and its credentials in the keychain
         <translation>这是历史记录数据库：请选择其他文件。</translation>
     </message>
 </context>
+<context>
+    <name>WelcomeDialog</name>
+    <message>
+        <source>Welcome to ngPost</source>
+        <translation>欢迎使用 ngPost</translation>
+    </message>
+    <message>
+        <source>Your server is all it takes to start. Everything can be changed later in the settings.</source>
+        <translation>只需您的服务器即可开始。之后可在设置中更改所有内容。</translation>
+    </message>
+    <message>
+        <source>Usenet server</source>
+        <translation>Usenet 服务器</translation>
+    </message>
+    <message>
+        <source>Address</source>
+        <translation>地址</translation>
+    </message>
+    <message>
+        <source>Port</source>
+        <translation>端口</translation>
+    </message>
+    <message>
+        <source>Username</source>
+        <translation>用户名</translation>
+    </message>
+    <message>
+        <source>Connections</source>
+        <translation>连接数</translation>
+    </message>
+    <message>
+        <source>Password</source>
+        <translation>密码</translation>
+    </message>
+    <message>
+        <source>Your posts</source>
+        <translation>您的帖子</translation>
+    </message>
+    <message>
+        <source>Direct: files as they are</source>
+        <translation>直接：文件保持原样</translation>
+    </message>
+    <message>
+        <source>Repairable: files as they are, with PAR2 repair files</source>
+        <translation>可修复：文件保持原样，附 PAR2 修复文件</translation>
+    </message>
+    <message>
+        <source>Protected: archive with a password, with PAR2 repair files</source>
+        <translation>受保护：带密码的压缩包，附 PAR2 修复文件</translation>
+    </message>
+    <message>
+        <source>Secret: like Protected, with the subjects and the poster hidden</source>
+        <translation>保密：与“受保护”相同，并隐藏主题和发布者</translation>
+    </message>
+    <message>
+        <source>%1 and %2 found on this computer</source>
+        <translation>已在此计算机上找到 %1 和 %2</translation>
+    </message>
+    <message>
+        <source>%1 found on this computer, but no archive tool: install 7-Zip to protect your posts with a password.</source>
+        <translation>已在此计算机上找到 %1，但没有压缩工具：请安装 7-Zip 以便用密码保护您的帖子。</translation>
+    </message>
+    <message>
+        <source>No PAR2 tool was found on this computer: a damaged post could not be repaired.</source>
+        <translation>未在此计算机上找到 PAR2 工具：损坏的帖子将无法修复。</translation>
+    </message>
+    <message>
+        <source>Select a Folder</source>
+        <translation>选择一个文件夹</translation>
+    </message>
+    <message>
+        <source>NZB files go to</source>
+        <translation>NZB 文件保存到</translation>
+    </message>
+    <message>
+        <source>Later</source>
+        <translation>稍后</translation>
+    </message>
+    <message>
+        <source>Start</source>
+        <translation>开始</translation>
+    </message>
+    <message>
+        <source>This folder cannot be used: nothing can be written in it.</source>
+        <translation>无法使用此文件夹：无法在其中写入内容。</translation>
+    </message>
+    <message>
+        <source>The temporary folder cannot be written in: archives and repair files need one. Choose another one in the settings.</source>
+        <translation>无法写入临时文件夹：压缩包和修复文件需要它。请在设置中选择其他文件夹。</translation>
+    </message>
+</context>
 </TS>

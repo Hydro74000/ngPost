@@ -15,6 +15,16 @@
 55	src/FileUploader.cpp	FileUploader::startUpload( const QUrl & serverUrl)
 12	src/FileUploader.cpp	FileUploader::~FileUploader()
 10	src/FileUploader.h	FileUploader::url() const
+7	src/FirstConfig.cpp	firstconfig::isFirstStart()
+15	src/FirstConfig.cpp	firstconfig::lookAround( const QStringList & languages)
+24	src/FirstConfig.cpp	firstconfig::text( const Computer & computer)
+18	src/FirstConfig.cpp	firstconfig::write( const QString & path , const QString & text)
+6	src/FirstConfig.cpp	fitsALine( const QString & path)
+5	src/FirstConfig.cpp	isThere( const QString & path)
+9	src/FirstConfig.cpp	languageOf( const QStringList & languages)
+10	src/FirstConfig.cpp	standardFolder( QStandardPaths :: StandardLocation place , const char * ofTests)
+10	src/FirstConfig.cpp	tempFolder()
+7	src/FirstConfig.cpp	usable( const QString & folder)
 16	src/FoldersMonitorForNewFiles.cpp	FolderScan::FolderScan( const QString & folderPath)
 11	src/FoldersMonitorForNewFiles.cpp	FoldersMonitorForNewFiles::FoldersMonitorForNewFiles( const QString & folderPath , QObject * parent)
 5	src/FoldersMonitorForNewFiles.cpp	FoldersMonitorForNewFiles::_consumeIgnoredPath( const QString & absolutePath)
@@ -99,7 +109,7 @@
 64	src/NgPost.cpp	NgPost::_parseCliSingleServer( const QCommandLineParser & parser)
 40	src/NgPost.cpp	NgPost::_parseCliVpnOptions( const QCommandLineParser & parser)
 80	src/NgPost.cpp	NgPost::_parseConfig( const QString & configPath , bool isDefaultConfig)
-48	src/NgPost.cpp	NgPost::_parseConfigArchiveKey( const QString & opt , QString val , ConfigParseState & state , QString & err)
+50	src/NgPost.cpp	NgPost::_parseConfigArchiveKey( const QString & opt , QString val , ConfigParseState & state , QString & err)
 35	src/NgPost.cpp	NgPost::_parseConfigArticleKey( const QString & opt , QString val)
 59	src/NgPost.cpp	NgPost::_parseConfigAutoPostKey( const QString & opt , const QString & val , ConfigParseState & state , QString & err)
 48	src/NgPost.cpp	NgPost::_parseConfigDisplayKey( const QString & opt , QString val)
@@ -111,7 +121,7 @@
 42	src/NgPost.cpp	NgPost::_parseConfigPar2Key( const QString & opt , const QString & val , ConfigParseState & state , QString & err)
 39	src/NgPost.cpp	NgPost::_parseConfigPostInfoKey( const QString & opt , const QString & val , QString & err)
 32	src/NgPost.cpp	NgPost::_parseConfigRamKey( const QString & opt , const QString & val , QString & err)
-85	src/NgPost.cpp	NgPost::_parseConfigTransferKey( const QString & opt , QString val , QString & err)
+86	src/NgPost.cpp	NgPost::_parseConfigTransferKey( const QString & opt , QString val , QString & err)
 34	src/NgPost.cpp	NgPost::_parseConfigVpnKey( const QString & opt , QString val , ConfigParseState & state)
 14	src/NgPost.cpp	NgPost::_parseObfuscation( const QString & kinds)
 54	src/NgPost.cpp	NgPost::_parseServerKey( const QString & opt , QString val , ConfigParseState & state)
@@ -127,6 +137,7 @@
 11	src/NgPost.cpp	NgPost::_queueRestoreLine() const
 70	src/NgPost.cpp	NgPost::_readConfigFile( const QFileInfo & fileInfo , ConfigParseState & state , QString & err)
 62	src/NgPost.cpp	NgPost::_readConfigToolPath( const QString & key , const QString & sourceKey , const QStringList & kinds , QString & tool , externaltool :: PathMode & mode , QString & path , bool explicitMode , const QString & toolArgs , bool requested)
+14	src/NgPost.cpp	NgPost::_readDefaultConfig( const QString & conf)
 36	src/NgPost.cpp	NgPost::_recordFinishedJob( PostingJob * job)
 52	src/NgPost.cpp	NgPost::_regenerateNzbFromHistory( qint64 postId , const QString & outPath , bool includePassword)
 5	src/NgPost.cpp	NgPost::_releaseShutdownHold()
@@ -222,7 +233,7 @@
 6	src/NgPost.cpp	NgPost::onShutdownProcReadyReadStandardError()
 6	src/NgPost.cpp	NgPost::onShutdownProcReadyReadStandardOutput()
 170	src/NgPost.cpp	NgPost::parseCommandLine( int argc , char * argv [ ])
-127	src/NgPost.cpp	NgPost::parseDefaultConfig()
+122	src/NgPost.cpp	NgPost::parseDefaultConfig()
 13	src/NgPost.cpp	NgPost::pause()
 9	src/NgPost.cpp	NgPost::postHistoryProblem( const QString & path)
 14	src/NgPost.cpp	NgPost::postInfoTemplatePath() const
@@ -254,7 +265,7 @@
 5	src/NgPost.cpp	NgPost::setShutdownWhenDone( bool enabled)
 7	src/NgPost.cpp	NgPost::settingOf( const QString & line , Opt key)
 19	src/NgPost.cpp	NgPost::splitMetaPair( const QString & keyValue , QString * key , QString * value)
-62	src/NgPost.cpp	NgPost::startHMI()
+66	src/NgPost.cpp	NgPost::startHMI()
 71	src/NgPost.cpp	NgPost::startPostingJob( PostingJob * job)
 5	src/NgPost.cpp	NgPost::stopActivePostingForResume()
 5	src/NgPost.cpp	NgPost::stopIgnoringMonitorPath( const QString & absolutePath)
@@ -268,6 +279,7 @@
 4	src/NgPost.cpp	autoPassFromName( QString const & name)
 9	src/NgPost.cpp	autoPassNames()
 6	src/NgPost.cpp	isUiTheme( const QString & value)
+6	src/NgPost.cpp	remakeFolder( const QString & path)
 17	src/NgPost.cpp	removeTopLevelLine( QString & text , QString const & key)
 52	src/NgPost.cpp	setTopLevelValue( QString & text , QString const & key , QString const & value , QString const & insertedHeader)
 51	src/NgPost.cpp	splitConfigText( QString const & text , QStringList const & serverKeys , QStringList const & profileKeys , QMap<QString,QString> * settings , QStringList * sections , QStringList * legacyServer = nullptr)
@@ -312,6 +324,7 @@
 1	src/NgPost.h	NgPost::isCancelingAll() const
 1	src/NgPost.h	NgPost::isClosingQueue() const
 1	src/NgPost.h	NgPost::isExiting() const
+1	src/NgPost.h	NgPost::isFirstStart() const
 1	src/NgPost.h	NgPost::isMonitoringForTest() const
 4	src/NgPost.h	NgPost::isPosting() const
 4	src/NgPost.h	NgPost::languages() const
@@ -1238,6 +1251,8 @@
 6	src/history/PostHistoryStore.cpp	ceilDividePositive( qint64 numerator , qint64 denominator)
 74	src/history/PostHistoryStore.cpp	databaseFileOf( const QString & configured , QString * error , bool readOnly = false)
 10	src/history/PostHistoryStore.cpp	databaseFolderTrouble( const QString & configured)
+6	src/history/PostHistoryStore.cpp	dayBegins( const QString & day)
+6	src/history/PostHistoryStore.cpp	dayEnds( const QString & day)
 106	src/history/PostHistoryStore.cpp	dbFor( const QString & connectionName , const QString & dbPath , QString * error , bool existing = false)
 50	src/history/PostHistoryStore.cpp	finalNameOf( const QString & path)
 18	src/history/PostHistoryStore.cpp	fullSynchronous( QSqlDatabase & db , QString * error)
@@ -1907,7 +1922,7 @@
 10	src/hmi/MainWindowQueue.cpp	MainWindow::showQueueTransfer( qint64 postId , PostingJob * job)
 54	src/hmi/MainWindowSettings.cpp	MainWindow::_connectVpn()
 9	src/hmi/MainWindowSettings.cpp	MainWindow::_giveDefaults()
-61	src/hmi/MainWindowSettings.cpp	MainWindow::_initSettings()
+63	src/hmi/MainWindowSettings.cpp	MainWindow::_initSettings()
 5	src/hmi/MainWindowSettings.cpp	MainWindow::_initSettingsShortcut()
 8	src/hmi/MainWindowSettings.cpp	MainWindow::_openConfigFile()
 9	src/hmi/MainWindowSettings.cpp	MainWindow::_retranslateSettings()
@@ -1917,6 +1932,7 @@
 4	src/hmi/MainWindowSettings.cpp	MainWindow::settingsShown() const
 20	src/hmi/MainWindowSettings.cpp	MainWindow::showSettings( bool shown)
 10	src/hmi/MainWindowSettings.cpp	MainWindow::takeSettings()
+8	src/hmi/MainWindowSettings.cpp	MainWindow::welcome()
 33	src/hmi/MainWindowShell.cpp	MainWindow::_buildAtEnd( QStatusBar * bar)
 50	src/hmi/MainWindowShell.cpp	MainWindow::_buildBottomBar()
 50	src/hmi/MainWindowShell.cpp	MainWindow::_buildShell()
@@ -2011,6 +2027,7 @@
 7	src/hmi/PackingSettings.cpp	withKeyword( QStringList packing , NgPost :: Opt option , bool wanted)
 8	src/hmi/PackingSettings.h	PackingSettings::_set( T & held , const T & value)
 1	src/hmi/PackingSettings.h	PackingSettings::form()
+1	src/hmi/PackingSettings.h	PackingSettings::pickLevel( Level level)
 1	src/hmi/PackingSettings.h	PackingSettings::refresh()
 77	src/hmi/Par2SettingsDialog.cpp	Par2SettingsDialog::Par2SettingsDialog( NgPost * ngPost , const QFileInfoList & files , bool beforeCompression , bool percentageOverride , QWidget * parent)
 9	src/hmi/Par2SettingsDialog.cpp	Par2SettingsDialog::_allowToolChoices( par2 :: Tool tool , par2 :: Volumes volumes)
@@ -2202,6 +2219,7 @@
 1	src/hmi/PostingWidget.h	PostingWidget::postInfoTemplateOverride() const
 1	src/hmi/PostingWidget.h	PostingWidget::postSent() const
 1	src/hmi/PostingWidget.h	PostingWidget::queuedPostId() const
+1	src/hmi/PostingWidget.h	PostingWidget::refreshFilesArea()
 1	src/hmi/PostingWidget.h	PostingWidget::takesFiles() const
 23	src/hmi/PostingWidgetRecipe.cpp	PostingWidget::_buildFilesArea()
 21	src/hmi/PostingWidgetRecipe.cpp	PostingWidget::_buildLength( QPushButton * dice , const char * name)
@@ -2576,9 +2594,10 @@
 6	src/hmi/SettingsForm.cpp	settingsform::TextFields::retranslate()
 4	src/hmi/SettingsForm.cpp	settingsform::TextFields::typing() const
 4	src/hmi/SettingsForm.cpp	settingsform::isTyped( const QSpinBox * box)
-5	src/hmi/SettingsForm.cpp	settingsform::isWritableFolder( const QString & path)
+11	src/hmi/SettingsForm.cpp	settingsform::isWritableFolder( const QString & path)
 37	src/hmi/SettingsForm.cpp	settingsform::marked( const QString & text , const QString & query)
 9	src/hmi/SettingsForm.cpp	settingsform::needs( const QLineEdit * address , const QList<QLineEdit*> & others)
+6	src/hmi/SettingsForm.cpp	settingsform::oneLine( const QString & typed)
 5	src/hmi/SettingsForm.cpp	settingsform::showChecked( QCheckBox * box , bool checked)
 6	src/hmi/SettingsForm.cpp	settingsform::showValue( QSpinBox * box , int least , int most , int value)
 7	src/hmi/SettingsForm.cpp	smallLabel( QWidget * parent)
@@ -2644,6 +2663,7 @@
 8	src/hmi/SettingsPageFields.cpp	SettingsPage::_typing() const
 12	src/hmi/SettingsPageFields.cpp	SettingsPage::commit()
 6	src/hmi/SettingsPageFields.cpp	SettingsPage::eventFilter( QObject * watched , QEvent * event)
+4	src/hmi/SettingsPageFields.cpp	SettingsPage::level() const
 10	src/hmi/SettingsPageFields.cpp	SettingsPage::load()
 4	src/hmi/SettingsPageFields.cpp	SettingsPage::showAsksPostNow( bool asks)
 5	src/hmi/SettingsPageFields.cpp	SettingsPage::showAsksPostNowSaved( bool written)
@@ -2651,6 +2671,7 @@
 4	src/hmi/SettingsPageFields.cpp	SettingsPage::showPackingDefaults()
 7	src/hmi/SettingsPageFields.cpp	SettingsPage::showStartPages( const QList<std::pair<QString,int>> & pages , int current)
 4	src/hmi/SettingsPageFields.cpp	SettingsPage::showVpnState( const QString & state)
+10	src/hmi/SettingsPageFields.cpp	SettingsPage::takeWelcome( const WelcomeDialog & welcome)
 5	src/hmi/SignedListWidget.cpp	FileRow::FileRow( SignedListWidget * list)
 35	src/hmi/SignedListWidget.cpp	FileRow::_paintArrival( QPainter * painter , const QRect & row , const QModelIndex & index) const
 13	src/hmi/SignedListWidget.cpp	FileRow::_said( const QModelIndex & index)
@@ -2769,6 +2790,23 @@
 10	src/hmi/VpnSettingsDialog.cpp	VpnSettingsDialog::onStop()
 17	src/hmi/VpnSettingsDialog.cpp	VpnSettingsDialog::onUninstall()
 4	src/hmi/VpnSettingsDialog.cpp	VpnSettingsDialog::~VpnSettingsDialog()
+35	src/hmi/WelcomeDialog.cpp	WelcomeDialog::WelcomeDialog( NgPost * ngPost , Level level , QWidget * parent)
+10	src/hmi/WelcomeDialog.cpp	WelcomeDialog::_addHeading( QVBoxLayout * box , const QString & text)
+8	src/hmi/WelcomeDialog.cpp	WelcomeDialog::_browse()
+17	src/hmi/WelcomeDialog.cpp	WelcomeDialog::_buildButtons( QVBoxLayout * box)
+22	src/hmi/WelcomeDialog.cpp	WelcomeDialog::_buildFolder( QVBoxLayout * box)
+33	src/hmi/WelcomeDialog.cpp	WelcomeDialog::_buildPosts( QVBoxLayout * box , Level level)
+36	src/hmi/WelcomeDialog.cpp	WelcomeDialog::_buildServer( QVBoxLayout * box)
+7	src/hmi/WelcomeDialog.cpp	WelcomeDialog::_label( const QString & text , QWidget * buddy)
+4	src/hmi/WelcomeDialog.cpp	WelcomeDialog::_refresh()
+14	src/hmi/WelcomeDialog.cpp	WelcomeDialog::_settleServer()
+17	src/hmi/WelcomeDialog.cpp	WelcomeDialog::_toolsSaid() const
+14	src/hmi/WelcomeDialog.cpp	WelcomeDialog::accept()
+7	src/hmi/WelcomeDialog.cpp	WelcomeDialog::level() const
+5	src/hmi/WelcomeDialog.cpp	WelcomeDialog::nzbFolder() const
+11	src/hmi/WelcomeDialog.cpp	WelcomeDialog::server() const
+5	src/hmi/WelcomeDialog.cpp	named( Widget * widget , const char * name)
+7	src/hmi/WelcomeDialog.cpp	number( const char * name , int most , int value , QWidget * parent)
 14	src/hmi/WrappedLabels.h	fitWrappedLabels( const QWidget & root)
 5	src/hmi/WrappedLabels.h	refitsWrappedLabels( const QEvent * event)
 35	src/main.cpp	attachPosixSignalRouter( NgPost * ngPost)
@@ -3370,6 +3408,7 @@
 41	src/utils/PathHelper.cpp	PathHelper::configDirCandidates( const QString & targetDir , const QString & preferredName)
 4	src/utils/PathHelper.cpp	PathHelper::configDirMigrationResult()
 10	src/utils/PathHelper.cpp	PathHelper::configDirPath()
+5	src/utils/PathHelper.cpp	PathHelper::configDirWasUsed()
 4	src/utils/PathHelper.cpp	PathHelper::configFilePath()
 22	src/utils/PathHelper.cpp	PathHelper::configForTarget( const QByteArray & legacyContent , const QString & legacyHistory , bool * addedHistoryPath)
 61	src/utils/PathHelper.cpp	PathHelper::copyDirRecursively( const QString & from , const QString & to , const QString & relative , QStringList * skipped , QString * error)

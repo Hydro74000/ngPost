@@ -11676,4 +11676,95 @@ Zijn configuratiebestand onder &lt;configDir&gt;/vpn/ en zijn inloggegevens in d
         <translation>Dit is de database van de geschiedenis: kies een ander bestand.</translation>
     </message>
 </context>
+<context>
+    <name>WelcomeDialog</name>
+    <message>
+        <source>Welcome to ngPost</source>
+        <translation>Welkom bij ngPost</translation>
+    </message>
+    <message>
+        <source>Your server is all it takes to start. Everything can be changed later in the settings.</source>
+        <translation>Uw server is genoeg om te beginnen. Alles is later te wijzigen in de instellingen.</translation>
+    </message>
+    <message>
+        <source>Usenet server</source>
+        <translation>Usenet-server</translation>
+    </message>
+    <message>
+        <source>Address</source>
+        <translation>Adres</translation>
+    </message>
+    <message>
+        <source>Port</source>
+        <translation>Poort</translation>
+    </message>
+    <message>
+        <source>Username</source>
+        <translation>Gebruikersnaam</translation>
+    </message>
+    <message>
+        <source>Connections</source>
+        <translation>Verbindingen</translation>
+    </message>
+    <message>
+        <source>Password</source>
+        <translation>Wachtwoord</translation>
+    </message>
+    <message>
+        <source>Your posts</source>
+        <translation>Uw posts</translation>
+    </message>
+    <message>
+        <source>Direct: files as they are</source>
+        <translation>Direct: bestanden zoals ze zijn</translation>
+    </message>
+    <message>
+        <source>Repairable: files as they are, with PAR2 repair files</source>
+        <translation>Herstelbaar: bestanden zoals ze zijn, met PAR2-herstelbestanden</translation>
+    </message>
+    <message>
+        <source>Protected: archive with a password, with PAR2 repair files</source>
+        <translation>Beschermd: archief met wachtwoord en PAR2-herstelbestanden</translation>
+    </message>
+    <message>
+        <source>Secret: like Protected, with the subjects and the poster hidden</source>
+        <translation>Geheim: zoals Beschermd, met verborgen onderwerpen en afzender</translation>
+    </message>
+    <message>
+        <source>%1 and %2 found on this computer</source>
+        <translation>%1 en %2 gevonden op deze computer</translation>
+    </message>
+    <message>
+        <source>%1 found on this computer, but no archive tool: install 7-Zip to protect your posts with a password.</source>
+        <translation>%1 gevonden op deze computer, maar geen archiefprogramma: installeer 7-Zip om uw posts met een wachtwoord te beveiligen.</translation>
+    </message>
+    <message>
+        <source>No PAR2 tool was found on this computer: a damaged post could not be repaired.</source>
+        <translation>Geen PAR2-programma gevonden op deze computer: een beschadigde post zou niet hersteld kunnen worden.</translation>
+    </message>
+    <message>
+        <source>Select a Folder</source>
+        <translation>Selecteer een Map</translation>
+    </message>
+    <message>
+        <source>NZB files go to</source>
+        <translation>NZB-bestanden opslaan in</translation>
+    </message>
+    <message>
+        <source>Later</source>
+        <translation>Later</translation>
+    </message>
+    <message>
+        <source>Start</source>
+        <translation>Beginnen</translation>
+    </message>
+    <message>
+        <source>This folder cannot be used: nothing can be written in it.</source>
+        <translation>Deze map is niet bruikbaar: er kan niets in worden geschreven.</translation>
+    </message>
+    <message>
+        <source>The temporary folder cannot be written in: archives and repair files need one. Choose another one in the settings.</source>
+        <translation>Er kan niets in de tijdelijke map worden geschreven: archieven en herstelbestanden hebben er een nodig. Kies een andere in de instellingen.</translation>
+    </message>
+</context>
 </TS>
