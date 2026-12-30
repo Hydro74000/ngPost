@@ -272,20 +272,28 @@ DEFINES += __USE_HMI__
 SOURCES += \
     $$PWD/hmi/AutoPostWidget.cpp \
     $$PWD/hmi/CheckBoxCenterWidget.cpp \
-    $$PWD/hmi/CompressionSettingsDialog.cpp \
+    $$PWD/hmi/PackingSettings.cpp \
+    $$PWD/hmi/QueueSettings.cpp \
+    $$PWD/hmi/SettingsPageFields.cpp \
     $$PWD/hmi/ExternalToolPathWidget.cpp \
     $$PWD/hmi/Par2SettingsDialog.cpp \
     $$PWD/hmi/PostInfoDialog.cpp \
-    $$PWD/hmi/PostingControlIcon.cpp \
     $$PWD/hmi/PostingWidget.cpp \
+    $$PWD/hmi/PostingWidgetRecipe.cpp \
+    $$PWD/hmi/AutoPostWidgetRules.cpp \
+    $$PWD/hmi/ProtectionPicker.cpp \
     $$PWD/hmi/SignedListWidget.cpp \
     $$PWD/hmi/StartupTabBar.cpp \
     $$PWD/hmi/UiTheme.cpp \
     $$PWD/hmi/MainWindow.cpp \
     $$PWD/hmi/ForeignQueuesView.cpp \
     $$PWD/hmi/MainWindowSettings.cpp \
+    $$PWD/hmi/MainWindowHistory.cpp \
+    $$PWD/hmi/MainWindowShell.cpp \
+    $$PWD/hmi/NavRail.cpp \
     $$PWD/hmi/MainWindowUpdate.cpp \
     $$PWD/hmi/ServerSettings.cpp \
+    $$PWD/hmi/SettingsForm.cpp \
     $$PWD/hmi/SettingsPage.cpp \
     $$PWD/hmi/HistoryUpgradeDialog.cpp \
     $$PWD/hmi/MainWindowQueue.cpp \
@@ -299,13 +307,18 @@ SOURCES += \
 HEADERS += \
     $$PWD/hmi/AutoPostWidget.h \
     $$PWD/hmi/CheckBoxCenterWidget.h \
-    $$PWD/hmi/CompressionSettingsDialog.h \
+    $$PWD/hmi/NavRail.h \
+    $$PWD/hmi/PackingSettings.h \
+    $$PWD/hmi/QueueSettings.h \
     $$PWD/hmi/ExternalToolPathWidget.h \
     $$PWD/hmi/Par2SettingsDialog.h \
     $$PWD/hmi/DependentControl.h \
     $$PWD/hmi/PostInfoDialog.h \
-    $$PWD/hmi/PostingControlIcon.h \
+    $$PWD/hmi/FoldingArea.h \
+    $$PWD/hmi/FlowLayout.h \
     $$PWD/hmi/PostingWidget.h \
+    $$PWD/hmi/ProtectionPicker.h \
+    $$PWD/hmi/RateSpinBox.h \
     $$PWD/hmi/SignedListWidget.h \
     $$PWD/hmi/StartupTabBar.h \
     $$PWD/hmi/UiTheme.h \
@@ -314,6 +327,7 @@ HEADERS += \
     $$PWD/hmi/MainWindow.h \
     $$PWD/hmi/QueueIcons.h \
     $$PWD/hmi/ServerSettings.h \
+    $$PWD/hmi/SettingsForm.h \
     $$PWD/hmi/SettingsPage.h \
     $$PWD/hmi/QueueItemDelegate.h \
     $$PWD/hmi/QueuePanel.h \
@@ -324,7 +338,6 @@ HEADERS += \
 
 FORMS += \
     $$PWD/hmi/AutoPostWidget.ui \
-    $$PWD/hmi/CompressionSettingsDialog.ui \
     $$PWD/hmi/MainWindow.ui \
     $$PWD/hmi/PostingWidget.ui \
     $$PWD/hmi/VpnProfileEditDialog.ui \

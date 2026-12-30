@@ -9,26 +9,6 @@
         <translation>当发布的文件旁边有同名的 .nfo 文件（名称相同、扩展名不同）时，将该 .nfo 包含在同一帖子中（单独的 .nfo 不会单独发布）</translation>
     </message>
     <message>
-        <location line="+3"/>
-        <source>copy nfo alongside other files</source>
-        <translation>将 nfo 与其他文件一起发布</translation>
-    </message>
-    <message>
-        <location line="-115"/>
-        <source>Form</source>
-        <translation>表格</translation>
-    </message>
-    <message>
-        <location line="+46"/>
-        <source>...</source>
-        <translation>...</translation>
-    </message>
-    <message>
-        <location line="-35"/>
-        <source>&lt;b&gt;Auto Dir&lt;/b&gt; path: </source>
-        <translation>&lt;b&gt;自动发布文件夹&lt;/b&gt;路径: </translation>
-    </message>
-    <message>
         <location line="+19"/>
         <source>Auto Dir path</source>
         <translation>自动发布文件夹路径</translation>
@@ -44,24 +24,9 @@
         <translation>添加另一个监视文件夹（您必须已经在使用监视功能）</translation>
     </message>
     <message>
-        <location line="+29"/>
-        <source>Extensions:</source>
-        <translation>文件类型:</translation>
-    </message>
-    <message>
-        <location line="+7"/>
-        <source>Add monitoring extension filter (coma separated, not dot, no space, ex: mkv,mp4,avi,iso,tar)</source>
-        <translation>添加检测文件类型（用逗号分隔，不要使用点和空格，正确范例：mkv,mp4,avi,iso,tar）</translation>
-    </message>
-    <message>
         <location line="+7"/>
         <source>shall we post incoming folders</source>
         <translation>我们应该发布导入的文件夹吗</translation>
-    </message>
-    <message>
-        <location line="+3"/>
-        <source>post Folders</source>
-        <translation>发布文件夹中内容</translation>
     </message>
     <message>
         <location line="+32"/>
@@ -69,35 +34,9 @@
         <translation>显示新文件在前（若不选择此选项则以文件名排序）</translation>
     </message>
     <message>
-        <location line="+3"/>
-        <source>latest files first</source>
-        <translation>新文件在前</translation>
-    </message>
-    <message>
         <location line="+7"/>
         <source>Scan the Auto directory. Delete manually the files/folder you don&apos;t want to post (using DEL)</source>
         <translation>扫描自动发布文件夹。手动删除不需要发布的文件/文件夹（使用DEL键）</translation>
-    </message>
-    <message>
-        <location line="+3"/>
-        <source> Scan</source>
-        <translation> 扫描</translation>
-    </message>
-    <message>
-        <location line="+15"/>
-        <source>compress</source>
-        <translation>压缩</translation>
-    </message>
-    <message>
-        <location line="+12"/>
-        <location filename="../hmi/AutoPostWidget.cpp" line="+314"/>
-        <source>generate a random name for the archive</source>
-        <translation>为压缩文件生成随机文件名</translation>
-    </message>
-    <message>
-        <location line="+3"/>
-        <source>generate random name</source>
-        <translation>生成随机文件名</translation>
     </message>
     <message>
         <location line="+7"/>
@@ -112,47 +51,14 @@
         <translation>压缩文件随机密码长度</translation>
     </message>
     <message>
-        <location line="+35"/>
-        <location line="+3"/>
-        <source>generate par2</source>
-        <translation>生成par2文件</translation>
-    </message>
-    <message>
-        <location line="-29"/>
-        <location filename="../hmi/AutoPostWidget.cpp" line="+2"/>
-        <source>by default archives and par2 files are deleted uppon post success but you can choose to keep them</source>
-        <translation>当发布成功时压缩文件和par2文件将被默认删除但您也可以选择保留他们</translation>
-    </message>
-    <message>
-        <location line="+3"/>
-        <source>keep archives</source>
-        <translation>保留压缩文件</translation>
-    </message>
-    <message>
         <location line="+56"/>
         <source>delete files/folders once they have been successfully posted (careful with that it&apos;s irreversible!!!)</source>
         <translation>当发布成功时删除文件/文件夹（请注意，此操作不可逆!!!）</translation>
     </message>
     <message>
-        <location line="+3"/>
-        <source>delete files once posted</source>
-        <translation>发布成功时删除文件</translation>
-    </message>
-    <message>
-        <location line="+24"/>
-        <location filename="../hmi/AutoPostWidget.cpp" line="-111"/>
-        <source>Monitor Folder</source>
-        <translation>监视文件夹</translation>
-    </message>
-    <message>
         <location line="+11"/>
         <source>start all posts when generating them</source>
         <translation>生成文件时开始所有发布任务</translation>
-    </message>
-    <message>
-        <location line="+3"/>
-        <source>start all Posts</source>
-        <translation>开始所有发布任务</translation>
     </message>
     <message>
         <location line="+7"/>
@@ -225,17 +131,6 @@ Are you sure you want to proceed?</source>
         <translation>自动发布文件夹必须已经存在且可以被读取...</translation>
     </message>
     <message>
-        <location line="+5"/>
-        <source>To be implemented...</source>
-        <translation>即将执行...</translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>You can&apos;t monitor a folder without compression using the GUI...
-It&apos;s possible in command line if MONITOR_IGNORE_DIR is enabled in your configuration file.</source>
-        <translation>您无法使用图形界面来监视没有开启压缩的文件夹...\n您可以在配置文件中开启命令行命令MONITOR_IGNORE_DIR来使用此功能.</translation>
-    </message>
-    <message>
         <location line="+3"/>
         <location line="+72"/>
         <source>Monitoring %1</source>
@@ -266,12 +161,6 @@ It will be irreversible...</source>
         <translation>选择一个文件夹添加为监测文件夹</translation>
     </message>
     <message>
-        <location line="+18"/>
-        <location line="+18"/>
-        <source>requires: %1</source>
-        <translation>需要：%1</translation>
-    </message>
-    <message>
         <location line="-1"/>
         <source>Using the PAR2 arguments of the configuration: %1</source>
         <translation>使用配置中的 PAR2 参数：%1</translation>
@@ -282,49 +171,9 @@ It will be irreversible...</source>
         <translation>选择一个或多个文件</translation>
     </message>
     <message>
-        <location line="+84"/>
-        <source>You can use the &lt;b&gt;Monitor Mode&lt;/b&gt;</source>
-        <translation>您可以使用&lt;b&gt;监视模式&lt;/b&gt;</translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>or &lt;b&gt;Generate Posts&lt;/b&gt; by adding files:</source>
-        <translation>或者添加文件来&lt;b&gt;生成发布文件&lt;/b&gt;:</translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>Drag &amp; Drop files/folders</source>
-        <translation>拖放文件/文件夹</translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>Right Click to add Files</source>
-        <translation>点击鼠标右键来添加文件</translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>Click on the Scan Button</source>
-        <translation>点击扫描按键</translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>Bare in mind you can select items in the list and press DEL to remove them</source>
-        <translation>请记住，您可以选择列表中的文件，然后按DEL删除它们</translation>
-    </message>
-    <message>
-        <location line="+87"/>
-        <source>Create a post info file</source>
-        <translation>创建信息文件</translation>
-    </message>
-    <message>
         <location line="+2"/>
         <source>Applies to every post this auto posting launches.</source>
         <translation>适用于此自动发贴启动的每一个贴。</translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>Post information…</source>
-        <translation>发贴信息…</translation>
     </message>
     <message>
         <location line="+1"/>
@@ -342,254 +191,296 @@ It will be irreversible...</source>
         <translation>已保存默认设置：模板 %1，写入 %2</translation>
     </message>
     <message>
-        <source>no password</source>
-        <translation>无密码</translation>
+        <source>Monitor this folder</source>
+        <translation>监视此文件夹</translation>
     </message>
     <message>
-        <source>random password</source>
-        <translation>随机密码</translation>
+        <source>Folder</source>
+        <translation>文件夹</translation>
     </message>
     <message>
-        <source>default password</source>
-        <translation>默认密码</translation>
+        <source>Browse…</source>
+        <translation>浏览…</translation>
     </message>
     <message>
-        <source>password of the archives: none, a random one, or the default password of the Compression Settings</source>
-        <translation>压缩文件密码：无、随机密码，或压缩设置中的默认密码</translation>
+        <source>Scan</source>
+        <translation>扫描</translation>
     </message>
     <message>
-        <source>Scan the folder</source>
-        <translation>扫描文件夹</translation>
-    </message>
-    <message>
-        <source>Monitor the folder</source>
-        <translation>文件夹监视</translation>
-    </message>
-    <message>
-        <source>Add folder</source>
+        <source>Add a folder</source>
         <translation>添加文件夹</translation>
     </message>
     <message>
-        <source>&lt;b&gt;Compression&lt;/b&gt;:</source>
-        <translation>&lt;b&gt;压缩&lt;/b&gt;:</translation>
+        <source>Files</source>
+        <translation>文件</translation>
     </message>
     <message>
-        <source>Folder and posts</source>
-        <translation>文件夹与发布</translation>
+        <source>or drop them here; Del takes them off</source>
+        <translation>或拖放到此处；按 Del 移除</translation>
+    </message>
+    <message>
+        <source>Latest first</source>
+        <translation>最新的在前</translation>
+    </message>
+    <message>
+        <source>Start at once</source>
+        <translation>立即开始</translation>
+    </message>
+    <message>
+        <source>Protection</source>
+        <translation>保护</translation>
+    </message>
+    <message>
+        <source>The protection is locked while a folder is monitored.</source>
+        <translation>监视文件夹期间，保护设置被锁定。</translation>
+    </message>
+    <message>
+        <source>Delete the monitored files once posted</source>
+        <translation>发布后删除受监视的文件</translation>
+    </message>
+    <message>
+        <source>Advanced options: delay, NZB subfolders</source>
+        <translation>高级选项：间隔、NZB 子文件夹</translation>
+    </message>
+    <message>
+        <source>Monitored extensions</source>
+        <translation>监视的扩展名</translation>
+    </message>
+    <message>
+        <source>all of them</source>
+        <translation>全部</translation>
+    </message>
+    <message>
+        <source>Only the files with these extensions are posted, separated by commas (ex: mkv, mp4, iso)</source>
+        <translation>仅发布具有这些扩展名的文件，以逗号分隔（例如 mkv, mp4, iso）</translation>
+    </message>
+    <message>
+        <source>Folders too</source>
+        <translation>也包括文件夹</translation>
+    </message>
+    <message>
+        <source>Add the .nfo of the same name</source>
+        <translation>附带同名的 .nfo</translation>
+    </message>
+    <message>
+        <source>Post info sheet</source>
+        <translation>帖子信息表</translation>
+    </message>
+    <message>
+        <source>Edit the sheet…</source>
+        <translation>编辑信息表…</translation>
+    </message>
+    <message>
+        <source>Look at the folder every</source>
+        <translation>检查文件夹的间隔</translation>
+    </message>
+    <message>
+        <source> s</source>
+        <translation> 秒</translation>
+    </message>
+    <message>
+        <source>Put the NZB files in a subfolder named after the monitored folder</source>
+        <translation>将 NZB 文件放入以受监视文件夹命名的子文件夹</translation>
+    </message>
+    <message numerus="yes">
+        <source>Monitoring · %n folder(s)</source>
+        <translation>
+            <numerusform>监视中 · %n 个文件夹</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Unticking it also spares the posts under way.</source>
+        <translation>取消勾选也会保留正在进行的帖子的文件。</translation>
+    </message>
+    <message>
+        <source>Only while a folder is monitored.</source>
+        <translation>仅在监视文件夹期间有效。</translation>
+    </message>
+    <message>
+        <source>Arrivals</source>
+        <translation>到达</translation>
+    </message>
+    <message>
+        <source>State</source>
+        <translation>状态</translation>
+    </message>
+    <message>
+        <source>NZB saved in</source>
+        <translation>NZB 保存到</translation>
+    </message>
+    <message>
+        <source>To post</source>
+        <translation>待发布</translation>
+    </message>
+    <message>
+        <source>Size</source>
+        <translation>大小</translation>
+    </message>
+    <message numerus="yes">
+        <source>Generate %n post(s)</source>
+        <translation>
+            <numerusform>生成 %n 个帖子</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>In the queue, place %1</source>
+        <translation>在队列中，位置 %1</translation>
+    </message>
+    <message>
+        <source>Found</source>
+        <translation>已找到</translation>
+    </message>
+    <message>
+        <source>Posting</source>
+        <translation>正在发布</translation>
+    </message>
+    <message>
+        <source>Waiting</source>
+        <translation>等待中</translation>
+    </message>
+    <message>
+        <source>Blocked: %1</source>
+        <translation>已阻止：%1</translation>
+    </message>
+    <message>
+        <source>Posted</source>
+        <translation>已发送</translation>
+    </message>
+    <message>
+        <source>Not posted</source>
+        <translation>未发布</translation>
+    </message>
+    <message>
+        <source>%1 articles of %2 missing</source>
+        <translation>缺少 %1 / %2 篇文章</translation>
+    </message>
+    <message>
+        <source>Without an archive, a folder can neither be posted nor monitored.</source>
+        <translation>没有压缩包时，文件夹既不能发布也不能监视。</translation>
+    </message>
+    <message>
+        <source>The extracted files lose their real name and their extension. The names inside a folder do not change.</source>
+        <translation>解压后的文件会失去真实名称和扩展名。文件夹内的名称不变。</translation>
+    </message>
+    <message>
+        <source>Auto Post never sends files without an archive or repair files.</source>
+        <translation>自动发布绝不会发送既无压缩包也无修复文件的文件。</translation>
+    </message>
+    <message>
+        <source>No archive tool was found on this computer (Settings, Preparation).</source>
+        <translation>此计算机上未找到压缩工具（设置，准备）。</translation>
+    </message>
+    <message>
+        <source>No PAR2 tool was found on this computer (Settings, Preparation).</source>
+        <translation>此计算机上未找到 PAR2 工具（设置，准备）。</translation>
+    </message>
+    <message>
+        <source>Only with an archive</source>
+        <translation>仅在使用压缩包时</translation>
+    </message>
+    <message>
+        <source>Only for a random name</source>
+        <translation>仅用于随机名称</translation>
+    </message>
+    <message>
+        <source>password of the archives: none, a random one, or the default password of the settings</source>
+        <translation>压缩包密码：无、随机，或设置中的默认密码</translation>
+    </message>
+    <message>
+        <source>Only for a random password</source>
+        <translation>仅用于随机密码</translation>
+    </message>
+    <message>
+        <source>The files are renamed at random before they are packed</source>
+        <translation>文件在打包前会被随机重命名</translation>
+    </message>
+    <message>
+        <source>Random subjects and a random poster: only the NZB file finds the post</source>
+        <translation>随机主题和随机发布者：只有 NZB 文件能找到该帖子</translation>
+    </message>
+    <message>
+        <source>The archives and the PAR2 files stay on disk once they are posted, instead of being deleted</source>
+        <translation>压缩包和 PAR2 文件在发布后保留在磁盘上，而不是被删除</translation>
+    </message>
+    <message>
+        <source>Hide the detail</source>
+        <translation>隐藏详情</translation>
+    </message>
+    <message>
+        <source>Detail</source>
+        <translation>详情</translation>
+    </message>
+    <message>
+        <source>Archive name</source>
+        <translation>压缩包名称</translation>
+    </message>
+    <message>
+        <source>Password</source>
+        <translation>密码</translation>
+    </message>
+    <message>
+        <source>Obfuscation</source>
+        <translation>混淆</translation>
+    </message>
+    <message>
+        <source>Random</source>
+        <translation>随机</translation>
+    </message>
+    <message>
+        <source>That of the file</source>
+        <translation>使用文件名</translation>
+    </message>
+    <message>
+        <source>No archive</source>
+        <translation>不压缩</translation>
+    </message>
+    <message>
+        <source>None</source>
+        <translation>无</translation>
+    </message>
+    <message>
+        <source>Usual</source>
+        <translation>常用</translation>
+    </message>
+    <message>
+        <source>General rate (%1 %)</source>
+        <translation>通用比率（%1 %）</translation>
+    </message>
+    <message>
+        <source>Its own rate</source>
+        <translation>单独比率</translation>
+    </message>
+    <message>
+        <source> char.</source>
+        <translation> 个字符</translation>
+    </message>
+    <message>
+        <source>Subjects and poster</source>
+        <translation>主题和发布者</translation>
+    </message>
+    <message>
+        <source>Names of the files</source>
+        <translation>文件名</translation>
+    </message>
+    <message>
+        <source>Keep the archives</source>
+        <translation>保留压缩包</translation>
+    </message>
+    <message>
+        <source>Length of the archive name</source>
+        <translation>压缩包名称长度</translation>
+    </message>
+    <message>
+        <source>Length of the password</source>
+        <translation>密码长度</translation>
+    </message>
+    <message>
+        <source>PAR2 rate</source>
+        <translation>PAR2 比率</translation>
     </message>
 </context>
 <context>
     <name>CompressionSettingsDialog</name>
-    <message>
-        <location filename="../hmi/CompressionSettingsDialog.ui" line="+14"/>
-        <source>Compression settings</source>
-        <translation>压缩设置</translation>
-    </message>
-    <message>
-        <location line="+6"/>
-        <source>Archives</source>
-        <translation>压缩包</translation>
-    </message>
-    <message>
-        <location line="+6"/>
-        <source>Compress Path: </source>
-        <translation>压缩路径：</translation>
-    </message>
-    <message>
-        <location line="+9"/>
-        <source>temporary folder where the archives and par2 will be created (it will be cleaned once the post is done)</source>
-        <translation>存放压缩文件以及par2文件的临时文件夹（发布完成后将会被清除）</translation>
-    </message>
-    <message>
-        <location line="+13"/>
-        <source>select the temporary folder where the archives and par2 will be created (it will be cleaned once the post is done)</source>
-        <translation>请选择存放压缩文件以及par2文件的临时文件夹（发布完成后将会被清除）</translation>
-    </message>
-    <message>
-        <location line="+3"/>
-        <source>...</source>
-        <translation>...</translation>
-    </message>
-    <message>
-        <location line="+24"/>
-        <source>to split the rar archive in several volumes (0 to don&apos;t split)</source>
-        <translation>将rar文件分卷压缩（0为不分卷压缩）</translation>
-    </message>
-    <message>
-        <location line="+7"/>
-        <source>cap the number of volumes: ngPost raises the volume size rather than making more of them (config RAR_MAX)</source>
-        <translation>限制分卷数量：ngPost 会加大分卷体积，而不是生成更多分卷（配置项 RAR_MAX）</translation>
-    </message>
-    <message>
-        <location line="+32"/>
-        <source>Archives and par2 are deleted once the post succeeds.
-Ticked, they are left in the compression path folder instead.
-This is the default every new post starts with; each post can still decide otherwise (config KEEP_RAR).</source>
-        <translation>发布成功后压缩包和 par2 会被删除。
-勾选后，它们会保留在压缩路径的文件夹中。
-这是每个新发布的默认值；每个发布仍可另行选择（配置项 KEEP_RAR）。</translation>
-    </message>
-    <message>
-        <location line="+5"/>
-        <source>Keep the archives on disk</source>
-        <translation>在磁盘上保留压缩包</translation>
-    </message>
-    <message>
-        <location line="+16"/>
-        <source>Archive password</source>
-        <translation>压缩包密码</translation>
-    </message>
-    <message>
-        <location line="+6"/>
-        <source>use the same password for every post (config RAR_PASS)</source>
-        <translation>所有发布使用同一个密码（配置项 RAR_PASS）</translation>
-    </message>
-    <message>
-        <location line="+3"/>
-        <source>Enable the default archive password</source>
-        <translation>启用默认压缩包密码</translation>
-    </message>
-    <message>
-        <location line="+7"/>
-        <source>password used for all the archives (it is also written in the header of the nzb file)</source>
-        <translation>用于所有压缩包的密码（也会写入 nzb 文件头）</translation>
-    </message>
-    <message>
-        <location line="+13"/>
-        <source>length of the password drawn by the dice button (config LENGTH_PASS)</source>
-        <translation>骰子按钮抽取的密码长度（配置项 LENGTH_PASS）</translation>
-    </message>
-    <message>
-        <location line="+13"/>
-        <source>generate random password</source>
-        <translation>生成随机密码</translation>
-    </message>
-    <message>
-        <location filename="../hmi/CompressionSettingsDialog.cpp" line="+207"/>
-        <source>Select a Folder</source>
-        <translation>选择一个文件夹</translation>
-    </message>
-    <message>
-        <location filename="../hmi/CompressionSettingsDialog.ui" line="-117"/>
-        <source>Volume size (MiB):</source>
-        <translation>分卷大小（MiB）：</translation>
-    </message>
-    <message>
-        <location line="+25"/>
-        <source>Limit the number of volumes to</source>
-        <translation>将分卷数量限制为</translation>
-    </message>
-    <message>
-        <location filename="../hmi/CompressionSettingsDialog.cpp" line="-75"/>
-        <source>Volume size</source>
-        <translation>分卷大小</translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>&quot;%1&quot; is not a valid volume size, so nothing was saved.
-
-Enter a whole number of MiB between 0 and 1000000 (0 disables splitting only when the volume limit is off).</source>
-        <translation>“%1”不是有效的分卷大小，因此未保存任何设置。
-
-请输入 0 到 1000000 之间的整数（MiB；只有关闭分卷数量限制时，0 才表示不分卷）。</translation>
-    </message>
-    <message>
-        <location line="+58"/>
-        <source>The volume size is calculated automatically from the source size and the volume limit.</source>
-        <translation>根据源文件大小和分卷数量限制自动计算分卷大小。</translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>The archive is not split into volumes.</source>
-        <translation>归档不拆分为多个分卷。</translation>
-    </message>
-    <message>
-        <location line="+2"/>
-        <source>If necessary, ngPost increases the volume size to meet this limit. The volume limit then takes priority over the size entered.</source>
-        <translation>必要时，ngPost 会增大分卷以满足数量限制。此时数量限制优先于输入的大小。</translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>The requested volume size is kept; the last volume may be smaller.</source>
-        <translation>保持指定的分卷大小；最后一个分卷可能较小。</translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>1 MiB = 1,048,576 bytes. The calculation uses the source size, with rounding.</source>
-        <translation>1 MiB = 1,048,576 字节。根据源文件大小计算并取整。</translation>
-    </message>
-    <message>
-        <location line="-96"/>
-        <source>Save</source>
-        <translation>保存</translation>
-    </message>
-    <message>
-        <location line="-58"/>
-        <source>Tool:</source>
-        <translation>工具：</translation>
-    </message>
-    <message>
-        <location line="+6"/>
-        <source>Path:</source>
-        <translation>路径：</translation>
-    </message>
-    <message>
-        <location line="+54"/>
-        <source>Cancel</source>
-        <translation>取消</translation>
-    </message>
-    <message>
-        <source>Same switch as the box of the main window. Unticked, a new post starts with nothing ticked (config PACK).</source>
-        <translation>与主窗口中的复选框是同一个开关。取消勾选时，新发布开始时不勾选任何选项（配置 PACK）。</translation>
-    </message>
-    <message>
-        <source>Enable compression by default on posts</source>
-        <translation>默认对发布启用压缩</translation>
-    </message>
-    <message>
-        <source>Every new Quick Post, and every Quick Post you empty, starts with the options ticked here. Each post can still change them in its own tab. The Auto Posting tab keeps its own options, set in that tab.</source>
-        <translation>每个新的快速发布，以及每个被清空的快速发布，都会以此处勾选的选项开始。每个发布仍可在自己的标签页中更改这些选项。自动发布标签页保留自己的选项，在该标签页中设置。</translation>
-    </message>
-    <message>
-        <source>Compress the files into an archive</source>
-        <translation>将文件压缩为压缩包</translation>
-    </message>
-    <message>
-        <source>hides the name of the files: the archive gets random letters instead of the name of the first file</source>
-        <translation>隐藏文件名：压缩包使用随机字母，而不是第一个文件的名称</translation>
-    </message>
-    <message>
-        <source>Give the archive a random name</source>
-        <translation>为压缩包使用随机名称</translation>
-    </message>
-    <message>
-        <source>Length:</source>
-        <translation>长度：</translation>
-    </message>
-    <message>
-        <source>length of the random archive names, also drawn by the dice button of a post (config LENGTH_NAME)</source>
-        <translation>随机压缩包名称的长度，也用于发布中的骰子按钮（配置 LENGTH_NAME）</translation>
-    </message>
-    <message>
-        <source>Protect the archive with a random password</source>
-        <translation>使用随机密码保护压缩包</translation>
-    </message>
-    <message>
-        <source>length of the random archive passwords, the same as the one of the default password above (config LENGTH_PASS)</source>
-        <translation>随机压缩包密码的长度，与上方默认密码的长度相同（配置 LENGTH_PASS）</translation>
-    </message>
-    <message>
-        <source>repair files that let a download be fixed when part of it is missing (their amount comes from the PAR2 settings)</source>
-        <translation>修复文件，可在下载缺失部分内容时进行修复（其数量取决于 PAR2 设置）</translation>
-    </message>
-    <message>
-        <source>Add PAR2 repair files</source>
-        <translation>添加 PAR2 修复文件</translation>
-    </message>
-    <message>
-        <source>Not used while the default archive password is enabled: every post gets that one.</source>
-        <translation>启用默认压缩包密码时不使用：每个发布都会使用该默认密码。</translation>
-    </message>
 </context>
 <context>
     <name>ExternalToolPathWidget</name>
@@ -690,24 +581,9 @@ Enter a whole number of MiB between 0 and 1000000 (0 disables splitting only whe
         <translation>VPN：已禁用</translation>
     </message>
     <message>
-        <location line="+54"/>
-        <source>Shutdown Computer</source>
-        <translation>关闭计算机</translation>
-    </message>
-    <message>
         <location line="+74"/>
         <source>Show Debug Info</source>
         <translation>显示调试信息</translation>
-    </message>
-    <message>
-        <location line="+45"/>
-        <source>Job 1</source>
-        <translation>任务1</translation>
-    </message>
-    <message>
-        <location line="+9"/>
-        <source>Add</source>
-        <translation>添加</translation>
     </message>
     <message>
         <location line="+20"/>
@@ -730,11 +606,6 @@ Enter a whole number of MiB between 0 and 1000000 (0 disables splitting only whe
         <location line="+199"/>
         <source>Clear</source>
         <translation>清除</translation>
-    </message>
-    <message>
-        <location line="+48"/>
-        <source>TextLabel</source>
-        <translation>文字标签</translation>
     </message>
     <message>
         <location line="+1"/>
@@ -761,12 +632,6 @@ Enter a whole number of MiB between 0 and 1000000 (0 disables splitting only whe
         <location line="+419"/>
         <source>New</source>
         <translation>新建</translation>
-    </message>
-    <message>
-        <location line="-362"/>
-        <location line="+7"/>
-        <source>avg speed</source>
-        <translation>平均速度</translation>
     </message>
     <message>
         <location line="+17"/>
@@ -830,11 +695,6 @@ Close that other ngPost to use the VPN here. If none is running, you can remove 
 Are you sure you want to quit?</source>
         <translation>ngPost正在发布文件.
 您确信要退出么?</translation>
-    </message>
-    <message>
-        <location line="+68"/>
-        <source>Immediate speed (avg on %1 sec) - (nb Articles uploaded / total number of Articles) - avg speed</source>
-        <translation>即时速度（%1 秒的平均值）-（nb已上传文章数/文章总数）- 平均速度</translation>
     </message>
     <message>
         <location line="+2"/>
@@ -974,28 +834,10 @@ The job stays in the queue.</source>
         <translation>无法重新启动 VPN 恢复。</translation>
     </message>
     <message>
-        <location line="+202"/>
-        <location line="+117"/>
-        <source>Open Resume →</source>
-        <translation>打开续传 →</translation>
-    </message>
-    <message>
         <location line="-111"/>
         <location line="+183"/>
         <source>Export CSV…</source>
         <translation>导出 CSV…</translation>
-    </message>
-    <message>
-        <location line="-181"/>
-        <location line="+169"/>
-        <source>Search name, NZB, archive…</source>
-        <translation>搜索名称、NZB、压缩包…</translation>
-    </message>
-    <message>
-        <location line="-156"/>
-        <location line="+197"/>
-        <source>Group filter…</source>
-        <translation>按组过滤…</translation>
     </message>
     <message>
         <location line="-191"/>
@@ -1008,28 +850,6 @@ The job stays in the queue.</source>
         <location line="+118"/>
         <source>Next</source>
         <translation>下一页</translation>
-    </message>
-    <message>
-        <location line="-111"/>
-        <location line="+39"/>
-        <location line="+7"/>
-        <location line="+167"/>
-        <location line="+149"/>
-        <location line="+26"/>
-        <location line="+1022"/>
-        <source>Name</source>
-        <translation>名称</translation>
-    </message>
-    <message>
-        <location line="-1410"/>
-        <location line="+39"/>
-        <location line="+7"/>
-        <location line="+167"/>
-        <location line="+149"/>
-        <location line="+26"/>
-        <location line="+1022"/>
-        <source>Status</source>
-        <translation>状态</translation>
     </message>
     <message>
         <location line="-1410"/>
@@ -1073,12 +893,6 @@ The job stays in the queue.</source>
         <location line="+1688"/>
         <source>Export info file…</source>
         <translation>导出信息文件…</translation>
-    </message>
-    <message>
-        <location line="-1961"/>
-        <location line="+311"/>
-        <source>Period:</source>
-        <translation>时间段：</translation>
     </message>
     <message>
         <location line="+195"/>
@@ -1152,85 +966,6 @@ Only missing or failed articles will be re-sent.</source>
         <location line="+1"/>
         <source>Are you sure you want to switch off the computer?</source>
         <translation>您确定要关闭计算机吗?</translation>
-    </message>
-    <message>
-        <location line="+89"/>
-        <source>&lt;i&gt;Could not load details: %1&lt;/i&gt;</source>
-        <translation>&lt;i&gt;无法加载详情：%1&lt;/i&gt;</translation>
-    </message>
-    <message>
-        <location line="+23"/>
-        <source>Name:</source>
-        <translation>名称：</translation>
-    </message>
-    <message>
-        <location line="+4"/>
-        <source>Created:</source>
-        <translation>创建时间：</translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>Finished:</source>
-        <translation>结束时间：</translation>
-    </message>
-    <message>
-        <location line="+0"/>
-        <location line="+2"/>
-        <location line="+4"/>
-        <location line="+1"/>
-        <source>—</source>
-        <translation>—</translation>
-    </message>
-    <message>
-        <location line="-6"/>
-        <source>Size:</source>
-        <translation>大小：</translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>Speed:</source>
-        <translation>速度：</translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <location line="+21"/>
-        <source>Files:</source>
-        <translation>文件：</translation>
-    </message>
-    <message>
-        <location line="-20"/>
-        <source>Articles:</source>
-        <translation>文章：</translation>
-    </message>
-    <message>
-        <location line="+2"/>
-        <source>Groups:</source>
-        <translation>新闻组：</translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>Archive:</source>
-        <translation>压缩包：</translation>
-    </message>
-    <message>
-        <location line="+4"/>
-        <source>NZB path:</source>
-        <translation>NZB 路径：</translation>
-    </message>
-    <message>
-        <location line="+4"/>
-        <source>stored (%1 — hidden)</source>
-        <translation>已保存（%1 —— 已隐藏）</translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>present but not stored (%1)</source>
-        <translation>存在但未保存（%1）</translation>
-    </message>
-    <message>
-        <location line="+2"/>
-        <source>Password:</source>
-        <translation>密码：</translation>
     </message>
     <message>
         <location line="+43"/>
@@ -1450,21 +1185,6 @@ This also removes all associated file and article records.</source>
         <translation>贴</translation>
     </message>
     <message>
-        <location line="+76"/>
-        <source>&lt;span style=&apos;color:darkgreen&apos;&gt;Resumable&lt;/span&gt;</source>
-        <translation>&lt;span style=&apos;color:darkgreen&apos;&gt;可续传&lt;/span&gt;</translation>
-    </message>
-    <message>
-        <location line="+2"/>
-        <source>&lt;span style=&apos;color:#FFA200&apos;&gt;Partially resumable&lt;/span&gt;</source>
-        <translation>&lt;span style=&apos;color:#FFA200&apos;&gt;可部分续传&lt;/span&gt;</translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>&lt;span style=&apos;color:darkred&apos;&gt;Not resumable&lt;/span&gt;</source>
-        <translation>&lt;span style=&apos;color:darkred&apos;&gt;不可续传&lt;/span&gt;</translation>
-    </message>
-    <message>
         <location line="+19"/>
         <source>Resume post(s)</source>
         <translation>续传该贴</translation>
@@ -1587,18 +1307,6 @@ This also removes all associated file and article records.</source>
         <translation>放大 (+5%)</translation>
     </message>
     <message>
-        <location line="-2281"/>
-        <location line="+168"/>
-        <source>All statuses</source>
-        <translation>所有状态</translation>
-    </message>
-    <message>
-        <location line="-165"/>
-        <location line="+173"/>
-        <source>Has password</source>
-        <translation>有密码</translation>
-    </message>
-    <message>
         <location line="-182"/>
         <location line="+46"/>
         <location line="+51"/>
@@ -1607,33 +1315,6 @@ This also removes all associated file and article records.</source>
         <location line="+78"/>
         <source>Refresh</source>
         <translation>刷新</translation>
-    </message>
-    <message>
-        <location line="-434"/>
-        <location line="+187"/>
-        <source>Search:</source>
-        <translation>搜索：</translation>
-    </message>
-    <message>
-        <location line="-186"/>
-        <location line="+189"/>
-        <location line="+1224"/>
-        <source>Status:</source>
-        <translation>状态：</translation>
-    </message>
-    <message>
-        <location line="-1388"/>
-        <location line="+1"/>
-        <location line="+176"/>
-        <location line="+7"/>
-        <source>Any date</source>
-        <translation>任意日期</translation>
-    </message>
-    <message>
-        <location line="-191"/>
-        <location line="+199"/>
-        <source>Has errors</source>
-        <translation>有错误</translation>
     </message>
     <message>
         <location line="-196"/>
@@ -1652,14 +1333,6 @@ This also removes all associated file and article records.</source>
         <location line="+209"/>
         <source>To:</source>
         <translation>至：</translation>
-    </message>
-    <message>
-        <location line="-208"/>
-        <location line="+31"/>
-        <location line="+178"/>
-        <location line="+133"/>
-        <source>Group:</source>
-        <translation>组：</translation>
     </message>
     <message>
         <location line="-326"/>
@@ -1682,14 +1355,6 @@ This also removes all associated file and article records.</source>
         <translation>NZB 路径</translation>
     </message>
     <message>
-        <location line="-209"/>
-        <location line="+269"/>
-        <location line="+339"/>
-        <location line="+724"/>
-        <source>&lt;i&gt;Select a post to see its details.&lt;/i&gt;</source>
-        <translation>&lt;i&gt;选择一个帖子以查看详情。&lt;/i&gt;</translation>
-    </message>
-    <message>
         <location line="-1329"/>
         <location line="+280"/>
         <location line="+1695"/>
@@ -1708,14 +1373,6 @@ This also removes all associated file and article records.</source>
         <location line="+280"/>
         <source>Open NZB location</source>
         <translation>打开 NZB 位置</translation>
-    </message>
-    <message>
-        <location line="-279"/>
-        <location line="+53"/>
-        <location line="+227"/>
-        <location line="+110"/>
-        <source>Delete entry</source>
-        <translation>删除条目</translation>
     </message>
     <message>
         <location line="-1408"/>
@@ -1769,18 +1426,6 @@ This also removes all associated file and article records.</source>
         <translation>每日发送量与失败数</translation>
     </message>
     <message>
-        <location line="-314"/>
-        <location line="+318"/>
-        <source>Timeline</source>
-        <translation>时间线</translation>
-    </message>
-    <message>
-        <location line="-317"/>
-        <location line="+325"/>
-        <source>By group</source>
-        <translation>按组</translation>
-    </message>
-    <message>
         <location line="-324"/>
         <location line="+335"/>
         <source>Top posts</source>
@@ -1797,14 +1442,6 @@ This also removes all associated file and article records.</source>
         <location line="+414"/>
         <source>Stats</source>
         <translation>统计</translation>
-    </message>
-    <message>
-        <location line="-327"/>
-        <location line="+337"/>
-        <location line="+235"/>
-        <location line="+1187"/>
-        <source>&lt;i&gt;Select a post to see resume details.&lt;/i&gt;</source>
-        <translation>&lt;i&gt;选择一个帖子以查看续传详情。&lt;/i&gt;</translation>
     </message>
     <message>
         <location line="-1756"/>
@@ -1889,39 +1526,9 @@ This also removes all associated file and article records.</source>
         <translation>从历史数据库中永久删除所选帖子</translation>
     </message>
     <message>
-        <location line="+170"/>
-        <source>%1 post(s) can be resumed.</source>
-        <translation>%1 个帖子可以续传。</translation>
-    </message>
-    <message>
-        <location line="+129"/>
-        <source>Reset column widths</source>
-        <translation>重置列宽</translation>
-    </message>
-    <message>
-        <location line="+1742"/>
-        <source>Post all tabs</source>
-        <translation>发布所有标签页</translation>
-    </message>
-    <message>
         <location line="+1"/>
         <source>Submit %1 prepared posts in tab order. Empty, finished, queued and active posts are skipped. Requires at least two posting tabs.</source>
         <translation>按标签页顺序提交 %1 个已准备的发布任务。跳过空白、已完成、已排队和正在运行的任务。至少需要两个发布标签页。</translation>
-    </message>
-    <message>
-        <location line="+150"/>
-        <source>Pause all tabs</source>
-        <translation>暂停所有标签页</translation>
-    </message>
-    <message>
-        <location line="+0"/>
-        <source>Resume all tabs</source>
-        <translation>恢复所有标签页</translation>
-    </message>
-    <message>
-        <location line="+4"/>
-        <source>Stop all tabs</source>
-        <translation>停止所有标签页</translation>
     </message>
     <message>
         <location line="+1"/>
@@ -1931,10 +1538,6 @@ This also removes all associated file and article records.</source>
     <message>
         <source>Close all tabs</source>
         <translation>关闭所有标签页</translation>
-    </message>
-    <message>
-        <source>Close every Quick Post tab and empty Quick Post #1</source>
-        <translation>关闭所有快速发布标签页并清空快速发布 #1</translation>
     </message>
     <message>
         <source>Are you sure? All tabs will be lost.</source>
@@ -1981,10 +1584,6 @@ Write their NZB file to %2 instead of their current folder?</source>
 The log tells why; resuming the posts tries again.</source>
         <translation>无法保存队列，因此 ngPost 保持打开。
 日志中说明了原因；恢复发布会重试。</translation>
-    </message>
-    <message>
-        <source>&lt;span style=&apos;color:darkblue&apos;&gt;Finalization only&lt;/span&gt;</source>
-        <translation>&lt;span style=&apos;color:darkblue&apos;&gt;仅需完成&lt;/span&gt;</translation>
     </message>
     <message>
         <source>Blocked post</source>
@@ -2119,10 +1718,6 @@ The log tells why; resuming the posts tries again.</source>
     <message>
         <source>The queue: every post sent, and in which order</source>
         <translation>队列：每个要发送的发布及其顺序</translation>
-    </message>
-    <message>
-        <source>Show the queue (Ctrl+Shift+Q)</source>
-        <translation>显示队列 (Ctrl+Shift+Q)</translation>
     </message>
     <message>
         <source>%1 is no longer the post being sent: nothing was stopped.</source>
@@ -2299,6 +1894,379 @@ You keep your current version, with your history. The next version of that chann
     <message>
         <source>Servers and every setting (Ctrl+,)</source>
         <translation>服务器和所有设置（Ctrl+,）</translation>
+    </message>
+    <message>
+        <source>No application could open %1</source>
+        <translation>没有应用程序能打开 %1</translation>
+    </message>
+    <message>
+        <source>Queue them all (%1)</source>
+        <translation>全部加入队列（%1）</translation>
+    </message>
+    <message>
+        <source>Post them all (%1)</source>
+        <translation>全部发布（%1）</translation>
+    </message>
+    <message>
+        <source>Resume the posts</source>
+        <translation>继续发布</translation>
+    </message>
+    <message>
+        <source>Pause the posts</source>
+        <translation>暂停发布</translation>
+    </message>
+    <message>
+        <source>Stop the posts</source>
+        <translation>停止发布</translation>
+    </message>
+    <message>
+        <source>Close the tabs</source>
+        <translation>关闭标签页</translation>
+    </message>
+    <message>
+        <source>Log</source>
+        <translation>日志</translation>
+    </message>
+    <message>
+        <source>%1 %</source>
+        <translation>%1 %</translation>
+    </message>
+    <message>
+        <source>Incomplete</source>
+        <translation>不完整</translation>
+    </message>
+    <message>
+        <source>Cancelled</source>
+        <translation>已取消</translation>
+    </message>
+    <message>
+        <source>To resume</source>
+        <translation>待继续</translation>
+    </message>
+    <message>
+        <source>Posting</source>
+        <translation>正在发布</translation>
+    </message>
+    <message>
+        <source>Partly resumable</source>
+        <translation>可部分继续</translation>
+    </message>
+    <message>
+        <source>NZB to write</source>
+        <translation>待写入 NZB</translation>
+    </message>
+    <message>
+        <source>Search  (Ctrl+F)</source>
+        <translation>搜索  (Ctrl+F)</translation>
+    </message>
+    <message>
+        <source>In the names, the NZB files and the archives</source>
+        <translation>在名称、NZB 文件和压缩包中搜索</translation>
+    </message>
+    <message>
+        <source>All the states</source>
+        <translation>所有状态</translation>
+    </message>
+    <message>
+        <source>State</source>
+        <translation>状态</translation>
+    </message>
+    <message>
+        <source>Dates</source>
+        <translation>日期</translation>
+    </message>
+    <message>
+        <source>All the dates</source>
+        <translation>所有日期</translation>
+    </message>
+    <message>
+        <source>Between two dates…</source>
+        <translation>两个日期之间…</translation>
+    </message>
+    <message>
+        <source>Group</source>
+        <translation>新闻组</translation>
+    </message>
+    <message>
+        <source>With a password</source>
+        <translation>有密码</translation>
+    </message>
+    <message>
+        <source>With errors</source>
+        <translation>有错误</translation>
+    </message>
+    <message>
+        <source>Reset</source>
+        <translation>重置</translation>
+    </message>
+    <message>
+        <source>Post</source>
+        <translation>发布</translation>
+    </message>
+    <message>
+        <source>Errors</source>
+        <translation>错误</translation>
+    </message>
+    <message>
+        <source>Open the folder</source>
+        <translation>打开文件夹</translation>
+    </message>
+    <message>
+        <source>Delete</source>
+        <translation>删除</translation>
+    </message>
+    <message>
+        <source>Remove the selected posts from the history</source>
+        <translation>从历史记录中移除所选帖子</translation>
+    </message>
+    <message>
+        <source>Show the password</source>
+        <translation>显示密码</translation>
+    </message>
+    <message>
+        <source>NZB</source>
+        <translation>NZB</translation>
+    </message>
+    <message>
+        <source>Archive</source>
+        <translation>压缩包</translation>
+    </message>
+    <message>
+        <source>Content</source>
+        <translation>内容</translation>
+    </message>
+    <message>
+        <source>Select a post to see its details.</source>
+        <translation>选择一个帖子以查看详情。</translation>
+    </message>
+    <message>
+        <source>Period</source>
+        <translation>时段</translation>
+    </message>
+    <message>
+        <source>Volume posted</source>
+        <translation>已发送量</translation>
+    </message>
+    <message>
+        <source>Average speed</source>
+        <translation>平均速度</translation>
+    </message>
+    <message>
+        <source>Success rate</source>
+        <translation>成功率</translation>
+    </message>
+    <message>
+        <source>Resume the post</source>
+        <translation>继续发布</translation>
+    </message>
+    <message>
+        <source>Resume (%1)</source>
+        <translation>继续（%1）</translation>
+    </message>
+    <message>
+        <source>No post here yet, or none like this.</source>
+        <translation>这里还没有帖子，或没有符合条件的帖子。</translation>
+    </message>
+    <message>
+        <source>Its password is kept</source>
+        <translation>密码已保存</translation>
+    </message>
+    <message>
+        <source>Its password was not kept</source>
+        <translation>密码未保存</translation>
+    </message>
+    <message>
+        <source>Reset the columns</source>
+        <translation>重置列</translation>
+    </message>
+    <message>
+        <source>Could not load details: %1</source>
+        <translation>无法加载详情：%1</translation>
+    </message>
+    <message>
+        <source>finished %1</source>
+        <translation>完成于 %1</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n file(s)</source>
+        <translation>
+            <numerusform>%n 个文件</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n article(s)</source>
+        <translation>
+            <numerusform>%n 篇文章</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n failed</source>
+        <translation>
+            <numerusform>%n 个失败</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>None</source>
+        <translation>无</translation>
+    </message>
+    <message>
+        <source>Not kept</source>
+        <translation>未保存</translation>
+    </message>
+    <message>
+        <source>Its origin</source>
+        <translation>来源</translation>
+    </message>
+    <message>
+        <source>%1/s</source>
+        <translation>%1/s</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n post(s)</source>
+        <translation>
+            <numerusform>%n 个帖子</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>best day: %1</source>
+        <translation>最佳一天：%1</translation>
+    </message>
+    <message>
+        <source>Failed articles</source>
+        <translation>失败的文章</translation>
+    </message>
+    <message>
+        <source>These posts were interrupted: only their missing articles are sent again. Select one to see what is left.</source>
+        <translation>这些帖子已中断：只会重新发送缺少的文章。选择一个以查看剩余内容。</translation>
+    </message>
+    <message>
+        <source>Nothing to resume. A post interrupted before its end comes here, with what is left to send.</source>
+        <translation>没有可继续的帖子。中途中断的帖子会出现在这里，并显示剩余待发送的内容。</translation>
+    </message>
+    <message>
+        <source>Resumable</source>
+        <translation>可继续</translation>
+    </message>
+    <message>
+        <source>Partially resumable</source>
+        <translation>可部分继续</translation>
+    </message>
+    <message>
+        <source>Finalization only</source>
+        <translation>仅剩写入 NZB</translation>
+    </message>
+    <message>
+        <source>Not resumable</source>
+        <translation>无法继续</translation>
+    </message>
+    <message>
+        <source>Posted: %1 · To send: %2 · Failed: %3 · Unknown: %4</source>
+        <translation>已发布：%1 · 待发送：%2 · 失败：%3 · 未知：%4</translation>
+    </message>
+    <message>
+        <source>queue %1</source>
+        <translation>队列 %1</translation>
+    </message>
+    <message>
+        <source>The VPN and its settings</source>
+        <translation>VPN 及其设置</translation>
+    </message>
+    <message>
+        <source>Shut down</source>
+        <translation>关机</translation>
+    </message>
+    <message>
+        <source>At the end</source>
+        <translation>完成后</translation>
+    </message>
+    <message>
+        <source>Queue</source>
+        <translation>队列</translation>
+    </message>
+    <message>
+        <source>Post</source>
+        <comment>verb</comment>
+        <translation>发布</translation>
+    </message>
+    <message>
+        <source>Prepare the posts</source>
+        <translation>准备帖子</translation>
+    </message>
+    <message>
+        <source>New post</source>
+        <translation>新帖子</translation>
+    </message>
+    <message>
+        <source>More</source>
+        <translation>更多</translation>
+    </message>
+    <message>
+        <source>Paste files</source>
+        <translation>粘贴文件</translation>
+    </message>
+    <message>
+        <source>Defaults of the new posts…</source>
+        <translation>新帖子的默认设置…</translation>
+    </message>
+    <message>
+        <source>At the end:</source>
+        <translation>完成后：</translation>
+    </message>
+    <message>
+        <source>Do nothing</source>
+        <translation>不执行任何操作</translation>
+    </message>
+    <message>
+        <source>Shut down the computer</source>
+        <translation>关闭计算机</translation>
+    </message>
+    <message>
+        <source>ngPost opens on this page</source>
+        <translation>ngPost 启动时打开此页面</translation>
+    </message>
+    <message>
+        <source>The queue is paused</source>
+        <translation>队列已暂停</translation>
+    </message>
+    <message>
+        <source>Preparing the next post</source>
+        <translation>正在准备下一个帖子</translation>
+    </message>
+    <message>
+        <source>No active server: add one in the settings</source>
+        <translation>没有启用的服务器：请在设置中添加</translation>
+    </message>
+    <message>
+        <source>Ready · %1, %2</source>
+        <translation>就绪 · %1，%2</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n active server(s)</source>
+        <translation>
+            <numerusform>%n 个启用的服务器</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>%1 % · %2</source>
+        <translation>%1 % · %2</translation>
+    </message>
+    <message>
+        <source>Articles sent: %1 of %2. Average speed: %3</source>
+        <translation>已发送文章：%1 / %2。平均速度：%3</translation>
+    </message>
+    <message>
+        <source>Post #%1</source>
+        <translation>帖子 #%1</translation>
+    </message>
+    <message>
+        <source>Auto post</source>
+        <translation>自动发布</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n connection(s)</source>
+        <translation>
+            <numerusform>%n 个连接</numerusform>
+        </translation>
     </message>
 </context>
 <context>
@@ -5204,6 +5172,10 @@ Which ones do you want to keep?</source>
         <source>## where the updates come from: stable, unstable or preview (default: where this ngPost came from)</source>
         <translation>## 更新的来源：stable、unstable 或 preview（默认：此 ngPost 的来源）</translation>
     </message>
+    <message>
+        <source>## what its posts hide: none, article, filename or both (not set: obfuscate above)</source>
+        <translation>## 其帖子隐藏的内容：none、article、filename 或 both（未设置：使用上面的 obfuscate）</translation>
+    </message>
 </context>
 <context>
     <name>NntpCheckCon</name>
@@ -7617,163 +7589,6 @@ Set PAR2_SOURCE = custom and fix PAR2_PATH in the configuration (PAR2 Settings i
 <context>
     <name>PostingWidget</name>
     <message>
-        <location filename="../hmi/PostingWidget.ui" line="+14"/>
-        <source>Form</source>
-        <translation>表单</translation>
-    </message>
-    <message>
-        <location line="+94"/>
-        <source>Select the files to post (they may be compressed if needed) you can also right click on the files area just above</source>
-        <translation>选择要发布的文件（如果需要，可以将其压缩），您也可以在上方的文件区域右键单击进行选择</translation>
-    </message>
-    <message>
-        <location line="+3"/>
-        <source>Select Files</source>
-        <translation>选择文件</translation>
-    </message>
-    <message>
-        <location line="+11"/>
-        <source>remove all files</source>
-        <translation>删除所有文件</translation>
-    </message>
-    <message>
-        <location line="+3"/>
-        <source>Remove All</source>
-        <translation>删除所有</translation>
-    </message>
-    <message>
-        <location line="+11"/>
-        <source>select a folder (only if you use compression)</source>
-        <translation>选择一个文件夹（仅当您使用压缩功能时）</translation>
-    </message>
-    <message>
-        <location line="+3"/>
-        <source>Select Folder</source>
-        <translation>选择文件夹</translation>
-    </message>
-    <message>
-        <location line="-115"/>
-        <source>NZB file:</source>
-        <translation>NZB文件：</translation>
-    </message>
-    <message>
-        <location line="+272"/>
-        <source>Gen PAR2</source>
-        <translation>生成PAR2</translation>
-    </message>
-    <message>
-        <location line="-218"/>
-        <source>If a .nfo file is present in the original files (before rar/renames), copy it next to the generated nzb (with the same base name)</source>
-        <translation>如果原始文件中存在.nfo文件（在rar/重命名之前），则将其复制到生成的nzb旁边（使用相同的基名）</translation>
-    </message>
-    <message>
-        <location line="+115"/>
-        <location filename="../hmi/PostingWidget.cpp" line="+395"/>
-        <source>length of the archive name drawn by the dice button (config LENGTH_NAME)</source>
-        <translation>骰子按钮抽取的压缩包名称长度（配置项 LENGTH_NAME）</translation>
-    </message>
-    <message>
-        <location line="+63"/>
-        <location filename="../hmi/PostingWidget.cpp" line="-88"/>
-        <source>length of the password drawn by the dice button (config LENGTH_PASS)</source>
-        <translation>骰子按钮抽取的密码长度（配置项 LENGTH_PASS）</translation>
-    </message>
-    <message>
-        <location line="-175"/>
-        <source>Copy NFO alongside the nzb file (if available)</source>
-        <translation>将NFO复制到nzb文件旁边（如果可用）</translation>
-    </message>
-    <message>
-        <location line="-38"/>
-        <source>full path of the nzb file that would be created (check the nzbPath keyword in the config file to set the default directory)</source>
-        <translation>将创建的nzb文件的完整路径（请检查配置文件中的nzbPath关键词以设置默认目录）</translation>
-    </message>
-    <message>
-        <location line="+13"/>
-        <source>select the nzb file absolute file name</source>
-        <translation>选择nzb文件的绝对文件名</translation>
-    </message>
-    <message>
-        <location line="+3"/>
-        <source> ... </source>
-        <translation> ... </translation>
-    </message>
-    <message>
-        <location line="+114"/>
-        <source>Compress this post:</source>
-        <translation>压缩此发布：</translation>
-    </message>
-    <message>
-        <location line="+57"/>
-        <location filename="../hmi/PostingWidget.cpp" line="+96"/>
-        <source>This should be the password of the archive you&apos;re posting</source>
-        <translation>这应该是您要发布的压缩文件的密码</translation>
-    </message>
-    <message>
-        <location line="+13"/>
-        <location filename="../hmi/PostingWidget.cpp" line="-99"/>
-        <source>password used in your archive that would also be added in the header of the nzb file</source>
-        <translation>压缩文件中使用的密码，该密码也将添加到nzb文件的标头中</translation>
-    </message>
-    <message>
-        <location line="+26"/>
-        <location filename="../hmi/PostingWidget.cpp" line="+4"/>
-        <source>generate random password</source>
-        <translation>生成随机密码</translation>
-    </message>
-    <message>
-        <location line="-99"/>
-        <source>compress the selected files using rar before posting</source>
-        <translation>在发布前使用rar压缩选中的文件</translation>
-    </message>
-    <message>
-        <location line="+10"/>
-        <location filename="../hmi/PostingWidget.cpp" line="+85"/>
-        <source>archive name (file name obfuscation)</source>
-        <translation>压缩包文件名（文件名混淆）</translation>
-    </message>
-    <message>
-        <location line="+26"/>
-        <location filename="../hmi/PostingWidget.cpp" line="+5"/>
-        <source>generate random archive name</source>
-        <translation>生成随机压缩包文件名</translation>
-    </message>
-    <message>
-        <location line="+27"/>
-        <source>Archive password</source>
-        <translation>压缩包密码</translation>
-    </message>
-    <message>
-        <location line="+93"/>
-        <source>Keep Archives</source>
-        <translation>保留压缩包</translation>
-    </message>
-    <message>
-        <location line="-33"/>
-        <location filename="../hmi/PostingWidget.cpp" line="+7"/>
-        <source>generate the par2 of this post, with or without compression</source>
-        <translation>为此发布生成par2文件（压缩与否均可）</translation>
-    </message>
-    <message>
-        <location line="+30"/>
-        <location filename="../hmi/PostingWidget.cpp" line="-5"/>
-        <source>by default archives and par2 files are deleted uppon post success but you can choose to keep them</source>
-        <translation>默认情况下，压缩文件和par2文件会在发布成功后删除，但您可以选择保留它们</translation>
-    </message>
-    <message>
-        <location line="+27"/>
-        <source>Let&apos;s Post!</source>
-        <translation>让我们开始发布吧！</translation>
-    </message>
-    <message>
-        <location line="+3"/>
-        <location filename="../hmi/PostingWidget.cpp" line="-332"/>
-        <location line="+836"/>
-        <location line="+10"/>
-        <source>Start Quick Post #%1</source>
-        <translation>开始快速发布 #%1</translation>
-    </message>
-    <message>
         <location filename="../hmi/PostingWidget.cpp" line="-717"/>
         <source>There are no selected files to post...</source>
         <translation>没有选中的文件用于发布...</translation>
@@ -7845,21 +7660,11 @@ Would you like to overwrite it ?</source>
         <translation>创建nzb文件</translation>
     </message>
     <message>
-        <location line="+233"/>
-        <source>Create a post info file</source>
-        <translation>创建信息文件</translation>
-    </message>
-    <message>
         <location line="+1"/>
         <source>Write a small text file describing this post next to the nzb.
 Some Usenet indexes ask for one.</source>
         <translation>在 nzb 旁边写一个描述此贴的小文本文件。
 某些 Usenet 索引站会要求提供。</translation>
-    </message>
-    <message>
-        <location line="+2"/>
-        <source>Post information…</source>
-        <translation>发贴信息…</translation>
     </message>
     <message>
         <location line="+1"/>
@@ -7875,43 +7680,6 @@ Some Usenet indexes ask for one.</source>
         <location line="+23"/>
         <source>Post info defaults saved: model %1, written to %2</source>
         <translation>已保存默认设置：模板 %1，写入 %2</translation>
-    </message>
-    <message>
-        <location line="+72"/>
-        <location line="+182"/>
-        <source>Copy archive name to clipboard</source>
-        <translation>复制压缩包名称到剪贴板</translation>
-    </message>
-    <message>
-        <location line="-181"/>
-        <location line="+184"/>
-        <source>Copy password to clipboard</source>
-        <translation>复制密码到剪贴板</translation>
-    </message>
-    <message>
-        <location line="-179"/>
-        <source>You can add files or folder by:</source>
-        <translation>您可以通过以下方法来添加文件或文件夹:</translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>Drag &amp; Drop files/folders</source>
-        <translation>拖放文件/文件夹</translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>Right Click to add Files</source>
-        <translation>右键单击来添加文件</translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>Click on Select Files/Folder buttons</source>
-        <translation>点击选择文件/文件夹按钮</translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>Bare in mind you can select items in the list and press DEL to remove them</source>
-        <translation>请记住，您可以选择列表中的项目，然后按DEL删除它们</translation>
     </message>
     <message>
         <location line="+140"/>
@@ -8011,6 +7779,277 @@ Some Usenet indexes ask for one.</source>
     <message>
         <source>Added to the queue, which stays paused: resume the queue to send it.</source>
         <translation>已加入队列，队列仍处于暂停状态：恢复队列即可发送。</translation>
+    </message>
+    <message>
+        <source>Drop files or a folder</source>
+        <translation>拖放文件或文件夹</translation>
+    </message>
+    <message>
+        <source>Choose files</source>
+        <translation>选择文件</translation>
+    </message>
+    <message>
+        <source>Choose a folder</source>
+        <translation>选择文件夹</translation>
+    </message>
+    <message>
+        <source>Choose files to add</source>
+        <translation>选择要添加的文件</translation>
+    </message>
+    <message>
+        <source>Files</source>
+        <translation>文件</translation>
+    </message>
+    <message>
+        <source>Choose a folder to add</source>
+        <translation>选择要添加的文件夹</translation>
+    </message>
+    <message>
+        <source>Folder</source>
+        <translation>文件夹</translation>
+    </message>
+    <message>
+        <source>Empty the list, to start another post</source>
+        <translation>清空列表，以开始另一个帖子</translation>
+    </message>
+    <message>
+        <source>Remove all</source>
+        <translation>全部移除</translation>
+    </message>
+    <message>
+        <source>Protection</source>
+        <translation>保护</translation>
+    </message>
+    <message>
+        <source>Pack the files in an archive before posting them</source>
+        <translation>发布前将文件打包为压缩包</translation>
+    </message>
+    <message>
+        <source>Compress, archive name</source>
+        <translation>压缩，压缩包名称</translation>
+    </message>
+    <message>
+        <source>Keep the archives</source>
+        <translation>保留压缩包</translation>
+    </message>
+    <message>
+        <source>Password</source>
+        <translation>密码</translation>
+    </message>
+    <message>
+        <source>Make the files that repair a damaged download</source>
+        <translation>生成用于修复受损下载的文件</translation>
+    </message>
+    <message>
+        <source>PAR2 repair files</source>
+        <translation>PAR2 修复文件</translation>
+    </message>
+    <message>
+        <source>Obfuscation</source>
+        <translation>混淆</translation>
+    </message>
+    <message>
+        <source>Random subjects and a random poster: only the NZB file finds the post</source>
+        <translation>随机主题和随机发布者：只有 NZB 文件能找到该帖子</translation>
+    </message>
+    <message>
+        <source>Subjects and poster</source>
+        <translation>主题和发布者</translation>
+    </message>
+    <message>
+        <source>File names</source>
+        <translation>文件名</translation>
+    </message>
+    <message>
+        <source>Attached files</source>
+        <translation>附加文件</translation>
+    </message>
+    <message>
+        <source>Copy the .nfo of the post, if it has one, next to its NZB file</source>
+        <translation>将帖子的 .nfo（如有）复制到其 NZB 文件旁边</translation>
+    </message>
+    <message>
+        <source>Copy the .nfo next to the NZB</source>
+        <translation>将 .nfo 复制到 NZB 旁边</translation>
+    </message>
+    <message>
+        <source>Choose where the NZB file goes, and its name</source>
+        <translation>选择 NZB 文件的位置和名称</translation>
+    </message>
+    <message>
+        <source>Browse…</source>
+        <translation>浏览…</translation>
+    </message>
+    <message>
+        <source>Add to the queue</source>
+        <translation>添加到队列</translation>
+    </message>
+    <message>
+        <source>The password of the archive, also written in the NZB file</source>
+        <translation>压缩包密码，也会写入 NZB 文件</translation>
+    </message>
+    <message>
+        <source>Draw a random password
+Right click: its length</source>
+        <translation>生成随机密码
+右键单击：设置长度</translation>
+    </message>
+    <message>
+        <source>The name of the archive, without its extension</source>
+        <translation>压缩包名称，不含扩展名</translation>
+    </message>
+    <message>
+        <source>Draw a random name
+Right click: its length</source>
+        <translation>生成随机名称
+右键单击：设置长度</translation>
+    </message>
+    <message>
+        <source>Protect the archive with a password</source>
+        <translation>用密码保护压缩包</translation>
+    </message>
+    <message>
+        <source>The files are archived under random names</source>
+        <translation>文件以随机名称归档</translation>
+    </message>
+    <message>
+        <source>The archives and the PAR2 files stay on disk once they are posted, instead of being deleted</source>
+        <translation>压缩包和 PAR2 文件在发布后保留在磁盘上，而不是被删除</translation>
+    </message>
+    <message>
+        <source>Post info sheet</source>
+        <translation>帖子信息表</translation>
+    </message>
+    <message>
+        <source>Edit the sheet…</source>
+        <translation>编辑信息表…</translation>
+    </message>
+    <message>
+        <source>File</source>
+        <translation>文件</translation>
+    </message>
+    <message>
+        <source>Size</source>
+        <translation>大小</translation>
+    </message>
+    <message>
+        <source>Copy to the clipboard</source>
+        <translation>复制到剪贴板</translation>
+    </message>
+    <message>
+        <source>Draw a random name</source>
+        <translation>生成随机名称</translation>
+    </message>
+    <message>
+        <source>Draw a random password</source>
+        <translation>生成随机密码</translation>
+    </message>
+    <message>
+        <source>Show the password</source>
+        <translation>显示密码</translation>
+    </message>
+    <message>
+        <source>Follow the general setting again</source>
+        <translation>重新采用通用设置</translation>
+    </message>
+    <message>
+        <source>Length:</source>
+        <translation>长度：</translation>
+    </message>
+    <message>
+        <source>Hide the detail</source>
+        <translation>隐藏详情</translation>
+    </message>
+    <message>
+        <source>Detail</source>
+        <translation>详情</translation>
+    </message>
+    <message>
+        <source>No archive tool was found on this computer (Settings, Preparation).</source>
+        <translation>此计算机上未找到压缩工具（设置，准备）。</translation>
+    </message>
+    <message>
+        <source>No PAR2 tool was found on this computer (Settings, Preparation).</source>
+        <translation>此计算机上未找到 PAR2 工具（设置，准备）。</translation>
+    </message>
+    <message>
+        <source>The extracted files lose their real name and their extension.</source>
+        <translation>解压后的文件会失去真实名称和扩展名。</translation>
+    </message>
+    <message>
+        <source>The names inside the folder do not change.</source>
+        <translation>文件夹内的名称不变。</translation>
+    </message>
+    <message>
+        <source>The real names can still be read in the PAR2 files and in the NZB file.</source>
+        <translation>真实名称仍可在 PAR2 文件和 NZB 文件中看到。</translation>
+    </message>
+    <message>
+        <source>The real names can still be read in the NZB file.</source>
+        <translation>真实名称仍可在 NZB 文件中看到。</translation>
+    </message>
+    <message>
+        <source>Anyone can read what the archive holds.</source>
+        <translation>任何人都可以查看压缩包的内容。</translation>
+    </message>
+    <message>
+        <source>The name of the archive can be read in the PAR2 files and in the NZB file.</source>
+        <translation>压缩包名称可在 PAR2 文件和 NZB 文件中看到。</translation>
+    </message>
+    <message>
+        <source>The name of the archive can be read in the NZB file.</source>
+        <translation>压缩包名称可在 NZB 文件中看到。</translation>
+    </message>
+    <message>
+        <source>Anyone can read the .nfo.</source>
+        <translation>任何人都可以查看 .nfo。</translation>
+    </message>
+    <message>
+        <source>Keep the NZB file: it holds the password, and it alone finds the post.</source>
+        <translation>请保留 NZB 文件：它包含密码，且只有它能找到该帖子。</translation>
+    </message>
+    <message>
+        <source>A folder is only posted in an archive: choose &quot;Protected&quot;, or compress this post.</source>
+        <translation>文件夹只能以压缩包形式发布：请选择“受保护”，或压缩此帖子。</translation>
+    </message>
+    <message>
+        <source>PAR2 at 0 %: no repair file is made.</source>
+        <translation>PAR2 为 0 %：不会生成修复文件。</translation>
+    </message>
+    <message>
+        <source>With an archive name of your own, this post is neither &quot;Protected&quot; nor &quot;Secret&quot;.</source>
+        <translation>使用自定义压缩包名称时，此帖子既不是“受保护”也不是“机密”。</translation>
+    </message>
+    <message>
+        <source>Random name</source>
+        <translation>随机名称</translation>
+    </message>
+    <message>
+        <source>General setting: %1 %</source>
+        <translation>通用设置：%1 %</translation>
+    </message>
+    <message>
+        <source>general setting</source>
+        <translation>通用设置</translation>
+    </message>
+    <message>
+        <source>Named after the first file</source>
+        <translation>以第一个文件命名</translation>
+    </message>
+    <message>
+        <source>Named after the first file, in %1</source>
+        <translation>以第一个文件命名，位于 %1</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n item(s)</source>
+        <translation>
+            <numerusform>%n 个项目</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Post</source>
+        <comment>verb</comment>
+        <translation>发布</translation>
     </message>
 </context>
 <context>
@@ -9331,28 +9370,12 @@ Its config file under &lt;configDir&gt;/vpn/ and its credentials in the keychain
 <context>
     <name>QueuePanel</name>
     <message>
-        <source>Posts: %1 (%2 held, %3 blocked) · %4 left · temporary files: %5</source>
-        <translation>发布：%1（%2 个已暂停，%3 个已阻塞）· 剩余 %4 · 临时文件：%5</translation>
-    </message>
-    <message>
-        <source>time left: %1</source>
-        <translation>剩余时间：%1</translation>
-    </message>
-    <message>
         <source>Reset columns</source>
         <translation>重置列</translation>
     </message>
     <message>
-        <source>Add files…</source>
-        <translation>添加文件…</translation>
-    </message>
-    <message>
         <source>Another post is already waiting to be posted now.</source>
         <translation>已有另一个发布在等待立即发布。</translation>
-    </message>
-    <message>
-        <source>Detach into a window</source>
-        <translation>分离到独立窗口</translation>
     </message>
     <message>
         <source>Don&apos;t ask again</source>
@@ -9361,14 +9384,6 @@ Its config file under &lt;configDir&gt;/vpn/ and its credentials in the keychain
     <message>
         <source>Duplicate</source>
         <translation>复制</translation>
-    </message>
-    <message>
-        <source>Enlarge or reduce the queue</source>
-        <translation>放大或缩小队列</translation>
-    </message>
-    <message>
-        <source>Fold the queue</source>
-        <translation>折叠队列</translation>
     </message>
     <message>
         <source>Hold</source>
@@ -9413,10 +9428,6 @@ Its config file under &lt;configDir&gt;/vpn/ and its credentials in the keychain
     <message>
         <source>Post now?</source>
         <translation>立即发布？</translation>
-    </message>
-    <message>
-        <source>Queue (%1)</source>
-        <translation>队列 (%1)</translation>
     </message>
     <message>
         <source>Release</source>
@@ -9521,38 +9532,6 @@ Its config file under &lt;configDir&gt;/vpn/ and its credentials in the keychain
     <message>
         <source>%1 of %2 shown</source>
         <translation>显示 %1 / %2</translation>
-    </message>
-    <message>
-        <source>All</source>
-        <translation>全部</translation>
-    </message>
-    <message>
-        <source>Tabs</source>
-        <translation>标签页</translation>
-    </message>
-    <message>
-        <source>Auto</source>
-        <translation>自动</translation>
-    </message>
-    <message>
-        <source>CLI</source>
-        <translation>命令行</translation>
-    </message>
-    <message>
-        <source>Resume</source>
-        <translation>续传</translation>
-    </message>
-    <message>
-        <source>Drop</source>
-        <translation>拖放</translation>
-    </message>
-    <message>
-        <source>Blocked (%1)</source>
-        <translation>已阻止 (%1)</translation>
-    </message>
-    <message>
-        <source>Held (%1)</source>
-        <translation>已暂缓 (%1)</translation>
     </message>
     <message>
         <source>Search (Ctrl+F)</source>
@@ -9850,6 +9829,74 @@ Its config file under &lt;configDir&gt;/vpn/ and its credentials in the keychain
         <source>The rows moved under the pointer: nothing was moved.</source>
         <translation>指针下的行已移动：未移动任何内容。</translation>
     </message>
+    <message>
+        <source>Add files</source>
+        <translation>添加文件</translation>
+    </message>
+    <message>
+        <source>Queue</source>
+        <translation>队列</translation>
+    </message>
+    <message>
+        <source>Search the queue</source>
+        <translation>搜索队列</translation>
+    </message>
+    <message>
+        <source>Posts shown</source>
+        <translation>显示的帖子</translation>
+    </message>
+    <message>
+        <source>All the posts (%1)</source>
+        <translation>所有帖子（%1）</translation>
+    </message>
+    <message>
+        <source>By hand (%1)</source>
+        <translation>手动（%1）</translation>
+    </message>
+    <message>
+        <source>Auto Post (%1)</source>
+        <translation>自动发布（%1）</translation>
+    </message>
+    <message>
+        <source>Command line (%1)</source>
+        <translation>命令行（%1）</translation>
+    </message>
+    <message>
+        <source>Resumed (%1)</source>
+        <translation>已继续（%1）</translation>
+    </message>
+    <message>
+        <source>Drops (%1)</source>
+        <translation>拖放（%1）</translation>
+    </message>
+    <message>
+        <source>%1 blocked</source>
+        <translation>%1 个已阻止</translation>
+    </message>
+    <message>
+        <source>%1 held</source>
+        <translation>%1 个已保留</translation>
+    </message>
+    <message>
+        <source>Held · ready</source>
+        <translation>已暂停 · 已就绪</translation>
+    </message>
+    <message>
+        <source>No post</source>
+        <translation>没有帖子</translation>
+    </message>
+    <message>
+        <source>%1 posts · %2</source>
+        <translation>%1 个帖子 · %2</translation>
+    </message>
+    <message>
+        <source>%1 of temporary files</source>
+        <translation>%1 临时文件</translation>
+    </message>
+    <message>
+        <source>%1 left</source>
+        <translation>剩余 %1</translation>
+    </message>
 </context>
 <context>
     <name>QueueTableModel</name>
@@ -9946,10 +9993,6 @@ Its config file under &lt;configDir&gt;/vpn/ and its credentials in the keychain
         <translation>正在准备</translation>
     </message>
     <message>
-        <source>Progress / details</source>
-        <translation>进度 / 详情</translation>
-    </message>
-    <message>
         <source>Queued</source>
         <translation>排队中</translation>
     </message>
@@ -10004,10 +10047,6 @@ Its config file under &lt;configDir&gt;/vpn/ and its credentials in the keychain
     <message>
         <source>Stopping…</source>
         <translation>正在停止…</translation>
-    </message>
-    <message>
-        <source>Tab #%1</source>
-        <translation>标签页 #%1</translation>
     </message>
     <message>
         <source>The NZB could not be written</source>
@@ -10088,6 +10127,22 @@ Its config file under &lt;configDir&gt;/vpn/ and its credentials in the keychain
     <message>
         <source>Cancel “Post now”: the post being sent keeps its place</source>
         <translation>取消“立即发布”：正在发送的发布保持其位置</translation>
+    </message>
+    <message>
+        <source>Post #%1</source>
+        <translation>帖子 #%1</translation>
+    </message>
+    <message>
+        <source>Locate…</source>
+        <translation>定位…</translation>
+    </message>
+    <message>
+        <source>Resolve…</source>
+        <translation>解决…</translation>
+    </message>
+    <message>
+        <source>Progress</source>
+        <translation>进度</translation>
     </message>
 </context>
 <context>
@@ -10352,10 +10407,6 @@ Its config file under &lt;configDir&gt;/vpn/ and its credentials in the keychain
         <translation>无用户名</translation>
     </message>
     <message>
-        <source>through the VPN</source>
-        <translation>通过 VPN</translation>
-    </message>
-    <message>
         <source>checks NZB files</source>
         <translation>检查 NZB 文件</translation>
     </message>
@@ -10366,10 +10417,6 @@ Its config file under &lt;configDir&gt;/vpn/ and its credentials in the keychain
     <message>
         <source>Post with %1</source>
         <translation>使用 %1 发布</translation>
-    </message>
-    <message>
-        <source>Edit...</source>
-        <translation>编辑...</translation>
     </message>
     <message>
         <source>Edit %1</source>
@@ -10390,6 +10437,14 @@ Its config file under &lt;configDir&gt;/vpn/ and its credentials in the keychain
     <message>
         <source>Remove %1 and its username and password from ngPost?</source>
         <translation>从 ngPost 中移除 %1 及其用户名和密码？</translation>
+    </message>
+    <message>
+        <source>Edit</source>
+        <translation>编辑</translation>
+    </message>
+    <message>
+        <source>Through the VPN</source>
+        <translation>通过 VPN</translation>
     </message>
 </context>
 <context>
@@ -10423,24 +10478,8 @@ Its config file under &lt;configDir&gt;/vpn/ and its credentials in the keychain
         <translation>立即生效。</translation>
     </message>
     <message>
-        <source>Applies to the next post: one being sent keeps its servers and its attempts.</source>
-        <translation>对下一个帖子生效：正在发送的帖子保留其服务器和尝试次数。</translation>
-    </message>
-    <message>
-        <source>Applies to the posts not submitted yet, and to the command line, which reads the same file.</source>
-        <translation>对尚未提交的帖子以及读取同一文件的命令行生效。</translation>
-    </message>
-    <message>
-        <source>Applies to the next Quick Posts, and to the command line, which reads the same file.</source>
-        <translation>对之后的快速发布以及读取同一文件的命令行生效。</translation>
-    </message>
-    <message>
         <source>Applies to the next connection.</source>
         <translation>对下一次连接生效。</translation>
-    </message>
-    <message>
-        <source>Back to the posts</source>
-        <translation>返回帖子</translation>
     </message>
     <message>
         <source>Settings</source>
@@ -10497,10 +10536,6 @@ Its config file under &lt;configDir&gt;/vpn/ and its credentials in the keychain
     <message>
         <source>Add Server</source>
         <translation>添加服务器</translation>
-    </message>
-    <message>
-        <source>Transfer</source>
-        <translation>传输</translation>
     </message>
     <message>
         <source>Attempts for each article</source>
@@ -10579,70 +10614,6 @@ Its config file under &lt;configDir&gt;/vpn/ and its credentials in the keychain
         <translation>发布到哪里，用逗号、空格或换行分隔。</translation>
     </message>
     <message>
-        <source>New posts</source>
-        <translation>新帖子</translation>
-    </message>
-    <message>
-        <source>Enable compression by default on posts</source>
-        <translation>默认对发布启用压缩</translation>
-    </message>
-    <message>
-        <source>Every new Quick Post starts with the options ticked in the Compression Settings: archive, random name, random password, PAR2 repair files. The Auto Posting tab keeps its own options.</source>
-        <translation>每个新的快速发布都以“压缩设置”中勾选的选项开始：归档、随机名称、随机密码、PAR2 修复文件。自动发布标签页保留自己的选项。</translation>
-    </message>
-    <message>
-        <source>Compression Settings</source>
-        <translation>压缩设置</translation>
-    </message>
-    <message>
-        <source>Archives</source>
-        <translation>压缩包</translation>
-    </message>
-    <message>
-        <source>The tool, the folder and the size of the volumes, the default password, and the options of the new posts.</source>
-        <translation>工具、文件夹和分卷大小、默认密码以及新帖子的选项。</translation>
-    </message>
-    <message>
-        <source>PAR2 Settings…</source>
-        <translation>PAR2 设置…</translation>
-    </message>
-    <message>
-        <source>PAR2 repair files</source>
-        <translation>PAR2 修复文件</translation>
-    </message>
-    <message>
-        <source>How much can be repaired, and the tool that makes them.</source>
-        <translation>可修复的比例以及生成它们的工具。</translation>
-    </message>
-    <message>
-        <source>Obfuscation</source>
-        <translation>混淆</translation>
-    </message>
-    <message>
-        <source>Subjects and poster</source>
-        <translation>主题和发布者</translation>
-    </message>
-    <message>
-        <source>Each article gets a random subject and a random poster: keep the NZB file, nothing else finds the post.</source>
-        <translation>每篇文章使用随机主题和随机发布者：请保留 NZB 文件，否则无法找到该帖子。</translation>
-    </message>
-    <message>
-        <source>File names</source>
-        <translation>文件名</translation>
-    </message>
-    <message>
-        <source>With an archive only: the files are renamed before they go in it. Once extracted, they no longer have their real name nor their extension.</source>
-        <translation>仅在使用归档时：文件在放入归档前会被重命名。解压后不再有真实名称和扩展名。</translation>
-    </message>
-    <message>
-        <source>Keep the .nfo readable</source>
-        <translation>保持 .nfo 可读</translation>
-    </message>
-    <message>
-        <source>The .nfo stays in the archive and is also posted next to it, under the name of the archive: anyone can read it.</source>
-        <translation>.nfo 保留在归档中，同时以归档的名称在旁边单独发布：任何人都可以阅读。</translation>
-    </message>
-    <message>
         <source>NZB files</source>
         <translation>NZB 文件</translation>
     </message>
@@ -10683,8 +10654,642 @@ Its config file under &lt;configDir&gt;/vpn/ and its credentials in the keychain
         <translation>已保存。</translation>
     </message>
     <message>
+        <source>Not saved: whether to ask before &quot;Post now&quot; could not be written. Change it again to try again.</source>
+        <translation>未保存：无法写入“立即发布”前是否询问的设置。请再次更改以重试。</translation>
+    </message>
+    <message>
         <source>Not saved: the configuration file could not be written. It is tried again at the next change, and when ngPost closes. The log says why.</source>
         <translation>未保存：无法写入配置文件。将在下次更改时以及 ngPost 关闭时重试。原因见日志。</translation>
+    </message>
+    <message>
+        <source>Open ngPost.conf</source>
+        <translation>打开 ngPost.conf</translation>
+    </message>
+    <message>
+        <source>Connection</source>
+        <translation>连接</translation>
+    </message>
+    <message>
+        <source>Resume automatically</source>
+        <translation>自动继续</translation>
+    </message>
+    <message>
+        <source>Stop the post</source>
+        <translation>停止发布</translation>
+    </message>
+    <message>
+        <source>When the network is lost</source>
+        <translation>网络中断时</translation>
+    </message>
+    <message>
+        <source>The articles already confirmed are never sent again: a post that stopped is resumed from the History.</source>
+        <translation>已确认的文章绝不会重新发送：停止的发布可从历史记录中继续。</translation>
+    </message>
+    <message>
+        <source>Advanced options: attempts, threads, article size</source>
+        <translation>高级选项：尝试次数、线程、文章大小</translation>
+    </message>
+    <message>
+        <source>Queue</source>
+        <translation>队列</translation>
+    </message>
+    <message>
+        <source>Applies to the next post.</source>
+        <translation>对下一个帖子生效。</translation>
+    </message>
+    <message>
+        <source>Applies to the next drafts and to the command line.</source>
+        <translation>对之后的草稿和命令行生效。</translation>
+    </message>
+    <message>
+        <source>Each line says when it takes effect.</source>
+        <translation>每一行都说明其生效时间。</translation>
+    </message>
+    <message>
+        <source>Search a setting</source>
+        <translation>搜索设置</translation>
+    </message>
+    <message>
+        <source>Recommended values for this page</source>
+        <translation>此页面的推荐值</translation>
+    </message>
+    <message>
+        <source>Try another word, or a key of ngPost.conf (PAR2, SSL, VPN...).</source>
+        <translation>请尝试其他词语，或 ngPost.conf 的键名（PAR2、SSL、VPN...）。</translation>
+    </message>
+    <message>
+        <source>Clear the search</source>
+        <translation>清除搜索</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n setting(s) for &quot;%1&quot;</source>
+        <translation>
+            <numerusform>“%1”的 %n 项设置</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>No setting for &quot;%1&quot;</source>
+        <translation>没有与“%1”相关的设置</translation>
+    </message>
+    <message>
+        <source>Each setting applies as its page says.</source>
+        <translation>每项设置按其所在页面的说明生效。</translation>
+    </message>
+    <message>
+        <source>Auto Post</source>
+        <translation>自动发布</translation>
+    </message>
+    <message>
+        <source>Folder</source>
+        <translation>文件夹</translation>
+    </message>
+    <message>
+        <source>Protection</source>
+        <translation>保护</translation>
+    </message>
+    <message>
+        <source>Archive name</source>
+        <translation>压缩包名称</translation>
+    </message>
+    <message>
+        <source>Archive password</source>
+        <translation>压缩包密码</translation>
+    </message>
+    <message>
+        <source>PAR2 repair files</source>
+        <translation>PAR2 修复文件</translation>
+    </message>
+    <message>
+        <source>Obfuscation</source>
+        <translation>混淆</translation>
+    </message>
+    <message>
+        <source>Keep the archives on disk</source>
+        <translation>在磁盘上保留压缩包</translation>
+    </message>
+    <message>
+        <source>Add the .nfo of the same name</source>
+        <translation>附带同名的 .nfo</translation>
+    </message>
+    <message>
+        <source>Monitored extensions</source>
+        <translation>监视的扩展名</translation>
+    </message>
+    <message>
+        <source>Monitored folders</source>
+        <translation>监视的文件夹</translation>
+    </message>
+    <message>
+        <source>Monitoring delay</source>
+        <translation>监视间隔</translation>
+    </message>
+    <message>
+        <source>NZB subfolders</source>
+        <translation>NZB 子文件夹</translation>
+    </message>
+    <message>
+        <source>Open Auto Post…</source>
+        <translation>打开自动发布…</translation>
+    </message>
+    <message>
+        <source>History</source>
+        <translation>历史记录</translation>
+    </message>
+    <message>
+        <source>Keep the passwords in the history</source>
+        <translation>在历史记录中保存密码</translation>
+    </message>
+    <message>
+        <source>On this computer, to find the one of an old post again. Those already kept stay until they are removed from the History page.</source>
+        <translation>保存在此计算机上，以便找回旧帖子的密码。已保存的密码会一直保留，直到在历史记录页面中移除。</translation>
+    </message>
+    <message>
+        <source>Advanced options: password given to the commands</source>
+        <translation>高级选项：传递给命令的密码</translation>
+    </message>
+    <message>
+        <source>Give the password to the commands</source>
+        <translation>将密码传递给命令</translation>
+    </message>
+    <message>
+        <source>In the environment and the JSON of the commands run after a post. __rarPass__ in their arguments works either way.</source>
+        <translation>写入帖子发布后所运行命令的环境变量和 JSON。命令参数中的 __rarPass__ 始终有效。</translation>
+    </message>
+    <message>
+        <source>Yes</source>
+        <translation>是</translation>
+    </message>
+    <message>
+        <source>Recommended values</source>
+        <translation>推荐值</translation>
+    </message>
+    <message>
+        <source>This page already has the recommended values.</source>
+        <translation>此页面已采用推荐值。</translation>
+    </message>
+    <message>
+        <source>Change these settings?</source>
+        <translation>更改这些设置？</translation>
+    </message>
+</context>
+<context>
+    <name>PackingSettings</name>
+    <message>
+        <source>%1 (with a random password)</source>
+        <translation>%1（使用随机密码）</translation>
+    </message>
+    <message>
+        <source>Advanced options: lengths, number of volumes, archives kept, path of the tool, PAR2</source>
+        <translation>高级选项：长度、分卷数量、保留压缩包、工具路径、PAR2</translation>
+    </message>
+    <message>
+        <source>Protection of the new posts</source>
+        <translation>新发布的保护</translation>
+    </message>
+    <message>
+        <source>Archive name</source>
+        <translation>压缩包名称</translation>
+    </message>
+    <message>
+        <source>Archive password</source>
+        <translation>压缩包密码</translation>
+    </message>
+    <message>
+        <source>Draw a random password</source>
+        <translation>生成随机密码</translation>
+    </message>
+    <message>
+        <source>Password of every archive</source>
+        <translation>所有压缩包的密码</translation>
+    </message>
+    <message>
+        <source>Like any other, it is also written in the NZB file.</source>
+        <translation>与其他密码一样，它也会写入 NZB 文件。</translation>
+    </message>
+    <message>
+        <source>None</source>
+        <translation>无</translation>
+    </message>
+    <message>
+        <source>PAR2 repair files</source>
+        <translation>PAR2 修复文件</translation>
+    </message>
+    <message>
+        <source>Subjects and poster</source>
+        <translation>主题和发布者</translation>
+    </message>
+    <message>
+        <source>File names</source>
+        <translation>文件名</translation>
+    </message>
+    <message>
+        <source>Obfuscation</source>
+        <translation>混淆</translation>
+    </message>
+    <message>
+        <source>Hiding the file names makes them lose their real name and their extension once extracted. It needs an archive.</source>
+        <translation>隐藏文件名后，解压出的文件会失去真实名称和扩展名。需要压缩包。</translation>
+    </message>
+    <message>
+        <source>Change…</source>
+        <translation>更改…</translation>
+    </message>
+    <message>
+        <source>Auto Posting</source>
+        <translation>自动发布</translation>
+    </message>
+    <message>
+        <source>Archives</source>
+        <translation>压缩包</translation>
+    </message>
+    <message>
+        <source>Tool</source>
+        <translation>工具</translation>
+    </message>
+    <message>
+        <source> MiB</source>
+        <translation> MiB</translation>
+    </message>
+    <message>
+        <source>Volume size</source>
+        <translation>分卷大小</translation>
+    </message>
+    <message>
+        <source>Temporary folder</source>
+        <translation>临时文件夹</translation>
+    </message>
+    <message>
+        <source>Select a Folder</source>
+        <translation>选择一个文件夹</translation>
+    </message>
+    <message>
+        <source>Length of the random names</source>
+        <translation>随机名称的长度</translation>
+    </message>
+    <message>
+        <source>Length of the random passwords</source>
+        <translation>随机密码的长度</translation>
+    </message>
+    <message>
+        <source>At most</source>
+        <translation>最多</translation>
+    </message>
+    <message>
+        <source>Number of volumes</source>
+        <translation>分卷数量</translation>
+    </message>
+    <message>
+        <source>Keep the archives on disk</source>
+        <translation>在磁盘上保留压缩包</translation>
+    </message>
+    <message>
+        <source>They stay in the temporary folder once the post is done. Each post can still change it.</source>
+        <translation>发布完成后它们会留在临时文件夹中。每个发布仍可单独更改。</translation>
+    </message>
+    <message>
+        <source>Keep the .nfo readable</source>
+        <translation>保持 .nfo 可读</translation>
+    </message>
+    <message>
+        <source>The .nfo stays in the archive and is also posted next to it, under the name of the archive: anyone can read it.</source>
+        <translation>.nfo 保留在归档中，同时以归档的名称在旁边单独发布：任何人都可以阅读。</translation>
+    </message>
+    <message>
+        <source>Path of the archive tool</source>
+        <translation>压缩工具的路径</translation>
+    </message>
+    <message>
+        <source>PAR2 Settings…</source>
+        <translation>PAR2 设置…</translation>
+    </message>
+    <message>
+        <source>PAR2 tool</source>
+        <translation>PAR2 工具</translation>
+    </message>
+    <message>
+        <source>Its path, the blocks and the recovery volumes, the threads, the GPU.</source>
+        <translation>其路径、数据块与恢复分卷、线程、GPU。</translation>
+    </message>
+    <message>
+        <source>This folder does not exist, or nothing can be written in it. The one used is still %1.</source>
+        <translation>此文件夹不存在或无法写入。仍在使用 %1。</translation>
+    </message>
+    <message>
+        <source>No archive</source>
+        <translation>不压缩</translation>
+    </message>
+    <message>
+        <source>The name of the posted files</source>
+        <translation>所发布文件的名称</translation>
+    </message>
+    <message numerus="yes">
+        <source>Random, %n character(s)</source>
+        <translation>
+            <numerusform>随机，%n 个字符</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>No password</source>
+        <translation>无密码</translation>
+    </message>
+    <message>
+        <source>Always the same</source>
+        <translation>始终相同</translation>
+    </message>
+    <message>
+        <source>Needs an archive.</source>
+        <translation>需要压缩包。</translation>
+    </message>
+    <message>
+        <source>No PAR2 tool was found on this computer (advanced options).</source>
+        <translation>在此计算机上找不到 PAR2 工具（高级选项）。</translation>
+    </message>
+    <message>
+        <source>No archive tool was found on this computer (advanced options).</source>
+        <translation>在此计算机上找不到压缩工具（高级选项）。</translation>
+    </message>
+    <message>
+        <source>Not found on this computer</source>
+        <translation>在此计算机上未找到</translation>
+    </message>
+    <message>
+        <source>Included with ngPost</source>
+        <translation>随 ngPost 提供</translation>
+    </message>
+    <message>
+        <source>At the path you gave</source>
+        <translation>位于您指定的路径</translation>
+    </message>
+    <message>
+        <source>Found on this computer</source>
+        <translation>在此计算机上找到</translation>
+    </message>
+    <message>
+        <source>Automatic</source>
+        <translation>自动</translation>
+    </message>
+    <message>
+        <source>Not split</source>
+        <translation>不分卷</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n volume(s) at most</source>
+        <translation>
+            <numerusform>最多 %n 个分卷</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>The volume size is calculated automatically from the source size and the volume limit.</source>
+        <translation>根据源文件大小和分卷数量限制自动计算分卷大小。</translation>
+    </message>
+    <message>
+        <source>The archive is not split into volumes.</source>
+        <translation>归档不拆分为多个分卷。</translation>
+    </message>
+    <message>
+        <source>If necessary, ngPost increases the volume size to meet this limit. The volume limit then takes priority over the size entered.</source>
+        <translation>必要时，ngPost 会增大分卷以满足数量限制。此时数量限制优先于输入的大小。</translation>
+    </message>
+    <message>
+        <source>The requested volume size is kept; the last volume may be smaller.</source>
+        <translation>保持指定的分卷大小；最后一个分卷可能较小。</translation>
+    </message>
+    <message>
+        <source>1 MiB = 1,048,576 bytes. The calculation uses the source size, with rounding.</source>
+        <translation>1 MiB = 1,048,576 字节。根据源文件大小计算并取整。</translation>
+    </message>
+    <message>
+        <source>It has its own archive, password and PAR2 options, which do not follow these.</source>
+        <translation>它有自己的压缩包、密码和 PAR2 选项，不跟随这些设置。</translation>
+    </message>
+    <message>
+        <source>Prepare the next post while one is being sent</source>
+        <translation>发送时准备下一个帖子</translation>
+    </message>
+    <message>
+        <source>No</source>
+        <translation>否</translation>
+    </message>
+</context>
+<context>
+    <name>ProtectionPicker</name>
+    <message>
+        <source>Direct</source>
+        <translation>直接</translation>
+    </message>
+    <message>
+        <source>Repairable</source>
+        <translation>可修复</translation>
+    </message>
+    <message>
+        <source>Protected</source>
+        <translation>受保护</translation>
+    </message>
+    <message>
+        <source>Secret</source>
+        <translation>保密</translation>
+    </message>
+    <message>
+        <source>Custom</source>
+        <translation>自定义</translation>
+    </message>
+    <message>
+        <source>The files are posted as they are: no archive, no repair files.</source>
+        <translation>文件按原样发布：不压缩，也没有修复文件。</translation>
+    </message>
+    <message>
+        <source>The files are posted as they are, with PAR2 repair files.</source>
+        <translation>文件按原样发布，并附带 PAR2 修复文件。</translation>
+    </message>
+    <message>
+        <source>An archive with a random name, protected by a password, with PAR2 repair files. The password is written in the NZB file and in the history.</source>
+        <translation>压缩包使用随机名称并受密码保护，附带 PAR2 修复文件。密码会写入 NZB 文件和历史记录。</translation>
+    </message>
+    <message>
+        <source>An archive with a random name, protected by a password, with PAR2 repair files. The password is written in the NZB file.</source>
+        <translation>压缩包使用随机名称并受密码保护，附带 PAR2 修复文件。密码会写入 NZB 文件。</translation>
+    </message>
+    <message>
+        <source>Like &quot;Protected&quot;, with random subjects and a random poster. Keep the NZB file: it holds the password, and nothing else finds the post.</source>
+        <translation>与“受保护”相同，并使用随机主题和随机发布者。请保留 NZB 文件：它包含密码，也只有它能找到该发布。</translation>
+    </message>
+    <message>
+        <source>Your own choice of the options.</source>
+        <translation>您自行选择的选项。</translation>
+    </message>
+    <message>
+        <source>Files as they are</source>
+        <translation>文件保持原样</translation>
+    </message>
+    <message>
+        <source>%1, random name</source>
+        <translation>%1，随机名称</translation>
+    </message>
+    <message>
+        <source>%1, chosen name</source>
+        <translation>%1，自选名称</translation>
+    </message>
+    <message>
+        <source>%1 archive</source>
+        <translation>%1 压缩包</translation>
+    </message>
+    <message>
+        <source>No password</source>
+        <translation>无密码</translation>
+    </message>
+    <message>
+        <source>Password</source>
+        <translation>密码</translation>
+    </message>
+    <message>
+        <source>Random password</source>
+        <translation>随机密码</translation>
+    </message>
+    <message>
+        <source>Usual password</source>
+        <translation>常用密码</translation>
+    </message>
+    <message>
+        <source>Chosen password</source>
+        <translation>自选密码</translation>
+    </message>
+    <message>
+        <source>No repair files</source>
+        <translation>无修复文件</translation>
+    </message>
+    <message>
+        <source>PAR2 %1 %</source>
+        <translation>PAR2 %1 %</translation>
+    </message>
+    <message>
+        <source>Hidden subjects</source>
+        <translation>隐藏主题</translation>
+    </message>
+    <message>
+        <source>Readable subjects</source>
+        <translation>可读主题</translation>
+    </message>
+    <message>
+        <source>Hidden names</source>
+        <translation>隐藏名称</translation>
+    </message>
+</context>
+<context>
+    <name>QueueSettings</name>
+    <message>
+        <source>Starting and closing</source>
+        <translation>启动与关闭</translation>
+    </message>
+    <message>
+        <source>Ask me whether to resume them</source>
+        <translation>询问我是否继续</translation>
+    </message>
+    <message>
+        <source>Bring them back paused, without asking</source>
+        <translation>以暂停状态恢复，不询问</translation>
+    </message>
+    <message>
+        <source>Resume them at once</source>
+        <translation>立即继续</translation>
+    </message>
+    <message>
+        <source>Keep them apart, without running them</source>
+        <translation>单独保留，不运行</translation>
+    </message>
+    <message>
+        <source>At startup, with posts still queued</source>
+        <translation>启动时，若队列中仍有帖子</translation>
+    </message>
+    <message>
+        <source>To ask, they come back paused and a banner offers to resume them, to review them or to set them aside. From the next start on.</source>
+        <translation>询问时，它们以暂停状态恢复，并由横幅提供继续、查看或搁置的选项。从下次启动起生效。</translation>
+    </message>
+    <message>
+        <source>Ask me</source>
+        <translation>询问我</translation>
+    </message>
+    <message>
+        <source>Keep them for the next start</source>
+        <translation>保留到下次启动</translation>
+    </message>
+    <message>
+        <source>Clear the queue</source>
+        <translation>清空队列</translation>
+    </message>
+    <message>
+        <source>When closing, with posts still queued</source>
+        <translation>关闭时，若队列中仍有帖子</translation>
+    </message>
+    <message>
+        <source>From the next time ngPost closes.</source>
+        <translation>从下次关闭 ngPost 起生效。</translation>
+    </message>
+    <message>
+        <source>Preparation while posting</source>
+        <translation>发送期间的准备</translation>
+    </message>
+    <message>
+        <source>Prepare ahead</source>
+        <translation>提前准备</translation>
+    </message>
+    <message>
+        <source>The archives and the PAR2 files of the next posts, to go from one to the next without waiting. It takes room in the temporary folder. For the next preparations.</source>
+        <translation>提前生成后续帖子的压缩包和 PAR2 文件，以便无需等待即可衔接。会占用临时文件夹空间。对之后的准备生效。</translation>
+    </message>
+    <message>
+        <source> GiB</source>
+        <translation> GiB</translation>
+    </message>
+    <message>
+        <source>Space to keep free</source>
+        <translation>需保留的可用空间</translation>
+    </message>
+    <message>
+        <source>Confirmations</source>
+        <translation>确认</translation>
+    </message>
+    <message>
+        <source>Ask before &quot;Post now&quot; interrupts the post being sent</source>
+        <translation>在“立即发布”中断正在发送的帖子之前询问</translation>
+    </message>
+    <message>
+        <source>Applies at once.</source>
+        <translation>立即生效。</translation>
+    </message>
+    <message>
+        <source>No</source>
+        <translation>否</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n post(s)</source>
+        <translation>
+            <numerusform>%n 个帖子</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>A post that would take this room waits.</source>
+        <translation>会占用此空间的帖子将等待。</translation>
+    </message>
+    <message>
+        <source>Free now: %1 in %2.</source>
+        <translation>当前可用：%1，位于 %2。</translation>
+    </message>
+    <message>
+        <source>For the next preparations.</source>
+        <translation>对之后的准备生效。</translation>
+    </message>
+    <message>
+        <source>Yes</source>
+        <translation>是</translation>
+    </message>
+</context>
+<context>
+    <name>SignedListWidget</name>
+    <message numerus="yes">
+        <source>%1  (folder, %n file(s))</source>
+        <translation>
+            <numerusform>%1  （文件夹，%n 个文件）</numerusform>
+        </translation>
     </message>
 </context>
 </TS>

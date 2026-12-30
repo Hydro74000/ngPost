@@ -20,19 +20,25 @@
 
 #include "AutoPostWidget.h"
 #include "ui_AutoPostWidget.h"
-#include "DependentControl.h"
 #include "PostInfoDialog.h"
 #include "PostingWidget.h"
 #include "MainWindow.h"
 #include "NgPost.h"
+#include "hmi/FlowLayout.h"
+#include "hmi/QueueIcons.h"
+#include "hmi/QueueTableModel.h"
+#include "hmi/UiTheme.h"
+#include "queue/PostQueue.h"
+#include "utils/PathHelper.h"
 #include "FoldersMonitorForNewFiles.h"
+#include <QComboBox>
 #include <QFileDialog>
 #include <QFrame>
 #include <QDebug>
 #include <QMessageBox>
 #include <QKeyEvent>
 #include <QMimeData>
-#include <QStandardItemModel>
+#include <QSpinBox>
 
 namespace
 {
@@ -58,29 +64,6 @@ bool rowFinished(const QListWidgetItem *item)
 }
 
 
-//! The rows of the password choice, in the order of AutoPostWidget.ui.
-enum PassRow {
-    kNoPass,
-    kRandomPass,
-    kDefaultPass
-};
-
-NgPost::AutoPass passChoice(QComboBox const *box)
-{
-    switch (box->currentIndex()) {
-    case kRandomPass: return NgPost::AutoPass::Random;
-    case kDefaultPass: return NgPost::AutoPass::Default;
-    default: return NgPost::AutoPass::None;
-    }
-}
-
-void setPassChoice(QComboBox *box, NgPost::AutoPass pass)
-{
-    box->setCurrentIndex(pass == NgPost::AutoPass::Random        ? kRandomPass
-                             : pass == NgPost::AutoPass::Default ? kDefaultPass
-                                                                 : kNoPass);
-}
-
 } // namespace
 
 AutoPostWidget::AutoPostWidget(NgPost *ngPost, MainWindow *hmi) :
@@ -92,56 +75,254 @@ AutoPostWidget::AutoPostWidget(NgPost *ngPost, MainWindow *hmi) :
     _currentPostIdx(1)
 {
     _ui->setupUi(this);
-    _buildPostInfoRow();
-    _ui->filesList->setSignature(QString("<pre>%1</pre>").arg(_ngPost->escapeXML(_ngPost->asciiArt())));
+    _buildPage();
+    _buildRules();
+    _buildMonitorCard();
     connect(_ui->filesList, &SignedListWidget::rightClick, this, &AutoPostWidget::onSelectFilesClicked);
+}
+
+void AutoPostWidget::_buildPage()
+{
+    using queueicons::Glyph;
+    uitheme::setLook(_ui->pageTitle, "h1");
+    uitheme::setLook(_ui->monitorLabel, "mute");
+    _ui->autoDirButton->setIcon({});
+    _ui->scanAutoDirButton->setIcon(queueicons::inkIcon(Glyph::Search));
+    _ui->addMonitoringFolderButton->setIcon(queueicons::inkIcon(Glyph::Plus));
+    uitheme::setLook(_ui->selectFilesButton, "flat");
+    _ui->selectFilesButton->setIcon(queueicons::inkIcon(Glyph::Plus));
+    uitheme::setLook(_ui->dropHint, "small");
+    uitheme::setLook(_ui->postButton, "primary");
+    connect(_ui->selectFilesButton,
+            &QAbstractButton::clicked,
+            this,
+            &AutoPostWidget::onSelectFilesClicked);
+    const QAbstractItemModel *rows = _ui->filesList->model();
+    connect(rows, &QAbstractItemModel::rowsInserted, this, &AutoPostWidget::_refreshCount);
+    connect(rows, &QAbstractItemModel::rowsRemoved, this, &AutoPostWidget::_refreshCount);
+    connect(rows, &QAbstractItemModel::modelReset, this, &AutoPostWidget::_refreshCount);
+}
+
+void AutoPostWidget::_buildMonitorCard()
+{
+    uitheme::setLook(_ui->monitorCard, "card");
+    uitheme::setLook(_ui->delNote, "small");
+    uitheme::setLook(_ui->advancedButton, "link");
+    QWidget *area = _ui->monitorArea;
+    const auto named = [](auto *field, const char *name) {
+        field->setObjectName(QLatin1String(name));
+        return field;
+    };
+    _extensionsLabel = new QLabel(area);
+    _extensions = named(new QLineEdit(area), "extensionFilterEdit");
+    _extensions->setFixedWidth(200);
+    _extensionsLabel->setBuddy(_extensions);
+    _foldersToo = named(new QCheckBox(area), "dirAllowedCB");
+    _bundleNfo = named(new QCheckBox(area), "copyNfoCB");
+    // Like the nfo, the sheet goes with every post of the page, in either mode.
+    _postInfoCB = named(new QCheckBox(area), "autoPostInfoCB");
+    _postInfoCB->setChecked(!_ngPost->postInfoTemplatePath().isEmpty());
+    _postInfoButton = named(new QPushButton(area), "autoPostInfoButton");
+    uitheme::setLook(_postInfoButton, "link");
+    _postInfoButton->setVisible(_postInfoCB->isChecked());
+    connect(_postInfoCB, &QCheckBox::toggled, this, &AutoPostWidget::onPostInfoToggled);
+    connect(_postInfoButton, &QAbstractButton::clicked, this, &AutoPostWidget::onEditPostInfo);
+    auto *extensions = new QWidget(area);
+    auto *pair = new QHBoxLayout(extensions);
+    pair->setContentsMargins(0, 0, 0, 0);
+    pair->setSpacing(8);
+    pair->addWidget(_extensionsLabel);
+    pair->addWidget(_extensions);
+    auto *line = new FlowLayout(area, 20, 8);
+    for (QWidget *field : std::initializer_list<QWidget *>{ extensions,
+                                                            _foldersToo,
+                                                            _bundleNfo,
+                                                            _postInfoCB,
+                                                            _postInfoButton })
+        line->addWidget(field);
+
+    QWidget *advanced = _ui->advancedArea;
+    _delayLabel = new QLabel(advanced);
+    _delay = named(new QSpinBox(advanced), "monitorDelaySB");
+    _delay->setRange(1, 120);
+    _delayLabel->setBuddy(_delay);
+    _nzbFolders = named(new QCheckBox(advanced), "monitorNzbFoldersCB");
+    auto *delay = new QWidget(advanced);
+    auto *waited = new QHBoxLayout(delay);
+    waited->setContentsMargins(0, 0, 0, 0);
+    waited->setSpacing(8);
+    waited->addWidget(_delayLabel);
+    waited->addWidget(_delay);
+    auto *more = new FlowLayout(advanced, 20, 8);
+    more->addWidget(delay);
+    more->addWidget(_nzbFolders);
+    advanced->hide();
+    connect(_ui->advancedButton, &QAbstractButton::clicked, this, [this] {
+        _ui->advancedArea->setVisible(_ui->advancedArea->isHidden());
+        _drawAdvanced();
+    });
+    _drawAdvanced();
+}
+
+void AutoPostWidget::_drawAdvanced()
+{
+    _ui->advancedButton->setIcon(queueicons::linkIcon(
+        _ui->advancedArea->isHidden() ? queueicons::Glyph::Chevron : queueicons::Glyph::ChevronUp));
+}
+
+void AutoPostWidget::_retranslatePage()
+{
+    _ui->pageTitle->setText(_ngPost->folderMonitoringName());
+    _extensionsLabel->setText(tr("Monitored extensions"));
+    _extensions->setPlaceholderText(tr("all of them"));
+    _extensions->setToolTip(tr("Only the files with these extensions are posted, separated by "
+                               "commas (ex: mkv, mp4, iso)"));
+    _foldersToo->setText(tr("Folders too"));
+    _foldersToo->setToolTip(tr("shall we post incoming folders"));
+    _bundleNfo->setText(tr("Add the .nfo of the same name"));
+    _bundleNfo->setToolTip(
+        tr("When a posted file has a sibling .nfo (same name, different extension) next to it, "
+           "include that .nfo in the same post (the lone .nfo is not posted separately)"));
+    _postInfoCB->setText(tr("Post info sheet"));
+    // Said plainly: this is not a per post choice here.
+    _postInfoCB->setToolTip(tr("Applies to every post this auto posting launches."));
+    _postInfoButton->setText(tr("Edit the sheet\342\200\246"));
+    _postInfoButton->setToolTip(tr("Model and fields used by all the posts of this run."));
+    _delayLabel->setText(tr("Look at the folder every"));
+    _delay->setSuffix(tr(" s"));
+    _nzbFolders->setText(tr("Put the NZB files in a subfolder named after the monitored folder"));
+}
+
+void AutoPostWidget::_showMode()
+{
+    using queueicons::Glyph;
+    _ui->monitorLabel->setVisible(_isMonitoring);
+    _ui->monitorLabel->setText(
+        tr("Monitoring · %n folder(s)", nullptr, static_cast<int>(_monitored.size())));
+    _ui->monitorLabel->setToolTip(_monitored.join(QLatin1Char('\n')));
+    _ui->monitorButton->setText(_isMonitoring ? tr("Stop Monitoring") : tr("Monitor this folder"));
+    _ui->monitorButton->setIcon(queueicons::inkIcon(_isMonitoring ? Glyph::Stop : Glyph::Eye));
+    _ui->autoDirEdit->setEnabled(!_isMonitoring);
+    _ui->autoDirButton->setEnabled(!_isMonitoring);
+    _ui->scanAutoDirButton->setVisible(!_isMonitoring);
+    _ui->addMonitoringFolderButton->setVisible(_isMonitoring);
+    _ui->scanBox->setVisible(!_isMonitoring);
+    _ui->lockedLabel->setVisible(_isMonitoring);
+    _ui->delNote->setText(_isMonitoring ? tr("Unticking it also spares the posts under way.")
+                                        : tr("Only while a folder is monitored."));
+    if (_isMonitoring)
+        _ui->filesList->setArrivalTitles(tr("Arrivals"), tr("State"), tr("NZB saved in"));
+    else
+        _ui->filesList->setTitles(tr("To post"), tr("Size"));
+    _ui->filesList->setEditable(!_isMonitoring);
+    _refreshRules(); // frozen while monitoring, each to its own rule otherwise
+    _refreshCount();
+}
+
+void AutoPostWidget::_addMonitored(const QString &folder)
+{
+    // A row of its own, out of sight: the arrivals are counted after it.
+    _monitored << QDir::toNativeSeparators(folder);
+    auto *row = new QListWidgetItem(tr("Monitoring %1").arg(folder));
+    _ui->filesList->addItem(row);
+    row->setHidden(true);
+    _ui->monitorLabel->setText(
+        tr("Monitoring · %n folder(s)", nullptr, static_cast<int>(_monitored.size())));
+    _ui->monitorLabel->setToolTip(_monitored.join(QLatin1Char('\n')));
+}
+
+QString AutoPostWidget::_nzbFolderOf(const QFileInfo &file) const
+{
+    const QString folder = _ngPost->_nzbPath;
+    return _ngPost->_monitor_nzb_folders
+        ? QDir(folder).filePath(QDir(file.absolutePath()).dirName())
+        : folder;
+}
+
+void AutoPostWidget::_refreshCount()
+{
+    if (_isMonitoring)
+        return;
+    int posts = 0;
+    for (int i = 0; i < _ui->filesList->count(); ++i) {
+        const QString path = _ui->filesList->item(i)->text();
+        // Bundled with its sibling, it makes no post.
+        posts += path.endsWith(QLatin1String(".nfo"), Qt::CaseInsensitive)
+                && _ngPost->_autoIsBundledNfo(QFileInfo(path))
+            ? 0
+            : 1;
+    }
+    _ui->postButton->setText(posts ? tr("Generate %n post(s)", nullptr, posts)
+                                   : tr("Generate Posts"));
+}
+
+void AutoPostWidget::refreshCompact()
+{
+    const bool compact = _hmi->isCompact();
+    _ui->protectionTitle->setVisible(!compact);
+    _ui->dropHint->setVisible(!compact);
+    _ui->delNote->setVisible(!compact);
+    _refreshRules();
+}
+
+void AutoPostWidget::showEvent(QShowEvent *event)
+{
+    QWidget::showEvent(event);
+    // A tool may have been installed, or its path given, meanwhile.
+    refreshCompact();
+}
+
+void AutoPostWidget::followQueue(const queue::PostQueue &queue)
+{
+    if (!_isMonitoring)
+        return;
+    QHash<qint64, int> places;
+    int place = 0;
+    for (const queue::QueueEntry &entry : queue.snapshot())
+        places.insert(entry.postId, ++place);
+    for (int i = 1; i < _ui->filesList->count(); ++i) {
+        QListWidgetItem *item = _ui->filesList->item(i);
+        const qint64 post = item->data(kRowPostRole).toLongLong();
+        const queue::QueueEntry *entry = post && !rowFinished(item) ? queue.find(post) : nullptr;
+        if (!entry || entry->blocked.isBlocked() || entry->lifecycle == queue::Lifecycle::Posting)
+            continue; // said by its own notification
+        using Tone = SignedListWidget::Tone;
+        if (entry->lifecycle == queue::Lifecycle::Queued && !entry->held)
+            _ui->filesList->setState(item,
+                                     tr("In the queue, place %1").arg(places.value(post)),
+                                     Tone::Waiting);
+        else
+            _ui->filesList->setState(item,
+                                     QueueTableModel::stateText(*entry),
+                                     entry->held ? Tone::Waiting : Tone::Preparing);
+    }
 }
 
 AutoPostWidget::~AutoPostWidget()
 {
+    // The list goes after this body, and says so to whoever still listens.
+    disconnect(_ui->filesList->model(), nullptr, this, nullptr);
     delete _ui;
 }
 
 void AutoPostWidget::init()
 {
-    // Its own settings (AUTO_*): neither PACK nor the defaults of a posting tab.
-    NgPost::AutoPacking const &packing = _ngPost->_autoPacking;
-    _ui->keepRarCB->setChecked(packing.keepRar);
-
-    _ui->redundancySB->setRange(-1, 100);
-    _ui->redundancySB->setValue(packing.par2Pct);
-    refreshPar2Default();
-    connect(_ngPost, &NgPost::par2DefaultsChanged, this, &AutoPostWidget::refreshPar2Default, Qt::UniqueConnection);
-    // The label that carried the unit is gone with the row it lived on, so the
-    // suffix carries it instead, as on a posting tab.
-    _ui->redundancySB->setSuffix(QStringLiteral(" %"));
-
+    connect(_ngPost,
+            &NgPost::par2DefaultsChanged,
+            this,
+            &AutoPostWidget::refreshPar2Default,
+            Qt::UniqueConnection);
     _ui->autoDirEdit->setText(_ngPost->_inputDir);
-    PostingWidget::loadObfuscationLengths(_ui->nameLengthSB, _ui->passLengthSB, _ngPost);
-    _ui->nameLengthSB->setValue(static_cast<int>(packing.lengthName));
-    _ui->passLengthSB->setValue(static_cast<int>(packing.lengthPass));
-
+    // Its own settings (AUTO_*): neither PACK nor the defaults of a posting tab.
+    for (QSpinBox *box : { _nameLength, _passLength })
+        box->setRange(5, 50);
     _ui->filesList->setSelectionMode(QAbstractItemView::ExtendedSelection);
 
     connect(_ui->autoDirButton,     &QAbstractButton::clicked, this, &AutoPostWidget::onSelectAutoDirClicked);
-    connect(_ui->scanAutoDirButton, &QAbstractButton::clicked, this, &AutoPostWidget::onScanAutoDirClicked);
-    connect(_ui->compressCB,        &QAbstractButton::toggled, this, &AutoPostWidget::onCompressToggled);
-    connect(_ui->par2CB,            &QAbstractButton::toggled, this, &AutoPostWidget::onGenPar2Toggled);
-    connect(_ui->passModeCB,
-            &QComboBox::currentIndexChanged,
+    connect(_ui->scanAutoDirButton,
+            &QAbstractButton::clicked,
             this,
-            &AutoPostWidget::onPassChoiceChanged);
-
-    _ui->compressCB->setChecked(packing.compress);
-    _ui->genNameCB->setChecked(packing.genName);
-    setPassChoice(_ui->passModeCB, _ngPost->autoPassChoice());
-    refreshPasswordChoices();
-    _ui->par2CB->setChecked(packing.doPar2);
-    // setChecked() only emits toggled() when a box actually changes, so the
-    // dependents are refreshed here rather than trusting a signal that may not
-    // have fired. The coupling side effects of the handlers are deliberately
-    // not replayed: opening the tab must not tick PAR2 on the user's behalf.
-    updatePackingDependents();
+            &AutoPostWidget::onScanAutoDirClicked);
     _ui->startJobsCB->setChecked(true);
 
     _ui->latestFilesFirstCB->setChecked(true);
@@ -153,26 +334,23 @@ void AutoPostWidget::init()
     connect(_ui->delFilesCB, &QAbstractButton::toggled, this, &AutoPostWidget::onDelFilesToggled);
 
 
-    _ui->addMonitoringFolderButton->setEnabled(false);
     connect(_ui->addMonitoringFolderButton, &QAbstractButton::clicked, this, &AutoPostWidget::onAddMonitoringFolder);
 
 
-    _ui->extensionFilterEdit->setText(_ngPost->_monitorExtensions.isEmpty()? "" : _ngPost->_monitorExtensions.join(","));
-    _ui->dirAllowedCB->setChecked(!_ngPost->_monitorIgnoreDir);
-    _ui->copyNfoCB->setChecked(_ngPost->_autoIncludeNfo);
+    _extensions->setText(_ngPost->_monitorExtensions.join(QStringLiteral(", ")));
+    _foldersToo->setChecked(!_ngPost->_monitorIgnoreDir);
+    _bundleNfo->setChecked(_ngPost->_autoIncludeNfo);
+    _delay->setValue(_ngPost->_monitorSecDelayScan);
+    _nzbFolders->setChecked(_ngPost->_monitor_nzb_folders);
+    refreshPasswordChoices();
     _connectSettings();
-
-    _ui->folderBox->setStyleSheet(MainWindow::sGroupBoxStyle);
-    _ui->scanBox->setStyleSheet(MainWindow::sGroupBoxStyle);
-    _ui->monitorBox->setStyleSheet(MainWindow::sGroupBoxStyle);
-    // Irreversible: marked like the delete buttons of the history.
-    _ui->delFilesCB->setStyleSheet(QStringLiteral("QCheckBox { color: #dd4444; }"));
+    retranslate();
 }
 
 
 void AutoPostWidget::onGenQuickPosts()
 {
-    bool compress = _ui->compressCB->isChecked();
+    const bool compress = _ngPost->_autoPacking.compress;
 
     QFileInfoList files;
     for (int i = 0 ; i < _ui->filesList->count() ; ++i)
@@ -281,7 +459,7 @@ void AutoPostWidget::onMonitoringClicked()
         }
         _ui->filesList->clear2();
         _ngPost->_stopMonitoring();
-        _ui->monitorButton->setText(tr("Monitor Folder"));
+        _monitored.clear();
     }
     else
     {
@@ -294,31 +472,18 @@ void AutoPostWidget::onMonitoringClicked()
             QMessageBox::warning(this, tr("Error accessing Auto Dir..."), tr("The auto directory must exist and be readable..."));
             return;
         }
-        if (!_ui->compressCB->isChecked()) {
-            QMessageBox::warning(this,
-                                 tr("To be implemented..."),
-                                 tr("You can't monitor a folder without compression using the GUI...\nIt's possible in command line if MONITOR_IGNORE_DIR is enabled in your configuration file."));
+        if (!_ngPost->_autoPacking.compress) {
+            _showDetail(true); // its note says why, beside the choice to change
+            _archiveMode->setFocus();
             return;
         }
         _hmi->takeSettings(); // it posts with what is shown now
-        _ui->filesList->addItem(new QListWidgetItem(QIcon(":/icons/monitor.png"), tr("Monitoring %1").arg(folderPath)));
+        _addMonitored(folderPath);
         _ngPost->_startMonitoring(folderPath);
-        _ui->monitorButton->setText(tr("Stop Monitoring"));
     }
 
-    _ui->autoDirEdit->setEnabled(_isMonitoring);
-    _ui->autoDirButton->setEnabled(_isMonitoring);
-    // The other mode as a whole, title included, so it reads as unavailable.
-    _ui->scanBox->setEnabled(_isMonitoring);
-
-    _ui->compressCB->setEnabled(_isMonitoring);
-    _ui->par2CB->setEnabled(_isMonitoring);
-
     _isMonitoring = !_isMonitoring;
-    // Frozen while monitoring, answering to their own switch otherwise.
-    updatePackingDependents();
-
-    _ui->addMonitoringFolderButton->setEnabled(_isMonitoring);
+    _showMode();
 
     if (_isMonitoring)
         _ui->filesList->setSelectionMode(QAbstractItemView::NoSelection);
@@ -328,8 +493,9 @@ void AutoPostWidget::onMonitoringClicked()
 
 void AutoPostWidget::newFileToProcess(const QFileInfo &fileInfo, quint64 arrival)
 {
-    const QIcon icon(fileInfo.isDir() ? ":/icons/folder.png" : ":/icons/file.png");
-    auto *newItem = new QListWidgetItem(icon, QString("- %1").arg(fileInfo.absoluteFilePath()));
+    auto *newItem = new QListWidgetItem(QStringLiteral("- %1").arg(fileInfo.absoluteFilePath()));
+    _ui->filesList->setArrival(newItem, fileInfo, PathHelper::homely(_nzbFolderOf(fileInfo)));
+    _ui->filesList->setState(newItem, tr("Found"), SignedListWidget::Tone::Waiting);
     newItem->setData(Qt::UserRole, true);
     newItem->setData(kRowArrivalRole, arrival);
     newItem->setForeground(_hmi->pendingColor());
@@ -373,65 +539,10 @@ void AutoPostWidget::onAddMonitoringFolder()
         QFileInfo newDir(path);
         if (newDir.exists() && newDir.isDir() && newDir.isReadable())
         {
-            _ui->filesList->addItem(new QListWidgetItem(QIcon(":/icons/monitor.png"), tr("Monitoring %1").arg(newDir.absoluteFilePath())));
+            _addMonitored(newDir.absoluteFilePath());
             _ngPost->addMonitoringFolder(newDir.absoluteFilePath());
         }
     }
-}
-
-void AutoPostWidget::updatePackingDependents()
-{
-    bool const compress = _ui->compressCB->isChecked();
-    QString const needsCompress = tr("requires: %1").arg(_ui->compressCB->text());
-
-    setDependentEnabled(_ui->genNameCB, compress,
-                        tr("generate a random name for the archive"), needsCompress);
-    setDependentEnabled(_ui->nameLengthSB, compress,
-                        tr("length of the random archive name"), needsCompress);
-    setDependentEnabled(_ui->passModeCB,
-                        compress,
-                        tr("password of the archives: none, a random one, or the default password "
-                           "of the Compression Settings"),
-                        needsCompress);
-    bool const random = passChoice(_ui->passModeCB) == NgPost::AutoPass::Random;
-    setDependentEnabled(_ui->passLengthSB,
-                        compress && random,
-                        tr("length of the random archive password"),
-                        compress ? tr("requires: %1").arg(_ui->passModeCB->itemText(kRandomPass))
-                                 : needsCompress);
-    PostingWidget::showKeepArchivesRule(_ui->keepRarCB, _ui->compressCB, _ui->par2CB);
-
-    setDependentEnabled(
-        _ui->redundancySB,
-        _ui->par2CB->isChecked(),
-        tr("Using the PAR2 arguments of the configuration: %1").arg(_ngPost->par2ArgsInUse()),
-        tr("requires: %1").arg(_ui->par2CB->text()));
-
-    // Every new file of a monitored folder reads these: frozen until it stops,
-    // whatever calls this meanwhile (a language change, new PAR2 defaults).
-    if (_isMonitoring) {
-        QWidget *const frozen[] = { _ui->genNameCB,    _ui->nameLengthSB, _ui->passModeCB,
-                                    _ui->passLengthSB, _ui->keepRarCB,    _ui->redundancySB };
-        // Null-safe like setDependentEnabled() above, or clang-analyzer takes
-        // its guard as a hint that one of them may be missing.
-        for (QWidget *widget : frozen)
-            if (widget)
-                widget->setEnabled(false);
-    }
-}
-
-void AutoPostWidget::onCompressToggled(bool checked)
-{
-    updatePackingDependents();
-    if (!checked && !_ui->par2CB->isChecked())
-        _ui->par2CB->setChecked(true);
-}
-
-void AutoPostWidget::onGenPar2Toggled(bool checked)
-{
-    updatePackingDependents();
-    if (!checked && !_ui->compressCB->isChecked())
-        _ui->compressCB->setChecked(true);
 }
 
 #include "PostingJob.h"
@@ -487,6 +598,7 @@ void AutoPostWidget::updateStartedJob(const QString &path, qint64 postId)
     QListWidgetItem *item = _ui->filesList->item(row);
     item->setText(srcPath); // a block it showed is over
     item->setForeground(_hmi->sPostingColor);
+    _ui->filesList->setState(item, tr("Posting"), SignedListWidget::Tone::Posting);
     _ui->filesList->followItem(item);
     _currentPostIdx = row;
 }
@@ -502,9 +614,11 @@ void AutoPostWidget::updateBlockedJob(const QString &path, const QString &why, q
     if (why.isEmpty()) {
         item->setText(srcPath); // waiting again, its turn to come
         item->setData(Qt::ForegroundRole, QVariant());
+        _ui->filesList->setState(item, tr("Waiting"), SignedListWidget::Tone::Waiting);
     } else {
         item->setText(QString("%1 [%2]").arg(srcPath, why));
         item->setForeground(_hmi->sDoneKOColor);
+        _ui->filesList->setState(item, tr("Blocked: %1").arg(why), SignedListWidget::Tone::Warning);
     }
 }
 
@@ -525,16 +639,10 @@ void AutoPostWidget::onSelectFilesClicked()
 
 void AutoPostWidget::_takeChoices()
 {
-    // Its own settings only (AUTO_*). It used to write the shared packing
-    // flags, which the posting tabs start from and PACK was saved from: the
-    // last Auto Posting run decided what a new posting tab looked like.
-    NgPost::AutoPacking &packing = _ngPost->_autoPacking;
-    packing.compress = _ui->compressCB->isChecked();
-    packing.genName = _ui->genNameCB->isChecked();
-    packing.doPar2 = _ui->par2CB->isChecked();
-    packing.keepRar = _ui->keepRarCB->isChecked();
-    _ngPost->_monitorIgnoreDir = !_ui->dirAllowedCB->isChecked();
-    _ngPost->_autoIncludeNfo = _ui->copyNfoCB->isChecked();
+    _ngPost->_monitorIgnoreDir = !_foldersToo->isChecked();
+    _ngPost->_autoIncludeNfo = _bundleNfo->isChecked();
+    _ngPost->_monitor_nzb_folders = _nzbFolders->isChecked();
+    _refreshCount();
 }
 
 void AutoPostWidget::_takeFolder()
@@ -547,54 +655,30 @@ void AutoPostWidget::_takeFolder()
 void AutoPostWidget::_takeExtensions()
 {
     _ngPost->_monitorExtensions.clear();
-    for (const QString &extension :
-         _ui->extensionFilterEdit->text().split(QLatin1Char(','), Qt::SkipEmptyParts))
+    for (const QString &extension : _extensions->text().split(QLatin1Char(','), Qt::SkipEmptyParts))
         if (!extension.trimmed().isEmpty())
             _ngPost->_monitorExtensions << extension.trimmed();
 }
 
 void AutoPostWidget::_connectSettings()
 {
-    for (QCheckBox *box : { _ui->compressCB,
-                            _ui->genNameCB,
-                            _ui->par2CB,
-                            _ui->keepRarCB,
-                            _ui->dirAllowedCB,
-                            _ui->copyNfoCB })
+    _connectRules();
+    for (const QCheckBox *box : { _foldersToo, _bundleNfo, _nzbFolders })
         connect(box, &QAbstractButton::toggled, this, &AutoPostWidget::_takeChoices);
-    // Each number alone: one the file gave out of the range of its box stays as
-    // it is until the user changes that one.
-    for (QSpinBox *box : { _ui->nameLengthSB, _ui->passLengthSB, _ui->redundancySB })
-        box->setKeyboardTracking(false); // "1" is not a value while typing 15
-    connect(_ui->nameLengthSB, &QSpinBox::valueChanged, this, [this](int length) {
-        _ngPost->_autoPacking.lengthName = static_cast<uint>(length);
-    });
-    connect(_ui->passLengthSB, &QSpinBox::valueChanged, this, [this](int length) {
-        _ngPost->_autoPacking.lengthPass = static_cast<uint>(length);
-    });
-    connect(_ui->redundancySB, &QSpinBox::valueChanged, this, [this](int percentage) {
-        _ngPost->_autoPacking.par2Pct = percentage;
-    });
-    connect(_ui->passModeCB, &QComboBox::currentIndexChanged, this, [this] {
-        _ngPost->_autoPass = passChoice(_ui->passModeCB);
+    _delay->setKeyboardTracking(false);
+    connect(_delay, &QSpinBox::valueChanged, this, [this](int seconds) {
+        _ngPost->_setMonitorDelay(static_cast<ushort>(seconds));
     });
     connect(_ui->autoDirEdit, &QLineEdit::editingFinished, this, &AutoPostWidget::_takeFolder);
-    connect(_ui->extensionFilterEdit,
-            &QLineEdit::editingFinished,
-            this,
-            &AutoPostWidget::_takeExtensions);
+    connect(_extensions, &QLineEdit::editingFinished, this, &AutoPostWidget::_takeExtensions);
 }
 
 void AutoPostWidget::udatePostingParams()
 {
-    for (QSpinBox *box : { _ui->nameLengthSB, _ui->passLengthSB, _ui->redundancySB })
+    // What is still being typed is a value now.
+    for (QSpinBox *box : { _nameLength, _passLength, _par2Rate, _delay })
         box->interpretText();
     _takeChoices();
-    NgPost::AutoPacking &packing = _ngPost->_autoPacking;
-    packing.lengthName = static_cast<uint>(_ui->nameLengthSB->value());
-    packing.lengthPass = static_cast<uint>(_ui->passLengthSB->value());
-    packing.par2Pct = _ui->redundancySB->value();
-    _ngPost->_autoPass = passChoice(_ui->passModeCB);
     _takeFolder();
     _takeExtensions();
 }
@@ -621,14 +705,20 @@ void AutoPostWidget::_handleFinishedJob(const QString &path,
     QListWidgetItem *item = _ui->filesList->item(row);
     item->setData(kRowSourceRole, srcPath);
     QColor color(_hmi->sDoneOKColor);
-    if (nbUploaded > 0 && nbFailed == 0)
+    if (nbUploaded > 0 && nbFailed == 0) {
         item->setText(QString("%1 [%2 ok]").arg(srcPath).arg(nbArticles));
-    else {
+        _ui->filesList->setState(item, tr("Posted"), SignedListWidget::Tone::Good);
+    } else {
         item->setText(QString("%1 [%2 err / %3]").arg(srcPath).arg(nbFailed).arg(nbArticles));
         if (nbFailed == nbArticles)
             color = _hmi->sDoneKOColor;
         else
             color = _hmi->sArticlesFailedColor;
+        _ui->filesList->setState(
+            item,
+            nbFailed == nbArticles ? tr("Not posted")
+                                   : tr("%1 articles of %2 missing").arg(nbFailed).arg(nbArticles),
+            SignedListWidget::Tone::Bad);
     }
     item->setData(Qt::UserRole, false);
     item->setForeground(color);
@@ -637,45 +727,23 @@ void AutoPostWidget::_handleFinishedJob(const QString &path,
 
 bool AutoPostWidget::deleteFilesOncePosted() const { return _ui->delFilesCB->isChecked(); }
 
+void AutoPostWidget::fillPostInfo(PostingJobOptions &options) const
+{
+    options.writePostInfoFile = _postInfoCB->isChecked();
+    if (!options.writePostInfoFile)
+        return;
+    options.meta = _postInfoMeta;
+    options.postInfoTemplate = _postInfoTemplate;
+    options.postInfoOutput = _postInfoOutput;
+}
+
 void AutoPostWidget::retranslate()
 {
     _ui->retranslateUi(this);
-    // retranslateUi() puts back the .ui text, which is the idle one.
-    if (_isMonitoring)
-        _ui->monitorButton->setText(tr("Stop Monitoring"));
-    refreshPar2Default();
-    // retranslateUi() has just reset the tooltips to the plain .ui text, which
-    // drops what a greyed control is waiting for. Rebuild both halves.
-    updatePackingDependents();
-    _ui->filesList->setToolTip(QString("%1<br/><br/>%2<ul><li>%3</li><li>%4</li><li>%5</li></ul>%6").arg(
-                                   tr("You can use the <b>Monitor Mode</b>")).arg(
-                                   tr("or <b>Generate Posts</b> by adding files:")).arg(
-                                   tr("Drag & Drop files/folders")).arg(
-                                   tr("Right Click to add Files")).arg(
-                                   tr("Click on the Scan Button")).arg(
-                                   tr("Bare in mind you can select items in the list and press DEL to remove them")));
+    _retranslatePage();
+    _retranslateRules();
+    _showMode(); // names what both modes call differently
 }
-
-void AutoPostWidget::refreshPasswordChoices()
-{
-    // The default password can only be chosen while there is one. Gone, the
-    // archives stay protected by a random one, never by a password nobody set.
-    bool const hasDefault = !_ngPost->_rarPassFixed.isEmpty();
-    auto *rows = qobject_cast<QStandardItemModel *>(_ui->passModeCB->model());
-    if (QStandardItem *row = rows ? rows->item(kDefaultPass) : nullptr)
-        row->setEnabled(hasDefault);
-    if (!hasDefault && passChoice(_ui->passModeCB) == NgPost::AutoPass::Default)
-        setPassChoice(_ui->passModeCB, NgPost::AutoPass::Random);
-}
-
-void AutoPostWidget::onPassChoiceChanged()
-{
-    // The controls stay greyed while monitoring; the choice itself only moves
-    // there when the default password goes away.
-    if (!_isMonitoring)
-        updatePackingDependents();
-}
-
 
 void AutoPostWidget::handleKeyEvent(QKeyEvent *keyEvent)
 {
@@ -708,43 +776,6 @@ void AutoPostWidget::handleDropEvent(QDropEvent *e)
     }
 }
 
-void AutoPostWidget::_buildPostInfoRow()
-{
-    _postInfoCB = new QCheckBox(this);
-    _postInfoCB->setObjectName(QStringLiteral("autoPostInfoCB"));
-    _postInfoCB->setChecked(!_ngPost->postInfoTemplatePath().isEmpty());
-
-    _postInfoButton = new QPushButton(this);
-    _postInfoButton->setObjectName(QStringLiteral("autoPostInfoButton"));
-    _postInfoButton->setEnabled(_postInfoCB->isChecked());
-
-    connect(_postInfoCB, &QCheckBox::toggled, this, &AutoPostWidget::onPostInfoToggled);
-    connect(_postInfoButton, &QAbstractButton::clicked, this, &AutoPostWidget::onEditPostInfo);
-
-    // Like the nfo, the sheet goes with every post the folder gives, in either
-    // mode: it sits on the folder line, as on line A of a posting tab.
-    QFrame *sep = new QFrame(this);
-    sep->setFrameShape(QFrame::VLine);
-    sep->setFrameShadow(QFrame::Sunken);
-    _ui->autoDirLayout->addWidget(sep);
-    _ui->autoDirLayout->addWidget(_postInfoCB);
-    _ui->autoDirLayout->addWidget(_postInfoButton);
-    _ui->autoDirLayout->setStretchFactor(_ui->autoDirEdit, 1);
-
-    retranslatePostInfoTexts();
-}
-
-void AutoPostWidget::retranslatePostInfoTexts()
-{
-    if (!_postInfoCB)
-        return;
-    _postInfoCB->setText(tr("Create a post info file"));
-    // Said plainly: this is not a per post choice here.
-    _postInfoCB->setToolTip(tr("Applies to every post this auto posting launches."));
-    _postInfoButton->setText(tr("Post information\342\200\246"));
-    _postInfoButton->setToolTip(tr("Model and fields used by all the posts of this run."));
-}
-
 //! An auto posting run knows none of the per post names yet: every post it
 //! creates gets its own nzb and archive. Only the settings shared by the whole
 //! run can be shown.
@@ -755,14 +786,17 @@ PostInfoData AutoPostWidget::_postInfoPreview() const
     postData.groups = _ngPost->groups();
     if (!_ngPost->_genFrom && !_ngPost->_from.empty())
         postData.nzbPoster = QString::fromStdString(_ngPost->_from);
-    int const redundancy = _ui->redundancySB->value();
-    postData.par2Pct = !_ui->par2CB->isChecked() ? -1
-        : redundancy < 0                         ? static_cast<int>(_ngPost->_par2PctDefault)
-                                                 : redundancy;
+    const NgPost::AutoPacking &packing = _ngPost->_autoPacking;
+    postData.par2Pct = !packing.doPar2 ? -1
+        : packing.par2Pct < 0          ? static_cast<int>(_ngPost->_par2PctDefault)
+                                       : packing.par2Pct;
     return postData;
 }
 
-void AutoPostWidget::onPostInfoToggled(bool checked) { _postInfoButton->setEnabled(checked); }
+void AutoPostWidget::onPostInfoToggled(bool checked)
+{
+    _postInfoButton->setVisible(checked);
+}
 
 void AutoPostWidget::onEditPostInfo()
 {
@@ -811,13 +845,6 @@ void AutoPostWidget::onEditPostInfo()
         _hmi->log(tr("Post info defaults saved: model %1, written to %2")
                       .arg(_ngPost->postInfoTemplatePath(), _ngPost->postInfoOutputPattern()));
     }
-}
-
-void AutoPostWidget::refreshPar2Default()
-{
-    PostingWidget::showPar2Default(_ui->redundancySB, _ngPost->par2DefaultPercentage());
-    // The tooltip of the redundancy names the arguments a post runs with.
-    updatePackingDependents();
 }
 
 void AutoPostWidget::refreshPendingColors()

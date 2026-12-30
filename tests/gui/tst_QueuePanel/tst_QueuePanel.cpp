@@ -29,6 +29,7 @@
 #include <QLineEdit>
 #include <QCheckBox>
 #include <QLocale>
+#include <QComboBox>
 #include <QToolButton>
 #include <QUrl>
 #include <QMenu>
@@ -242,9 +243,22 @@ private:
             settle();
             return id;
         }
-        QToolButton *button(const QString &name) const
+        QPushButton *button(const QString &name) const
         {
-            return panel->findChild<QToolButton *>(name);
+            return panel->findChild<QPushButton *>(name);
+        }
+        QComboBox *origins() const
+        {
+            return panel->findChild<QComboBox *>(QStringLiteral("queueOrigin"));
+        }
+        //! The posts of \a origin alone; -1, all of them.
+        void showOrigin(int origin) const
+        {
+            origins()->setCurrentIndex(origins()->findData(origin));
+        }
+        QString originText(int origin) const
+        {
+            return origins()->itemText(origins()->findData(origin));
         }
         QList<qint64> shown() const
         {
@@ -653,14 +667,24 @@ private slots:
         QVERIFY(h->sectionsMovable());
         QVERIFY(!h->isFirstSectionMovable());
         QVERIFY(!h->stretchLastSection());
-        // Until the user sizes one, the post's name takes what the others leave,
-        // down to the header's least width.
+        // Until the user sizes one, the post's name and its progress share what
+        // the others leave, the progress the most of it.
         const auto fitted = [table, h] {
-            const int others = h->length() - h->sectionSize(QueueTableModel::PostColumn);
-            return h->sectionSize(QueueTableModel::PostColumn)
-                == std::max(table->viewport()->width() - others, h->minimumSectionSize());
+            return h->length() == table->viewport()->width()
+                && h->sectionSize(QueueTableModel::ProgressColumn)
+                > h->sectionSize(QueueTableModel::PostColumn);
         };
-        QTRY_VERIFY(fitted());
+        QTRY_VERIFY2(fitted(),
+                     qPrintable(QStringLiteral("%1 in %2, name %3, progress %4")
+                                    .arg(h->length())
+                                    .arg(table->viewport()->width())
+                                    .arg(h->sectionSize(QueueTableModel::PostColumn))
+                                    .arg(h->sectionSize(QueueTableModel::ProgressColumn))));
+        // A post that starts changes the order of the rows, not who sized what.
+        const qint64 next = f.add(QStringLiteral("b"));
+        QVERIFY(f.queue.engineActivate(next));
+        settle();
+        QCOMPARE(f.model()->postIdAt(0), next);
         const int name = h->sectionSize(QueueTableModel::PostColumn);
         f.panel->resize(2200, 400);
         QTRY_VERIFY(fitted());
@@ -680,7 +704,7 @@ private slots:
     {
         QTemporaryDir dir;
         const QString ini = dir.filePath(QStringLiteral("ngPost_gui.ini"));
-        const QString key = QStringLiteral("Queue/columns");
+        const QString key = QStringLiteral("Queue/tableColumns");
         {
             Fixture f;
             f.panel->setSettingsFile(ini);
@@ -718,7 +742,7 @@ private slots:
         h->resizeSection(QueueTableModel::StateColumn, 99);
         QSettings settings(ini, QSettings::IniFormat);
         settings.setValue(key, h->saveState());
-        settings.setValue(QStringLiteral("Queue/columnCount"), 3);
+        settings.setValue(QStringLiteral("Queue/tableColumnCount"), 3);
         settings.sync();
         QueuePanel other(&f.queue, &f.executor);
         other.setSettingsFile(ini);
@@ -746,14 +770,12 @@ private slots:
         };
         // The name whole, past the room the cell leaves around its text.
         QVERIFY(fitByItsEdge(QueueTableModel::PostColumn) >= fm.horizontalAdvance(name) + 14);
-        // The state chip whole: its icon, its text in bold, its margins.
-        QFont bold = table->font();
-        bold.setWeight(QFont::DemiBold);
+        // The state whole: its icon, its text, its margins.
         const QString state =
             f.panel->model()->index(0, QueueTableModel::StateColumn).data().toString();
         QVERIFY(!state.isEmpty());
         QVERIFY(fitByItsEdge(QueueTableModel::StateColumn)
-                >= QFontMetrics(bold).horizontalAdvance(state) + 53);
+                >= fm.horizontalAdvance(state) + 16 + 14);
     }
 
     void wordsFollowTheLanguage()
@@ -774,15 +796,13 @@ private slots:
         QCOMPARE(f.panel->action(QueuePanel::Command::PostNow)->text(),
                  QStringLiteral("Poster maintenant"));
         QCOMPARE(f.panel->action(QueuePanel::Command::AddFiles)->text(),
-                 QStringLiteral("Ajouter des fichiers…"));
+                 QStringLiteral("Ajouter des fichiers"));
         QVERIFY(f.panel->findChild<QLineEdit *>(QStringLiteral("queueSearch"))
                     ->placeholderText()
                     .startsWith(QStringLiteral("Rechercher")));
         QCOMPARE(f.panel->findChild<QPushButton *>(QStringLiteral("queueRestoreLot"))->text(),
                  QStringLiteral("Restaurer le lot"));
-        QVERIFY(f.panel->findChild<QToolButton *>(QStringLiteral("queueOrigin_all"))
-                    ->text()
-                    .startsWith(QStringLiteral("Tout")));
+        QVERIFY(f.originText(-1).startsWith(QStringLiteral("Tous les posts")));
         QCOMPARE(f.panel->model()
                      ->headerData(QueueTableModel::StateColumn, Qt::Horizontal, Qt::DisplayRole)
                      .toString(),
@@ -1056,7 +1076,7 @@ private slots:
         const qint64 c = f.add(QStringLiteral("c"));
         QVERIFY(f.queue.deferEntries({ b, c }).ok());
         settle();
-        QToolButton *deferred = f.button(QStringLiteral("queueDomain_deferred"));
+        QPushButton *deferred = f.button(QStringLiteral("queueDomain_deferred"));
         QVERIFY(deferred->isVisibleTo(f.panel.get()));
         QCOMPARE(deferred->text(), QStringLiteral("Not restored (2)"));
         QCOMPARE(f.button(QStringLiteral("queueDomain_session"))->text(),
@@ -1220,7 +1240,7 @@ private slots:
         f.panel->show();
         settle();
         QCOMPARE(asked.size(), 1); // read when looked at
-        QToolButton *other = f.button(QStringLiteral("queueDomain_foreign"));
+        QPushButton *other = f.button(QStringLiteral("queueDomain_foreign"));
         QVERIFY(!other->isVisibleTo(f.panel.get())); // nothing known yet
         f.panel->showForeignQueues(asked.last(), twoOtherInstances(), {});
         QVERIFY(other->isVisibleTo(f.panel.get()));
@@ -1270,7 +1290,7 @@ private slots:
                                        QueuePanel::Command::Resolve })
             QVERIFY(!f.enabled(c));
         QVERIFY(!f.panel->findChild<QLineEdit *>(QStringLiteral("queueSearch"))->isEnabled());
-        QVERIFY(!f.button(QStringLiteral("queueOrigin_all"))->isEnabled());
+        QVERIFY(!f.origins()->isEnabled());
         QVERIFY(!f.panel->findChild<QFrame *>(QStringLiteral("queueLotBar"))->isVisible());
         const QString shots = qEnvironmentVariable("NGPOST_QUEUE_SHOT_DIR");
         if (!shots.isEmpty()) {
@@ -2035,9 +2055,9 @@ private slots:
         search->clear();
         QCOMPARE(f.panel->foldSummaryAt(4), folded); // folded again
         lap("search, cleared");
-        f.button(QStringLiteral("queueOrigin_%1").arg(int(Origin::Quick)))->click();
+        f.showOrigin(int(Origin::Quick));
         QCOMPARE(f.shown(), (QList<qint64>{ ids[49], ids[99], ids[149], ids[199], ids[249] }));
-        f.button(QStringLiteral("queueOrigin_all"))->click();
+        f.showOrigin(-1);
         QCOMPARE(f.panel->foldSummaryAt(4), folded);
         lap("filter, all again");
         f.panel->table()->selectionModel()->setCurrentIndex(f.model()->index(4, 1),
@@ -2174,28 +2194,24 @@ private slots:
         QVERIFY(f.queue.engineBlock(d, { QStringLiteral("resources"), {} }, Lifecycle::Queued));
         QVERIFY(f.queue.setHeld({ e }, true, f.queue.view()).ok());
         settle();
-        QCOMPARE(f.button(QStringLiteral("queueOrigin_all"))->text(), QStringLiteral("All (5)"));
-        QCOMPARE(f.button(QStringLiteral("queueOrigin_%1").arg(int(Origin::Quick)))->text(),
-                 QStringLiteral("Tabs (1)"));
-        QCOMPARE(f.button(QStringLiteral("queueOrigin_%1").arg(int(Origin::Auto)))->text(),
-                 QStringLiteral("Auto (3)"));
-        QVERIFY(!f.button(QStringLiteral("queueOrigin_%1").arg(int(Origin::Cli)))
-                     ->isVisibleTo(f.panel.get()));
-        QCOMPARE(f.button(QStringLiteral("queueBlockedChip"))->text(),
-                 QStringLiteral("Blocked (1)"));
+        QCOMPARE(f.originText(-1), QStringLiteral("All the posts (5)"));
+        QCOMPARE(f.originText(int(Origin::Quick)), QStringLiteral("By hand (1)"));
+        QCOMPARE(f.originText(int(Origin::Auto)), QStringLiteral("Auto Post (3)"));
+        QCOMPARE(f.originText(int(Origin::Cli)), QStringLiteral("Command line (0)"));
+        QCOMPARE(f.button(QStringLiteral("queueBlockedChip"))->text(), QStringLiteral("1 blocked"));
         QVERIFY(f.button(QStringLiteral("queueBlockedChip"))->isVisibleTo(f.panel.get()));
         QVERIFY(!f.panel->isFiltered());
 
-        f.button(QStringLiteral("queueOrigin_%1").arg(int(Origin::Quick)))->click();
+        f.showOrigin(int(Origin::Quick));
         QCOMPARE(f.shown(), (QList<qint64>{ b }));
-        f.button(QStringLiteral("queueOrigin_%1").arg(int(Origin::Auto)))->click();
+        f.showOrigin(int(Origin::Auto));
         QCOMPARE(f.shown(), (QList<qint64>{ a, d, e }));
         f.button(QStringLiteral("queueBlockedChip"))->click();
         QCOMPARE(f.shown(), (QList<qint64>{ d }));
         f.button(QStringLiteral("queueHeldChip"))->click();
         QCOMPARE(f.shown(), (QList<qint64>{ d, e }));
         QVERIFY(f.panel->isFiltered());
-        f.button(QStringLiteral("queueOrigin_all"))->click();
+        f.showOrigin(-1);
         f.button(QStringLiteral("queueBlockedChip"))->click();
         f.button(QStringLiteral("queueHeldChip"))->click();
         QCOMPARE(f.shown(), (QList<qint64>{ a, b, c, d, e }));
@@ -2235,7 +2251,7 @@ private slots:
         QVERIFY(f.shown().isEmpty());
         bool said = false;
         for (QLabel *label : f.panel->findChildren<QLabel *>())
-            said = said || label->text() == QStringLiteral("No post matches");
+            said = said || label->text() == QStringLiteral("· No post matches");
         QVERIFY(said);
         if (!shots.isEmpty())
             QVERIFY(f.panel->grab().save(shots + "/c7b2-empty.png"));
@@ -2249,9 +2265,9 @@ private slots:
         const qint64 a = f.addAs(QStringLiteral("a"), Origin::Auto);
         const qint64 b = f.addAs(QStringLiteral("b"), Origin::Quick);
         f.select({ a, b });
-        f.button(QStringLiteral("queueOrigin_%1").arg(int(Origin::Quick)))->click();
+        f.showOrigin(int(Origin::Quick));
         QCOMPARE(f.panel->selectedPostIds(), (QList<qint64>{ b }));
-        f.button(QStringLiteral("queueOrigin_all"))->click();
+        f.showOrigin(-1);
         QCOMPARE(f.panel->selectedPostIds(), (QList<qint64>{ b }));
     }
 
@@ -2263,7 +2279,7 @@ private slots:
         const qint64 a = f.addAs(QStringLiteral("a"), Origin::Auto);
         const qint64 b = f.addAs(QStringLiteral("b"), Origin::Quick);
         const qint64 c = f.addAs(QStringLiteral("c"), Origin::Auto);
-        f.button(QStringLiteral("queueOrigin_%1").arg(int(Origin::Auto)))->click();
+        f.showOrigin(int(Origin::Auto));
         f.select({ c });
         f.panel->trigger(QueuePanel::Command::Up); // one real rank: above b
         settle();
@@ -2310,11 +2326,11 @@ private slots:
         const qint64 b = f.addAs(QStringLiteral("b"), Origin::Quick);
         QVERIFY(f.queue.engineBlock(b, { QStringLiteral("resources"), {} }, Lifecycle::Queued));
         settle();
-        f.button(QStringLiteral("queueOrigin_%1").arg(int(Origin::Auto)))->click();
+        f.showOrigin(int(Origin::Auto));
         f.panel->findChild<QLineEdit *>(QStringLiteral("queueSearch"))
             ->setText(QStringLiteral("a"));
         f.panel->showBlocked();
-        QVERIFY(f.button(QStringLiteral("queueOrigin_all"))->isChecked());
+        QCOMPARE(f.origins()->currentData().toInt(), -1);
         QVERIFY(f.button(QStringLiteral("queueBlockedChip"))->isChecked());
         QVERIFY(f.panel->findChild<QLineEdit *>(QStringLiteral("queueSearch"))->text().isEmpty());
         QCOMPARE(f.shown(), (QList<qint64>{ b }));
@@ -2331,10 +2347,10 @@ private slots:
         f.addAs(QStringLiteral("a"), Origin::Auto);
         const qint64 b = f.addAs(QStringLiteral("b"), Origin::Quick);
         f.addAs(QStringLiteral("c"), Origin::Auto);
-        f.button(QStringLiteral("queueOrigin_%1").arg(int(Origin::Quick)))->click();
+        f.showOrigin(int(Origin::Quick));
         f.panel->table()->selectAll();
         QCOMPARE(f.panel->selectedPostIds(), (QList<qint64>{ b }));
-        f.button(QStringLiteral("queueOrigin_all"))->click();
+        f.showOrigin(-1);
         QCOMPARE(f.panel->selectedPostIds(), (QList<qint64>{ b }));
     }
 
@@ -2346,7 +2362,7 @@ private slots:
         const qint64 a = f.addAs(QStringLiteral("a"), Origin::Auto);
         f.addAs(QStringLiteral("x"), Origin::Quick);
         const qint64 b = f.addAs(QStringLiteral("b"), Origin::Auto);
-        f.button(QStringLiteral("queueOrigin_%1").arg(int(Origin::Auto)))->click();
+        f.showOrigin(int(Origin::Auto));
         f.panel->show();
         f.panel->activateWindow();
         QVERIFY(QTest::qWaitForWindowExposed(f.panel.get()));
@@ -2359,7 +2375,7 @@ private slots:
         QTest::keyClick(table, Qt::Key_Up, Qt::ShiftModifier);
         QCOMPARE(f.panel->selectedPostIds(), (QList<qint64>{ a }));
         QTest::keyClick(table, Qt::Key_Down, Qt::ShiftModifier);
-        f.button(QStringLiteral("queueOrigin_all"))->click(); // x shown again, unselected
+        f.showOrigin(-1); // x shown again, unselected
         QCOMPARE(f.panel->selectedPostIds(), (QList<qint64>{ a, b }));
     }
 
@@ -2541,7 +2557,7 @@ private slots:
         const qint64 b = f.add(QStringLiteral("b"));
         const qint64 c = f.add(QStringLiteral("c"));
         // Every row shown, reordering off: the mouse selects (116.2).
-        f.button(QStringLiteral("queueOrigin_%1").arg(int(Origin::Auto)))->click();
+        f.showOrigin(int(Origin::Auto));
         f.panel->resize(800, 320);
         f.panel->show();
         QVERIFY(QTest::qWaitForWindowExposed(f.panel.get()));
@@ -3169,7 +3185,7 @@ private slots:
         const qint64 b = f.addAs(QStringLiteral("b"), Origin::Quick);
         f.select({ a, b });
         QVERIFY(!f.panel->action(QueuePanel::Command::Edit)->isEnabled());
-        f.button(QStringLiteral("queueOrigin_%1").arg(int(Origin::Quick)))->click();
+        f.showOrigin(int(Origin::Quick));
         QCOMPARE(f.panel->selectedPostIds(), (QList<qint64>{ b }));
         QVERIFY(f.panel->action(QueuePanel::Command::Edit)->isEnabled());
     }
@@ -3215,7 +3231,7 @@ private slots:
             auto *menu = qobject_cast<QMenu *>(QApplication::activePopupWidget());
             if (!menu)
                 return;
-            f.button(QStringLiteral("queueOrigin_%1").arg(int(Origin::Quick)))->click();
+            f.showOrigin(int(Origin::Quick));
             f.panel->action(QueuePanel::Command::Hold)->trigger();
             f.panel->action(QueuePanel::Command::Edit)->trigger(); // Open too (107.3)
             menu->close();
@@ -3249,16 +3265,18 @@ private slots:
         QCOMPARE(f.model()->rowCount(), 1);
     }
 
-    void footerCountsTheQueue()
+    void theTitleCountsTheQueue()
     {
         Fixture f;
         f.add(QStringLiteral("a"));
         const qint64 b = f.add(QStringLiteral("b"));
         QVERIFY(f.queue.engineBlock(b, { QStringLiteral("resources"), {} }, Lifecycle::Queued));
+        QSignalSpy counted(f.panel.get(), &QueuePanel::countsChanged);
         settle();
-        const QString footer = f.panel->findChildren<QLabel *>().last()->text();
-        QVERIFY2(footer.startsWith(QStringLiteral("Posts: 2 (0 held, 1 blocked)")),
-                 qPrintable(footer));
+        const QString counts = f.panel->findChild<QLabel *>(QStringLiteral("queueCounts"))->text();
+        QVERIFY2(counts.startsWith(QStringLiteral("2 posts · ")), qPrintable(counts));
+        f.panel->announceCounts();
+        QCOMPARE(counted.last(), (QVariantList{ 2, 1 })); // all of them, then those blocked
         QCOMPARE(f.cell(1, QueueTableModel::ProgressColumn),
                  QStringLiteral("Not enough temporary space"));
     }
@@ -3284,23 +3302,23 @@ private slots:
     }
 
     //! A post being sent says its time left, "--:--:--" until measured; the
-    //! queue's goes in the footer and is told the bottom bar, the same, held
+    //! queue's goes beside its title and is told the bottom bar, the same, held
     //! posts left out, nothing said once nothing is left to run (lot C7b.7).
     void aRunningPostAndTheQueueSayTheirTimeLeft()
     {
         Fixture f;
         QSignalSpy eta(f.panel.get(), &QueuePanel::etaChanged);
-        const auto footer = [&f] {
-            return f.panel->findChild<QLabel *>(QStringLiteral("queueFooter"))->text();
+        const auto counts = [&f] {
+            return f.panel->findChild<QLabel *>(QStringLiteral("queueCounts"))->text();
         };
         auto *timer = f.panel->findChild<QTimer *>(QStringLiteral("queueEtaTimer"));
         QVERIFY(timer);
-        QVERIFY2(!footer().contains(QStringLiteral("time left")), qPrintable(footer()));
+        QVERIFY2(!counts().contains(QStringLiteral(" left")), qPrintable(counts()));
         const qint64 a = f.add(QStringLiteral("a"));
         const qint64 b = f.add(QStringLiteral("b"));
         QVERIFY(!eta.isEmpty());
         QCOMPARE(eta.last().at(0).toString(), QStringLiteral("--:--:--")); // no rate yet
-        QVERIFY2(footer().endsWith(QStringLiteral(" · time left: --:--:--")), qPrintable(footer()));
+        QVERIFY2(counts().endsWith(QStringLiteral(" · --:--:-- left")), qPrintable(counts()));
         QVERIFY(f.queue.engineActivate(a));
         settle();
         QCOMPARE(f.detail(a), QStringLiteral("Starting… · --:--:-- left"));
@@ -3310,7 +3328,7 @@ private slots:
         // What it has left, then b's 1000 bytes at its rate: told within the
         // second of the measure, with nothing else changing.
         QTRY_COMPARE_WITH_TIMEOUT(eta.last().at(0).toString(), QStringLiteral("00:00:37"), 3000);
-        QVERIFY2(footer().endsWith(QStringLiteral(" · time left: 00:00:37")), qPrintable(footer()));
+        QVERIFY2(counts().endsWith(QStringLiteral(" · 00:00:37 left")), qPrintable(counts()));
         QVERIFY(f.queue.setHeld({ b }, true, f.queue.view(Domain::Session)).ok());
         settle();
         QCOMPARE(eta.last().at(0).toString(), QStringLiteral("00:00:36"));
@@ -3332,7 +3350,7 @@ private slots:
         QVERIFY(f.queue.engineInterrupt(a, true, true, false));
         settle();
         QCOMPARE(eta.last().at(0).toString(), QString());
-        QVERIFY2(!footer().contains(QStringLiteral("time left")), qPrintable(footer()));
+        QVERIFY2(!counts().contains(QStringLiteral(" left")), qPrintable(counts()));
     }
 
     //! A transfer set aside whose confirmations the history refuses sends no
@@ -3539,7 +3557,7 @@ private slots:
         QContextMenuEvent onNothing = menuAt(QContextMenuEvent::Mouse, table->viewport(), nothing);
         QApplication::sendEvent(table->viewport(), &onNothing);
         closer.stop();
-        QCOMPARE(offered, QStringList{ QStringLiteral("Add files…") });
+        QCOMPARE(offered, QStringList{ QStringLiteral("Add files") });
         QCOMPARE(f.panel->selectedPostIds(), (QList<qint64>{ a, b }));
 
         f.select({ a });
@@ -4692,7 +4710,7 @@ private slots:
             QStyleOptionViewItem option;
             option.rect = table->visualRect(cell);
             option.font = table->font();
-            return delegate->cancelRect(option, cell);
+            return delegate->linkRect(option, cell);
         };
         QVERIFY(!linkOf(b).isNull());
         QVERIFY(linkOf(c).isNull());
@@ -5059,7 +5077,7 @@ private slots:
             QStyleOptionViewItem option;
             option.rect = table->visualRect(cell);
             option.font = table->font();
-            return delegate->cancelRect(option, cell);
+            return delegate->linkRect(option, cell);
         };
         QVERIFY(!linkIn().isNull());
         // Room for the link and a little: far less than the bar's own length.

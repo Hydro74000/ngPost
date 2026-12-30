@@ -27,6 +27,7 @@
 #include <QMap>
 #include <QMutex>
 #include <QSet>
+#include <atomic>
 
 #include "utils/NativeFileIdentity.h"
 
@@ -61,7 +62,7 @@ private:
     mutable QMutex _ignoredPathsMutex; //!< the writer is the posting thread, the reader is ours
     PathSet _ignoredPaths;             //!< paths ngPost itself is about to create
 
-    static ulong sMSleep;
+    static std::atomic<ulong> sMSleep; //!< set by the window while the monitor reads it
     //! How many consecutive identical (size, mtime) samples make a file "done".
     //! One is not enough: a copy over SMB, or any tool that pre-allocates,
     //! holds a stable size for a moment in the middle of the write.

@@ -11,192 +11,144 @@
    </rect>
   </property>
   <widget class="QWidget" name="centralwidget">
-   <layout class="QVBoxLayout" name="verticalLayout_5">
+   <layout class="QHBoxLayout" name="centralLayout">
+    <property name="spacing">
+     <number>0</number>
+    </property>
+    <property name="leftMargin">
+     <number>0</number>
+    </property>
+    <property name="topMargin">
+     <number>0</number>
+    </property>
+    <property name="rightMargin">
+     <number>0</number>
+    </property>
+    <property name="bottomMargin">
+     <number>0</number>
+    </property>
     <item>
-     <widget class="QStackedWidget" name="mainPages">
-      <widget class="QSplitter" name="postSplitter">
-       <property name="orientation">
-        <enum>Qt::Orientation::Horizontal</enum>
-       </property>
-       <widget class="QGroupBox" name="fileBox">
-        <layout class="QVBoxLayout" name="verticalLayout_3">
+     <widget class="QSplitter" name="postSplitter">
+      <property name="orientation">
+       <enum>Qt::Orientation::Horizontal</enum>
+      </property>
+      <widget class="QStackedWidget" name="mainPages">
+       <widget class="QWidget" name="postsPage">
+        <layout class="QVBoxLayout" name="postsLayout">
+         <property name="leftMargin">
+          <number>18</number>
+         </property>
          <property name="topMargin">
-          <number>20</number>
+          <number>14</number>
+         </property>
+         <property name="rightMargin">
+          <number>18</number>
+         </property>
+         <property name="bottomMargin">
+          <number>14</number>
          </property>
          <item>
-          <widget class="StartupTabWidget" name="postTabWidget">
-           <property name="currentIndex">
-            <number>1</number>
-           </property>
-           <widget class="QWidget" name="tab">
-            <attribute name="title">
-             <string>Job 1</string>
-            </attribute>
-           </widget>
-           <widget class="QWidget" name="tab_2">
-            <attribute name="icon">
-             <iconset resource="../resources/resources.qrc">
-              <normaloff>:/icons/plus.png</normaloff>:/icons/plus.png</iconset>
-            </attribute>
-            <attribute name="title">
-             <string>Add</string>
-            </attribute>
-           </widget>
-          </widget>
-         </item>
-        </layout>
-       </widget>
-       <widget class="QGroupBox" name="logBox">
-        <layout class="QVBoxLayout" name="verticalLayout">
-         <property name="topMargin">
-          <number>20</number>
-         </property>
-         <item>
-          <widget class="QTextBrowser" name="logBrowser"/>
-         </item>
-         <item>
-          <layout class="QHBoxLayout" name="horizontalLayout">
-           <item>
-            <widget class="QCheckBox" name="debugBox">
-             <property name="toolTip">
-              <string>show some debug information</string>
-             </property>
-             <property name="text">
-              <string>Show Debug Info</string>
-             </property>
-            </widget>
-           </item>
-           <item>
-            <widget class="QSpinBox" name="debugSB">
-             <property name="toolTip">
-              <string>debug level (0 nothing, 1 few extra info, 2  debugging level)</string>
-             </property>
-             <property name="maximum">
-              <number>2</number>
-             </property>
-            </widget>
-           </item>
-           <item>
-            <spacer name="horizontalSpacer_7">
-             <property name="orientation">
-              <enum>Qt::Orientation::Horizontal</enum>
-             </property>
-             <property name="sizeHint" stdset="0">
-              <size>
-               <width>40</width>
-               <height>20</height>
-              </size>
-             </property>
-            </spacer>
-           </item>
-           <item>
-            <widget class="QPushButton" name="clearLogButton">
-             <property name="toolTip">
-              <string>clear log</string>
-             </property>
-             <property name="text">
-              <string>Clear</string>
-             </property>
-             <property name="icon">
-              <iconset resource="../resources/resources.qrc">
-               <normaloff>:/icons/clear.png</normaloff>:/icons/clear.png</iconset>
-             </property>
-            </widget>
-           </item>
-          </layout>
+          <widget class="StartupTabWidget" name="postTabWidget"/>
          </item>
         </layout>
        </widget>
       </widget>
-     </widget>
-    </item>
-    <item>
-     <widget class="QFrame" name="uploadFrame">
-      <property name="maximumSize">
-       <size>
-        <width>16777215</width>
-        <height>50</height>
-       </size>
-      </property>
-      <property name="frameShape">
-       <enum>QFrame::Shape::NoFrame</enum>
-      </property>
-      <property name="frameShadow">
-       <enum>QFrame::Shadow::Raised</enum>
-      </property>
-      <property name="lineWidth">
-       <number>0</number>
-      </property>
-      <layout class="QHBoxLayout" name="horizontalLayout_2">
-       <property name="leftMargin">
-        <number>0</number>
-       </property>
-       <property name="topMargin">
-        <number>5</number>
-       </property>
-       <property name="rightMargin">
-        <number>0</number>
-       </property>
-       <property name="bottomMargin">
-        <number>5</number>
-       </property>
-       <item alignment="Qt::AlignmentFlag::AlignVCenter">
-        <widget class="QLabel" name="jobLabel">
-         <property name="text">
-          <string>TextLabel</string>
-         </property>
-        </widget>
-       </item>
-       <item alignment="Qt::AlignmentFlag::AlignVCenter">
-        <widget class="QPushButton" name="pauseButton">
-         <property name="text">
-          <string/>
-         </property>
-         <property name="iconSize">
-          <size>
-           <width>16</width>
-           <height>16</height>
-          </size>
-         </property>
-        </widget>
-       </item>
-       <item alignment="Qt::AlignmentFlag::AlignVCenter">
-        <widget class="QProgressBar" name="progressBar">
-         <property name="maximumSize">
-          <size>
-           <width>16777215</width>
-           <height>25</height>
-          </size>
-         </property>
-         <property name="value">
-          <number>24</number>
-         </property>
-        </widget>
-       </item>
-       <item alignment="Qt::AlignmentFlag::AlignRight|Qt::AlignmentFlag::AlignVCenter">
-        <widget class="QLabel" name="uploadLbl"/>
-       </item>
-       <item alignment="Qt::AlignmentFlag::AlignVCenter">
-        <widget class="QCheckBox" name="shutdownCB">
-         <property name="text">
-          <string>Shutdown Computer</string>
-         </property>
-        </widget>
-       </item>
-      </layout>
+      <widget class="QWidget" name="logBox">
+       <layout class="QVBoxLayout" name="logLayout">
+        <property name="spacing">
+         <number>10</number>
+        </property>
+        <property name="leftMargin">
+         <number>14</number>
+        </property>
+        <property name="topMargin">
+         <number>14</number>
+        </property>
+        <property name="rightMargin">
+         <number>14</number>
+        </property>
+        <property name="bottomMargin">
+         <number>14</number>
+        </property>
+        <item>
+         <layout class="QHBoxLayout" name="logTitleLayout">
+          <item>
+           <widget class="QLabel" name="logTitle">
+            <property name="text">
+             <string>Posting Log</string>
+            </property>
+           </widget>
+          </item>
+          <item>
+           <spacer name="logTitleSpacer">
+            <property name="orientation">
+             <enum>Qt::Orientation::Horizontal</enum>
+            </property>
+            <property name="sizeHint" stdset="0">
+             <size>
+              <width>20</width>
+              <height>20</height>
+             </size>
+            </property>
+           </spacer>
+          </item>
+          <item>
+           <widget class="QPushButton" name="clearLogButton">
+            <property name="toolTip">
+             <string>clear log</string>
+            </property>
+            <property name="text">
+             <string>Clear</string>
+            </property>
+           </widget>
+          </item>
+         </layout>
+        </item>
+        <item>
+         <widget class="QTextBrowser" name="logBrowser"/>
+        </item>
+        <item>
+         <layout class="QHBoxLayout" name="horizontalLayout">
+          <item>
+           <widget class="QCheckBox" name="debugBox">
+            <property name="toolTip">
+             <string>show some debug information</string>
+            </property>
+            <property name="text">
+             <string>Show Debug Info</string>
+            </property>
+           </widget>
+          </item>
+          <item>
+           <widget class="QSpinBox" name="debugSB">
+            <property name="toolTip">
+             <string>debug level (0 nothing, 1 few extra info, 2  debugging level)</string>
+            </property>
+            <property name="maximum">
+             <number>2</number>
+            </property>
+           </widget>
+          </item>
+          <item>
+           <spacer name="horizontalSpacer_7">
+            <property name="orientation">
+             <enum>Qt::Orientation::Horizontal</enum>
+            </property>
+            <property name="sizeHint" stdset="0">
+             <size>
+              <width>40</width>
+              <height>20</height>
+             </size>
+            </property>
+           </spacer>
+          </item>
+         </layout>
+        </item>
+       </layout>
+      </widget>
      </widget>
     </item>
    </layout>
-  </widget>
-  <widget class="QMenuBar" name="menubar">
-   <property name="geometry">
-    <rect>
-     <x>0</x>
-     <y>0</y>
-     <width>1119</width>
-     <height>17</height>
-    </rect>
-   </property>
   </widget>
  </widget>
  <customwidgets>

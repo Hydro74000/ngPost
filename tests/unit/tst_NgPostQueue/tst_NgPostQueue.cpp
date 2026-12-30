@@ -3302,8 +3302,7 @@ private slots:
         const QString nzb = queue->find(id)->options.job.nzbFilePath;
         QCOMPARE(contentsOf(nzb), QByteArray("theirs")); // never replaced, never renamed
         QVERIFY(QFile::remove(nzb));
-        QVERIFY(queue->retryFinalization(id, queue->view()).status
-                != QueueCommandResult::Status::Rejected);
+        QVERIFY(queue->tryAgain(id, queue->view()).status != QueueCommandResult::Status::Rejected);
         QTRY_VERIFY_WITH_TIMEOUT(!queue->find(id), 20000);
         QVERIFY(contentsOf(nzb).contains("<nzb"));
         QCOMPARE(env.scalar(QStringLiteral("SELECT status FROM posts")).toString(),

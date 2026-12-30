@@ -2,10 +2,9 @@
 //========================================================================
 //
 // MainWindow side of the queue manager (plan_queue.md §4.1, §4.2, D1 and
-// D12 as revised on 2026-12-01): a "Queue" tab pinned at the right of the
-// post tabs, a "Queue (N)" button and a blocked badge at the left of the
-// progress bar. The post tabs prepare: a post the queue runs leaves the bar,
-// and "Open" brings its tab back.
+// D12 as revised on 2026-12-01): the "Queue" page and what the rail and the
+// bar at the bottom say of it. The post tabs prepare: a post the queue runs
+// leaves the bar, and "Open" brings its tab back.
 //
 // NGPOST_QUEUE_PREVIEW shows the same tab on a simulation.
 //
@@ -18,8 +17,10 @@
 #include "PostingJob.h"
 #include "PostingWidget.h"
 #include "QueueIcons.h"
+#include "AutoPostWidget.h"
 #include "QueuePanel.h"
 #include "QueueTableModel.h"
+#include "SettingsPage.h"
 #include "history/PostHistoryService.h"
 #include "queue/PostQueue.h"
 #include "queue/QueuePreview.h"
@@ -27,13 +28,12 @@
 #include <QCheckBox>
 #include <QFileDialog>
 #include <QListWidget>
-#include <QHBoxLayout>
 #include <QLabel>
 #include <QMessageBox>
 #include <QPointer>
 #include <QPushButton>
+#include <QShortcut>
 #include <QTabBar>
-#include <QToolButton>
 #include <QVBoxLayout>
 
 #include <memory>
@@ -132,6 +132,7 @@ void MainWindow::_ensureQueueTab()
                                                     queueicons::inkIcon(queueicons::Glyph::List),
                                                     QString());
     _pinTab(index);
+    _ui->postTabWidget->tabBar()->setTabVisible(index, false); // the rail leads to it
     _retranslateQueueTab();
 }
 
@@ -144,10 +145,6 @@ void MainWindow::_retranslateQueueTab()
         ->setTabToolTip(index, tr("The queue: every post sent, and in which order"));
     if (auto *waiting = _queueTab->findChild<QLabel *>(QStringLiteral("queueTabWaiting")))
         waiting->setText(tr("The queue starts with the first post."));
-    if (_queueToggle)
-        _queueToggle->setToolTip(tr("Show the queue (Ctrl+Shift+Q)"));
-    if (_queueBlockedBadge)
-        _queueBlockedBadge->setToolTip(tr("Blocked posts: show the queue"));
     if (_queuePanel) {
         _queuePanel->announceCounts(); // "Queue (N)" in the tab and the bar
         _queuePanel->announceEta();
@@ -164,13 +161,12 @@ void MainWindow::_showQueueTab()
 
 void MainWindow::_insertQuickTab(PostingWidget *post)
 {
-    const QString title = QString("%1 #%2").arg(_ngPost->quickJobName()).arg(post->displayNumber());
+    const QString title = _tabTitle(post);
     // A tab back in the bar shows its post as it is: its icon, its colour.
     const QIcon kept = post->property(kTabIconProperty).value<QIcon>();
-    const QIcon icon = kept.isNull() ? QIcon(":/icons/quick.svg") : kept;
     const QString tip = post->property(kTabToolTipProperty).toString();
     // At the end of the bar, the queue tab being first (design 154).
-    const int index = _ui->postTabWidget->addTab(post, icon, title);
+    const int index = _ui->postTabWidget->addTab(post, kept, title);
     _ui->postTabWidget->setTabToolTip(index, tip.isEmpty() ? title : tip);
     if (!kept.isNull())
         _ui->postTabWidget->tabBar()->setTabTextColor(index, post->postingTextColor());
@@ -230,11 +226,7 @@ void MainWindow::_replaceDefaultQuickTab()
     _connectPostingWidget(fresh);
     // In the default one's place, before it leaves the bar.
     const int defaultAt = _ui->postTabWidget->indexOf(_quickJobTab);
-    _ui->postTabWidget->insertTab(
-        defaultAt,
-        fresh,
-        QIcon(":/icons/quick.svg"),
-        QString("%1 #%2").arg(_ngPost->quickJobName()).arg(fresh->displayNumber()));
+    _ui->postTabWidget->insertTab(defaultAt, fresh, _tabTitle(fresh));
     _ui->postTabWidget->tabBar()->setTabToolTip(defaultAt,
                                                 tr("Default %1").arg(_ngPost->quickJobName()));
     _pinTab(defaultAt);
@@ -313,8 +305,11 @@ bool MainWindow::_settleQueueEdits(PostingWidget *post)
 void MainWindow::_attachQueuePanel(queue::PostQueue *queue, queue::QueueExecutor *executor)
 {
     _queuePanel = new QueuePanel(queue, executor, _queueTab);
-    _queuePanel->setTabbed();
     _queuePanel->setSettingsFile(_guiSettingsFile());
+    connect(_queuePanel, &QueuePanel::asksPostNowSaved, this, [this](bool written) {
+        if (_settings)
+            _settings->showAsksPostNowSaved(written);
+    });
     _queuePanel->setDialogGuard([this]() -> std::shared_ptr<void> {
         if (!_ngPost)
             return nullptr;
@@ -341,36 +336,14 @@ void MainWindow::_attachQueuePanel(queue::PostQueue *queue, queue::QueueExecutor
         waiting->deleteLater();
     _queueTab->layout()->addWidget(_queuePanel);
 
-    _queueToggle = new QToolButton(this);
-    _queueToggle->setObjectName(QStringLiteral("queueToggle"));
-    _queueToggle->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
-    _queueToggle->setIcon(queueicons::inkIcon(queueicons::Glyph::List));
-    _queueToggle->setToolTip(tr("Show the queue (Ctrl+Shift+Q)"));
-    _queueToggle->setShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_Q));
-    QFont bold = _queueToggle->font();
-    bold.setBold(true);
-    _queueToggle->setFont(bold);
-    connect(_queueToggle, &QToolButton::clicked, this, &MainWindow::_showQueueTab);
-
-    _queueBlockedBadge = new QToolButton(this);
-    _queueBlockedBadge->setObjectName(QStringLiteral("queueBlockedBadge"));
-    _queueBlockedBadge->setAutoRaise(true);
-    _queueBlockedBadge->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
-    _queueBlockedBadge->setIcon(
-        queueicons::icon(queueicons::Glyph::Warn, QColor(0xc2, 0x41, 0x0c), 14));
-    _queueBlockedBadge->setToolTip(tr("Blocked posts: show the queue"));
-    _queueBlockedBadge->hide();
-    connect(_queueBlockedBadge, &QToolButton::clicked, this, [this] {
+    auto *shortcut = new QShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_Q), this);
+    connect(shortcut, &QShortcut::activated, this, &MainWindow::_showQueueTab);
+    connect(_rail, &NavRail::blockedPicked, this, [this] {
         _showQueueTab();
         if (_queuePanel)
             _queuePanel->showBlocked(); // every blocked post, nothing else (C7b.2)
     });
-    if (auto *bar = qobject_cast<QHBoxLayout *>(_ui->uploadFrame->layout())) {
-        bar->insertWidget(0, _queueBlockedBadge);
-        bar->insertWidget(0, _queueToggle);
-    }
-    _queueToggle->show(); // the window may be shown already (a queue started later)
-    _buildQueueEtaLabels();
+    _followQueueEta();
 
     connect(_queuePanel, &QueuePanel::countsChanged, this, &MainWindow::_onQueueCounts);
     connect(_queuePanel, &QueuePanel::resolveRequested, this, &MainWindow::_resolveQueuePost);
@@ -581,7 +554,7 @@ void MainWindow::_resolveQueuePost(qint64 postId, const queue::QueueView &seen)
     box.exec();
     if (box.clickedButton() != retry)
         return;
-    const queue::QueueCommandResult result = queue->revalidate(postId, seen);
+    const queue::QueueCommandResult result = queue->tryAgain(postId, seen);
     if (result.ok())
         return;
     const queue::QueueEntry *now = queue->find(postId);
@@ -598,30 +571,18 @@ void MainWindow::_resolveQueuePost(qint64 postId, const queue::QueueView &seen)
 
 void MainWindow::_onQueueCounts(int total, int blocked)
 {
-    if (!_queueToggle)
-        return;
-    _queueToggle->setText(tr("Queue (%1)").arg(total));
     if (_queueTab)
         _ui->postTabWidget->setTabText(_ui->postTabWidget->indexOf(_queueTab),
                                        tr("Queue (%1)").arg(total));
-    _queueBlockedBadge->setText(QString::number(blocked));
-    _queueBlockedBadge->setVisible(blocked > 0);
+    _rail->setQueue(total, blocked);
+    if (_autoPostTab && _queuePanel)
+        _autoPostTab->followQueue(*_queuePanel->queue());
 }
 
-void MainWindow::_buildQueueEtaLabels()
+void MainWindow::_followQueueEta()
 {
-    // Time left (lot C7b.7): the queue's by its button, the transfer's after
-    // its counters, each hidden when there is none.
-    _queueEtaLabel = new QLabel(this);
-    _queueEtaLabel->setObjectName(QStringLiteral("queueEtaLabel"));
-    _queueEtaLabel->hide();
-    _queueActiveEtaLabel = new QLabel(this);
-    _queueActiveEtaLabel->setObjectName(QStringLiteral("queueActiveEtaLabel"));
-    _queueActiveEtaLabel->hide();
-    if (auto *bar = qobject_cast<QHBoxLayout *>(_ui->uploadFrame->layout())) {
-        bar->insertWidget(bar->indexOf(_queueBlockedBadge) + 1, _queueEtaLabel);
-        bar->insertWidget(bar->indexOf(_ui->uploadLbl) + 1, _queueActiveEtaLabel);
-    }
+    // Time left (lot C7b.7): the transfer's after its counters, the queue's
+    // after it, each hidden when there is none.
     connect(_queuePanel, &QueuePanel::etaChanged, this, &MainWindow::_onQueueEta);
     _queuePanel->announceEta(); // worked out as the panel was built (review 192)
     // Gone as soon as its transfer is no longer the one shown or sends no
@@ -634,9 +595,7 @@ void MainWindow::_buildQueueEtaLabels()
 
 void MainWindow::_onQueueEta(const QString &queueLeft)
 {
-    if (!_queueEtaLabel)
-        return;
-    _queueEtaLabel->setText(QueueTableModel::leftText(queueLeft));
+    _queueEtaLabel->setText(QStringLiteral("· ") + tr("queue %1").arg(queueLeft));
     _queueEtaLabel->setVisible(!queueLeft.isEmpty());
 }
 

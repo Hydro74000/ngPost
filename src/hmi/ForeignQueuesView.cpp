@@ -3,6 +3,7 @@
 #include "ForeignQueuesView.h"
 
 #include "QueueTableModel.h"
+#include "UiTheme.h"
 #include "queue/QueueEntry.h"
 
 #include <QEvent>
@@ -23,12 +24,12 @@ ForeignQueuesView::ForeignQueuesView(QWidget *parent)
     setObjectName(QStringLiteral("queueForeignView"));
     auto *box = new QVBoxLayout(this);
     box->setContentsMargins(0, 0, 0, 0);
-    box->setSpacing(6);
+    box->setSpacing(12);
     auto *bar = new QFrame(this);
     bar->setObjectName(QStringLiteral("queueForeignBar"));
-    bar->setFrameShape(QFrame::StyledPanel);
+    uitheme::setLook(bar, "note");
     auto *row = new QHBoxLayout(bar);
-    row->setContentsMargins(8, 4, 8, 4);
+    row->setContentsMargins(12, 8, 12, 8);
     _text = new QLabel(bar);
     _text->setObjectName(QStringLiteral("queueForeignText"));
     _text->setWordWrap(true);

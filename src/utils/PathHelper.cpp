@@ -786,6 +786,16 @@ QString configDirPath()
     return genericConfigRoot() + QStringLiteral("/ngPost");
 }
 
+QString homely(const QString &path)
+{
+#ifndef Q_OS_WIN
+    const QString home = QDir::homePath();
+    if (path == home || path.startsWith(home + QLatin1Char('/')))
+        return QLatin1Char('~') + path.mid(home.size());
+#endif
+    return QDir::toNativeSeparators(path);
+}
+
 QString configDir()
 {
     const QString d = configDirPath();

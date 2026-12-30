@@ -27,6 +27,7 @@ class NntpFile;
 class MainWindow;
 class PostingJob;
 struct PostingJobOptions;
+#include "hmi/ProtectionPicker.h"
 #include "postinfo/PostInfoData.h"
 #include "queue/QueueEntry.h"
 
@@ -35,15 +36,12 @@ struct PostingJobOptions;
 
 #include <memory>
 
-class QAction;
 class QCheckBox;
-class QGroupBox;
+class QLabel;
 class QLineEdit;
 class QListWidgetItem;
 class QPushButton;
 class QSpinBox;
-class QTableWidget;
-class QToolButton;
 class QWidget;
 
 namespace Ui {
@@ -142,6 +140,36 @@ private:
     //! The last password ngPost drew for this tab: the history tells a drawn
     //! password from a typed one.
     QString _drawnPassword;
+    //! The same for the archive name, and the one the first file gave: neither
+    //! was typed, a level may replace it.
+    QString _drawnName;
+    QString _filesName;
+
+    // The protection of the post (PostingWidgetRecipe.cpp).
+    ProtectionPicker *_levels = nullptr;
+    ChipsRow *_chips = nullptr;
+    QSpinBox *_nameLengthSB = nullptr;
+    QSpinBox *_passLengthSB = nullptr;
+    void _buildFilesArea();
+    void _buildRecipe();
+    //! The length a dice draws, in the menu of its right click.
+    QSpinBox *_buildLength(QPushButton *dice, const char *name);
+    void _pickLevel(protection::Level level);
+    void _showDetail(bool shown);
+    bool _nameIsTyped() const;
+    //! PAR2 files are made: neither at 0 %, nor left out.
+    bool _isRepaired() const;
+    protection::Options _protection() const;
+    //! What the options amount to, said again: level, chips, notes.
+    void _refreshRecipe();
+    void _refreshLevels();
+    void _refreshChips();
+    void _refreshRecipeNotes();
+    void _refreshPar2General();
+    QStringList _protectionNotes() const;
+    void _refreshFilesArea();
+    void _refreshFilesCount();
+    void _drawIcons();
 
     // Post info file, per post. One discreet checkbox on the tab; everything
     // else lives in a dialog, because a posting tab is about posting.
@@ -211,6 +239,8 @@ public:
 
     void handleDropEvent(QDropEvent *e);
     void handleKeyEvent(QKeyEvent *keyEvent);
+    //! Lists the files, or the paths, of the clipboard.
+    void pasteFiles();
 
     void addPath(const QString &path, int currentNbFiles, int isDir = false);
 
@@ -237,6 +267,10 @@ public:
     QMap<QString, MetaValue> postInfoMeta() const { return _postInfoMeta; }
 
     void retranslate();
+    //! A narrow window says less.
+    void refreshCompact();
+    //! Files are held over the window: where they would land shows it.
+    void showDropTarget(bool over);
     uint displayNumber() const { return _jobNumber; }
     void refreshPostingState();
     QColor postingTextColor() const;
@@ -258,8 +292,12 @@ public:
     void setNzbFolder(const QString &folder);
     //! Nothing listed, nothing posted: what a new tab looks like.
     bool isBlank() const;
+    //! Its NZB file without its folder and extension: what the post is called.
+    QString postName() const;
     //! The .nfo choice of a new post, that of the settings.
     void takeNfoDefault();
+    //! The packing a new post starts with, names and passwords drawn for it.
+    void takePackingDefaults();
     QFileInfoList previewFiles() const;
     void refreshPar2Default();
     //! Shows the global PAR2 redundancy as \a box's special value, and widens
@@ -282,8 +320,14 @@ public:
     void resetForNextPost();
 
 
+protected:
+    void changeEvent(QEvent *event) override;
+    void showEvent(QShowEvent *event) override;
+
 signals:
     void submissionEligibilityChanged();
+    //! What the post is called, or whether it is still empty, may have changed.
+    void nameChanged();
     //! Its last dialog closed while a close of its tab waited for it.
     void dialogsEnded();
 
@@ -318,8 +362,8 @@ private:
     void retranslatePostInfoTexts();
     void _buildFilesList(QFileInfoList &files, bool &hasFolder);
     bool _fileAlreadyInList(const QString &fileName, int currentNbFiles) const;
-    void _setupCopyActions();
-    void _copyToClipboard(QAction *action, QLineEdit *edit);
+    void _retranslateRecipe();
+    void _copyToClipboard(QPushButton *button, QLineEdit *edit);
     void _handleFilePosted(const QString &filePath, uint nbArticles, uint nbFailed);
     void _showFilePosted(QListWidgetItem *item,
                          const QString &filePath,
@@ -340,9 +384,8 @@ private:
     void _renewArchivePassword(bool genPass);
     //! Back to the packing options the configuration gives a new tab.
     void _restoreConfiguredOptions();
-
-    QAction *_copyCompressNameAction = nullptr;
-    QAction *_copyPassAction = nullptr;
+    void _restorePacking();
+    void _drawPacking();
 };
 
 uint PostingWidget::jobNumber() const { return _jobNumber; }

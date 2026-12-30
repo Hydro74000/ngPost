@@ -2,384 +2,171 @@
 <ui version="4.0">
  <class>PostingWidget</class>
  <widget class="QWidget" name="PostingWidget">
-  <property name="geometry">
-   <rect>
-    <x>0</x>
-    <y>0</y>
-    <width>1103</width>
-    <height>480</height>
-   </rect>
-  </property>
-  <property name="windowTitle">
-   <string>Form</string>
-  </property>
+  <property name="geometry"><rect><x>0</x><y>0</y><width>1044</width><height>600</height></rect></property>
   <layout class="QVBoxLayout" name="verticalLayout">
+   <property name="spacing"><number>12</number></property>
+   <property name="leftMargin"><number>0</number></property>
+   <property name="topMargin"><number>12</number></property>
+   <property name="rightMargin"><number>0</number></property>
+   <property name="bottomMargin"><number>0</number></property>
    <item>
-    <layout class="QHBoxLayout" name="horizontalLayout_9">
-     <item>
-      <layout class="QHBoxLayout" name="nzbFileLayout">
+    <widget class="QStackedWidget" name="filesStack">
+     <property name="sizePolicy"><sizepolicy hsizetype="Preferred" vsizetype="Expanding"><horstretch>0</horstretch><verstretch>1</verstretch></sizepolicy></property>
+     <widget class="QWidget" name="dropPage">
+      <layout class="QVBoxLayout" name="dropPageLayout">
+       <property name="leftMargin"><number>0</number></property>
+       <property name="topMargin"><number>0</number></property>
+       <property name="rightMargin"><number>0</number></property>
+       <property name="bottomMargin"><number>0</number></property>
        <item>
-        <widget class="QLabel" name="nzbFileLbl">
-         <property name="text">
-          <string>NZB file:</string>
-         </property>
-        </widget>
-       </item>
-       <item>
-        <widget class="QLineEdit" name="nzbFileEdit">
-         <property name="sizePolicy">
-          <sizepolicy hsizetype="Expanding" vsizetype="Fixed">
-           <horstretch>1</horstretch>
-           <verstretch>0</verstretch>
-          </sizepolicy>
-         </property>
-         <property name="minimumSize">
-          <size>
-           <width>120</width>
-           <height>0</height>
-          </size>
-         </property>
-         <property name="toolTip">
-          <string>full path of the nzb file that would be created (check the nzbPath keyword in the config file to set the default directory)</string>
-         </property>
-        </widget>
-       </item>
-       <item>
-        <widget class="QPushButton" name="nzbFileButton">
-         <property name="maximumSize">
-          <size>
-           <width>30</width>
-           <height>16777215</height>
-          </size>
-         </property>
-         <property name="toolTip">
-          <string>select the nzb file absolute file name</string>
-         </property>
-         <property name="text">
-          <string> ... </string>
-         </property>
+        <widget class="QFrame" name="dropZone">
+         <layout class="QVBoxLayout" name="dropLayout">
+          <property name="spacing"><number>6</number></property>
+          <item><spacer name="dropTop"><property name="orientation"><enum>Qt::Vertical</enum></property></spacer></item>
+          <item><widget class="QLabel" name="dropIcon"><property name="alignment"><set>Qt::AlignCenter</set></property></widget></item>
+          <item>
+           <widget class="QLabel" name="dropTitle">
+            <property name="text"><string>Drop files or a folder</string></property>
+            <property name="alignment"><set>Qt::AlignCenter</set></property>
+           </widget>
+          </item>
+          <item>
+           <layout class="QHBoxLayout" name="dropButtons">
+            <property name="spacing"><number>8</number></property>
+            <property name="topMargin"><number>6</number></property>
+            <item><spacer name="dropLeft"><property name="orientation"><enum>Qt::Horizontal</enum></property></spacer></item>
+            <item><widget class="QPushButton" name="dropFilesButton"><property name="text"><string>Choose files</string></property></widget></item>
+            <item><widget class="QPushButton" name="dropFolderButton"><property name="text"><string>Choose a folder</string></property></widget></item>
+            <item><spacer name="dropRight"><property name="orientation"><enum>Qt::Horizontal</enum></property></spacer></item>
+           </layout>
+          </item>
+          <item><spacer name="dropBottom"><property name="orientation"><enum>Qt::Vertical</enum></property></spacer></item>
+         </layout>
         </widget>
        </item>
       </layout>
-     </item>
-     <item>
-      <widget class="QFrame" name="sepNzbNfo">
-       <property name="frameShape">
-        <enum>QFrame::Shape::VLine</enum>
-       </property>
-       <property name="frameShadow">
-        <enum>QFrame::Shadow::Sunken</enum>
-       </property>
-      </widget>
-     </item>
-     <item>
-      <widget class="QCheckBox" name="copyNfoWithNzbCB">
-       <property name="toolTip">
-        <string>If a .nfo file is present in the original files (before rar/renames), copy it next to the generated nzb (with the same base name)</string>
-       </property>
-       <property name="text">
-        <string>Copy NFO alongside the nzb file (if available)</string>
-       </property>
-      </widget>
-     </item>
-    </layout>
+     </widget>
+     <widget class="QWidget" name="filesPage">
+      <layout class="QVBoxLayout" name="filesPageLayout">
+       <property name="spacing"><number>12</number></property>
+       <property name="leftMargin"><number>0</number></property>
+       <property name="topMargin"><number>0</number></property>
+       <property name="rightMargin"><number>0</number></property>
+       <property name="bottomMargin"><number>0</number></property>
+       <item><widget class="SignedListWidget" name="filesList"/></item>
+       <item>
+        <layout class="QHBoxLayout" name="filesBar">
+         <property name="spacing"><number>8</number></property>
+         <item><widget class="QPushButton" name="selectFilesButton"><property name="toolTip"><string>Choose files to add</string></property><property name="text"><string>Files</string></property></widget></item>
+         <item><widget class="QPushButton" name="selectFolderButton"><property name="toolTip"><string>Choose a folder to add</string></property><property name="text"><string>Folder</string></property></widget></item>
+         <item><widget class="QPushButton" name="clearFilesButton"><property name="toolTip"><string>Empty the list, to start another post</string></property><property name="text"><string>Remove all</string></property></widget></item>
+         <item><spacer name="filesBarSpacer"><property name="orientation"><enum>Qt::Horizontal</enum></property></spacer></item>
+         <item><widget class="QLabel" name="filesCountLabel"/></item>
+        </layout>
+       </item>
+      </layout>
+     </widget>
+    </widget>
    </item>
    <item>
-    <widget class="SignedListWidget" name="filesList"/>
-   </item>
-   <item>
-    <layout class="QHBoxLayout" name="horizontalLayout_4">
-     <item>
-      <spacer name="horizontalSpacer">
-       <property name="orientation">
-        <enum>Qt::Orientation::Horizontal</enum>
-       </property>
-       <property name="sizeHint" stdset="0">
-        <size>
-         <width>40</width>
-         <height>20</height>
-        </size>
-       </property>
-      </spacer>
-     </item>
-     <item>
-      <widget class="QPushButton" name="selectFilesButton">
-       <property name="toolTip">
-        <string>Select the files to post (they may be compressed if needed) you can also right click on the files area just above</string>
-       </property>
-       <property name="text">
-        <string>Select Files</string>
-       </property>
-       <property name="icon">
-        <iconset resource="../resources/resources.qrc">
-         <normaloff>:/icons/file.png</normaloff>:/icons/file.png</iconset>
-       </property>
-      </widget>
-     </item>
-     <item>
-      <widget class="QPushButton" name="clearFilesButton">
-       <property name="toolTip">
-        <string>remove all files</string>
-       </property>
-       <property name="text">
-        <string>Remove All</string>
-       </property>
-       <property name="icon">
-        <iconset resource="../resources/resources.qrc">
-         <normaloff>:/icons/clear.png</normaloff>:/icons/clear.png</iconset>
-       </property>
-      </widget>
-     </item>
-     <item>
-      <widget class="QPushButton" name="selectFolderButton">
-       <property name="toolTip">
-        <string>select a folder (only if you use compression)</string>
-       </property>
-       <property name="text">
-        <string>Select Folder</string>
-       </property>
-       <property name="icon">
-        <iconset resource="../resources/resources.qrc">
-         <normaloff>:/icons/folder.png</normaloff>:/icons/folder.png</iconset>
-       </property>
-      </widget>
-     </item>
-     <item>
-      <spacer name="horizontalSpacer_2">
-       <property name="orientation">
-        <enum>Qt::Orientation::Horizontal</enum>
-       </property>
-       <property name="sizeType">
-        <enum>QSizePolicy::Policy::Expanding</enum>
-       </property>
-       <property name="sizeHint" stdset="0">
-        <size>
-         <width>40</width>
-         <height>20</height>
-        </size>
-       </property>
-      </spacer>
-     </item>
-    </layout>
-   </item>
-   <item>
-    <layout class="QHBoxLayout" name="packingLayout">
-     <item>
-      <widget class="QCheckBox" name="compressCB">
-       <property name="toolTip">
-        <string>compress the selected files using rar before posting</string>
-       </property>
-       <property name="text">
-        <string>Compress this post:</string>
-       </property>
-      </widget>
-     </item>
-     <item>
-      <widget class="QLineEdit" name="compressNameEdit">
-       <property name="toolTip">
-        <string>archive name (file name obfuscation)</string>
-       </property>
-      </widget>
-     </item>
-     <item>
-      <widget class="QSpinBox" name="nameLengthSB">
-       <property name="maximumSize">
-        <size>
-         <width>60</width>
-         <height>16777215</height>
-        </size>
-       </property>
-       <property name="toolTip">
-        <string>length of the archive name drawn by the dice button (config LENGTH_NAME)</string>
-       </property>
-      </widget>
-     </item>
-     <item>
-      <widget class="QPushButton" name="genCompressName">
-       <property name="maximumSize">
-        <size>
-         <width>24</width>
-         <height>24</height>
-        </size>
-       </property>
-       <property name="toolTip">
-        <string>generate random archive name</string>
-       </property>
-       <property name="text">
-        <string/>
-       </property>
-       <property name="icon">
-        <iconset resource="../resources/resources.qrc">
-         <normaloff>:/icons/genKey.png</normaloff>:/icons/genKey.png</iconset>
-       </property>
-      </widget>
-     </item>
-     <item>
-      <widget class="QFrame" name="sepPass">
-       <property name="frameShape">
-        <enum>QFrame::Shape::VLine</enum>
-       </property>
-       <property name="frameShadow">
-        <enum>QFrame::Shadow::Sunken</enum>
-       </property>
-      </widget>
-     </item>
-     <item>
-      <widget class="QCheckBox" name="nzbPassCB">
-       <property name="toolTip">
-        <string>This should be the password of the archive you're posting</string>
-       </property>
-       <property name="text">
-        <string>Archive password</string>
-       </property>
-      </widget>
-     </item>
-     <item>
-      <widget class="QLineEdit" name="nzbPassEdit">
-       <property name="enabled">
-        <bool>false</bool>
-       </property>
-       <property name="toolTip">
-        <string>password used in your archive that would also be added in the header of the nzb file</string>
-       </property>
-      </widget>
-     </item>
-     <item>
-      <widget class="QSpinBox" name="passLengthSB">
-       <property name="maximumSize">
-        <size>
-         <width>60</width>
-         <height>16777215</height>
-        </size>
-       </property>
-       <property name="toolTip">
-        <string>length of the password drawn by the dice button (config LENGTH_PASS)</string>
-       </property>
-      </widget>
-     </item>
-     <item>
-      <widget class="QPushButton" name="genPass">
-       <property name="maximumSize">
-        <size>
-         <width>24</width>
-         <height>24</height>
-        </size>
-       </property>
-       <property name="toolTip">
-        <string>generate random password</string>
-       </property>
-       <property name="text">
-        <string/>
-       </property>
-       <property name="icon">
-        <iconset resource="../resources/resources.qrc">
-         <normaloff>:/icons/genKey.png</normaloff>:/icons/genKey.png</iconset>
-       </property>
-      </widget>
-     </item>
-     <item>
-      <widget class="QFrame" name="sepPar2">
-       <property name="frameShape">
-        <enum>QFrame::Shape::VLine</enum>
-       </property>
-       <property name="frameShadow">
-        <enum>QFrame::Shadow::Sunken</enum>
-       </property>
-      </widget>
-     </item>
-     <item>
-      <widget class="QCheckBox" name="par2CB">
-       <property name="toolTip">
-        <string>generate the par2 of this post, with or without compression</string>
-       </property>
-       <property name="text">
-        <string>Gen PAR2</string>
-       </property>
-      </widget>
-     </item>
-     <item>
-      <widget class="QSpinBox" name="redundancySB">
-       <property name="maximumSize">
-        <size>
-         <width>70</width>
-         <height>16777215</height>
-        </size>
-       </property>
-      </widget>
-     </item>
-     <item>
-      <widget class="QFrame" name="sepKeepRar">
-       <property name="frameShape">
-        <enum>QFrame::Shape::VLine</enum>
-       </property>
-       <property name="frameShadow">
-        <enum>QFrame::Shadow::Sunken</enum>
-       </property>
-      </widget>
-     </item>
-     <item>
-      <widget class="QCheckBox" name="keepRarCB">
-       <property name="toolTip">
-        <string>by default archives and par2 files are deleted uppon post success but you can choose to keep them</string>
-       </property>
-       <property name="text">
-        <string>Keep Archives</string>
-       </property>
-      </widget>
-     </item>
-    </layout>
+    <widget class="QFrame" name="recipeCard">
+     <layout class="QVBoxLayout" name="recipeLayout">
+      <property name="spacing"><number>10</number></property>
+      <property name="leftMargin"><number>14</number></property>
+      <property name="topMargin"><number>12</number></property>
+      <property name="rightMargin"><number>14</number></property>
+      <property name="bottomMargin"><number>12</number></property>
+      <item>
+       <layout class="QHBoxLayout" name="levelLayout">
+        <property name="spacing"><number>16</number></property>
+        <item><widget class="QLabel" name="protectionTitle"><property name="text"><string>Protection</string></property></widget></item>
+        <item><spacer name="levelSpacer"><property name="orientation"><enum>Qt::Horizontal</enum></property></spacer></item>
+        <item><widget class="QPushButton" name="detailButton"/></item>
+       </layout>
+      </item>
+      <item><widget class="QLabel" name="recipeWarning"><property name="wordWrap"><bool>true</bool></property></widget></item>
+      <item><widget class="QFrame" name="detailLine"/></item>
+      <item>
+       <widget class="FoldingArea" name="detailArea">
+        <widget class="QWidget" name="detail">
+         <layout class="QGridLayout" name="detailLayout" columnstretch="0,1,0">
+          <property name="leftMargin"><number>0</number></property>
+          <property name="topMargin"><number>0</number></property>
+          <property name="rightMargin"><number>0</number></property>
+          <property name="bottomMargin"><number>0</number></property>
+          <property name="horizontalSpacing"><number>10</number></property>
+          <property name="verticalSpacing"><number>9</number></property>
+          <item row="0" column="0"><widget class="QCheckBox" name="compressCB"><property name="toolTip"><string>Pack the files in an archive before posting them</string></property><property name="text"><string>Compress, archive name</string></property></widget></item>
+          <item row="0" column="1">
+           <layout class="QHBoxLayout" name="nameField">
+            <property name="spacing"><number>2</number></property>
+            <item><widget class="QLineEdit" name="compressNameEdit"/></item>
+            <item><widget class="QPushButton" name="copyNameButton"/></item>
+            <item><widget class="QPushButton" name="genCompressName"/></item>
+           </layout>
+          </item>
+          <item row="0" column="2"><widget class="QCheckBox" name="keepRarCB"><property name="text"><string>Keep the archives</string></property></widget></item>
+          <item row="1" column="0"><widget class="QCheckBox" name="nzbPassCB"><property name="text"><string>Password</string></property></widget></item>
+          <item row="1" column="1">
+           <layout class="QHBoxLayout" name="passField">
+            <property name="spacing"><number>2</number></property>
+            <item><widget class="QLineEdit" name="nzbPassEdit"><property name="echoMode"><enum>QLineEdit::Password</enum></property></widget></item>
+            <item><widget class="QPushButton" name="showPassButton"><property name="checkable"><bool>true</bool></property></widget></item>
+            <item><widget class="QPushButton" name="copyPassButton"/></item>
+            <item><widget class="QPushButton" name="genPass"/></item>
+           </layout>
+          </item>
+          <item row="2" column="0"><widget class="QCheckBox" name="par2CB"><property name="toolTip"><string>Make the files that repair a damaged download</string></property><property name="text"><string>PAR2 repair files</string></property></widget></item>
+          <item row="2" column="1">
+           <layout class="QHBoxLayout" name="par2Field">
+            <property name="spacing"><number>8</number></property>
+            <item><widget class="RateSpinBox" name="redundancySB"/></item>
+            <item><widget class="QPushButton" name="par2GeneralButton"/></item>
+            <item><spacer name="par2Spacer"><property name="orientation"><enum>Qt::Horizontal</enum></property></spacer></item>
+           </layout>
+          </item>
+          <item row="3" column="0"><widget class="QLabel" name="obfuscationLabel"><property name="text"><string>Obfuscation</string></property></widget></item>
+          <item row="3" column="1" colspan="2">
+           <layout class="QHBoxLayout" name="obfuscationField">
+            <property name="spacing"><number>14</number></property>
+            <item><widget class="QCheckBox" name="hideSubjectsCB"><property name="toolTip"><string>Random subjects and a random poster: only the NZB file finds the post</string></property><property name="text"><string>Subjects and poster</string></property></widget></item>
+            <item><widget class="QCheckBox" name="hideNamesCB"><property name="text"><string>File names</string></property></widget></item>
+            <item><spacer name="obfuscationSpacer"><property name="orientation"><enum>Qt::Horizontal</enum></property></spacer></item>
+           </layout>
+          </item>
+          <item row="4" column="1" colspan="2"><widget class="QLabel" name="recipeNote"><property name="wordWrap"><bool>true</bool></property></widget></item>
+          <item row="5" column="0"><widget class="QLabel" name="attachedLabel"><property name="text"><string>Attached files</string></property></widget></item>
+          <item row="5" column="1" colspan="2">
+           <layout class="QHBoxLayout" name="attachedField">
+            <property name="spacing"><number>14</number></property>
+            <item><widget class="QCheckBox" name="copyNfoWithNzbCB"><property name="toolTip"><string>Copy the .nfo of the post, if it has one, next to its NZB file</string></property><property name="text"><string>Copy the .nfo next to the NZB</string></property></widget></item>
+            <item><spacer name="attachedSpacer"><property name="orientation"><enum>Qt::Horizontal</enum></property></spacer></item>
+           </layout>
+          </item>
+         </layout>
+        </widget>
+       </widget>
+      </item>
+     </layout>
+    </widget>
    </item>
    <item>
     <layout class="QHBoxLayout" name="postLayout">
-     <item>
-      <spacer name="horizontalSpacer_14">
-       <property name="orientation">
-        <enum>Qt::Orientation::Horizontal</enum>
-       </property>
-       <property name="sizeHint" stdset="0">
-        <size>
-         <width>40</width>
-         <height>20</height>
-        </size>
-       </property>
-      </spacer>
-     </item>
-     <item>
-      <widget class="QPushButton" name="postButton">
-       <property name="toolTip">
-        <string>Let's Post!</string>
-       </property>
-       <property name="text">
-        <string>Start Quick Post #%1</string>
-       </property>
-      </widget>
-     </item>
-     <item>
-      <spacer name="horizontalSpacer_15">
-       <property name="orientation">
-        <enum>Qt::Orientation::Horizontal</enum>
-       </property>
-       <property name="sizeHint" stdset="0">
-        <size>
-         <width>40</width>
-         <height>20</height>
-        </size>
-       </property>
-      </spacer>
-     </item>
+     <property name="spacing"><number>8</number></property>
+     <item><widget class="QLabel" name="nzbFileLbl"><property name="text"><string notr="true">NZB</string></property></widget></item>
+     <item><widget class="QLineEdit" name="nzbFileEdit"/></item>
+     <item><widget class="QPushButton" name="nzbFileButton"><property name="toolTip"><string>Choose where the NZB file goes, and its name</string></property><property name="text"><string>Browse…</string></property></widget></item>
+     <item><spacer name="postSpacer"><property name="orientation"><enum>Qt::Horizontal</enum></property><property name="sizeType"><enum>QSizePolicy::Fixed</enum></property><property name="sizeHint" stdset="0"><size><width>4</width><height>1</height></size></property></spacer></item>
+     <item><widget class="QPushButton" name="postButton"/></item>
     </layout>
    </item>
   </layout>
  </widget>
  <customwidgets>
-  <customwidget>
-   <class>SignedListWidget</class>
-   <extends>QListWidget</extends>
-   <header location="global">hmi/SignedListWidget.h</header>
-  </customwidget>
+  <customwidget><class>SignedListWidget</class><extends>QListWidget</extends><header>hmi/SignedListWidget.h</header></customwidget>
+  <customwidget><class>RateSpinBox</class><extends>QSpinBox</extends><header>hmi/RateSpinBox.h</header></customwidget>
+  <customwidget><class>FoldingArea</class><extends>QScrollArea</extends><header>hmi/FoldingArea.h</header><container>1</container></customwidget>
  </customwidgets>
- <resources>
-  <include location="../resources/resources.qrc"/>
- </resources>
+ <resources/>
  <connections/>
 </ui>

@@ -260,6 +260,39 @@ bool NgPost::_openQueue(std::optional<Domain> claimInto, orphanclaims::Result *c
     return true;
 }
 
+int NgPost::_preparedAhead() const
+{
+    // PREPARE_PACKING allows anticipation, QUEUE_PREPARED_MAX says how far:
+    // 2 posts ahead unless set (arbitrage 43, point 14).
+    if (!_preparePacking)
+        return 0;
+    return _queuePreparedMax >= 0 ? _queuePreparedMax : 2;
+}
+
+void NgPost::_updateQueueRoom()
+{
+    if (_queueScheduler)
+        _queueScheduler->setRoom(_preparedAhead(), _queueTmpMarginMb * 1024 * 1024);
+}
+
+QString NgPost::temporaryRoot() const
+{
+#ifdef __USE_TMP_RAM__
+    if (useTmpRam())
+        return _ramPath;
+#endif
+    return _tmpPath.isEmpty() ? QDir::tempPath() : _tmpPath;
+}
+
+qint64 NgPost::temporaryFreeBytes() const
+{
+#ifdef __USE_TMP_RAM__
+    return storageFreeBytes(temporaryRoot(), ramRatio());
+#else
+    return storageFreeBytes(temporaryRoot(), 1.0);
+#endif
+}
+
 bool NgPost::_startQueue()
 {
     if (_queueScheduler)
@@ -282,9 +315,7 @@ bool NgPost::_startQueue()
     // The temporary space (lot C6.8): a preparation starts only where it fits
     // with the margin kept free; the head waits for room, never fails for it.
     QueueScheduler::Budget budget;
-    // PREPARE_PACKING allows anticipation, QUEUE_PREPARED_MAX says how far:
-    // 2 posts ahead unless set (arbitrage 43, point 14).
-    budget.preparedMax = !_preparePacking ? 0 : _queuePreparedMax >= 0 ? _queuePreparedMax : 2;
+    budget.preparedMax = _preparedAhead();
     budget.marginBytes = _queueTmpMarginMb * 1024 * 1024;
 #ifdef __USE_TMP_RAM__
     const double ratio = ramRatio();
@@ -1012,6 +1043,9 @@ std::optional<PersistedQueueOptions> NgPost::queueEditRecipe(qint64 postId,
     job.rarName = fromTab.rarName;
     job.rarPass = fromTab.rarPass;
     job.passwordGenerated = fromTab.passwordGenerated;
+    job.nameGenerated = fromTab.nameGenerated;
+    job.obfuscateArticles = fromTab.obfuscateArticles;
+    job.obfuscateFileName = fromTab.obfuscateFileName;
     job.lengthName = fromTab.lengthName;
     // Without PAR2 before or after, its redundancy means nothing: kept.
     job.par2Pct = fromTab.doPar2 || stored.doPar2 ? fromTab.par2Pct : stored.par2Pct;
@@ -1902,7 +1936,8 @@ void NgPost::_showBlockState(qint64 postId)
 #ifdef __USE_HMI__
     if (!_hmi)
         return;
-    const QString why = code.isEmpty() ? QString() : QueueTableModel::blockText(entry->blocked);
+    const QString why = entry && !code.isEmpty() ? QueueTableModel::blockText(entry->blocked)
+                                                 : QString();
     if (PostingWidget *view = _queueViews.value(postId))
         view->showQueuedBlock(why);
     if (const QString row = _autoRows.value(postId); !row.isEmpty())

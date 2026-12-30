@@ -9,10 +9,13 @@
 #ifndef SETTINGSPAGE_H
 #define SETTINGSPAGE_H
 
+#include "hmi/QueueIcons.h"
+#include "hmi/SettingsForm.h"
+
 #include <QList>
 #include <QWidget>
 
-#include <functional>
+#include <optional>
 #include <vector>
 
 class NgPost;
@@ -23,9 +26,11 @@ class QLineEdit;
 class QListWidget;
 class QPlainTextEdit;
 class QPushButton;
+class QScrollArea;
 class QSpinBox;
-class QStackedWidget;
 class QVBoxLayout;
+class PackingSettings;
+class QueueSettings;
 class ServerList;
 
 class SettingsPage : public QWidget
@@ -38,6 +43,7 @@ public:
         Servers,
         Posting,
         Preparation,
+        Queue,
         AfterPosting,
         Vpn
     };
@@ -58,9 +64,13 @@ public:
 
     QCheckBox *checkForUpdatesBox() const { return _checkForUpdates; }
     QComboBox *updateChannelBox() const { return _updateChannel; }
-    //! The switch of the packing the new posts start with, without its signal.
-    void showPackingDefaults(bool enabled);
+    //! What the new posts start with, changed elsewhere.
+    void showPackingDefaults();
     void showVpnState(const QString &state);
+    //! Whether "Post now" asks first: a preference of the window.
+    void showAsksPostNow(bool asks);
+    //! That one has a file of its own: whether it could be written there.
+    void showAsksPostNowSaved(bool written);
 
 signals:
     //! A validated setting is not what it was: to be saved.
@@ -69,14 +79,17 @@ signals:
     void serversChanged();
     void nzbFolderChanged(const QString &folder);
     void copyNfoToggled();
-    void packingDefaultsToggled(bool enabled);
     void languagePicked(const QString &language);
-    void compressionSettingsRequested();
+    void newPostsChanged();
+    void autoPostingRequested();
+    void configFileRequested();
     void par2SettingsRequested();
     void vpnSettingsRequested();
     void closeRequested();
+    void asksPostNowPicked(bool asks);
 
 protected:
+    void changeEvent(QEvent *event) override;
     bool eventFilter(QObject *watched, QEvent *event) override;
 
 private:
@@ -87,26 +100,41 @@ private:
         Fixed,
         ThisSession
     };
+    //! The Auto Post page has its own rules: only found from here.
+    static constexpr int kAutoPanel = -1;
+    //! What one page shows; its header only over what the search found.
+    struct Panel
+    {
+        int number = 0;
+        QWidget *widget = nullptr;
+        QWidget *header = nullptr;
+    };
 
     void _buildFrame();
+    QWidget *_buildSearch();
+    QWidget *_buildArea();
+    QWidget *_buildFooter();
+    QWidget *_buildEmpty();
     void _buildGeneral();
     void _buildServers();
     void _buildPosting();
     void _buildPreparation();
+    void _buildAuto();
+    void _buildQueue();
     void _buildAfterPosting();
     void _buildVpn();
-    //! A page of its own, scrolled when it does not fit, and its layout.
+    //! A page of the list on the left, and its layout.
     QVBoxLayout *_addPage(Page page);
-    void _addSection(QVBoxLayout *layout, const char *name);
-    //! @p label and its @p help on the left, @p control on the right.
-    void _addRow(QVBoxLayout *layout, const char *label, const char *help, QWidget *control);
-    QCheckBox *_addCheck(QVBoxLayout *layout, const char *name, const char *text, const char *help);
-    QLabel *_addHelp(QVBoxLayout *layout, const char *text);
-    QPushButton *_button(const char *name, const char *text);
-    QSpinBox *_spinBox(const char *name);
-    //! @p source in today's language, now and at each retranslate().
-    void _say(const char *source, std::function<void(const QString &)> set);
-
+    QVBoxLayout *_addPanel(int number, const char *name);
+    Page _page() const;
+    QList<SettingsForm *> _forms();
+    //! The page picked, or where it is in what the search found.
+    void _showCurrent();
+    //! What the search field asks for, from every page.
+    void _find();
+    //! What the page shown is not at, of the values advised for it.
+    std::vector<settingsform::Advice> _advice();
+    void _takeAdvice();
     template <typename T>
     void _set(T &held, const T &value)
     {
@@ -117,6 +145,7 @@ private:
     }
     void _takeChoices();
     void _takeThreads();
+    void _refreshNav();
     void _takeRetries();
     void _takeArticleSize();
     void _pickFrom(int index);
@@ -127,27 +156,39 @@ private:
     void _drawFrom();
     QString _heldFrom() const;
     void _refreshFrom();
-    void _refreshScope();
+    //! The bottom line: saved or not, and what a change applies to.
+    void _refreshStatus();
     //! Something typed is still to be taken.
     bool _typing() const;
+    void _showValues(); //!< but what is still typed and not taken
     void _showGroups();
-
-    struct Text
-    {
-        const char *source = nullptr;
-        std::function<void(const QString &)> set;
-    };
+    void _say(const QString &text, std::optional<queueicons::Glyph> sign);
+    void _drawSigns();
 
     NgPost *_ngPost;
-    std::vector<Text> _texts;
-    QString _groupsShown;  //!< as last shown: told from what the user typed
-    bool _unsaved = false; //!< the last writing failed
+    SettingsForm _form;
+    QString _groupsShown;          //!< as last shown: told from what the user typed
+    bool _asksPostNowLost = false; //!< its last change could not be written
+    bool _unsaved = false;         //!< the last writing failed
+    bool _pending = false;         //!< typed, or not written yet
+    qreal _scale = 1.0;
+    QString _query; //!< what is searched, nothing for the pages
 
+    QLineEdit *_search = nullptr;
     QListWidget *_nav = nullptr;
+    QScrollArea *_area = nullptr;
+    QVBoxLayout *_content = nullptr;
+    QList<Panel> _panels;
+    QWidget *_empty = nullptr;
+    QLabel *_emptyIcon = nullptr;
+    QLabel *_emptyText = nullptr;
+    QWidget *_footer = nullptr;
+    QPushButton *_advise = nullptr;
     QLabel *_title = nullptr;
+    QPushButton *_addServer = nullptr; //!< next to the title of its page
+    QLabel *_statusIcon = nullptr;
     QLabel *_status = nullptr;
-    QStackedWidget *_pages = nullptr;
-    QList<QVBoxLayout *> _pageLayouts;
+    std::optional<queueicons::Glyph> _statusSign;
 
     QComboBox *_language = nullptr;
     QCheckBox *_checkForUpdates = nullptr;
@@ -155,6 +196,7 @@ private:
     QCheckBox *_autoClose = nullptr;
 
     ServerList *_servers = nullptr;
+    QComboBox *_onConnectionLost = nullptr;
     QSpinBox *_retries = nullptr;
     QSpinBox *_threads = nullptr;
     QSpinBox *_articleSize = nullptr;
@@ -165,15 +207,15 @@ private:
     QLabel *_fromHidden = nullptr;
     QPlainTextEdit *_groups = nullptr;
 
-    QCheckBox *_packing = nullptr;
-    QCheckBox *_obfuscateArticles = nullptr;
-    QCheckBox *_obfuscateFileName = nullptr;
-    QCheckBox *_keepNfoExtension = nullptr;
+    PackingSettings *_packing = nullptr;
+    QueueSettings *_queue = nullptr;
 
     QLineEdit *_nzbPath = nullptr;
     QPushButton *_nzbPathButton = nullptr;
     QLabel *_nzbPathError = nullptr;
     QCheckBox *_copyNfo = nullptr;
+    QCheckBox *_keepPasswords = nullptr;
+    QCheckBox *_exposePassword = nullptr;
 
     QLabel *_vpnState = nullptr;
 };

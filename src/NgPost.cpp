@@ -208,6 +208,7 @@ const QMap<NgPost::Opt, QString> NgPost::sOptionNames =
     {Opt::AUTO_LENGTH_PASS, "auto_length_pass"},
     {Opt::AUTO_KEEP_RAR,    "auto_keep_rar"},
     {Opt::AUTO_PAR2_PCT,    "auto_par2_pct"},
+    {Opt::AUTO_OBFUSCATE,   "auto_obfuscate"},
     {Opt::LENGTH_NAME,  "length_name"},
     {Opt::LENGTH_PASS,  "length_pass"},
 
@@ -693,15 +694,22 @@ void NgPost::_connectVpnRecoverySignals()
 
 void NgPost::_startMonitoring(const QString &folderPath)
 {
-    qDebug() << "Start Monitoring " << folderPath << " (delay scan: " << FoldersMonitorForNewFiles::sMSleep << "ms)";
+    qDebug() << "Start Monitoring " << folderPath
+             << " (delay scan: " << FoldersMonitorForNewFiles::sMSleep.load() << "ms)";
     _monitorThread = new QThread();
     _monitorThread->setObjectName("Monitoring");
     _folderMonitor = new FoldersMonitorForNewFiles(folderPath);
     _folderMonitor->moveToThread(_monitorThread);
+    // One reported before the monitoring stopped, delivered after: not posted.
     connect(_folderMonitor,
             &FoldersMonitorForNewFiles::newFileToProcess,
             this,
-            &NgPost::onNewFileArrived,
+            [this,
+             monitor = QPointer<FoldersMonitorForNewFiles>(
+                 _folderMonitor)](const QFileInfo &fileInfo, const PathIdentity &identity) {
+        if (monitor)
+            onNewFileArrived(fileInfo, identity);
+    },
             Qt::QueuedConnection);
     _monitorThread->start();
 }
@@ -836,6 +844,13 @@ QString NgPost::_historyDbPath() const
     // Once the queue engine holds its lock space, the history keeps that
     // database for the rest of the session, whatever POST_DB says (lot C6.2).
     return _queueLockSpace.isEmpty() ? _postDbFile : _queueLockSpace;
+}
+
+void NgPost::setHistoryStorePasswords(bool stored)
+{
+    _historyStorePasswords = stored;
+    if (_historyService)
+        _historyService->configure(_historyDbPath(), stored);
 }
 
 bool NgPost::_ensureHistoryStore()
@@ -2377,6 +2392,12 @@ PostingJobOptions NgPost::monitoredPostOptionsForTest(const QFileInfo &file)
 }
 #endif
 
+void NgPost::_setMonitorDelay(ushort seconds)
+{
+    _monitorSecDelayScan = seconds;
+    FoldersMonitorForNewFiles::sMSleep = static_cast<ulong>(seconds) * 1000;
+}
+
 void NgPost::_packMonitoredPost(PostingJobOptions &options)
 {
     bool genName = _genName;
@@ -2390,8 +2411,15 @@ void NgPost::_packMonitoredPost(PostingJobOptions &options)
                                                    : static_cast<uint>(_autoPacking.par2Pct);
         options.lengthName = _autoPacking.lengthName;
         genName = _autoPacking.genName;
+        const Obfuscation hidden = _autoObfuscation();
+        options.obfuscateArticles = hidden.articles;
+        options.obfuscateFileName = hidden.fileName;
+#ifdef __USE_HMI__
+        _hmi->autoWidget()->fillPostInfo(options);
+#endif
     }
     options.rarName = _nzbName;
+    options.nameGenerated = options.doCompress && genName;
     options.rarPass.clear();
     options.passwordGenerated = false;
     if (!options.doCompress)
@@ -2532,14 +2560,34 @@ bool NgPost::_addMeta(const QString &keyValue, MetaScope scope)
 
 //! When nothing is enabled the line is written commented out, so it still has
 //! to name something the user can uncomment.
-QString NgPost::_obfuscationKinds() const
+QString NgPost::_obfuscationKinds(const Obfuscation &hidden)
 {
     QStringList kinds;
-    if (_obfuscateArticles)
+    if (hidden.articles)
         kinds << QStringLiteral("article");
-    if (_obfuscateFileName)
+    if (hidden.fileName)
         kinds << QStringLiteral("filename");
     return kinds.isEmpty() ? QStringLiteral("article") : kinds.join(QStringLiteral(", "));
+}
+
+NgPost::Obfuscation NgPost::_parseObfuscation(const QString &kinds)
+{
+    Obfuscation hidden;
+    for (QString const &kind : kinds.toLower().split(QLatin1Char(','))) {
+        QString const what = kind.trimmed();
+        if (what.startsWith(QLatin1String("article")))
+            hidden.articles = true;
+        else if (what.startsWith(QLatin1String("filename"))
+                 || what.startsWith(QLatin1String("file_name"))
+                 || what.startsWith(QLatin1String("file name")))
+            hidden.fileName = true;
+    }
+    return hidden;
+}
+
+NgPost::Obfuscation NgPost::_autoObfuscation() const
+{
+    return _autoPacking.obfuscation.value_or(Obfuscation{ _obfuscateArticles, _obfuscateFileName });
 }
 
 PostingJobOptions NgPost::_baseJobOptions() const
@@ -2845,6 +2893,10 @@ void NgPost::_startShutdown()
     // another service, or fails to power the machine off, completing it must
     // release the normal CLI exit path instead of starting it over forever.
     setShutdownWhenDone(false);
+#ifdef __USE_HMI__
+    if (_hmi)
+        _hmi->forgetShutdown();
+#endif
 #ifdef NGPOST_TESTING
     ++_shutdownStartCount;
 #endif
@@ -3807,7 +3859,8 @@ bool NgPost::_parseCliMonitorOptions(const QCommandLineParser &parser, bool &isM
             else
             {
                 _cout << "[FolderMonitor] " << tr("start monitoring: ") << fi.absoluteFilePath()
-                      << " (delay: " << FoldersMonitorForNewFiles::sMSleep << "ms)\n" << MB_FLUSH;
+                      << " (delay: " << FoldersMonitorForNewFiles::sMSleep.load() << "ms)\n"
+                      << MB_FLUSH;
                 isMonitoring = true;
                 // Watched only once the options are all valid, the history is
                 // agreed upon and the start-up restoration done (lot C6.6b).
@@ -4766,9 +4819,10 @@ bool NgPost::_adoptConfigValue(QString const &key, QString const &value)
     return true;
 }
 
-QMap<QString, QString> NgPost::_mergeExternalConfigEdits(QString &text)
+QMap<QString, QString> NgPost::_mergeExternalConfigEdits(QString &text, QMap<QString, QString> *own)
 {
     QMap<QString, QString> mine = topLevelSettings(text);
+    *own = mine;
     QString const conf = PathHelper::configFilePath();
     QFile file(conf);
     // Nothing read from this file yet (first run, or a -c configuration): there
@@ -4814,8 +4868,11 @@ QMap<QString, QString> NgPost::_mergeExternalConfigEdits(QString &text)
 
         // Changed on both sides -- an empty mine.value() means the window
         // cleared it -- so the window the user just validated wins.
-        if (_configBelief.contains(key) && mine.value(key) != _configBelief.value(key)
-            && mine.value(key) != onDisk) {
+        // One the file did not have is compared to what ngPost held then.
+        const QMap<QString, QString> &before = _configBelief.contains(key) ? _configBelief
+                                                                           : _configOwn;
+        const bool compared = _configBelief.contains(key) || !_configOwn.isEmpty();
+        if (compared && mine.value(key) != before.value(key) && mine.value(key) != onDisk) {
             refused << (isSecretSetting(key) ? key : QString("%1 = %2").arg(key, onDisk));
             _configKeptForRestart.remove(key);
             continue;
@@ -4828,6 +4885,7 @@ QMap<QString, QString> NgPost::_mergeExternalConfigEdits(QString &text)
         } else if (_adoptConfigValue(key, onDisk)) {
             adopted << key;
             belief.insert(key, onDisk);
+            own->insert(key, onDisk);
             _configKeptForRestart.remove(key);
         } else {
             // The file keeps their value while ngPost keeps believing its own,
@@ -4855,6 +4913,7 @@ QMap<QString, QString> NgPost::_mergeExternalConfigEdits(QString &text)
         if (_adoptConfigValue(key, QString())) {
             removeTopLevelLine(text, key);
             belief.remove(key);
+            own->remove(key);
             cleared << key;
         }
     }
@@ -5053,8 +5112,7 @@ bool NgPost::_parseConfigDisplayKey(const QString &opt, QString val)
     } else if (opt == sOptionNames[Opt::MONITOR_SEC_DELAY_SCAN]) {
         int nb = val.toInt(&ok);
         if (ok && nb > 1 && nb <= 120) {
-            _monitorSecDelayScan = static_cast<ushort>(nb);
-            FoldersMonitorForNewFiles::sMSleep = static_cast<ulong>(_monitorSecDelayScan) * 1000;
+            _setMonitorDelay(static_cast<ushort>(nb));
         }
     } else if (opt == sOptionNames[Opt::NZB_RM_ACCENTS]) {
         val = val.toLower();
@@ -5197,19 +5255,9 @@ bool NgPost::_parseConfigArticleKey(const QString &opt, QString val)
         // obfuscation -- until 5.6 reachable only from the GUI
         // checkbox, and lost on every restart -- can be asked
         // for in the configuration like everything else.
-        for (QString const &kind : val.toLower().split(QLatin1Char(','))) {
-            QString const what = kind.trimmed();
-            if (what.startsWith(QLatin1String("article"))) {
-                _obfuscateArticles = true;
-                qDebug() << "Do article obfuscation (the subject of each Article will be a UUID)\n";
-            } else if (what.startsWith(QLatin1String("filename"))
-                       || what.startsWith(QLatin1String("file_name"))
-                       || what.startsWith(QLatin1String("file name"))) {
-                _obfuscateFileName = true;
-                qDebug() << "Do file name obfuscation (the input files are renamed before "
-                            "compression)\n";
-            }
-        }
+        const Obfuscation hidden = _parseObfuscation(val);
+        _obfuscateArticles = _obfuscateArticles || hidden.articles;
+        _obfuscateFileName = _obfuscateFileName || hidden.fileName;
     } else if (opt == sOptionNames[Opt::GROUP_POLICY]) {
         val = val.toLower();
         if (val == sGroupPolicies[GROUP_POLICY::EACH_POST]) {
@@ -5549,6 +5597,8 @@ bool NgPost::_parseConfigAutoPostKey(const QString &opt,
         uint const nb = val.toUInt(&ok);
         if (ok && nb <= 100)
             _autoPacking.par2Pct = static_cast<int>(nb);
+    } else if (opt == sOptionNames[Opt::AUTO_OBFUSCATE]) {
+        _autoPacking.obfuscation = _parseObfuscation(val); // none, or nothing known: neither
     } else
         return false;
     return true;
@@ -6596,13 +6646,12 @@ void NgPost::_dumpParams() const
 
              << "\ninputDir: " << _inputDir << ", autoDelete: " << _delAuto
              << ", packAutoKeywords:" << _packAutoKeywords << ", autoClose: " << _autoCloseTabs
-             << "\n, monitor delay: " << _monitorSecDelayScan << " ignore dir: " << _monitorIgnoreDir
-             << " ext: " << _monitorExtensions
-             << "\n\nfrom: " << _from.c_str() << ", genFrom: " << _genFrom << ", saveFrom: " << _saveFrom
-             << ", groups: " << _grpList.join(",")
+             << "\n, monitor delay: " << _monitorSecDelayScan
+             << " ignore dir: " << _monitorIgnoreDir << " ext: " << _monitorExtensions
+             << "\n\nfrom: " << _from.c_str() << ", genFrom: " << _genFrom
+             << ", saveFrom: " << _saveFrom << ", groups: " << _grpList.join(",")
              << " policy: " << sGroupPolicies[_groupPolicy].toUpper()
-             << "\narticleSize: " << sArticleSize
-             << ", obfuscate articles: " << _obfuscateArticles
+             << "\narticleSize: " << sArticleSize << ", obfuscate articles: " << _obfuscateArticles
              << ", obfuscate file name: " << _obfuscateFileName
              << ", disp progress bar: " << _dispProgressBar
              << ", disp posting files: " << _dispFilesPosting
@@ -6618,10 +6667,9 @@ void NgPost::_dumpParams() const
              << ", <par2_pathCfg: " << _par2PathConfig << ">"
              << ", <par2_args: " << _par2Args << ">"
              << "\n\ncompress: " << _doCompress << ", doPar2: " << _doPar2
-             << ", gen_name: " << _genName << ", genPass: " << _genPass
-             << "\nrarName: " << _rarName << ", rarPass: " << _rarPass
-             << ", lengthName: " << _lengthName << ", lengthPass: " << _lengthPass
-             << "\n[NgPost::_dumpParams]<<<<<<<<<<<<<<<<<<\n";
+             << ", gen_name: " << _genName << ", genPass: " << _genPass << "\nrarName: " << _rarName
+             << ", rarPass set: " << !_rarPass.isEmpty() << ", lengthName: " << _lengthName
+             << ", lengthPass: " << _lengthPass << "\n[NgPost::_dumpParams]<<<<<<<<<<<<<<<<<<\n";
 }
 #endif
 
@@ -6631,6 +6679,29 @@ void NgPost::_showVersionASCII() const
     _cout << sNgPostASCII << "                          v" << sVersion << "\n\n"
           << PostingJob::sslSupportInfo() << "\n"
           << MB_FLUSH;
+}
+
+void NgPost::rememberOwnConfig()
+{
+    QString text;
+    QTextStream stream(&text);
+    _writeConfigKeys(stream);
+    stream.flush();
+    _configOwn = topLevelSettings(text);
+}
+
+void NgPost::_writeConfigKeys(QTextStream &stream)
+{
+    _writeConfigGeneral(stream);
+    _writeConfigPostCommands(stream);
+    _writeConfigPostInfo(stream);
+    _writeConfigMonitoring(stream);
+    _writeConfigPosting(stream);
+    _writeConfigVpn(stream);
+    _writeConfigTransfer(stream);
+    _writeConfigPacking(stream);
+    _writeConfigArchive(stream);
+    _writeConfigPar2(stream);
 }
 
 void NgPost::_writeConfigGeneral(QTextStream &stream)
@@ -6830,7 +6901,7 @@ void NgPost::_writeConfigPosting(QTextStream &stream)
            << tr("## 'filename' renames the input files with a random name before compressing") << "\n"
            << tr("## them, so the archive carries no original name. Both can be asked at once.") << "\n"
            << (_obfuscateArticles || _obfuscateFileName ? "" : "#") << "obfuscate = "
-           << _obfuscationKinds() << "\n"
+           << _obfuscationKinds({ _obfuscateArticles, _obfuscateFileName }) << "\n"
            << "\n"
            << tr("## remove accents and special characters from the nzb file names") << "\n"
            << (_removeAccentsOnNzbFileName  ? "" : "#") << "NZB_RM_ACCENTS = true\n"
@@ -6988,6 +7059,7 @@ void NgPost::_writeConfigAutoPosting(QTextStream &stream)
     if (_autoPacking.doPar2)
         pack << sOptionNames[Opt::GEN_PAR2];
     bool const par2Default = _autoPacking.par2Pct < 0;
+    Obfuscation const hidden = _autoObfuscation();
     // clang-format off
     stream << tr("## packing of the GUI's Auto Posting, apart from PACK: COMPRESS, GEN_NAME and GEN_PAR2") << "\n"
            << tr("## (at least COMPRESS or GEN_PAR2; its password is AUTO_PASS above)") << "\n"
@@ -7000,6 +7072,9 @@ void NgPost::_writeConfigAutoPosting(QTextStream &stream)
            << tr("## its par2 redundancy percentage (not set: the PAR2 settings below)") << "\n"
            << (par2Default ? "#" : "") << "AUTO_PAR2_PCT = "
            << (par2Default ? _par2PctDefault : static_cast<uint>(_autoPacking.par2Pct)) << "\n"
+           << tr("## what its posts hide: none, article, filename or both (not set: obfuscate above)") << "\n"
+           << (_autoPacking.obfuscation ? "" : "#") << "AUTO_OBFUSCATE = "
+           << (hidden.articles || hidden.fileName ? _obfuscationKinds(hidden) : QStringLiteral("none")) << "\n"
            << "\n";
     // clang-format on
 }
@@ -7364,16 +7439,7 @@ bool NgPost::_writeConfig(bool silent)
     QString text;
     {
         QTextStream stream(&text);
-        _writeConfigGeneral(stream);
-        _writeConfigPostCommands(stream);
-        _writeConfigPostInfo(stream);
-        _writeConfigMonitoring(stream);
-        _writeConfigPosting(stream);
-        _writeConfigVpn(stream);
-        _writeConfigTransfer(stream);
-        _writeConfigPacking(stream);
-        _writeConfigArchive(stream);
-        _writeConfigPar2(stream);
+        _writeConfigKeys(stream);
         _writeConfigSections(stream, kept);
         stream.flush();
         if (stream.status() != QTextStream::Ok) {
@@ -7382,7 +7448,8 @@ bool NgPost::_writeConfig(bool silent)
         }
     }
 
-    QMap<QString, QString> belief = _mergeExternalConfigEdits(text);
+    QMap<QString, QString> own;
+    QMap<QString, QString> belief = _mergeExternalConfigEdits(text, &own);
     _settleActiveProfile(kept.value_or(FileSections{ sectionsText(_ownSectionBlocks()), {} }),
                          text,
                          belief);
@@ -7409,6 +7476,8 @@ bool NgPost::_writeConfig(bool silent)
                   "you; anyone with an account on this machine may be able to read it")
                    .arg(conf));
     _configBelief = belief;
+    if (!_configOwn.isEmpty() && !own.isEmpty())
+        _configOwn = own;
     _configRead = true;
     _configSections = sectionsText(text);
     _ownSections = sectionsText(_ownSectionBlocks());

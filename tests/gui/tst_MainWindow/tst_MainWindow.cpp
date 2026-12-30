@@ -54,6 +54,7 @@
 #include <QComboBox>
 #include <QFile>
 #include <QFileDialog>
+#include <QFontInfo>
 #include <QGroupBox>
 #include <QLabel>
 #include <QLineEdit>
@@ -92,15 +93,16 @@
 #include "nntp/NntpArticle.h"
 #include "nntp/NntpFile.h"
 #include "hmi/ServerSettings.h"
+#include "hmi/PackingSettings.h"
 #include "hmi/SettingsPage.h"
+#include "hmi/UiTheme.h"
 #include "hmi/StartupTabBar.h"
-#include "hmi/PostingControlIcon.h"
 #include "hmi/AutoPostWidget.h"
 #include "hmi/CheckBoxCenterWidget.h"
-#include "hmi/CompressionSettingsDialog.h"
 #include "hmi/ExternalToolPathWidget.h"
 #include "hmi/Par2SettingsDialog.h"
 #include "hmi/QueuePanel.h"
+#include "hmi/QueueIcons.h"
 #include "hmi/QueueTableModel.h"
 #include "MockNntpServer.h"
 #include <QDoubleSpinBox>
@@ -333,7 +335,6 @@ private slots:
     void posting_control_icons_follow_the_palette();
     //! Their colours keep the WCAG contrasts, glyph on disc and disc (or rim)
     //! on light and dark buttons, and stay green, yellow and red.
-    void posting_control_icons_keep_their_contrast();
     //! A Ctrl+click on one of the scroll arrows runs the bar to that end.
     void tab_scroll_arrows_ctrl_click_run_to_either_end();
     //! A double click on the empty part of the tab strip opens a quick post
@@ -566,7 +567,7 @@ private slots:
 
     //! While a folder is monitored the Scan box is greyed as a whole, so the
     //! mode that is off reads as off instead of as four broken controls.
-    void auto_tab_monitoring_greys_the_scan_box();
+    void auto_tab_monitoring_leaves_nothing_to_post_by_hand();
 
     //! The compression paths, the volume size and the default password are
     //! configuration, not per post choices: they live in one dialog and no
@@ -659,7 +660,7 @@ private slots:
     //! value that no longer points at a fixed tab is ignored rather than
     //! opening on nothing.
     void pinned_startup_tab_opens_on_the_next_start();
-    void posting_widget_copy_actions_integrate_inside_textboxes();
+    void posting_widget_copies_the_name_and_the_password();
     void pending_clock_icon_adapts_to_dark_mode();
     void copy_feedback_recovers_after_repeated_clicks();
     void auto_post_pending_rows_follow_palette_changes();
@@ -685,6 +686,22 @@ private slots:
 
     //! The proxy used to be saved without its key: the next start posted
     //! without it. A file saved that way gets it back.
+    void the_protection_level_stands_for_the_options_below_it();
+    void a_level_whose_tool_is_missing_says_so();
+    void the_colours_of_both_themes_can_be_read();
+    void a_post_takes_a_level_and_its_own_obfuscation();
+    void the_auto_page_keeps_its_own_level();
+    void files_copied_elsewhere_are_pasted_in_a_post();
+    void a_post_without_a_name_takes_its_first_files();
+    void a_monitored_post_has_the_sheet_the_auto_page_shows();
+    void a_setting_is_found_by_its_words_or_its_key();
+    void what_is_typed_in_the_settings_outlives_another_change();
+    void the_queue_settings_change_only_what_was_changed();
+    void a_choice_wins_over_the_file_for_a_key_it_did_not_have();
+    void the_history_is_filtered_and_counts_its_successes();
+    void a_change_of_theme_comes_to_an_end();
+    void the_settings_take_the_theme_and_the_zoom();
+    void what_a_lost_connection_does_is_a_setting();
     void a_saved_proxy_is_still_there_at_the_next_start_data();
     void a_saved_proxy_is_still_there_at_the_next_start();
     //! Ticking "delete files once posted" is for the files the Auto Posting tab
@@ -1544,8 +1561,9 @@ void TestMainWindow::auto_post_tab_carries_one_post_info_choice()
     QVERIFY2(cb->toolTip().contains(QStringLiteral("every post")), qPrintable(cb->toolTip()));
 
     QVERIFY(cb->isChecked()); // a model is configured
+    QVERIFY(!btn->isHidden());
     cb->setChecked(false);
-    QVERIFY(!btn->isEnabled());
+    QVERIFY(btn->isHidden());
 }
 
 void TestMainWindow::history_detail_text_does_not_resize_window()
@@ -1578,6 +1596,39 @@ void TestMainWindow::history_detail_text_does_not_resize_window()
 
     QCOMPARE(window.size(), before);
 }
+
+namespace
+{
+//! The choices of the Preparation page, in their order.
+constexpr int kNoArchive = 0;
+constexpr int kNamedArchive = 1;
+constexpr int kRandomArchive = 2;
+constexpr int kNoPassword = 0;
+constexpr int kRandomPassword = 1;
+constexpr int kFixedPassword = 2;
+
+//! The Preparation page of the settings, every field as ngPost holds it.
+PackingSettings &packingSettings(const MainWindow *window)
+{
+    auto *page = window->settingsPage()->findChild<PackingSettings *>();
+    page->load();
+    return *page;
+}
+
+//! What leaving the settings does: every field taken, then written.
+void takePacking(NgPost &ngPost, PackingSettings &page)
+{
+    page.commit();
+    ngPost.saveConfig();
+}
+
+//! \a choice picked in \a box by the user.
+void pick(QComboBox *box, int choice)
+{
+    box->setCurrentIndex(choice);
+    emit box->activated(choice);
+}
+} // namespace
 
 void TestMainWindow::save_config_persists_rar_max_and_par2_pct()
 {
@@ -1632,15 +1683,14 @@ void TestMainWindow::save_config_persists_rar_max_and_par2_pct()
     compress->setChecked(true);
     QVERIFY(redundancy->isEnabled());
 
-    // The volume limit is a configuration value now: it is set in the dialog,
-    // which writes the file itself. Per-post PAR2 overrides never replace the default.
+    // The volume limit is a configuration value now: it is set in the settings. Per-post PAR2 overrides never replace the default.
     {
-        CompressionSettingsDialog dlg(&ngPost, window);
+        PackingSettings &dlg = packingSettings(window);
         auto *rarMax = dlg.findChild<QCheckBox *>(QStringLiteral("rarMaxCB"));
-        QVERIFY2(rarMax, "rarMaxCB not found in the Compression settings dialog");
+        QVERIFY2(rarMax, "rarMaxCB not found in the settings");
         QVERIFY2(rarMax->isChecked(), "the dialog did not load RAR_MAX from the config");
         rarMax->setChecked(false);
-        dlg.accept();
+        takePacking(ngPost, dlg);
     }
     redundancy->setValue(17);
     window->takeSettings();
@@ -1654,12 +1704,12 @@ void TestMainWindow::save_config_persists_rar_max_and_par2_pct()
 
     saved.close();
     {
-        CompressionSettingsDialog dlg(&ngPost, window);
+        PackingSettings &dlg = packingSettings(window);
         auto *rarMax = dlg.findChild<QCheckBox *>(QStringLiteral("rarMaxCB"));
         QVERIFY(rarMax);
         QVERIFY2(!rarMax->isChecked(), "the dialog did not reload the state it just wrote");
         rarMax->setChecked(true);
-        dlg.accept();
+        takePacking(ngPost, dlg);
     }
     redundancy->setValue(23);
     window->takeSettings();
@@ -1762,6 +1812,35 @@ QString itemName(QLayoutItem *item)
     return QStringLiteral("<spacer>");
 }
 
+// The rows of the Auto Post page's two lists.
+enum AutoArchive {
+    kAutoRandomName,
+    kAutoFileName,
+    kAutoNoArchive
+};
+enum AutoPar2 {
+    kAutoGeneralRate,
+    kAutoOwnRate,
+    kAutoNoPar2
+};
+
+QComboBox *autoArchive(QWidget *autoTab)
+{
+    return autoTab->findChild<QComboBox *>("archiveModeCB");
+}
+
+QComboBox *autoPar2(QWidget *autoTab)
+{
+    return autoTab->findChild<QComboBox *>("par2ModeCB");
+}
+
+// "Close all tabs", as the menu of the drafts shows it when opened.
+QAction *closeAllAction(MainWindow *window)
+{
+    emit window->findChild<QPushButton *>("draftsMenuButton")->menu()->aboutToShow();
+    return window->findChild<QAction *>("closeAllTabsAction");
+}
+
 } // namespace
 
 void TestMainWindow::manual_update_popup_opens_the_release_page_data()
@@ -1852,7 +1931,7 @@ void TestMainWindow::manual_update_popup_opens_the_release_page()
     QVERIFY(!label->openExternalLinks());
     window->show();
     QCoreApplication::processEvents();
-    // The zoom control stays the rightmost item, the link just left of it.
+    // The zoom control stays the rightmost item, the link somewhere on its left.
     auto *zoom = window->statusBar()->findChild<QToolButton *>("zoomBtn");
     QVERIFY(zoom);
     QVERIFY2(label->geometry().right() < zoom->geometry().left(),
@@ -1909,11 +1988,9 @@ void TestMainWindow::posting_tab_lines_are_in_the_new_order()
         order << itemName(column->itemAt(i));
 
     const QStringList expected{
-        QStringLiteral("horizontalLayout_9"), // line A: nzb, nfo, post info sheet
-        QStringLiteral("filesList"),
-        QStringLiteral("horizontalLayout_4"), // the Select Files / Folder buttons
-        QStringLiteral("packingLayout"),      // one line: how this post is packed
-        QStringLiteral("postLayout"),
+        QStringLiteral("filesStack"), // where to drop files, then their list
+        QStringLiteral("recipeCard"), // how this post is protected
+        QStringLiteral("postLayout"), // its NZB, and the button that posts it
     };
     QCOMPARE(order, expected);
 
@@ -1927,7 +2004,7 @@ void TestMainWindow::posting_tab_lines_are_in_the_new_order()
     QVERIFY(!quickTab->findChild<QLabel *>(QStringLiteral("compressNameLbl")));
     auto *compressBox = quickTab->findChild<QCheckBox *>(QStringLiteral("compressCB"));
     QVERIFY(compressBox);
-    QVERIFY(compressBox->text().endsWith(QLatin1Char(':')));
+    QVERIFY(compressBox->text().contains(QStringLiteral("archive name")));
 
     // The volume limit followed the volume size into the dialog.
     QVERIFY(!quickTab->findChild<QCheckBox *>(QStringLiteral("rarMaxCB")));
@@ -1954,56 +2031,36 @@ void TestMainWindow::auto_tab_groups_its_controls_by_mode()
         order << itemName(column->itemAt(i));
 
     const QStringList expected{
+        QStringLiteral("headerLayout"),  // the page, and whether it monitors
+        QStringLiteral("autoDirLayout"), // the folder both modes share
         QStringLiteral("filesList"),
-        QStringLiteral("folderBox"),   // what both modes share
-        QStringLiteral("modesLayout"), // Scan and Monitor, side by side
+        QStringLiteral("scanBox"),     // its files, posted by hand
+        QStringLiteral("recipeCard"),  // how each post is protected
+        QStringLiteral("lockedLabel"), // why that is frozen while it monitors
+        QStringLiteral("monitorCard"), // what the monitoring takes
     };
     QCOMPARE(order, expected);
 
-    // The shared box holds the folder line, then how each post is packed, as on a
-    // posting tab.
-    auto *folderBox = autoTab->findChild<QGroupBox *>(QStringLiteral("folderBox"));
-    QVERIFY(folderBox);
-    auto *shared = folderBox->findChild<QVBoxLayout *>(QStringLiteral("folderBoxLayout"));
-    QVERIFY(shared);
-    QStringList lines;
-    for (int i = 0; i < shared->count(); ++i)
-        lines << itemName(shared->itemAt(i));
-    QCOMPARE(lines,
-             QStringList({ QStringLiteral("autoDirLayout"), QStringLiteral("packingLayout") }));
-
-    // Its packing line is named, as the folder line is, rather than opening on a bare box.
-    auto *packing = autoTab->findChild<QHBoxLayout *>(QStringLiteral("packingLayout"));
-    QVERIFY(packing);
-    QCOMPARE(itemName(packing->itemAt(0)), QStringLiteral("packingLbl"));
-
-    auto *scanBox = autoTab->findChild<QGroupBox *>(QStringLiteral("scanBox"));
-    auto *monitorBox = autoTab->findChild<QGroupBox *>(QStringLiteral("monitorBox"));
-    QVERIFY(scanBox && monitorBox);
-    const auto inBox = [autoTab](QGroupBox *box, const char *name) {
-        QWidget *widget = autoTab->findChild<QWidget *>(QString::fromLatin1(name));
-        return widget && box->isAncestorOf(widget);
+    const auto isIn = [autoTab](const char *box, const char *name) {
+        const auto *card = autoTab->findChild<QWidget *>(QString::fromLatin1(box));
+        const auto *widget = autoTab->findChild<QWidget *>(QString::fromLatin1(name));
+        return card && widget && card->isAncestorOf(widget);
     };
-    for (const char *name :
-         { "latestFilesFirstCB", "scanAutoDirButton", "startJobsCB", "postButton" })
-        QVERIFY2(inBox(scanBox, name), name);
+    for (const char *name : { "latestFilesFirstCB", "startJobsCB", "postButton" })
+        QVERIFY2(isIn("scanBox", name), name);
+    for (const char *name : { "archiveModeCB", "passModeCB", "par2ModeCB", "keepRarCB" })
+        QVERIFY2(isIn("recipeCard", name), name);
+    // What every post of the folder gets, in either mode, is said there as well.
     for (const char *name : { "extensionFilterEdit",
                               "dirAllowedCB",
                               "delFilesCB",
-                              "monitorButton",
-                              "addMonitoringFolderButton" })
-        QVERIFY2(inBox(monitorBox, name), name);
-
-    // What every post of the folder gets, in either mode, is on the folder line.
-    auto *folderLine = autoTab->findChild<QHBoxLayout *>(QStringLiteral("autoDirLayout"));
-    QVERIFY(folderLine);
-    for (const char *name : { "copyNfoCB", "autoPostInfoCB", "autoPostInfoButton" }) {
-        QWidget *widget = autoTab->findChild<QWidget *>(QString::fromLatin1(name));
-        QVERIFY2(widget && folderLine->indexOf(widget) >= 0, name);
-    }
+                              "copyNfoCB",
+                              "autoPostInfoCB",
+                              "autoPostInfoButton" })
+        QVERIFY2(isIn("monitorCard", name), name);
 }
 
-void TestMainWindow::auto_tab_monitoring_greys_the_scan_box()
+void TestMainWindow::auto_tab_monitoring_leaves_nothing_to_post_by_hand()
 {
     HomeSandbox sandbox;
     // Before ngPost: its destructor stops the monitoring before the folder goes.
@@ -2019,7 +2076,7 @@ void TestMainWindow::auto_tab_monitoring_greys_the_scan_box()
     AutoPostWidget *autoTab = window->autoWidget();
     QVERIFY(autoTab);
 
-    auto *scanBox = autoTab->findChild<QGroupBox *>(QStringLiteral("scanBox"));
+    auto *scanBox = autoTab->findChild<QWidget *>(QStringLiteral("scanBox"));
     auto *generate = autoTab->findChild<QPushButton *>(QStringLiteral("postButton"));
     auto *monitor = autoTab->findChild<QPushButton *>(QStringLiteral("monitorButton"));
     auto *addFolder = autoTab->findChild<QPushButton *>(
@@ -2028,31 +2085,35 @@ void TestMainWindow::auto_tab_monitoring_greys_the_scan_box()
 
     // Monitoring through the GUI needs compression and a readable folder.
     autoTab->findChild<QLineEdit *>(QStringLiteral("autoDirEdit"))->setText(watched.path());
-    autoTab->findChild<QCheckBox *>(QStringLiteral("compressCB"))->setChecked(true);
-    QVERIFY(scanBox->isEnabled());
-    QVERIFY(!addFolder->isEnabled());
+    // Without an archive: not started, and said beside the choice to change.
+    autoArchive(autoTab)->setCurrentIndex(kAutoNoArchive);
+    monitor->click();
+    QCOMPARE(monitor->text(), AutoPostWidget::tr("Monitor this folder"));
+    const auto *note = autoTab->findChild<QLabel *>("autoRulesNote");
+    QVERIFY(note && note->isVisibleTo(autoTab) && note->text().contains("Without an archive"));
+    autoArchive(autoTab)->setCurrentIndex(kAutoRandomName);
+    QVERIFY(!scanBox->isHidden());
+    QVERIFY(addFolder->isHidden()); // one more folder, once one is monitored
 
     monitor->click();
     QCOMPARE(monitor->text(), AutoPostWidget::tr("Stop Monitoring"));
-    QVERIFY2(!scanBox->isEnabled(), "the Scan box must be greyed while monitoring");
-    QVERIFY(!generate->isEnabled());
-    QVERIFY(addFolder->isEnabled());
+    QVERIFY2(scanBox->isHidden(), "nothing is posted by hand while monitoring");
+    QVERIFY(!addFolder->isHidden() && addFolder->isEnabled());
 
     // A language change reloads the .ui texts and the packing rules: the button
     // must still say what it does, and the frozen options must stay frozen.
     autoTab->retranslate();
     QCOMPARE(monitor->text(), AutoPostWidget::tr("Stop Monitoring"));
     for (const char *name :
-         { "genNameCB", "nameLengthSB", "passModeCB", "keepRarCB", "redundancySB" }) {
+         { "archiveModeCB", "nameLengthSB", "passModeCB", "keepRarCB", "par2ModeCB" }) {
         QWidget *frozen = autoTab->findChild<QWidget *>(QString::fromLatin1(name));
         QVERIFY2(frozen && !frozen->isEnabled(), name);
     }
 
     monitor->click();
-    QCOMPARE(monitor->text(), AutoPostWidget::tr("Monitor Folder"));
-    QVERIFY(scanBox->isEnabled());
-    QVERIFY(generate->isEnabled());
-    QVERIFY(!addFolder->isEnabled());
+    QCOMPARE(monitor->text(), AutoPostWidget::tr("Monitor this folder"));
+    QVERIFY(!scanBox->isHidden() && generate->isEnabled());
+    QVERIFY(addFolder->isHidden());
 }
 
 //! A new server starts encrypted, on its port, and is refused without a host;
@@ -2135,8 +2196,10 @@ void TestMainWindow::settings_are_saved_by_themselves_once_valid()
     window->showSettings(true);
     page->showPage(SettingsPage::Page::Servers);
     auto *status = page->findChild<QLabel *>("settingsStatus");
-    const QString scope = status->text();
-    QVERIFY(!scope.isEmpty());
+    // At rest: what is there is saved. In between, only when it takes effect.
+    const QString saved = status->text();
+    const QString scope = saved.section(' ', 1);
+    QVERIFY2(saved.startsWith("Saved. ") && !scope.isEmpty(), qPrintable(saved));
 
     QSignalSpy writes(&ngPost, &NgPost::configSaved);
     page->findChild<QSpinBox *>("threadSB")->setValue(7);
@@ -2146,7 +2209,7 @@ void TestMainWindow::settings_are_saved_by_themselves_once_valid()
     QCOMPARE(savedConfiguration(), before);
     QCOMPARE(status->text(), scope); // not said before it is true
     QTRY_COMPARE_WITH_TIMEOUT(writes.size(), 1, 3000);
-    QVERIFY(status->text() != scope && status->text().endsWith(scope));
+    QCOMPARE(status->text(), saved);
     for (const char *line : { "\nthread  =  7\n",
                               "\nretry = 9\n",
                               "\nobfuscate = filename\n",
@@ -2477,7 +2540,7 @@ void TestMainWindow::the_icons_take_the_ink_of_the_theme()
                     ink = c;
         return ink;
     };
-    for (const char *name : { "settingsButton", "closeSettingsButton", "addServerButton" }) {
+    for (const char *name : { "navSettings", "navQueue", "addServerButton" }) {
         window->applyUiTheme("light");
         const QColor light = inkOf(name);
         window->applyUiTheme("dark");
@@ -2501,7 +2564,7 @@ void TestMainWindow::the_settings_take_the_place_of_the_posts()
     QVERIFY2(window, qPrintable(error));
     window->show();
     QVERIFY(QTest::qWaitForWindowExposed(window));
-    auto *button = window->findChild<QToolButton *>("settingsButton");
+    auto *button = window->findChild<QPushButton *>("navSettings");
     auto *tabs = window->findChild<QTabWidget *>("postTabWidget");
     auto *page = window->settingsPage();
     QVERIFY(tabs->isVisible() && !page->isVisible());
@@ -2522,7 +2585,7 @@ void TestMainWindow::the_settings_take_the_place_of_the_posts()
     folder->setText(sandbox.rootPath() + "/nowhere");
     emit folder->editingFinished();
     QVERIFY(page->findChild<QLabel *>("nzbPathError")->isVisible());
-    page->findChild<QPushButton *>("closeSettingsButton")->click();
+    window->findChild<QPushButton *>("navPost")->click();
     QVERIFY(tabs->isVisible() && !button->isChecked());
     button->click();
     QCOMPARE(folder->text(), sandbox.rootPath());
@@ -2549,21 +2612,26 @@ void TestMainWindow::compression_settings_dialog_owns_the_configuration_widgets(
     MainWindow *window = bootWindow(ngPost, QStringLiteral("GROUPS = alt.binaries.test\n"), &err);
     QVERIFY2(window, qPrintable(err));
 
-    QVERIFY2(window->findChild<QPushButton *>(QStringLiteral("compressionSettingsBtn")),
-             "the head does not offer the Compression settings button");
-    // The fixed password left the head with everything that served it.
-    QVERIFY(!window->findChild<QCheckBox *>(QStringLiteral("rarPassCB")));
-    QVERIFY(!window->findChild<QLineEdit *>(QStringLiteral("rarPassEdit")));
-
-    CompressionSettingsDialog dlg(&ngPost, window);
-    QVERIFY(dlg.findChild<QLineEdit *>(QStringLiteral("compressPathEdit")));
-    QVERIFY(dlg.findChild<QLineEdit *>(QStringLiteral("rarEdit")));
-    QVERIFY(dlg.findChild<QLineEdit *>(QStringLiteral("rarSizeEdit")));
-    QVERIFY(dlg.findChild<QCheckBox *>(QStringLiteral("rarMaxCB")));
-    QVERIFY(dlg.findChild<QCheckBox *>(QStringLiteral("keepRarDefaultCB")));
-    QVERIFY(dlg.findChild<QCheckBox *>(QStringLiteral("rarPassCB")));
-    QVERIFY(dlg.findChild<QLineEdit *>(QStringLiteral("rarPassEdit")));
-    QVERIFY(dlg.findChild<QSpinBox *>(QStringLiteral("rarLengthSB")));
+    // In the settings only: a post has its own boxes.
+    QWidget *posts = window->findChild<QTabWidget *>(QStringLiteral("postTabWidget"));
+    PackingSettings &page = packingSettings(window);
+    for (const char *name : { "archiveNameCB",
+                              "archivePasswordCB",
+                              "rarPassEdit",
+                              "par2DefaultSB",
+                              "rarTool",
+                              "rarEdit",
+                              "rarSizeSB",
+                              "rarMaxCB",
+                              "rarMaxSB",
+                              "compressPathEdit",
+                              "keepRarDefaultCB",
+                              "keepNfoExtensionCB",
+                              "nameLengthDefaultSB",
+                              "passLengthDefaultSB" }) {
+        QCOMPARE(page.findChildren<QWidget *>(QLatin1String(name)).size(), 1);
+        QVERIFY2(!posts->findChild<QWidget *>(QLatin1String(name)), name);
+    }
 }
 
 void TestMainWindow::compression_settings_dialog_persists_on_validation()
@@ -2581,21 +2649,21 @@ void TestMainWindow::compression_settings_dialog_persists_on_validation()
                                     &err);
     QVERIFY2(window, qPrintable(err));
 
-    CompressionSettingsDialog dlg(&ngPost, window);
-    auto *rarSize = dlg.findChild<QLineEdit *>(QStringLiteral("rarSizeEdit"));
-    auto *passCB = dlg.findChild<QCheckBox *>(QStringLiteral("rarPassCB"));
-    auto *passEdit = dlg.findChild<QLineEdit *>(QStringLiteral("rarPassEdit"));
-    QVERIFY(rarSize && passCB && passEdit);
+    PackingSettings &page = packingSettings(window);
+    auto *rarSize = page.findChild<QSpinBox *>(QStringLiteral("rarSizeSB"));
+    auto *password = page.findChild<QComboBox *>(QStringLiteral("archivePasswordCB"));
+    auto *passEdit = page.findChild<QLineEdit *>(QStringLiteral("rarPassEdit"));
+    QVERIFY(rarSize && password && passEdit);
 
-    // What the dialog loaded is what the configuration said.
-    QCOMPARE(rarSize->text(), QStringLiteral("50"));
-    QVERIFY(!passCB->isChecked());
+    // What the page loaded is what the configuration said.
+    QCOMPARE(rarSize->value(), 50);
+    QCOMPARE(password->currentIndex(), kNoPassword);
 
-    rarSize->setText(QStringLiteral("42"));
-    passCB->setChecked(true);
+    rarSize->setValue(42);
+    pick(password, kFixedPassword);
+    QVERIFY(!passEdit->isHidden());
     passEdit->setText(QStringLiteral("s3cret"));
-    // Note we deliberately never call onSaveConfig.
-    dlg.accept();
+    takePacking(ngPost, page);
 
     QFile saved(confPath);
     QVERIFY(saved.open(QIODevice::ReadOnly | QIODevice::Text));
@@ -2651,7 +2719,7 @@ void TestMainWindow::greyed_controls_say_what_they_need()
     QVERIFY2(nzbPass->toolTip().contains(compress->text()), qPrintable(nzbPass->toolTip()));
     QVERIFY2(redundancy->toolTip().contains(par2->text()), qPrintable(redundancy->toolTip()));
     // and it keeps the help it already carried.
-    QVERIFY2(keepRar->toolTip().contains(QStringLiteral("deleted uppon post success")),
+    QVERIFY2(keepRar->toolTip().contains(QStringLiteral("instead of being deleted")),
              qPrintable(keepRar->toolTip()));
 
     // PAR2 alone: its volumes are generated, so they can be kept.
@@ -2668,7 +2736,7 @@ void TestMainWindow::greyed_controls_say_what_they_need()
     QVERIFY(par2->isEnabled());
     // Once reachable, the requirement is gone: it would be noise.
     QVERIFY2(!keepRar->toolTip().contains(compress->text()), qPrintable(keepRar->toolTip()));
-    QVERIFY2(keepRar->toolTip().contains(QStringLiteral("deleted uppon post success")),
+    QVERIFY2(keepRar->toolTip().contains(QStringLiteral("instead of being deleted")),
              qPrintable(keepRar->toolTip()));
 
     // Two of them keep a second switch of their own, and name that one instead.
@@ -2775,26 +2843,34 @@ void TestMainWindow::auto_post_tab_greys_the_same_controls_as_a_posting_tab()
 
     QVERIFY(!autoTab->findChild<QCheckBox *>(QStringLiteral("rarMaxCB")));
 
-    auto *compress = autoTab->findChild<QCheckBox *>(QStringLiteral("compressCB"));
-    auto *par2 = autoTab->findChild<QCheckBox *>(QStringLiteral("par2CB"));
+    QComboBox *archive = autoArchive(autoTab);
+    QComboBox *par2 = autoPar2(autoTab);
     auto *keepRar = autoTab->findChild<QCheckBox *>(QStringLiteral("keepRarCB"));
-    auto *redundancy = autoTab->findChild<QSpinBox *>(QStringLiteral("redundancySB"));
-    QVERIFY(compress && par2 && keepRar && redundancy);
+    auto *nameLength = autoTab->findChild<QSpinBox *>(QStringLiteral("nameLengthSB"));
+    auto *pass = autoTab->findChild<QComboBox *>(QStringLiteral("passModeCB"));
+    auto *rate = autoTab->findChild<QSpinBox *>(QStringLiteral("redundancySB"));
+    QVERIFY(archive && par2 && keepRar && nameLength && pass && rate);
 
-    // This tab forces PAR2 on when compression goes off (it cannot post folders
-    // without one of the two), so PAR2 is asserted separately from compression.
-    // Keep Archives follows the posting tab's rule: compression or PAR2, whose
-    // volumes it keeps as well.
-    compress->setChecked(false);
-    QVERIFY(par2->isChecked());
+    // This tab never posts files bare: without an archive, PAR2 comes back on,
+    // and without PAR2 the archive does. Something is always there to be kept.
+    par2->setCurrentIndex(kAutoNoPar2);
+    archive->setCurrentIndex(kAutoNoArchive);
+    QCOMPARE(par2->currentIndex(), int(kAutoGeneralRate));
     QVERIFY(keepRar->isEnabled());
+    QVERIFY(!pass->isEnabled() && !nameLength->isEnabled());
+    QVERIFY2(pass->toolTip().contains("Only with an archive"), qPrintable(pass->toolTip()));
+    par2->setCurrentIndex(kAutoNoPar2);
+    QVERIFY(archive->currentIndex() != kAutoNoArchive);
+    QVERIFY(keepRar->isEnabled() && pass->isEnabled());
 
-    compress->setChecked(true);
-    QVERIFY(keepRar->isEnabled());
-
-    par2->setChecked(false);
-    QVERIFY(!redundancy->isEnabled());
-    QVERIFY2(redundancy->toolTip().contains(par2->text()), qPrintable(redundancy->toolTip()));
+    // A length only goes with a random name, a rate of its own with that choice.
+    archive->setCurrentIndex(kAutoRandomName);
+    QVERIFY(nameLength->isEnabled());
+    archive->setCurrentIndex(kAutoFileName);
+    QVERIFY(!nameLength->isEnabled());
+    QVERIFY(rate->isHidden());
+    par2->setCurrentIndex(kAutoOwnRate);
+    QVERIFY(!rate->isHidden() && rate->isEnabled());
 }
 
 void TestMainWindow::default_archive_password_still_reaches_the_posting_tabs()
@@ -2816,23 +2892,19 @@ void TestMainWindow::default_archive_password_still_reaches_the_posting_tabs()
     QVERIFY(nzbPassEdit);
     QVERIFY(nzbPassEdit->text().isEmpty());
 
-    CompressionSettingsDialog dlg(&ngPost, window);
-    auto *passCB = dlg.findChild<QCheckBox *>(QStringLiteral("rarPassCB"));
-    auto *passEdit = dlg.findChild<QLineEdit *>(QStringLiteral("rarPassEdit"));
-    QVERIFY(passCB && passEdit);
-    passCB->setChecked(true);
-    passEdit->setText(QStringLiteral("hunter2"));
-    dlg.accept();
-
-    // What the head used to do live on every keystroke now happens once, when
-    // the dialog is validated.
-    QVERIFY(QMetaObject::invokeMethod(window,
-                                      "onRarPassUpdated",
-                                      Qt::DirectConnection,
-                                      Q_ARG(QString, dlg.fixedPassword())));
+    PackingSettings &page = packingSettings(window);
+    pick(page.findChild<QComboBox *>("archivePasswordCB"), kFixedPassword);
+    page.findChild<QLineEdit *>("rarPassEdit")->setText(QStringLiteral("hunter2"));
+    QVERIFY(nzbPassEdit->text().isEmpty()); // not while it is typed
+    page.commit();
     QCOMPARE(nzbPassEdit->text(), QStringLiteral("hunter2"));
     QVERIFY(window->useFixedPassword());
     QCOMPARE(window->fixedArchivePassword(), QStringLiteral("hunter2"));
+
+    // Taken away, a tab that is still empty does not keep it.
+    pick(page.findChild<QComboBox *>("archivePasswordCB"), kNoPassword);
+    QVERIFY(nzbPassEdit->text().isEmpty());
+    QVERIFY(!window->useFixedPassword());
 }
 
 void TestMainWindow::default_quick_post_reset_restores_the_configured_packing_data()
@@ -3079,8 +3151,8 @@ void TestMainWindow::generated_auto_posts_all_keep_the_password_length()
     QVERIFY2(window, qPrintable(err));
     auto *automatic = window->findChild<AutoPostWidget *>();
     QVERIFY(automatic);
-    automatic->findChild<QCheckBox *>(QStringLiteral("compressCB"))->setChecked(true);
-    automatic->findChild<QCheckBox *>(QStringLiteral("par2CB"))->setChecked(false);
+    autoArchive(automatic)->setCurrentIndex(kAutoRandomName);
+    autoPar2(automatic)->setCurrentIndex(kAutoNoPar2);
     automatic->findChild<QComboBox *>(QStringLiteral("passModeCB"))->setCurrentIndex(1);
     automatic->findChild<QSpinBox *>(QStringLiteral("passLengthSB"))->setValue(37);
     automatic->findChild<QCheckBox *>(QStringLiteral("startJobsCB"))->setChecked(true);
@@ -3137,12 +3209,12 @@ void TestMainWindow::keep_archives_default_is_owned_by_the_dialog()
     QVERIFY(!keepRar->isChecked());
 
     {
-        CompressionSettingsDialog dlg(&ngPost, window);
+        PackingSettings &dlg = packingSettings(window);
         auto *def = dlg.findChild<QCheckBox *>(QStringLiteral("keepRarDefaultCB"));
-        QVERIFY2(def, "keepRarDefaultCB not found in the Compression settings dialog");
+        QVERIFY2(def, "keepRarDefaultCB not found in the settings");
         QVERIFY(!def->isChecked());
         def->setChecked(true);
-        dlg.accept();
+        takePacking(ngPost, dlg);
     }
 
     QFile saved(confPath);
@@ -3190,14 +3262,14 @@ void TestMainWindow::password_length_default_is_owned_by_the_dialog()
                                                                 : QString();
     };
 
-    // The quick post tab in front still shows 15 when the dialog saves.
+    // The quick post tab in front is still empty: it takes it too.
     {
-        CompressionSettingsDialog dlg(&ngPost, window);
-        auto *length = dlg.findChild<QSpinBox *>(QStringLiteral("rarLengthSB"));
+        PackingSettings &dlg = packingSettings(window);
+        auto *length = dlg.findChild<QSpinBox *>(QStringLiteral("passLengthDefaultSB"));
         QVERIFY(length);
         QCOMPARE(length->value(), 15);
         length->setValue(24);
-        dlg.accept();
+        takePacking(ngPost, dlg);
     }
     QVERIFY2(configText().contains(QStringLiteral("\nLENGTH_PASS = 24\n")),
              qPrintable(configText()));
@@ -3219,8 +3291,8 @@ void TestMainWindow::password_length_default_is_owned_by_the_dialog()
     ngPost.saveConfig();
     QVERIFY2(configText().contains(QStringLiteral("\nLENGTH_PASS = 24\n")),
              qPrintable(configText()));
-    CompressionSettingsDialog again(&ngPost, window);
-    QCOMPARE(again.findChild<QSpinBox *>(QStringLiteral("rarLengthSB"))->value(), 24);
+    PackingSettings &again = packingSettings(window);
+    QCOMPARE(again.findChild<QSpinBox *>(QStringLiteral("passLengthDefaultSB"))->value(), 24);
 }
 
 namespace
@@ -4148,8 +4220,8 @@ void TestMainWindow::par2_dialog_defaults_overrides_and_cancel()
     auto *second = window->addNewQuickTab();
     auto *firstPct = first->findChild<QSpinBox *>("redundancySB");
     auto *secondPct = second->findChild<QSpinBox *>("redundancySB");
-    auto *autoPct = window->findChild<AutoPostWidget *>()->findChild<QSpinBox *>("redundancySB");
-    QCOMPARE(autoPct->value(), -1);
+    QComboBox *autoRate = autoPar2(window->findChild<AutoPostWidget *>());
+    QCOMPARE(autoRate->currentIndex(), int(kAutoGeneralRate));
     QCOMPARE(firstPct->value(), -1);
     firstPct->setValue(23);
     {
@@ -4175,7 +4247,7 @@ void TestMainWindow::par2_dialog_defaults_overrides_and_cancel()
     QCOMPARE(firstPct->value(), 23);
     QCOMPARE(secondPct->value(), -1);
     QVERIFY(secondPct->text().contains("15"));
-    QVERIFY(autoPct->text().contains("15"));
+    QVERIFY(autoRate->currentText().contains("15"));
     window->takeSettings();
     ngPost.saveConfig();
     QFile config(PathHelper::configFilePath());
@@ -4191,6 +4263,8 @@ void TestMainWindow::par2_dialog_defaults_overrides_and_cancel()
     QVERIFY(config.open(QIODevice::ReadOnly | QIODevice::Text));
     QCOMPARE(config.readAll(), saved);
     config.close();
+    autoRate->setCurrentIndex(kAutoOwnRate);
+    auto *autoPct = window->autoWidget()->findChild<QSpinBox *>("redundancySB");
     autoPct->setValue(31);
     {
         Par2SettingsDialog dialog(&ngPost,
@@ -4543,8 +4617,11 @@ void TestMainWindow::sizing_dialogs_translations_fit()
                     continue;
                 if (qobject_cast<QComboBox *>(field) || qobject_cast<QAbstractSpinBox *>(field)
                     || qobject_cast<QLineEdit *>(field) || qobject_cast<QPlainTextEdit *>(field)) {
-                    QTRY_VERIFY2(field->height() >= field->minimumSizeHint().height(),
+                    // The style sheet gives the spin boxes one height for all.
+                    QTRY_VERIFY2(field->height() >= qMin(field->minimumSizeHint().height(),
+                                                         field->maximumHeight()),
                                  qPrintable(field->objectName()));
+                    QVERIFY(field->height() >= field->fontMetrics().height());
                     auto *scroll = dialog.findChild<QScrollArea *>("par2SettingsScroll");
                     if (scroll && scroll->widget()->isAncestorOf(field))
                         QTRY_VERIFY2(field->mapTo(scroll->widget(), QPoint()).x() + field->width()
@@ -4571,9 +4648,6 @@ void TestMainWindow::sizing_dialogs_translations_fit()
             QVERIFY(dialog.grab().save(directory + '/' + name + '-' + language + ".png"));
         }
     };
-    CompressionSettingsDialog rarDialog(&ngPost, window);
-    inspect(rarDialog, "rar");
-    rarDialog.reject();
     Par2SettingsDialog parDialog(&ngPost, {}, false, false, window);
     inspect(parDialog, "par2");
     parDialog.findChild<QToolButton *>()->setChecked(true);
@@ -4608,22 +4682,25 @@ void TestMainWindow::rar_limit_value_persists_and_zero_is_rejected()
                                   "GROUPS = alt.binaries.test\nRAR_SIZE = 250\nRAR_MAX = 99\n",
                                   &err);
         QVERIFY2(window, qPrintable(err));
-        CompressionSettingsDialog dialog(&ngPost, window);
+        PackingSettings &dialog = packingSettings(window);
         auto *maximum = dialog.findChild<QSpinBox *>("rarMaxSB");
         auto *enabled = dialog.findChild<QCheckBox *>("rarMaxCB");
         QVERIFY(maximum && enabled);
         QCOMPARE(maximum->minimum(), 1);
         maximum->setValue(42);
         QVERIFY(dialog.findChild<QLabel *>("volumeHelpLabel")->text().contains("priority"));
-        dialog.show();
+        window->showSettings(true);
+        window->settingsPage()->showPage(SettingsPage::Page::Preparation);
+        dialog.findChild<QPushButton *>("packingAdvancedButton")->setChecked(true);
+        window->show();
         auto *help = dialog.findChild<QLabel *>("volumeHelpLabel");
         QTRY_VERIFY(help->height() >= help->heightForWidth(help->width()));
-        dialog.accept();
-        CompressionSettingsDialog again(&ngPost, window);
+        takePacking(ngPost, dialog);
+        PackingSettings &again = packingSettings(window);
         QCOMPARE(again.findChild<QSpinBox *>("rarMaxSB")->value(), 42);
         again.findChild<QCheckBox *>("rarMaxCB")->setChecked(false);
         QVERIFY(!again.findChild<QSpinBox *>("rarMaxSB")->isEnabled());
-        again.accept();
+        takePacking(ngPost, again);
         QFile file(PathHelper::configFilePath());
         QVERIFY(file.open(QIODevice::ReadOnly | QIODevice::Text));
         QVERIFY(file.readAll().contains("#RAR_MAX = 42\n"));
@@ -4631,7 +4708,7 @@ void TestMainWindow::rar_limit_value_persists_and_zero_is_rejected()
     {
         NgPost restarted(argc, argv);
         QVERIFY(restarted.parseDefaultConfig().isEmpty());
-        CompressionSettingsDialog dialog(&restarted);
+        PackingSettings dialog(&restarted);
         QCOMPARE(dialog.findChild<QSpinBox *>("rarMaxSB")->value(), 42);
         QVERIFY(!dialog.findChild<QCheckBox *>("rarMaxCB")->isChecked());
     }
@@ -4727,9 +4804,9 @@ void TestMainWindow::queued_post_keeps_rar_and_par2_settings()
              queueTabs() ? window->queueTab() : static_cast<QWidget *>(first.data()));
     QVERIFY(!QFileInfo::exists(rar + ".args")); // the second job is still waiting
     {
-        CompressionSettingsDialog dialog(&ngPost, window);
+        PackingSettings &dialog = packingSettings(window);
         dialog.findChild<QSpinBox *>("rarMaxSB")->setValue(20);
-        dialog.accept();
+        takePacking(ngPost, dialog);
         Par2SettingsDialog parDialog(&ngPost, {}, false, false, window);
         auto *tool = parDialog.findChild<QComboBox *>("par2Tool");
         tool->setCurrentIndex(tool->findData(int(par2::Tool::ParPar)));
@@ -4838,7 +4915,7 @@ void TestMainWindow::legacy_bundle_paths_become_automatic()
     QCOMPARE(parity.findChild<QComboBox *>("par2PathMode")->currentData().toInt(), 0);
     QCOMPARE(parity.findChild<QComboBox *>("par2Tool")->currentData().toInt(),
              int(par2::Tool::ParPar));
-    CompressionSettingsDialog compression(&ngPost, window);
+    PackingSettings &compression = packingSettings(window);
     QCOMPARE(compression.findChild<QComboBox *>("rarPathMode")->currentData().toInt(), 0);
     ngPost.saveConfig();
     QFile config(PathHelper::configFilePath());
@@ -4907,16 +4984,16 @@ void TestMainWindow::tool_paths_keep_custom_choices_and_report_missing_tools()
     QVERIFY(saved.contains("PAR2_SOURCE = auto\n"));
     QVERIFY(!QRegularExpression("(?m)^PAR2_PATH =").match(QString::fromUtf8(saved)).hasMatch());
     {
-        CompressionSettingsDialog dialog(&ngPost, window);
+        PackingSettings &dialog = packingSettings(window);
         QCOMPARE(dialog.findChild<QComboBox *>("rarPathMode")->currentData().toInt(), 1);
         dialog.findChild<QLineEdit *>("rarEdit")->setText(sandbox.rootPath() + "/missing-rar");
-        QVERIFY(
-            !dialog.findChild<QDialogButtonBox *>()->button(QDialogButtonBox::Save)->isEnabled());
+        QVERIFY(dialog.findChild<QLabel *>("rarPathStatus")->text().contains("unavailable"));
+        takePacking(ngPost, dialog); // never taken, the one that works stays
+        QVERIFY(config.open(QIODevice::ReadOnly | QIODevice::Text));
+        QVERIFY(config.readAll().contains(("RAR_PATH = " + custom + "\n").toUtf8()));
+        config.close();
         dialog.findChild<QComboBox *>("rarPathMode")->setCurrentIndex(0);
-        QVERIFY(
-            dialog.findChild<QDialogButtonBox *>()->button(QDialogButtonBox::Save)->isEnabled());
-        dialog.accept();
-        QCOMPARE(dialog.result(), int(QDialog::Accepted));
+        takePacking(ngPost, dialog);
     }
     QVERIFY(config.open(QIODevice::ReadOnly | QIODevice::Text));
     saved = config.readAll();
@@ -5042,7 +5119,7 @@ void TestMainWindow::legacy_missing_tool_paths_fall_back_with_a_warning()
     QCOMPARE(parity.findChild<QComboBox *>("par2PathMode")->currentData().toInt(), 0);
     QCOMPARE(parity.findChild<QComboBox *>("par2Tool")->currentData().toInt(),
              int(par2::Tool::ParPar));
-    CompressionSettingsDialog compression(&ngPost, window);
+    PackingSettings &compression = packingSettings(window);
     QCOMPARE(compression.findChild<QComboBox *>("rarPathMode")->currentData().toInt(), 0);
     QCOMPARE(compression.findChild<QComboBox *>("rarTool")->currentData().toString(),
              QString("7zip"));
@@ -5186,7 +5263,7 @@ void TestMainWindow::explicit_tool_lines_that_cannot_apply_are_reported()
     QVERIFY2(log.contains("PAR2_PATH is ignored because PAR2_SOURCE = auto"), qPrintable(log));
     QVERIFY2(log.contains("RAR_TOOL = rar does not match RAR_PATH = " + sevenZip), qPrintable(log));
 
-    CompressionSettingsDialog compression(&ngPost, window);
+    PackingSettings &compression = packingSettings(window);
     QCOMPARE(compression.findChild<QComboBox *>("rarPathMode")->currentData().toInt(), 1);
     QCOMPARE(compression.findChild<QComboBox *>("rarTool")->currentData().toString(),
              QString("7zip"));
@@ -5230,7 +5307,7 @@ void TestMainWindow::tool_lines_are_lenient_and_missing_tools_reported_only_when
         QVERIFY2(log.contains("PAR2_PATH = " + missing + "/par2 is not an executable file") == used,
                  qPrintable(log));
 
-        CompressionSettingsDialog compression(&ngPost, window);
+        PackingSettings &compression = packingSettings(window);
         QCOMPARE(compression.findChild<QComboBox *>("rarTool")->currentData().toString(),
                  QString("7zip"));
     }
@@ -5246,7 +5323,7 @@ void TestMainWindow::custom_archiver_path_keeps_the_cursor_and_selects_the_engin
     QString error;
     auto *window = bootWindow(ngPost, QStringLiteral("GROUPS = alt.binaries.test\n"), &error);
     QVERIFY2(window, qPrintable(error));
-    CompressionSettingsDialog dialog(&ngPost, window);
+    PackingSettings &dialog = packingSettings(window);
     auto *path = dialog.findChild<QLineEdit *>("rarEdit");
     auto *mode = dialog.findChild<QComboBox *>("rarPathMode");
     auto *tool = dialog.findChild<QComboBox *>("rarTool");
@@ -6192,13 +6269,13 @@ void TestMainWindow::the_password_shown_by_auto_posting_is_the_one_used()
                               "AUTO_PASS = default\n",
                               &error);
     QVERIFY2(window, qPrintable(error));
-    CompressionSettingsDialog dialog(&ngPost, window);
-    auto *use = dialog.findChild<QCheckBox *>("rarPassCB");
+    PackingSettings &dialog = packingSettings(window);
+    auto *use = dialog.findChild<QComboBox *>("archivePasswordCB");
     auto *pass = dialog.findChild<QLineEdit *>("rarPassEdit");
     QVERIFY(use && pass);
-    use->setChecked(true);
+    pick(use, kFixedPassword);
     pass->setText("hunter2");
-    dialog.accept();
+    takePacking(ngPost, dialog);
     auto *choice = window->autoWidget()->findChild<QComboBox *>("passModeCB");
     QCOMPARE(choice->currentIndex(), 1);
     QCOMPARE(ngPost.autoPassChoice(), NgPost::AutoPass::Random);
@@ -6206,9 +6283,9 @@ void TestMainWindow::the_password_shown_by_auto_posting_is_the_one_used()
     // Chosen, then taken away: saved at once as what is shown.
     choice->setCurrentIndex(2);
     QCOMPARE(ngPost.autoPassChoice(), NgPost::AutoPass::Default);
-    CompressionSettingsDialog without(&ngPost, window);
-    without.findChild<QCheckBox *>("rarPassCB")->setChecked(false);
-    without.accept();
+    PackingSettings &without = packingSettings(window);
+    pick(without.findChild<QComboBox *>("archivePasswordCB"), kRandomPassword);
+    takePacking(ngPost, without);
     QFile file(PathHelper::configFilePath());
     QVERIFY(file.open(QIODevice::ReadOnly | QIODevice::Text));
     QVERIFY(file.readAll().contains("\nAUTO_PASS = random\n"));
@@ -6375,13 +6452,13 @@ void TestMainWindow::a_conflict_on_a_password_does_not_print_it()
 
     // The window changes it too, which makes it a conflict: ngPost keeps its
     // own value and says which line it dropped.
-    CompressionSettingsDialog dialog(&ngPost, window);
-    auto *box = dialog.findChild<QCheckBox *>("rarPassCB");
+    PackingSettings &dialog = packingSettings(window);
+    auto *box = dialog.findChild<QComboBox *>("archivePasswordCB");
     auto *edit = dialog.findChild<QLineEdit *>("rarPassEdit");
     QVERIFY(box && edit);
-    box->setChecked(true);
+    pick(box, kFixedPassword);
     edit->setText("typed-in-the-window");
-    dialog.accept();
+    takePacking(ngPost, dialog);
 
     const QString log = window->findChild<QTextBrowser *>("logBrowser")->toPlainText();
     QVERIFY2(log.contains("rar_pass"), qPrintable(log));
@@ -6417,11 +6494,11 @@ void TestMainWindow::a_conflict_on_archiver_switches_does_not_print_them()
 
     // ...while the window switches archiver, which drops ngPost's own switches:
     // changed on both sides, so ngPost keeps its value and names the line.
-    CompressionSettingsDialog dialog(&ngPost, window);
+    PackingSettings &dialog = packingSettings(window);
     auto *tool = dialog.findChild<QComboBox *>("rarTool");
     QVERIFY(tool);
     tool->setCurrentIndex(tool->findData(QStringLiteral("7zip")));
-    dialog.accept();
+    takePacking(ngPost, dialog);
 
     const QString log = window->findChild<QTextBrowser *>("logBrowser")->toPlainText();
     QVERIFY2(log.contains("drops yours: rar_extra"), qPrintable(log));
@@ -6630,9 +6707,9 @@ void TestMainWindow::lengths_edited_in_the_file_are_not_reverted_by_the_tabs()
     PostingWidget *fresh = window->addNewQuickTab();
     QCOMPARE(fresh->findChild<QSpinBox *>("nameLengthSB")->value(), 30);
     QCOMPARE(fresh->findChild<QSpinBox *>("passLengthSB")->value(), 20);
-    CompressionSettingsDialog dialog(&ngPost, window);
+    PackingSettings &dialog = packingSettings(window);
     QCOMPARE(dialog.findChild<QSpinBox *>("nameLengthDefaultSB")->value(), 30);
-    QCOMPARE(dialog.findChild<QSpinBox *>("rarLengthSB")->value(), 20);
+    QCOMPARE(dialog.findChild<QSpinBox *>("passLengthDefaultSB")->value(), 20);
 }
 
 void TestMainWindow::parity_settings_taken_from_the_file_reach_the_posting_tabs()
@@ -6664,12 +6741,13 @@ void TestMainWindow::parity_settings_taken_from_the_file_reach_the_posting_tabs(
 
     // Both the quick post and the auto post tab: their default redundancy and
     // the arguments their tooltip says a post runs with.
-    const auto boxes = window->findChildren<QSpinBox *>("redundancySB");
-    QVERIFY(boxes.size() >= 2);
-    for (QSpinBox *box : boxes) {
-        QVERIFY2(box->specialValueText().contains("33"), qPrintable(box->specialValueText()));
-        QVERIFY2(box->toolTip().contains(mine), qPrintable(box->toolTip()));
-    }
+    auto *box = window->findChild<PostingWidget *>()->findChild<QSpinBox *>("redundancySB");
+    QVERIFY(box);
+    QVERIFY2(box->specialValueText().contains("33"), qPrintable(box->specialValueText()));
+    QVERIFY2(box->toolTip().contains(mine), qPrintable(box->toolTip()));
+    const QComboBox *rate = autoPar2(window->autoWidget());
+    QVERIFY2(rate->itemText(kAutoGeneralRate).contains("33"), qPrintable(rate->itemText(0)));
+    QVERIFY2(rate->toolTip().contains(mine), qPrintable(rate->toolTip()));
 }
 
 void TestMainWindow::saving_the_parity_dialog_keeps_the_engine_fallback_right()
@@ -6782,7 +6860,7 @@ void TestMainWindow::automatic_archiver_ignores_the_legacy_path()
         "GROUPS = alt.binaries.test\nRAR_SOURCE = auto\nRAR_PATH = /ignored/7z\n",
         &error);
     QVERIFY2(window, qPrintable(error));
-    CompressionSettingsDialog dialog(&ngPost, window);
+    PackingSettings &dialog = packingSettings(window);
     QCOMPARE(dialog.findChild<QComboBox *>("rarTool")->currentData().toString(), QString("rar"));
     QVERIFY(window->findChild<QTextBrowser *>("logBrowser")
                 ->toPlainText()
@@ -6987,10 +7065,11 @@ void TestMainWindow::the_queue_drawer_shows_the_queue_that_posts()
     }
     QTRY_VERIFY_WITH_TIMEOUT(window->queuePanel() != nullptr, 10000);
     QueuePanel *panel = window->queuePanel();
-    auto *toggle = window->findChild<QToolButton *>("queueToggle");
+    auto *toggle = window->findChild<QPushButton *>("navQueue");
+    auto *count = window->findChild<QLabel *>("queueCountBadge");
     QVERIFY(toggle && toggle->isVisible());
     QTRY_COMPARE_WITH_TIMEOUT(panel->model()->rowCount(), 2, 10000);
-    QTRY_VERIFY_WITH_TIMEOUT(toggle->text().contains("2"), 5000);
+    QTRY_COMPARE_WITH_TIMEOUT(count->text(), QString("2"), 5000);
     // Posts made from files dropped on it (lot C7a.7b), and "Open".
     QVERIFY(panel->action(QueuePanel::Command::AddFiles)->isVisible());
     QVERIFY(panel->action(QueuePanel::Command::Edit)->isVisible());
@@ -7080,11 +7159,11 @@ void TestMainWindow::the_time_left_goes_with_the_transfer_it_is_about()
     QVERIFY2(QRegularExpression("^· " + time + " left$").match(active->text()).hasMatch(),
              qPrintable(active->text()));
     QVERIFY(total->isVisible());
-    const QRegularExpressionMatch queueLeft = QRegularExpression("^" + time + " left$")
+    const QRegularExpressionMatch queueLeft = QRegularExpression("^· queue " + time + "$")
                                                   .match(total->text());
     QVERIFY2(queueLeft.hasMatch(), qPrintable(total->text()));
-    const QString footer = panel->findChild<QLabel *>("queueFooter")->text();
-    QVERIFY2(footer.endsWith(" · time left: " + queueLeft.captured(1)), qPrintable(footer));
+    const QString counts = panel->findChild<QLabel *>("queueCounts")->text();
+    QVERIFY2(counts.endsWith(" · " + queueLeft.captured(1) + " left"), qPrintable(counts));
 
     // Told of a job other than the one the counters show, the bar says no time
     // left at their next refresh, then follows the job sending again.
@@ -7193,7 +7272,7 @@ void TestMainWindow::a_blocked_post_says_why_and_is_tried_again()
                                  .contains("QUEUE_TMP_MARGIN"),
                              5000);
     auto *badge = window->findChild<QToolButton *>("queueBlockedBadge");
-    QTRY_VERIFY_WITH_TIMEOUT(badge && badge->isVisible() && badge->text() == "1", 5000);
+    QTRY_VERIFY_WITH_TIMEOUT(badge && badge->isVisible(), 5000);
 
     // "Resolve…": the reason, then "Try again".
     const quint64 revision = ngPost.postQueue()->find(id)->recipeRevision;
@@ -8121,10 +8200,7 @@ void TestMainWindow::a_waiting_queued_post_is_edited_from_its_tab()
     // Its post information confirmed after its tab loaded again: for the
     // earlier edit, nothing changed (82.3).
     second->findChild<QCheckBox *>("postInfoCB")->setChecked(true); // its dialog at hand
-    QPushButton *infoButton = nullptr;
-    for (auto *button : second->findChildren<QPushButton *>())
-        if (button->text().contains("Post information"))
-            infoButton = button;
+    auto *infoButton = second->findChild<QPushButton *>("postInfoButton");
     QVERIFY(infoButton && infoButton->isEnabled());
     QTimer infoDialog;
     connect(&infoDialog, &QTimer::timeout, window, [&second] {
@@ -8742,7 +8818,7 @@ void TestMainWindow::files_dropped_on_the_window_are_copied_never_moved()
     AutoPostWidget *autoTab = window->autoWidget();
     QVERIFY(QDir().mkpath(sandbox.rootPath() + "/watched"));
     autoTab->findChild<QLineEdit *>("autoDirEdit")->setText(sandbox.rootPath() + "/watched");
-    autoTab->findChild<QCheckBox *>("compressCB")->setChecked(true);
+    autoArchive(autoTab)->setCurrentIndex(kAutoRandomName);
     auto *monitor = autoTab->findChild<QPushButton *>("monitorButton");
     monitor->click();
     QVERIFY(!autoTab->takesDrops());
@@ -8809,7 +8885,7 @@ void TestMainWindow::posts_not_restored_come_back_as_a_lot()
     QVERIFY(queue->order().isEmpty());
     queue->setPaused(true); // taken up during a pause, they wait
     QueuePanel *panel = window->queuePanel();
-    auto *deferred = panel->findChild<QToolButton *>("queueDomain_deferred");
+    auto *deferred = panel->findChild<QPushButton *>("queueDomain_deferred");
     QTRY_VERIFY_WITH_TIMEOUT(deferred && deferred->isVisibleTo(panel), 5000);
     QCOMPARE(deferred->text(), QString("Not restored (2)"));
     deferred->click();
@@ -8919,7 +8995,7 @@ void TestMainWindow::an_abandoned_lot_keeps_what_a_resume_needs()
                               (QList<qint64>{ postId }),
                               5000);
     QueuePanel *panel = window->queuePanel();
-    auto *deferred = panel->findChild<QToolButton *>("queueDomain_deferred");
+    auto *deferred = panel->findChild<QPushButton *>("queueDomain_deferred");
     QTRY_VERIFY_WITH_TIMEOUT(deferred && deferred->isVisibleTo(panel), 5000);
     deferred->click();
     // The history read before the abandon, the post not to resume there: the
@@ -8959,7 +9035,7 @@ void TestMainWindow::an_abandoned_lot_keeps_what_a_resume_needs()
     QVERIFY2(why.isEmpty(), qPrintable(why));
     QVERIFY(std::any_of(candidates.cbegin(), candidates.cend(), [postId](const auto &post) {
         return post.id == postId;
-    })); // taken up again from the history
+    }));                                // taken up again from the history
     tabs->setCurrentIndex(historyAt()); // shown there as soon as opened, without Refresh (129.2)
     QTRY_VERIFY_WITH_TIMEOUT(resumeShows(), 5000);
     QTest::qWait(500);
@@ -9181,7 +9257,7 @@ void TestMainWindow::other_instances_queues_are_shown_read_only()
     auto *tabs = window->findChild<QTabWidget *>(QStringLiteral("postTabWidget"));
     tabs->setCurrentIndex(quickAt());
     tabs->setCurrentWidget(window->queueTab());
-    auto *other = panel->findChild<QToolButton *>(QStringLiteral("queueDomain_foreign"));
+    auto *other = panel->findChild<QPushButton *>(QStringLiteral("queueDomain_foreign"));
     QTRY_VERIFY_WITH_TIMEOUT(other->isVisibleTo(panel), 5000);
     QCOMPARE(other->text(), QString("Other instances (1)"));
     other->click();
@@ -9456,11 +9532,8 @@ void TestMainWindow::a_tab_closed_while_its_post_info_is_open_is_left_alone()
     auto *info = post->findChild<QCheckBox *>("postInfoCB");
     QVERIFY(info);
     info->setChecked(true);
-    QPushButton *edit = nullptr;
-    for (auto *button : post->findChildren<QPushButton *>())
-        if (button->isEnabled() && button->text().contains("Post information"))
-            edit = button;
-    QVERIFY(edit);
+    auto *edit = post->findChild<QPushButton *>("postInfoButton");
+    QVERIFY(edit && edit->isEnabled());
     bool seen = false;
     QTimer modal;
     connect(&modal, &QTimer::timeout, window, [&post, &seen] {
@@ -9589,7 +9662,7 @@ void TestMainWindow::shutdown_waits_for_every_post()
             }
     });
     confirm.start(5);
-    window->findChild<QCheckBox *>("shutdownCB")->setChecked(true);
+    window->findChild<QComboBox *>("atEndCB")->setCurrentIndex(1);
     confirm.stop();
     QVERIFY(confirmed);
 
@@ -9687,7 +9760,7 @@ bool armTestShutdown(MainWindow *window)
             }
     });
     confirm.start(5);
-    window->findChild<QCheckBox *>("shutdownCB")->setChecked(true);
+    window->findChild<QComboBox *>("atEndCB")->setCurrentIndex(1);
     return confirmed;
 }
 
@@ -9758,7 +9831,7 @@ void TestMainWindow::shutdown_requires_new_completed_post()
             QTRY_VERIFY(window->findChild<QTextBrowser *>("logBrowser")
                             ->toPlainText()
                             .contains("Shutdown postponed:"));
-            window->findChild<QCheckBox *>("shutdownCB")->setChecked(false);
+            window->findChild<QComboBox *>("atEndCB")->setCurrentIndex(0);
         }
     }
     QVERIFY(armTestShutdown(window));
@@ -9780,6 +9853,7 @@ void TestMainWindow::shutdown_requires_new_completed_post()
     QVERIFY(addShutdownTestFile(defaultPost, root + "/new.bin"));
     defaultPost->postFiles(true);
     QTRY_COMPARE_WITH_TIMEOUT(ngPost.shutdownStartCountForTest(), 1, 15000);
+    QCOMPARE(window->findChild<QComboBox *>("atEndCB")->currentIndex(), 0); // asked once
     QTRY_VERIFY_WITH_TIMEOUT(!ngPost.shutdownInProgressForTest(), 15000);
     QCOMPARE(mock.receivedArticles().size(), withHistory ? 2 : 1);
 }
@@ -10498,12 +10572,6 @@ void TestMainWindow::global_post_controls_pause_resume_and_cancel()
     HomeSandbox sandbox;
     ngpost::tests::MockNntpServer mock;
     QVERIFY(mock.start({ "--slow-mode-ms", "100" }));
-    const QPalette original = qApp->palette();
-    const auto restore = qScopeGuard([&] { qApp->setPalette(original); });
-    QPalette palette = original;
-    palette.setColor(QPalette::Window, dark ? QColor(30, 30, 30) : QColor(Qt::white));
-    palette.setColor(QPalette::WindowText, dark ? QColor(Qt::white) : QColor(Qt::black));
-    qApp->setPalette(palette);
     int argc = 1;
     QByteArray arg0("tst_MainWindow");
     char *argv[] = { arg0.data(), nullptr };
@@ -10517,6 +10585,8 @@ void TestMainWindow::global_post_controls_pause_resume_and_cancel()
             .arg(mock.port()),
         &err);
     QVERIFY2(window, qPrintable(err));
+    window->applyUiTheme(dark ? "dark" : "light");
+    const auto systemLook = qScopeGuard([window] { window->applyUiTheme("auto"); });
     auto *tabs = window->findChild<QTabWidget *>("postTabWidget");
     auto *all = window->findChild<QPushButton *>("postAllTabsButton");
     auto *pause = window->findChild<QPushButton *>("pauseButton");
@@ -10528,21 +10598,16 @@ void TestMainWindow::global_post_controls_pause_resume_and_cancel()
     QVERIFY(!stop->icon().isNull());
     QCOMPARE(pause->iconSize(), all->iconSize());
     QCOMPARE(stop->iconSize(), all->iconSize());
-    QCOMPARE(pause->size(), stop->size());
-    QCOMPARE(pause->height(), all->sizeHint().height());
-    QCOMPARE(pause->width(), pause->height());
+    QCOMPARE(pause->sizeHint(), stop->sizeHint());
     QCOMPARE(stop->icon().pixmap(stop->iconSize()).toImage(),
-             PostingControlIcon::icon(PostingControlIcon::Glyph::Stop, dark)
-                 .pixmap(stop->iconSize())
-                 .toImage());
+             queueicons::inkIcon(queueicons::Glyph::Stop).pixmap(stop->iconSize()).toImage());
     auto *first = qobject_cast<PostingWidget *>(tabs->widget(quickAt()));
     auto *second = window->addNewQuickTab();
     auto *third = window->addNewQuickTab();
     auto *empty = window->addNewQuickTab();
     const QList<PostingWidget *> posts{ first, second, third };
     for (int i = 0; i < posts.size(); ++i) {
-        QCOMPARE(posts[i]->findChild<QPushButton *>("postButton")->text(),
-                 QString("Start Quick Post #%1").arg(i + 1));
+        QCOMPARE(posts[i]->findChild<QPushButton *>("postButton")->text(), QString("Post"));
         const QString path = sandbox.rootPath() + QString("/global%1.bin").arg(i);
         QFile f(path);
         QVERIFY(f.open(QIODevice::WriteOnly));
@@ -10577,17 +10642,15 @@ void TestMainWindow::global_post_controls_pause_resume_and_cancel()
 
     pause->click();
     QVERIFY(ngPost.isPaused());
-    QCOMPARE(pause->toolTip(), QString("Resume all tabs"));
+    QCOMPARE(pause->toolTip(), QString("Resume the posts"));
     QCOMPARE(pause->icon().pixmap(pause->iconSize()).toImage(),
-             PostingControlIcon::icon(PostingControlIcon::Glyph::Resume, dark)
-                 .pixmap(pause->iconSize())
-                 .toImage());
+             queueicons::inkIcon(queueicons::Glyph::Play).pixmap(pause->iconSize()).toImage());
     QVERIFY(textIsRendered(dark ? QColor(Qt::yellow) : QColor(160, 110, 0)));
     for (auto *post : posts)
         QCOMPARE(tabs->tabBar()->tabTextColor(tabs->indexOf(post)),
                  dark ? QColor(Qt::yellow) : QColor(160, 110, 0));
     QCOMPARE(tabs->tabBar()->tabTextColor(tabs->indexOf(empty)),
-             palette.color(QPalette::WindowText));
+             window->palette().color(QPalette::WindowText));
     // Finishing the active tab while globally paused must leave the queue held.
     first->findChild<QPushButton *>("postButton")->click();
     QTRY_VERIFY_WITH_TIMEOUT(first->isPostingFinished() && !ngPost.isPosting(), 10000);
@@ -10604,11 +10667,9 @@ void TestMainWindow::global_post_controls_pause_resume_and_cancel()
     pause->click();
     QVERIFY(!ngPost.isPaused());
     QVERIFY(ngPost.isPosting());
-    QCOMPARE(pause->toolTip(), QString("Pause all tabs"));
+    QCOMPARE(pause->toolTip(), QString("Pause the posts"));
     QCOMPARE(pause->icon().pixmap(pause->iconSize()).toImage(),
-             PostingControlIcon::icon(PostingControlIcon::Glyph::Pause, dark)
-                 .pixmap(pause->iconSize())
-                 .toImage());
+             queueicons::inkIcon(queueicons::Glyph::Pause).pixmap(pause->iconSize()).toImage());
     QTRY_VERIFY_WITH_TIMEOUT(mock.receivedArticles().size() > held, 10000);
     pause->click();
     QVERIFY(ngPost.isPaused());
@@ -10622,9 +10683,8 @@ void TestMainWindow::global_post_controls_pause_resume_and_cancel()
     QVERIFY(!empty->isPostingFinished());
     for (auto *post : posts) {
         QCOMPARE(tabs->tabBar()->tabTextColor(tabs->indexOf(post)),
-                 palette.color(QPalette::WindowText));
-        QCOMPARE(post->findChild<QPushButton *>("postButton")->text(),
-                 QString("Start Quick Post #%1").arg(post->displayNumber()));
+                 window->palette().color(QPalette::WindowText));
+        QCOMPARE(post->findChild<QPushButton *>("postButton")->text(), QString("Post"));
     }
     // A new workflow can be submitted after global cancellation.
     empty->addPath(sandbox.rootPath() + "/global0.bin", 0);
@@ -10664,23 +10724,19 @@ void TestMainWindow::global_post_controls_translations()
         qApp->installTranslator(&translator);
         QCoreApplication::processEvents();
         QCOMPARE(third->findChild<QPushButton *>("postButton")->text(),
-                 translator.translate("PostingWidget", "Start Quick Post #%1").arg(3));
+                 QCoreApplication::translate("PostingWidget", "Add to the queue"));
         QVERIFY(tabs->tabText(tabs->indexOf(third)).endsWith("#3"));
         QCOMPARE(window->findChild<QPushButton *>("pauseButton")->toolTip(),
-                 translator.translate("MainWindow", "Resume all tabs"));
+                 QCoreApplication::translate("MainWindow", "Resume the posts"));
         QCOMPARE(window->findChild<QPushButton *>("stopAllTabsButton")->accessibleName(),
-                 translator.translate("MainWindow", "Stop all tabs"));
+                 QCoreApplication::translate("MainWindow", "Stop the posts"));
         QCOMPARE(first->findChild<QPushButton *>("postButton")->text(),
                  QCoreApplication::translate("PostingWidget", "Stop Posting"));
         QCOMPARE(second->findChild<QPushButton *>("postButton")->text(),
                  QCoreApplication::translate("PostingWidget", "Cancel Posting"));
         QVERIFY(ngPost.isPaused());
-        const auto *all = window->findChild<QPushButton *>("postAllTabsButton");
-        for (const auto *control : { window->findChild<QPushButton *>("pauseButton"),
-                                     window->findChild<QPushButton *>("stopAllTabsButton") }) {
-            QCOMPARE(control->size(), QSize(all->sizeHint().height(), all->sizeHint().height()));
-            QCOMPARE(control->iconSize(), all->iconSize());
-        }
+        for (const char *source : { "Resume the posts", "Stop the posts" })
+            QVERIFY2(!translator.translate("MainWindow", source).isEmpty(), source);
         QVERIFY(
             !translator.translate("MainWindow", "Cancel all active and queued posts").isEmpty());
         qApp->removeTranslator(&translator);
@@ -10731,7 +10787,7 @@ void TestMainWindow::stopped_post_tab_icon()
     first->findChild<QPushButton *>("postButton")->click();
     QTRY_VERIFY_WITH_TIMEOUT(first->isPostingFinished(), 10000);
     QCoreApplication::processEvents();
-    QCOMPARE(iconImage(tabs->tabIcon(idx)), iconImage(QIcon(":/icons/quick.svg")));
+    QVERIFY(tabs->tabIcon(idx).isNull()); // no state left to show
     ngPost.cancelAllPostingJobs();
     QTRY_VERIFY_WITH_TIMEOUT(!ngPost.hasPostingJobs(), 10000);
 }
@@ -11137,30 +11193,14 @@ void TestMainWindow::quick_post_numbers_icons_and_palette()
     for (auto *post : { third, fourth }) {
         QVERIFY(
             tabs->tabText(tabs->indexOf(post)).endsWith(QString("#%1").arg(post->displayNumber())));
-        QCOMPARE(post->findChild<QPushButton *>("postButton")->text(),
-                 QString("Start Quick Post #%1").arg(post->displayNumber()));
     }
     QCOMPARE(fourth->displayNumber(), 4u);
-    const QImage icon = tabs->tabIcon(quickAt()).pixmap(24, 24).toImage();
-    QVERIFY(!icon.isNull());
-    bool yellow = false;
-    for (int y = 0; y < icon.height(); ++y)
-        for (int x = 0; x < icon.width(); ++x) {
-            const QColor color = icon.pixelColor(x, y);
-            yellow |= color.alpha() > 200 && color.red() > 220 && color.green() > 170
-                && color.blue() < 100;
-        }
-    QVERIFY2(yellow, "The Quick Post lightning must render yellow with the installed Qt plugins");
-    const auto original = qApp->palette();
-    const auto restore = qScopeGuard([&] { qApp->setPalette(original); });
+    QVERIFY(tabs->tabIcon(quickAt()).isNull()); // an icon says the state of a post sent
+    const auto systemLook = qScopeGuard([window] { window->applyUiTheme("auto"); });
     for (bool dark : { true, false, true }) {
-        auto palette = original;
-        palette.setColor(QPalette::Window, dark ? QColor(30, 30, 30) : QColor(Qt::white));
-        palette.setColor(QPalette::WindowText, dark ? QColor(Qt::white) : QColor(Qt::black));
-        qApp->setPalette(palette);
+        window->applyUiTheme(dark ? "dark" : "light");
         QCoreApplication::processEvents();
-        QCOMPARE(tabs->tabBar()->tabTextColor(quickAt()),
-                 dark ? QColor(Qt::white) : QColor(Qt::black));
+        QCOMPARE(tabs->tabBar()->tabTextColor(quickAt()), uitheme::colors(dark).text);
     }
 }
 
@@ -11241,8 +11281,6 @@ void TestMainWindow::quick_post_numbering_lifecycle_and_reset()
     QCOMPARE(resetTab->displayNumber(), 2u);
     QCOMPARE(resetTab->jobNumber(), 2u);
     QVERIFY(tabs->tabText(tabs->indexOf(resetTab)).endsWith("#2"));
-    QCOMPARE(resetTab->findChild<QPushButton *>("postButton")->text(),
-             QString("Start Quick Post #2"));
 
     // Next tab continues monotonically to #3
     auto *afterReset = window->addNewQuickTab();
@@ -11323,7 +11361,7 @@ void TestMainWindow::quick_post_numbering_from_new_and_auto_tabs()
     QCOMPARE(tabs->currentWidget(), second);
     auto *automatic = window->findChild<AutoPostWidget *>();
     QVERIFY(automatic);
-    automatic->findChild<QCheckBox *>("compressCB")->setChecked(false);
+    autoArchive(automatic)->setCurrentIndex(kAutoNoArchive);
     automatic->findChild<QCheckBox *>("startJobsCB")->setChecked(false);
     auto *files = automatic->findChild<QListWidget *>("filesList");
     QVERIFY(files);
@@ -11341,7 +11379,7 @@ void TestMainWindow::quick_post_numbering_from_new_and_auto_tabs()
         QVERIFY(post);
         QCOMPARE(post->jobNumber(), uint(index - quickAt() + 1));
         QCOMPARE(post->previewFiles().size(), 1);
-        QVERIFY(tabs->tabText(index).endsWith(QString("#%1").arg(post->jobNumber())));
+        QCOMPARE(tabs->tabText(index), post->postName()); // by its name, once it has one
     }
     // The UI close path also preserves the high-water mark.
     QVERIFY(
@@ -11374,7 +11412,10 @@ void TestMainWindow::progress_label_tracks_the_running_post()
     auto *tabs = window->findChild<QTabWidget *>("postTabWidget");
     auto *label = window->findChild<QLabel *>("jobLabel");
     QVERIFY(label);
-    QCOMPARE(label->text(), QString("<b><u>Post #1</u></b>"));
+    auto *idle = window->findChild<QLabel *>("idleLabel");
+    QVERIFY(idle);
+    QVERIFY(label->isHidden() && !idle->isHidden()); // nothing sent: ready, and by which servers
+    QVERIFY2(idle->text().startsWith("Ready"), qPrintable(idle->text()));
     auto *post = qobject_cast<PostingWidget *>(tabs->widget(quickAt()));
     if (number == 3) {
         auto *second = window->addNewQuickTab();
@@ -11397,9 +11438,15 @@ void TestMainWindow::progress_label_tracks_the_running_post()
     // Hold the real transfer while exercising selection and language changes.
     ngPost.pause();
     QTRY_COMPARE(started.count(), 1);
-    const QString expected = QString("<b><u>Post #%1</u></b>")
-                                 .arg(number > 0 ? QString::number(number) : "Auto");
-    QTRY_COMPARE(label->text(), expected);
+    // The post by its number, then by its name, in the language in use.
+    const auto saysThePost = [label, idle, number] {
+        const QString expected = number > 0 ? MainWindow::tr("Post #%1").arg(number)
+                                            : MainWindow::tr("Auto post");
+        return !label->isHidden() && idle->isHidden()
+            && label->toolTip() == expected + QStringLiteral(" · progress")
+            && label->text().startsWith(expected);
+    };
+    QTRY_VERIFY2(saysThePost(), qPrintable(label->text() + " / " + label->toolTip()));
     if (number > 0) {
         QFile incoming(sandbox.rootPath() + "/incoming.bin");
         QVERIFY(incoming.open(QIODevice::WriteOnly));
@@ -11409,21 +11456,22 @@ void TestMainWindow::progress_label_tracks_the_running_post()
                                           "onNewFileToProcess",
                                           Qt::DirectConnection,
                                           Q_ARG(QFileInfo, QFileInfo(incoming.fileName()))));
-        QCOMPARE(label->text(), expected);
+        QVERIFY2(saysThePost(), qPrintable(label->text() + " / " + label->toolTip()));
     }
     // Select History, whose index is unrelated to the running post's number.
     tabs->setCurrentIndex(historyAt());
     for (const QString &language : ngPost.languages()) {
         ngPost.changeLanguage(language);
         QCoreApplication::processEvents();
-        QCOMPARE(label->text(), expected);
+        QVERIFY2(saysThePost(), qPrintable(label->text() + " / " + label->toolTip()));
     }
     ngPost.cancelAllPostingJobs();
     QTRY_VERIFY(!ngPost.hasPostingJobs());
-    // Completed progress keeps its identity even after another retranslation.
+    // Over: the bar is at rest again, and stays so after another retranslation.
+    QTRY_VERIFY(label->isHidden() && !idle->isHidden());
     QEvent languageChange(QEvent::LanguageChange);
     QCoreApplication::sendEvent(window, &languageChange);
-    QCOMPARE(label->text(), expected);
+    QVERIFY(label->isHidden() && !idle->isHidden());
 }
 
 void TestMainWindow::global_cancel_preserves_history_and_resume_data()
@@ -11644,8 +11692,7 @@ void TestMainWindow::stop_then_post_all_restarts_stopped_tabs()
     auto *tabs = window->findChild<QTabWidget *>("postTabWidget");
     auto *all = window->findChild<QPushButton *>("postAllTabsButton");
     auto *stop = window->findChild<QPushButton *>("stopAllTabsButton");
-    auto *close = window->findChild<QPushButton *>("closeAllTabsButton");
-    QVERIFY(all && stop && close);
+    QVERIFY(all && stop);
     // Held by QPointer: under the queue engine a posted tab leaves the bar and goes.
     const QList<QPointer<PostingWidget>> posts{ qobject_cast<PostingWidget *>(
                                                     tabs->widget(quickAt())),
@@ -11665,18 +11712,17 @@ void TestMainWindow::stop_then_post_all_restarts_stopped_tabs()
     }
 
     all->click();
-    QVERIFY(!stop->isHidden() && close->isHidden());
+    QVERIFY(stop->isEnabled() && !closeAllAction(window)->isEnabled());
     QTRY_VERIFY_WITH_TIMEOUT(!mock.receivedArticles().isEmpty(), 10000);
     clickStopAll(stop);
     QTRY_VERIFY_WITH_TIMEOUT(!ngPost.hasPostingJobs(), 10000);
-    QVERIFY(stop->isHidden() && !close->isHidden() && close->isEnabled());
+    QVERIFY(!stop->isEnabled() && closeAllAction(window)->isEnabled());
     QVERIFY(all->isEnabled());
     for (int i = 0; i < posts.size(); ++i) {
         QVERIFY(posts[i]->canSubmit());
         // Packing had replaced the list with the archive: the sources are back.
         QCOMPARE(posts[i]->previewFiles(), sources[i]);
-        QCOMPARE(posts[i]->findChild<QPushButton *>("postButton")->text(),
-                 QString("Start Quick Post #%1").arg(posts[i]->displayNumber()));
+        QCOMPARE(posts[i]->findChild<QPushButton *>("postButton")->text(), QString("Post"));
     }
     QVERIFY(ngPost.historyService()->flush(&error));
     QCOMPARE(ngPost.historyService()->listPosts({}, &error).size(), 2);
@@ -11870,27 +11916,24 @@ void TestMainWindow::close_all_tabs_resets_to_quick_post_one()
     QVERIFY2(window, qPrintable(error));
     auto *tabs = window->findChild<QTabWidget *>("postTabWidget");
     auto *stop = window->findChild<QPushButton *>("stopAllTabsButton");
-    auto *close = window->findChild<QPushButton *>("closeAllTabsButton");
-    QVERIFY(stop && close);
+    QVERIFY(stop && closeAllAction(window));
     auto *first = qobject_cast<PostingWidget *>(tabs->widget(quickAt()));
-    // Nothing to close yet: the cross holds Stop's place, greyed.
-    QVERIFY(stop->isHidden() && !close->isHidden() && !close->isEnabled());
-    QCOMPARE(close->size(), stop->size());
-    QCOMPARE(close->iconSize(), stop->iconSize());
-    QCOMPARE(close->accessibleName(), QString("Close all tabs"));
+    // Nothing to close yet, nor to stop.
+    QVERIFY(!stop->isEnabled() && !closeAllAction(window)->isEnabled());
+    QCOMPARE(closeAllAction(window)->text(), QString("Close all tabs"));
     QVERIFY(addShutdownTestFile(first, sandbox.rootPath() + "/1.bin"));
-    QVERIFY(close->isEnabled());
+    QVERIFY(closeAllAction(window)->isEnabled());
     QPointer<PostingWidget> second = window->addNewQuickTab();
     window->addNewQuickTab();
     QVERIFY(addShutdownTestFile(second, sandbox.rootPath() + "/2.bin"));
-    // While a post is in progress, Stop is back and the cross is gone.
+    // While a post is in progress, it can be stopped but not closed.
     second->onPostFiles();
-    QVERIFY(!stop->isHidden() && stop->isEnabled() && close->isHidden());
+    QVERIFY(stop->isEnabled() && !closeAllAction(window)->isEnabled());
     // The queue engine: sent, its tab goes with it (lot C7a.6).
     QTRY_VERIFY_WITH_TIMEOUT(!ngPost.hasPostingJobs()
                                  && (second.isNull() || second->isPostingFinished()),
                              10000);
-    QVERIFY(stop->isHidden() && !close->isHidden() && close->isEnabled());
+    QVERIFY(!stop->isEnabled() && closeAllAction(window)->isEnabled());
 
     QString asked;
     const auto answerWith = [&](QMessageBox::StandardButton button) {
@@ -11902,17 +11945,17 @@ void TestMainWindow::close_all_tabs_resets_to_quick_post_one()
         });
     };
     answerWith(QMessageBox::No);
-    close->click();
+    closeAllAction(window)->trigger();
     QCOMPARE(asked, QString("Are you sure? All tabs will be lost."));
     QCOMPARE(tabs->count(), 5);
     QVERIFY(!first->isBlank());
 
     answerWith(QMessageBox::Yes);
-    close->click();
+    closeAllAction(window)->trigger();
     QCOMPARE(tabs->count(), 3 + queueTabs()); // History, Auto and Quick Post #1
     QCOMPARE(tabs->currentWidget(), first);
     QVERIFY(first->isBlank());
-    QVERIFY(!close->isEnabled());
+    QVERIFY(!closeAllAction(window)->isEnabled());
     // Numbering starts over from #1.
     QCOMPARE(window->addNewQuickTab()->jobNumber(), 2u);
 }
@@ -11960,8 +12003,8 @@ void TestMainWindow::auto_posts_can_retry_preparation_failures()
     if (missing)
         QVERIFY(QFile::remove(broken));
     auto *automatic = window->findChild<AutoPostWidget *>();
-    automatic->findChild<QCheckBox *>("compressCB")->setChecked(compress);
-    automatic->findChild<QCheckBox *>("par2CB")->setChecked(!compress);
+    autoArchive(automatic)->setCurrentIndex(compress ? kAutoRandomName : kAutoNoArchive);
+    autoPar2(automatic)->setCurrentIndex(compress ? kAutoNoPar2 : kAutoGeneralRate);
     automatic->findChild<QCheckBox *>("startJobsCB")->setChecked(true);
     auto *files = automatic->findChild<QListWidget *>("filesList");
     for (int i = 0; i < 2; ++i) {
@@ -11975,10 +12018,9 @@ void TestMainWindow::auto_posts_can_retry_preparation_failures()
     auto *tabs = window->findChild<QTabWidget *>("postTabWidget");
     const auto fixTheTool = [&] {
         if (compress) {
-            CompressionSettingsDialog dialog(&ngPost, window);
+            PackingSettings &dialog = packingSettings(window);
             dialog.findChild<QLineEdit *>("rarEdit")->setText(working);
-            dialog.accept();
-            QCOMPARE(dialog.result(), int(QDialog::Accepted));
+            takePacking(ngPost, dialog);
         } else {
             Par2SettingsDialog dialog(&ngPost, {}, false, false, window);
             dialog.findChild<QLineEdit *>("par2Path")->setText(working);
@@ -12163,7 +12205,6 @@ void TestMainWindow::new_quick_tab_button_stays_visible_and_answers_ctrl_t()
     auto *tabs = window->findChild<QTabWidget *>("postTabWidget");
     auto *add = window->findChild<QToolButton *>("newQuickTabButton");
     QVERIFY(tabs && add);
-    QVERIFY(tabs->cornerWidget(Qt::TopRightCorner)->isAncestorOf(add));
     // Ctrl+T itself: QKeySequence::AddTab is Ctrl+Shift+N under KDE.
     const QKeySequence ctrlT(Qt::CTRL | Qt::Key_T);
     QCOMPARE(add->defaultAction()->shortcut(), ctrlT);
@@ -12177,15 +12218,17 @@ void TestMainWindow::new_quick_tab_button_stays_visible_and_answers_ctrl_t()
 
     // Scrolled all the way left, then all the way right: the "+" never moves.
     QTabBar *bar = tabs->tabBar();
+    tabs->setCurrentIndex(tabs->count() - 1);
+    QCoreApplication::processEvents();
     const QRect addRect(add->mapTo(window, QPoint()), add->size());
-    for (int index : { 0, tabs->count() - 1 }) {
+    for (int index : { quickAt(), static_cast<int>(tabs->count()) - 1 }) {
         tabs->setCurrentIndex(index);
         QCoreApplication::processEvents();
         QVERIFY(add->isVisible());
         QCOMPARE(QRect(add->mapTo(window, QPoint()), add->size()), addRect);
     }
 
-    tabs->setCurrentIndex(0);
+    tabs->setCurrentIndex(quickAt());
     add->click();
     QCOMPARE(tabs->count(), 24 + queueTabs());
     auto *clicked = qobject_cast<PostingWidget *>(tabs->currentWidget());
@@ -12258,27 +12301,11 @@ QImage iconImage(const QIcon &icon)
 {
     return icon.pixmap(32, 32).toImage();
 }
-
-//! WCAG relative luminance.
-double luminance(const QColor &color)
-{
-    const auto channel = [](double c) {
-        return c <= 0.04045 ? c / 12.92 : std::pow((c + 0.055) / 1.055, 2.4);
-    };
-    return 0.2126 * channel(color.redF()) + 0.7152 * channel(color.greenF())
-        + 0.0722 * channel(color.blueF());
-}
-
-double contrast(const QColor &a, const QColor &b)
-{
-    const double la = luminance(a), lb = luminance(b);
-    return (qMax(la, lb) + 0.05) / (qMin(la, lb) + 0.05);
-}
 } // namespace
 
 void TestMainWindow::posting_control_icons_follow_the_palette()
 {
-    using PostingControlIcon::Glyph;
+    using queueicons::Glyph;
     HomeSandbox sandbox;
     int argc = 1;
     QByteArray arg0("tst_MainWindow");
@@ -12291,54 +12318,16 @@ void TestMainWindow::posting_control_icons_follow_the_palette()
     auto *pause = window->findChild<QPushButton *>("pauseButton");
     auto *stop = window->findChild<QPushButton *>("stopAllTabsButton");
     QVERIFY(add && pause && stop);
-    QVERIFY(iconImage(PostingControlIcon::icon(Glyph::NewTab, false))
-            != iconImage(PostingControlIcon::icon(Glyph::NewTab, true)));
-
-    QPalette light = window->palette();
-    light.setColor(QPalette::Window, QColor(0xEF, 0xEF, 0xEF));
-    QPalette dark = light;
-    dark.setColor(QPalette::Window, QColor(0x2A, 0x2A, 0x2A));
-    for (const bool isDark : { false, true, false }) {
-        window->setPalette(isDark ? dark : light);
-        QCOMPARE(window->isDarkMode(), isDark);
-        QCOMPARE(iconImage(add->icon()),
-                 iconImage(PostingControlIcon::icon(Glyph::NewTab, isDark)));
-        QCOMPARE(iconImage(pause->icon()),
-                 iconImage(PostingControlIcon::icon(Glyph::Pause, isDark)));
-        QCOMPARE(iconImage(stop->icon()), iconImage(PostingControlIcon::icon(Glyph::Stop, isDark)));
-    }
-}
-
-void TestMainWindow::posting_control_icons_keep_their_contrast()
-{
-    using PostingControlIcon::Glyph;
-    // Button backgrounds of the usual light and dark styles (Fusion, Breeze, Windows).
-    const QList<QColor> lightButtons{ Qt::white,
-                                      QColor(0xEF, 0xEF, 0xEF),
-                                      QColor(0xE0, 0xE0, 0xE0) };
-    const QList<QColor> darkButtons{ QColor(0x1E, 0x1E, 0x1E),
-                                     QColor(0x2A, 0x2A, 0x2A),
-                                     QColor(0x31, 0x36, 0x3B),
-                                     QColor(0x3C, 0x3C, 0x3C) };
-    const auto isGreen = [](int hue) { return hue >= 90 && hue <= 150; };
-    const auto isYellow = [](int hue) { return hue >= 35 && hue <= 60; };
-    const auto isRed = [](int hue) { return hue <= 10 || hue >= 350; };
-    const QList<std::pair<Glyph, bool (*)(int)>> glyphs{ { Glyph::NewTab, isGreen },
-                                                         { Glyph::Resume, isGreen },
-                                                         { Glyph::Pause, isYellow },
-                                                         { Glyph::Stop, isRed } };
-    for (const bool dark : { false, true }) {
-        for (const auto &[glyph, hasHue] : glyphs) {
-            const PostingControlIcon::Colors colors = PostingControlIcon::colors(glyph, dark);
-            const QString what = QString("glyph %1, %2 palette")
-                                     .arg(static_cast<int>(glyph))
-                                     .arg(dark ? "dark" : "light");
-            QVERIFY2(hasHue(colors.disc.hsvHue()), qPrintable(what));
-            QVERIFY2(contrast(colors.glyph, colors.disc) >= 4.5, qPrintable(what));
-            for (const QColor &button : dark ? darkButtons : lightButtons)
-                QVERIFY2(contrast(colors.rim, button) >= 3.0,
-                         qPrintable(QString("%1 on %2").arg(what, button.name())));
-        }
+    const auto systemLook = qScopeGuard([window] { window->applyUiTheme("auto"); });
+    QImage light;
+    for (const QString theme : { "light", "dark", "light" }) {
+        window->applyUiTheme(theme);
+        QCOMPARE(iconImage(add->icon()), iconImage(queueicons::inkIcon(Glyph::Plus)));
+        QCOMPARE(iconImage(pause->icon()), iconImage(queueicons::inkIcon(Glyph::Pause)));
+        QCOMPARE(iconImage(stop->icon()), iconImage(queueicons::inkIcon(Glyph::Stop)));
+        if (light.isNull())
+            light = iconImage(stop->icon());
+        QCOMPARE(iconImage(stop->icon()) == light, theme == "light");
     }
 }
 
@@ -12408,27 +12397,31 @@ void TestMainWindow::double_click_on_the_empty_tab_strip_opens_a_tab()
     window->resize(1400, 800);
     window->show();
     QCoreApplication::processEvents();
-    tabs->setCurrentIndex(0);
+    // The strip shows once there are several drafts; the pages of the rail have
+    // no tab in it.
+    window->addNewQuickTab();
+    QCoreApplication::processEvents();
 
     // On a tab: nothing new, and that tab is not closed or changed either.
-    QTest::mouseDClick(bar, Qt::LeftButton, {}, bar->tabRect(1).center());
-    QCOMPARE(tabs->count(), 3 + queueTabs());
+    QTest::mouseDClick(bar, Qt::LeftButton, {}, bar->tabRect(quickAt()).center());
+    QCOMPARE(tabs->count(), 4 + queueTabs());
 
-    // Beside the three tabs, before the corner widget: the tab widget itself.
+    // Past the last tab and its "+", before the corner widget: the tab widget itself.
     const QRect strip = bar->geometry();
-    const QPoint empty(strip.right() + 30, strip.center().y());
+    const QWidget *add = window->findChild<QToolButton *>("newQuickTabButton");
+    const QPoint empty(add->mapTo(tabs, QPoint(add->width() + 30, 0)).x(), strip.center().y());
     QVERIFY(empty.x() < tabs->cornerWidget(Qt::TopRightCorner)->geometry().left());
     QCOMPARE(tabs->childAt(empty), nullptr);
     QTest::mouseDClick(tabs, Qt::LeftButton, {}, empty);
-    QCOMPARE(tabs->count(), 4 + queueTabs());
+    QCOMPARE(tabs->count(), 5 + queueTabs());
     auto *added = qobject_cast<PostingWidget *>(tabs->currentWidget());
     QVERIFY(added);
-    QCOMPARE(added->jobNumber(), 2u);
+    QCOMPARE(added->jobNumber(), 3u);
 
     // Not with the right button, and not below the strip.
     QTest::mouseDClick(tabs, Qt::RightButton, {}, empty);
     QTest::mouseDClick(tabs, Qt::LeftButton, {}, QPoint(empty.x(), strip.bottom() + 3));
-    QCOMPARE(tabs->count(), 4 + queueTabs());
+    QCOMPARE(tabs->count(), 5 + queueTabs());
 }
 
 void TestMainWindow::startup_tab_bar_reports_double_clicks_off_its_tabs()
@@ -12470,32 +12463,30 @@ void TestMainWindow::tabs_match_posting_controls_height()
     QVERIFY2(window, qPrintable(error));
     auto *tabs = window->findChild<QTabWidget *>("postTabWidget");
     auto *all = window->findChild<QPushButton *>("postAllTabsButton");
-    auto *pause = window->findChild<QPushButton *>("pauseButton");
     auto *add = window->findChild<QToolButton *>("newQuickTabButton");
-    QVERIFY(tabs && all && pause && add);
+    QVERIFY(tabs && all && add);
     // Enough tabs for the scroll arrows to show.
     for (int i = 0; i < 20; ++i)
         window->addNewQuickTab();
     window->resize(900, 800);
     window->show();
-    // The tabs and their arrows used to stand a third taller than the buttons
-    // beside them, and the zoom only ever resized the buttons. They may only
-    // reach lower, over the top line of the pane the buttons stand on.
+    // The tabs, their arrows, the "+" and the buttons beside them stand on one
+    // line, whatever the zoom.
     QTabBar *bar = tabs->tabBar();
-    QWidget *controls = tabs->cornerWidget(Qt::TopRightCorner);
-    QVERIFY(controls);
     for (int zoom : { 100, 130, 80 }) {
         window->applyUiZoom(zoom);
         QCoreApplication::processEvents();
         const int height = all->sizeHint().height();
-        QTRY_COMPARE(controls->y(), bar->y());
+        const int middle = bar->geometry().center().y();
+        const auto offLine = [tabs, middle](const QWidget *widget) {
+            return qAbs(widget->mapTo(tabs, widget->rect().center()).y() - middle);
+        };
+        QTRY_VERIFY2(offLine(all) <= 2, qPrintable(QString::number(offLine(all))));
+        QVERIFY2(offLine(add) <= 2, qPrintable(QString::number(offLine(add))));
         QCOMPARE(all->height(), height);
-        QCOMPARE(pause->height(), height);
-        // The "+" is a tool button: left to its own size hint it stood smaller and higher.
-        QCOMPARE(add->size(), pause->size());
-        QCOMPARE(add->y(), pause->y());
         QVERIFY(bar->height() >= height);
-        QCOMPARE(bar->tabRect(0).height(), bar->height());
+        QVERIFY(tabs->rect().contains(QRect(add->mapTo(tabs, QPoint()), add->size())));
+        QCOMPARE(bar->tabRect(quickAt()).height(), bar->height());
         int visibleScrollers = 0;
         for (auto *arrow : bar->findChildren<QToolButton *>()) {
             if (!arrow->isVisible())
@@ -12513,7 +12504,7 @@ void TestMainWindow::tabs_match_posting_controls_height()
     }
 }
 
-void TestMainWindow::posting_widget_copy_actions_integrate_inside_textboxes()
+void TestMainWindow::posting_widget_copies_the_name_and_the_password()
 {
     HomeSandbox sandbox;
     int argc = 1;
@@ -12534,54 +12525,42 @@ void TestMainWindow::posting_widget_copy_actions_integrate_inside_textboxes()
     QVERIFY(compressEdit);
     QVERIFY(passEdit);
 
-    // Verify each line edit has at least one action (the copy action)
-    QCOMPARE(compressEdit->actions().size(), 1);
-    QCOMPARE(passEdit->actions().size(), 1);
-
-    auto *copyCompressAct = compressEdit->actions().first();
-    auto *copyPassAct = passEdit->actions().first();
-    QVERIFY(copyCompressAct);
-    QVERIFY(copyPassAct);
-    QVERIFY(!copyCompressAct->icon().isNull());
-    QVERIFY(!copyPassAct->icon().isNull());
-    QVERIFY(!copyCompressAct->toolTip().isEmpty());
-    QVERIFY(!copyPassAct->toolTip().isEmpty());
-
-    // Verify child tool buttons exist and have hand cursor
-    auto compressButtons = compressEdit->findChildren<QToolButton *>();
-    auto passButtons = passEdit->findChildren<QToolButton *>();
-    QCOMPARE(compressButtons.size(), 1);
-    QCOMPARE(passButtons.size(), 1);
-    QCOMPARE(compressButtons.first()->cursor().shape(), Qt::PointingHandCursor);
-    QCOMPARE(passButtons.first()->cursor().shape(), Qt::PointingHandCursor);
+    // Beside each field, a button that says what it copies.
+    auto *copyName = post->findChild<QPushButton *>("copyNameButton");
+    auto *copyPass = post->findChild<QPushButton *>("copyPassButton");
+    QVERIFY(copyName && copyPass);
+    for (const QPushButton *button : { copyName, copyPass }) {
+        QVERIFY(!button->icon().isNull());
+        QVERIFY(!button->toolTip().isEmpty() && !button->accessibleName().isEmpty());
+        QCOMPARE(button->cursor().shape(), Qt::PointingHandCursor);
+    }
+    post->findChild<QCheckBox *>("compressCB")->setChecked(true);
+    post->findChild<QCheckBox *>("nzbPassCB")->setChecked(true);
 
     // Test copying archive name
     QApplication::clipboard()->setText(QStringLiteral("initial_clipboard"));
     compressEdit->setText(QStringLiteral("my_sample_archive"));
-    copyCompressAct->trigger();
+    copyName->click();
     QCOMPARE(QApplication::clipboard()->text(), QStringLiteral("my_sample_archive"));
 
     // Test copying password
     passEdit->setText(QStringLiteral("my_secret_pass_456"));
-    copyPassAct->trigger();
+    copyPass->click();
     QCOMPARE(QApplication::clipboard()->text(), QStringLiteral("my_secret_pass_456"));
 
     // Empty edit does not overwrite clipboard
     passEdit->clear();
-    copyPassAct->trigger();
+    copyPass->click();
     QCOMPARE(QApplication::clipboard()->text(), QStringLiteral("my_secret_pass_456"));
 
-    // Newly created tab also has the actions properly set up
+    // Another tab copies its own.
     auto *secondPost = window->addNewQuickTab();
     QVERIFY(secondPost);
     auto *secCompressEdit = secondPost->findChild<QLineEdit *>("compressNameEdit");
-    auto *secPassEdit = secondPost->findChild<QLineEdit *>("nzbPassEdit");
     QVERIFY(secCompressEdit);
-    QVERIFY(secPassEdit);
-    QCOMPARE(secCompressEdit->actions().size(), 1);
-    QCOMPARE(secPassEdit->actions().size(), 1);
+    secondPost->findChild<QCheckBox *>("compressCB")->setChecked(true);
     secCompressEdit->setText(QStringLiteral("second_tab_archive"));
-    secCompressEdit->actions().first()->trigger();
+    secondPost->findChild<QPushButton *>("copyNameButton")->click();
     QCOMPARE(QApplication::clipboard()->text(), QStringLiteral("second_tab_archive"));
 }
 
@@ -12637,14 +12616,10 @@ void TestMainWindow::pending_clock_icon_adapts_to_dark_mode()
     auto *first = qobject_cast<PostingWidget *>(tabs->widget(quickAt()));
     QVERIFY(first);
 
-    const auto original = qApp->palette();
-    const auto restore = qScopeGuard([&] { qApp->setPalette(original); });
+    const auto systemLook = qScopeGuard([window] { window->applyUiTheme("auto"); });
 
     // Set dark theme first
-    QPalette darkPalette = original;
-    darkPalette.setColor(QPalette::Window, QColor(30, 30, 30));
-    darkPalette.setColor(QPalette::WindowText, QColor(Qt::white));
-    qApp->setPalette(darkPalette);
+    window->applyUiTheme("dark");
     QCoreApplication::processEvents();
 
     QVERIFY(window->isDarkMode());
@@ -12682,10 +12657,7 @@ void TestMainWindow::pending_clock_icon_adapts_to_dark_mode()
     QVERIFY(!hasDarkBlue(tabs->tabIcon(secondIdx)));
 
     // Switch to light mode: tab icon must change to dark blue clock
-    QPalette lightPalette = original;
-    lightPalette.setColor(QPalette::Window, QColor(240, 240, 240));
-    lightPalette.setColor(QPalette::WindowText, QColor(Qt::black));
-    qApp->setPalette(lightPalette);
+    window->applyUiTheme("light");
     QCoreApplication::processEvents();
 
     QVERIFY(!window->isDarkMode());
@@ -12694,7 +12666,7 @@ void TestMainWindow::pending_clock_icon_adapts_to_dark_mode()
     QVERIFY(!hasLightBlue(tabs->tabIcon(secondIdx)));
 
     // Switch back to dark mode: tab icon must return to light blue clock
-    qApp->setPalette(darkPalette);
+    window->applyUiTheme("dark");
     QCoreApplication::processEvents();
 
     QVERIFY(hasLightBlue(tabs->tabIcon(secondIdx)));
@@ -12721,18 +12693,17 @@ void TestMainWindow::copy_feedback_recovers_after_repeated_clicks()
     post->findChild<QCheckBox *>("compressCB")->setChecked(true);
     post->findChild<QCheckBox *>("nzbPassCB")->setChecked(true);
     auto *edit = post->findChild<QLineEdit *>("nzbPassEdit");
-    auto *button = edit->findChild<QToolButton *>();
-    auto *action = edit->actions().first();
-    QVERIFY(button->isEnabled());
+    auto *button = post->findChild<QPushButton *>("copyPassButton");
+    QVERIFY(button && button->isEnabled());
     edit->setText("repeat-copy-password");
-    const auto original = action->icon().pixmap(24, 24).toImage();
+    const auto original = button->icon().pixmap(24, 24).toImage();
     button->click();
     QCOMPARE(QApplication::clipboard()->text(), edit->text());
     QVERIFY(window->statusBar()->currentMessage().isEmpty());
-    QVERIFY(action->icon().pixmap(24, 24).toImage() != original);
+    QVERIFY(button->icon().pixmap(24, 24).toImage() != original);
     button->click();
     QTest::qWait(1500);
-    QCOMPARE(action->icon().pixmap(24, 24).toImage(), original);
+    QCOMPARE(button->icon().pixmap(24, 24).toImage(), original);
     // Closing the tab while feedback is active must safely destroy its timer.
     button->click();
     QPointer<PostingWidget> closed(post);
@@ -12762,13 +12733,9 @@ void TestMainWindow::auto_post_pending_rows_follow_palette_changes()
     QCOMPARE(completed->foreground().color(), MainWindow::sDoneOKColor);
     automatic->newFileToProcess(QFileInfo(sandbox.rootPath() + "/pending.bin"));
     auto *pending = list->item(list->count() - 1);
-    const auto original = qApp->palette();
-    const auto restore = qScopeGuard([&] { qApp->setPalette(original); });
+    const auto systemLook = qScopeGuard([window] { window->applyUiTheme("auto"); });
     for (bool dark : { true, false, true }) {
-        auto palette = original;
-        palette.setColor(QPalette::Window, dark ? QColor(30, 30, 30) : QColor(Qt::white));
-        palette.setColor(QPalette::WindowText, dark ? QColor(Qt::white) : QColor(Qt::black));
-        qApp->setPalette(palette);
+        window->applyUiTheme(dark ? "dark" : "light");
         QCoreApplication::processEvents();
         QCOMPARE(pending->foreground().color(), MainWindow::pendingColor(dark));
         QCOMPARE(completed->foreground().color(), MainWindow::sDoneOKColor);
@@ -12841,7 +12808,7 @@ void TestMainWindow::post_splitter_log_toggle_button_collapses_and_restores()
     window->show();
     QCoreApplication::processEvents();
 
-    QToolButton *btn = window->logToggleBtnForTest();
+    QPushButton *btn = window->logToggleBtnForTest();
     QVERIFY(btn);
     auto *splitter = window->findChild<QSplitter *>("postSplitter");
     QVERIFY(splitter);
@@ -12850,7 +12817,7 @@ void TestMainWindow::post_splitter_log_toggle_button_collapses_and_restores()
     QCOMPARE(window->childAt(btn->mapTo(window, btn->rect().center())), btn);
     // Collapsed by default on fresh boot
     QVERIFY(window->isLogBoxCollapsedForTest());
-    QCOMPARE(btn->arrowType(), Qt::LeftArrow);
+    QVERIFY(!btn->isChecked());
     QCOMPARE(btn->toolTip(), MainWindow::tr("Open Posting Log"));
 
     QTest::mouseClick(window->windowHandle(),
@@ -12861,7 +12828,7 @@ void TestMainWindow::post_splitter_log_toggle_button_collapses_and_restores()
     QVERIFY(btn->isVisible());
     QCOMPARE(window->childAt(btn->mapTo(window, btn->rect().center())), btn);
     QVERIFY(!window->isLogBoxCollapsedForTest());
-    QCOMPARE(btn->arrowType(), Qt::RightArrow);
+    QVERIFY(btn->isChecked());
     QCOMPARE(btn->toolTip(), MainWindow::tr("Close Posting Log"));
 
     QTest::mouseClick(window->windowHandle(),
@@ -12872,7 +12839,7 @@ void TestMainWindow::post_splitter_log_toggle_button_collapses_and_restores()
     QVERIFY(btn->isVisible());
     QCOMPARE(window->childAt(btn->mapTo(window, btn->rect().center())), btn);
     QVERIFY(window->isLogBoxCollapsedForTest());
-    QCOMPARE(btn->arrowType(), Qt::LeftArrow);
+    QVERIFY(!btn->isChecked());
     QCOMPARE(btn->toolTip(), MainWindow::tr("Open Posting Log"));
 }
 
@@ -12895,7 +12862,7 @@ void TestMainWindow::log_box_auto_opens_on_error_and_persists_state()
     window->logError("Simulated posting error");
     QCoreApplication::processEvents();
     QVERIFY(!window->isLogBoxCollapsedForTest());
-    QCOMPARE(window->logToggleBtnForTest()->arrowType(), Qt::RightArrow);
+    QVERIFY(window->logToggleBtnForTest()->isChecked());
 
     // Boot a second window in same sandbox to verify persisted open state
     NgPost ngPost2(argc, argv);
@@ -12978,7 +12945,7 @@ void TestMainWindow::posting_panes_remain_resizable()
     const int openMinimumWidth = window->minimumSizeHint().width();
     drag(posting->handle(1), QPoint(posting->sizes().at(1) + posting->handleWidth() / 2, 0));
     QVERIFY(window->isLogBoxCollapsedForTest());
-    QCOMPARE(button->arrowType(), Qt::LeftArrow);
+    QVERIFY(!button->isChecked());
     QVERIFY(button->isVisible());
     QVERIFY(window->minimumSizeHint().width() < openMinimumWidth);
     window->resize(window->minimumSizeHint());
@@ -13042,7 +13009,7 @@ void TestMainWindow::ui_zoom_control_adjusts_font_and_persists_setting()
     QCoreApplication::processEvents();
     QToolButton *zoomBtn = window.zoomButton();
     QVERIFY(zoomBtn);
-    QCOMPARE(zoomBtn->text(), QStringLiteral("100%"));
+    QCOMPARE(zoomBtn->text(), QStringLiteral("100 %"));
 
     QWidget *popup = window.zoomPopup();
     QVERIFY(popup);
@@ -13090,7 +13057,7 @@ void TestMainWindow::ui_zoom_control_adjusts_font_and_persists_setting()
     // Change zoom via slider
     slider->setValue(125);
     QCoreApplication::processEvents();
-    QCOMPARE(zoomBtn->text(), QStringLiteral("125%"));
+    QCOMPARE(zoomBtn->text(), QStringLiteral("125 %"));
 
     // Reset button
     auto *resetBtn = popup->findChild<QPushButton *>(QStringLiteral("zoomResetBtn"));
@@ -13098,7 +13065,7 @@ void TestMainWindow::ui_zoom_control_adjusts_font_and_persists_setting()
     resetBtn->click();
     QCoreApplication::processEvents();
     QCOMPARE(slider->value(), 100);
-    QCOMPARE(zoomBtn->text(), QStringLiteral("100%"));
+    QCOMPARE(zoomBtn->text(), QStringLiteral("100 %"));
 
     // Toggle popup closed
     zoomBtn->click();
@@ -13114,7 +13081,7 @@ void TestMainWindow::ui_zoom_control_adjusts_font_and_persists_setting()
     MainWindow *booted = bootWindow(ngPost, "GROUPS = alt.binaries.test\nUI_ZOOM = 130\n", &error);
     QVERIFY2(booted, qPrintable(error));
     QCOMPARE(ngPost.uiZoom(), 130u);
-    QCOMPARE(booted->zoomButton()->text(), QStringLiteral("130%"));
+    QCOMPARE(booted->zoomButton()->text(), QStringLiteral("130 %"));
     QCOMPARE(booted->zoomSlider()->value(), 130);
     // ngPost owns the window it created and deletes it.
 }
@@ -13122,7 +13089,6 @@ void TestMainWindow::ui_zoom_control_adjusts_font_and_persists_setting()
 void TestMainWindow::display_mode_button_sits_before_the_zoom_and_keeps_its_choice()
 {
     HomeSandbox sandbox;
-    const QString systemStyle = QApplication::style()->name();
     const QColor systemWindow = QApplication::palette().color(QPalette::Window);
     int argc = 1;
     QByteArray arg0("tst_MainWindow");
@@ -13150,11 +13116,11 @@ void TestMainWindow::display_mode_button_sits_before_the_zoom_and_keeps_its_choi
     QVERIFY(theme->mapTo(window, QPoint()).x() < zoom->mapTo(window, QPoint()).x());
     QVERIFY(theme->toolTip().contains("Auto"));
 
-    // A field inside a box with a style sheet, which keeps the palette it was
-    // polished with unless polished again (a user saw the previous mode there).
+    // A field under a style sheet keeps the palette it was polished with
+    // unless polished again (a user saw the previous mode there).
     auto *field = window->findChild<QLineEdit *>("nzbFileEdit");
     QVERIFY(field);
-    QVERIFY(!window->findChild<QGroupBox *>("fileBox")->styleSheet().isEmpty());
+    QVERIFY(!window->styleSheet().isEmpty());
     const auto follows = [field] {
         return field->palette().color(QPalette::Base)
             == QApplication::palette().color(QPalette::Base);
@@ -13174,11 +13140,11 @@ void TestMainWindow::display_mode_button_sits_before_the_zoom_and_keeps_its_choi
     QVERIFY(follows());
     QTRY_VERIFY(savedConfiguration().contains("UI_THEME = dark\n"));
 
-    // Auto: the system's style and palette back, as they were.
+    // Auto: whichever of the two the system uses.
     theme->click();
     QCOMPARE(ngPost.uiTheme(), QStringLiteral("auto"));
-    QCOMPARE(QApplication::style()->name(), systemStyle);
-    QCOMPARE(QApplication::palette().color(QPalette::Window), systemWindow);
+    QCOMPARE(QApplication::palette().color(QPalette::Window),
+             uitheme::colors(systemWindow.lightness() < 128).window);
     QVERIFY(follows());
     QTRY_VERIFY(savedConfiguration().contains("UI_THEME = auto\n"));
 }
@@ -13707,8 +13673,7 @@ void TestMainWindow::auto_posting_tab_never_changes_new_quick_posts()
 
     // PAR2 alone and no random name in the Auto Posting tab, a Generate Posts
     // run, then a save with that tab in front.
-    automatic->findChild<QCheckBox *>(QStringLiteral("compressCB"))->setChecked(false);
-    automatic->findChild<QCheckBox *>(QStringLiteral("genNameCB"))->setChecked(false);
+    autoArchive(automatic)->setCurrentIndex(kAutoNoArchive);
     automatic->findChild<QCheckBox *>(QStringLiteral("startJobsCB"))->setChecked(false);
     automatic->findChild<QListWidget *>(QStringLiteral("filesList"))->addItem(release);
     QVERIFY(QMetaObject::invokeMethod(automatic, "onGenQuickPosts"));
@@ -13793,17 +13758,15 @@ void TestMainWindow::auto_posting_settings_survive_a_restart()
         auto *pass = automatic->findChild<QComboBox *>(QStringLiteral("passModeCB"));
         QVERIFY(nameLength && passLength && redundancy && pass);
         // What it used to take from PACK and the defaults.
-        QVERIFY(isTicked(automatic, "compressCB"));
-        QVERIFY(!isTicked(automatic, "genNameCB"));
-        QVERIFY(!isTicked(automatic, "par2CB"));
+        QCOMPARE(autoArchive(automatic)->currentIndex(), int(kAutoFileName));
+        QCOMPARE(autoPar2(automatic)->currentIndex(), int(kAutoNoPar2));
         QVERIFY(isTicked(automatic, "keepRarCB"));
         QCOMPARE(nameLength->value(), 20);
         QCOMPARE(passLength->value(), 16);
-        QCOMPARE(redundancy->value(), -1);
         QCOMPARE(pass->currentIndex(), 1);
 
-        automatic->findChild<QCheckBox *>(QStringLiteral("genNameCB"))->setChecked(true);
-        automatic->findChild<QCheckBox *>(QStringLiteral("par2CB"))->setChecked(true);
+        autoArchive(automatic)->setCurrentIndex(kAutoRandomName);
+        autoPar2(automatic)->setCurrentIndex(kAutoOwnRate);
         automatic->findChild<QCheckBox *>(QStringLiteral("keepRarCB"))->setChecked(false);
         nameLength->setValue(30);
         passLength->setValue(25);
@@ -13839,9 +13802,8 @@ void TestMainWindow::auto_posting_settings_survive_a_restart()
     MainWindow *window = bootWindow(ngPost, saved, &err);
     QVERIFY2(window, qPrintable(err));
     AutoPostWidget *automatic = window->autoWidget();
-    QVERIFY(isTicked(automatic, "compressCB"));
-    QVERIFY(isTicked(automatic, "genNameCB"));
-    QVERIFY(isTicked(automatic, "par2CB"));
+    QCOMPARE(autoArchive(automatic)->currentIndex(), int(kAutoRandomName));
+    QCOMPARE(autoPar2(automatic)->currentIndex(), int(kAutoOwnRate));
     QVERIFY(!isTicked(automatic, "keepRarCB"));
     QCOMPARE(automatic->findChild<QSpinBox *>(QStringLiteral("nameLengthSB"))->value(), 30);
     QCOMPARE(automatic->findChild<QSpinBox *>(QStringLiteral("passLengthSB"))->value(), 25);
@@ -13889,8 +13851,8 @@ void TestMainWindow::auto_pack_is_checked_when_read()
         return;
     }
     QVERIFY2(window, qPrintable(err));
-    QCOMPARE(isTicked(window->autoWidget(), "compressCB"), compress);
-    QCOMPARE(isTicked(window->autoWidget(), "par2CB"), par2);
+    QCOMPARE(autoArchive(window->autoWidget())->currentIndex() != kAutoNoArchive, compress);
+    QCOMPARE(autoPar2(window->autoWidget())->currentIndex() != kAutoNoPar2, par2);
 }
 
 void TestMainWindow::monitored_posts_use_the_auto_posting_settings()
@@ -13945,9 +13907,9 @@ void TestMainWindow::compression_settings_choose_what_new_posts_start_with()
     NgPost ngPost(argc, argv);
     QString err;
     MainWindow *window = bootWindow(ngPost,
-                                    QStringLiteral(
-                                        "GROUPS = alt.binaries.test\n"
-                                        "PACK = COMPRESS, GEN_NAME, GEN_PASS, GEN_PAR2\n"),
+                                    QStringLiteral("GROUPS = alt.binaries.test\n"
+                                                   "PACK = COMPRESS, GEN_NAME, GEN_PASS, GEN_PAR2\n"
+                                                   "PAR2_PCT = 10\n"),
                                     &err);
     QVERIFY2(window, qPrintable(err));
     auto *tabs = window->findChild<QTabWidget *>(QStringLiteral("postTabWidget"));
@@ -13957,23 +13919,19 @@ void TestMainWindow::compression_settings_choose_what_new_posts_start_with()
     PostingWidget *post = window->addNewQuickTab();
     tabs->setCurrentWidget(post);
     post->findChild<QCheckBox *>(QStringLiteral("par2CB"))->setChecked(false);
-    {
-        CompressionSettingsDialog dlg(&ngPost, window);
-        auto *group = dlg.findChild<QGroupBox *>(QStringLiteral("newPostsBox"));
-        QVERIFY(group && group->isChecked());
-        QVERIFY(isTicked(&dlg, "compressDefaultCB") && isTicked(&dlg, "genNameDefaultCB"));
-        QVERIFY(isTicked(&dlg, "genPassDefaultCB") && isTicked(&dlg, "par2DefaultCB"));
-        dlg.accept();
-    }
+    PackingSettings &page = packingSettings(window);
+    auto *archive = page.findChild<QComboBox *>(QStringLiteral("archiveNameCB"));
+    auto *password = page.findChild<QComboBox *>(QStringLiteral("archivePasswordCB"));
+    auto *repair = page.findChild<QSpinBox *>(QStringLiteral("par2DefaultSB"));
+    QCOMPARE(archive->currentIndex(), kRandomArchive);
+    QCOMPARE(password->currentIndex(), kRandomPassword);
+    takePacking(ngPost, page);
     QVERIFY(!isTicked(post, "par2CB"));
 
-    {
-        CompressionSettingsDialog dlg(&ngPost, window);
-        dlg.findChild<QCheckBox *>(QStringLiteral("genNameDefaultCB"))->setChecked(false);
-        dlg.findChild<QCheckBox *>(QStringLiteral("par2DefaultCB"))->setChecked(false);
-        dlg.findChild<QSpinBox *>(QStringLiteral("nameLengthDefaultSB"))->setValue(25);
-        dlg.accept();
-    }
+    pick(archive, kNamedArchive);
+    repair->setValue(0);
+    page.findChild<QSpinBox *>(QStringLiteral("nameLengthDefaultSB"))->setValue(25);
+    takePacking(ngPost, page);
     QString saved = savedConfiguration();
     QVERIFY2(saved.contains(QStringLiteral("\nPACK = COMPRESS, GEN_PASS\n")), qPrintable(saved));
     QVERIFY2(saved.contains(QStringLiteral("\nLENGTH_NAME = 25\n")), qPrintable(saved));
@@ -13988,31 +13946,687 @@ void TestMainWindow::compression_settings_choose_what_new_posts_start_with()
     QCOMPARE(next->findChild<QLineEdit *>(QStringLiteral("compressNameEdit"))->text(),
              QStringLiteral("My.Release"));
     // ...while the Auto Posting tab keeps its own options.
-    QVERIFY(isTicked(automatic, "genNameCB") && isTicked(automatic, "par2CB"));
+    QCOMPARE(autoArchive(automatic)->currentIndex(), int(kAutoRandomName));
+    QCOMPARE(autoPar2(automatic)->currentIndex(), int(kAutoGeneralRate));
 
-    // The group unticked is the box of the main window unticked.
-    {
-        CompressionSettingsDialog dlg(&ngPost, window);
-        dlg.findChild<QGroupBox *>(QStringLiteral("newPostsBox"))->setChecked(false);
-        dlg.accept();
-    }
+    // Nothing packed is PACK commented out, for the empty tabs too.
+    pick(archive, kNoArchive);
+    takePacking(ngPost, page);
     QVERIFY(!window->hasAutoCompress());
+    QCOMPARE(page.level(), PackingSettings::Level::Direct);
+    QVERIFY(!isTicked(window->addNewQuickTab(), "compressCB"));
     saved = savedConfiguration();
     QVERIFY2(!saved.contains(QStringLiteral("\nPACK = ")), qPrintable(saved));
 
-    // Unticked, the lengths stay editable: the dice buttons of a post use them.
-    CompressionSettingsDialog dlg(&ngPost, window);
-    auto *group = dlg.findChild<QGroupBox *>(QStringLiteral("newPostsBox"));
-    auto *drawn = dlg.findChild<QCheckBox *>(QStringLiteral("genPassDefaultCB"));
-    QVERIFY(!group->isChecked() && !drawn->isEnabled());
-    QVERIFY(dlg.findChild<QSpinBox *>(QStringLiteral("nameLengthDefaultSB"))->isEnabled());
-    QVERIFY(dlg.findChild<QSpinBox *>(QStringLiteral("passLengthDefaultSB"))->isEnabled());
-    // A random password is not offered while the default one is what posts get.
-    group->setChecked(true);
-    QVERIFY(drawn->isEnabled());
-    dlg.findChild<QCheckBox *>(QStringLiteral("rarPassCB"))->setChecked(true);
-    QVERIFY(!drawn->isEnabled());
-    QVERIFY(dlg.findChild<QSpinBox *>(QStringLiteral("passLengthDefaultSB"))->isEnabled());
+    // The lengths stay editable: the dice buttons of a post use them.
+    QVERIFY(!password->isEnabled());
+    QVERIFY(page.findChild<QSpinBox *>(QStringLiteral("nameLengthDefaultSB"))->isEnabled());
+    QVERIFY(page.findChild<QSpinBox *>(QStringLiteral("passLengthDefaultSB"))->isEnabled());
+    // An archive again: protected, unless the user then says otherwise.
+    pick(archive, kNamedArchive);
+    QCOMPARE(password->currentIndex(), kRandomPassword);
+    pick(password, kNoPassword);
+    pick(archive, kRandomArchive);
+    QCOMPARE(password->currentIndex(), kNoPassword);
+}
+
+//! The level is read from the options, whoever set them, and sets them: PACK,
+//! "article" of obfuscate and, at 0 %, the PAR2 rate. Nothing else moves.
+void TestMainWindow::the_protection_level_stands_for_the_options_below_it()
+{
+    using Level = PackingSettings::Level;
+    HomeSandbox sandbox;
+    int argc = 1;
+    QByteArray arg0("tst_MainWindow");
+    char *argv[] = { arg0.data(), nullptr };
+    NgPost ngPost(argc, argv);
+    QString error;
+    const QString tool = QCoreApplication::applicationFilePath();
+    auto *window = bootWindow(ngPost,
+                              QString("GROUPS = alt.binaries.test\nobfuscate = filename\n"
+                                      "RAR_SOURCE = custom\nRAR_PATH = %1\nPAR2_TOOL = "
+                                      "par2cmdline\nPAR2_SOURCE = custom\nPAR2_PATH = %1\n"
+                                      "PAR2_PCT = 0\nAUTO_PACK = COMPRESS\n")
+                                  .arg(tool),
+                              &error);
+    QVERIFY2(window, qPrintable(error));
+    PostingWidget *begun = window->addNewQuickTab();
+    begun->addPath(tool, 0);
+    PostingWidget *blank = window->addNewQuickTab();
+
+    PackingSettings &page = packingSettings(window);
+    const auto choose = [&page](const char *level) {
+        auto *button = page.findChild<QPushButton *>(level);
+        button->click();
+        return button->isChecked();
+    };
+    QCOMPARE(page.level(), Level::Direct);
+    QVERIFY(choose("levelSecret"));
+    QCOMPARE(page.level(), Level::Secret);
+    takePacking(ngPost, page);
+    QString saved = savedConfiguration();
+    for (const char *line : { "\nPACK = COMPRESS, GEN_NAME, GEN_PASS, GEN_PAR2\n",
+                              "\nobfuscate = article, filename\n",
+                              "\nPAR2_PCT = 10\n",
+                              "\nAUTO_PACK = COMPRESS\n" })
+        QVERIFY2(saved.contains(line), qPrintable(line + saved));
+    // A post that was begun keeps its choices; an empty tab is a new post.
+    QVERIFY(!isTicked(begun, "compressCB") && !isTicked(begun, "par2CB"));
+    QVERIFY(isTicked(blank, "compressCB") && isTicked(blank, "par2CB"));
+    QVERIFY(!blank->findChild<QLineEdit *>("nzbPassEdit")->text().isEmpty());
+
+    // One option away from it, and back.
+    page.findChild<QCheckBox *>("obfuscateMsgIdCB")->click();
+    QCOMPARE(page.level(), Level::Protected);
+    page.findChild<QSpinBox *>("par2DefaultSB")->setValue(0);
+    QCOMPARE(page.level(), Level::Custom);
+    QVERIFY(page.findChild<QPushButton *>("levelCustom")->isChecked());
+    page.findChild<QSpinBox *>("par2DefaultSB")->stepUp();
+    QCOMPARE(page.findChild<QSpinBox *>("par2DefaultSB")->value(), 10);
+    QCOMPARE(page.level(), Level::Protected);
+
+    // Advised back from no password, "Protected" says it brings one.
+    pick(page.findChild<QComboBox *>("archivePasswordCB"), kNoPassword);
+    QCOMPARE(page.level(), Level::Custom);
+    const auto advised = page.advice();
+    QVERIFY(!advised.empty());
+    QCOMPARE(advised.front().value, QString("Protected (with a random password)"));
+
+    // The password of every archive does for a level, which keeps it.
+    pick(page.findChild<QComboBox *>("archivePasswordCB"), kFixedPassword);
+    page.findChild<QLineEdit *>("rarPassEdit")->setText("  hunter2 ");
+    page.commit();
+    QCOMPARE(page.level(), Level::Protected);
+    QVERIFY(choose("levelRepairable"));
+    QVERIFY(choose("levelProtected"));
+    takePacking(ngPost, page);
+    saved = savedConfiguration();
+    QVERIFY2(saved.contains("\nRAR_PASS = hunter2\n"), qPrintable(saved));
+    QVERIFY2(saved.contains("\nobfuscate = filename\n"), qPrintable(saved));
+
+    // "Custom" is what the options make: choosing it changes none.
+    QVERIFY(!choose("levelCustom"));
+    QCOMPARE(page.level(), Level::Protected);
+    QVERIFY(choose("levelDirect"));
+    takePacking(ngPost, page);
+    QVERIFY(!savedConfiguration().contains("\nPACK = "));
+}
+
+void TestMainWindow::a_level_whose_tool_is_missing_says_so()
+{
+#ifndef Q_OS_UNIX
+    QSKIP("The test isolates automatic discovery using PATH");
+#else
+    HomeSandbox sandbox;
+    const QByteArray savedPath = qgetenv("PATH");
+    qputenv("PATH", sandbox.rootPath().toLocal8Bit());
+    const auto restorePath = qScopeGuard([&] { qputenv("PATH", savedPath); });
+    int argc = 1;
+    QByteArray arg0("tst_MainWindow");
+    char *argv[] = { arg0.data(), nullptr };
+    NgPost ngPost(argc, argv);
+    QString error;
+    auto *window = bootWindow(ngPost,
+                              QString("GROUPS = alt.binaries.test\nPAR2_TOOL = par2cmdline\n"
+                                      "PAR2_SOURCE = custom\nPAR2_PATH = %1\n")
+                                  .arg(QCoreApplication::applicationFilePath()),
+                              &error);
+    QVERIFY2(window, qPrintable(error));
+    PackingSettings &page = packingSettings(window);
+    for (const char *level : { "levelDirect", "levelRepairable" })
+        QVERIFY2(page.findChild<QPushButton *>(level)->isEnabled(), level);
+    const QString why = "No archive tool was found";
+    for (const char *level : { "levelProtected", "levelSecret" }) {
+        QVERIFY2(!page.findChild<QPushButton *>(level)->isEnabled(), level);
+        QVERIFY(page.findChild<QPushButton *>(level)->toolTip().contains(why));
+    }
+    QVERIFY(page.findChild<QLabel *>("levelLabel")->text().contains(why));
+
+    // Given its path, they can be chosen at once.
+    page.findChild<QLineEdit *>("rarEdit")->setText(QCoreApplication::applicationFilePath());
+    QVERIFY(page.findChild<QPushButton *>("levelSecret")->isEnabled());
+    QVERIFY(!page.findChild<QLabel *>("levelLabel")->text().contains(why));
+#endif
+}
+
+//! WCAG AA: 4.5 for the texts, 3 for what outlines a control.
+void TestMainWindow::the_colours_of_both_themes_can_be_read()
+{
+    const auto luminance = [](const QColor &color) {
+        const auto linear = [](qreal part) {
+            return part <= 0.04045 ? part / 12.92 : std::pow((part + 0.055) / 1.055, 2.4);
+        };
+        return 0.2126 * linear(color.redF()) + 0.7152 * linear(color.greenF())
+            + 0.0722 * linear(color.blueF());
+    };
+    const auto contrast = [&luminance](const QColor &one, const QColor &other) {
+        const qreal a = luminance(one), b = luminance(other);
+        return (qMax(a, b) + 0.05) / (qMin(a, b) + 0.05);
+    };
+    for (const bool dark : { false, true }) {
+        const uitheme::Colors &c = uitheme::colors(dark);
+        for (const QColor &paper : { c.window, c.base, c.rail })
+            for (const QColor &ink : { c.text, c.mute, c.link, c.ok, c.warn, c.bad })
+                QVERIFY2(contrast(ink, paper) >= 4.5,
+                         qPrintable(ink.name() + " on " + paper.name()));
+        QVERIFY(contrast(c.text, c.soft) >= 4.5);
+        QVERIFY(contrast(QColor(Qt::white), c.accent) >= 4.5);
+        QVERIFY(contrast(c.ok, c.okSoft) >= 4.5 && contrast(c.warn, c.warnSoft) >= 4.5);
+        QVERIFY(contrast(c.control, c.base) >= 3 && contrast(c.control, c.window) >= 3);
+    }
+}
+
+// A post takes a level, then its own options: the next post and the general
+// settings keep theirs, and what is hidden is hidden for that post alone.
+void TestMainWindow::a_post_takes_a_level_and_its_own_obfuscation()
+{
+    HomeSandbox sandbox;
+    ngpost::tests::MockNntpServer mock;
+    QVERIFY(mock.start());
+    int argc = 1;
+    QByteArray arg0("tst_MainWindow");
+    char *argv[] = { arg0.data(), nullptr };
+    NgPost ngPost(argc, argv);
+    QString error;
+    auto *window = bootWindow(ngPost,
+                              shutdownTestConfig(sandbox.rootPath(), mock.port())
+                                  + QString("RAR_SOURCE = custom\nRAR_PATH = %1\n"
+                                            "PAR2_TOOL = par2cmdline\nPAR2_SOURCE = custom\n"
+                                            "PAR2_PATH = %1\n")
+                                        .arg(QCoreApplication::applicationFilePath()),
+                              &error);
+    QVERIFY2(window, qPrintable(error));
+    QPointer<PostingWidget> hidden = window->addNewQuickTab();
+    QPointer<PostingWidget> shown = window->addNewQuickTab();
+    const auto choose = [&hidden](const char *level) {
+        auto *button = hidden->findChild<QPushButton *>(level);
+        button->click();
+        return button->isChecked();
+    };
+    QVERIFY(choose("postLevelSecret"));
+    for (const char *box : { "compressCB", "nzbPassCB", "par2CB", "hideSubjectsCB" })
+        QVERIFY2(isTicked(hidden, box), box);
+    QVERIFY(!isTicked(hidden, "hideNamesCB")); // an extra, only when asked for
+    auto *name = hidden->findChild<QLineEdit *>("compressNameEdit");
+    QVERIFY(!name->text().isEmpty());
+    QVERIFY(!hidden->findChild<QLineEdit *>("nzbPassEdit")->text().isEmpty());
+    // Readable subjects again: the level says so by itself.
+    hidden->findChild<QCheckBox *>("hideSubjectsCB")->setChecked(false);
+    QVERIFY(hidden->findChild<QPushButton *>("postLevelProtected")->isChecked());
+    // A name typed stays, whatever the level.
+    name->setText("Typed.Name");
+    QVERIFY(choose("postLevelRepairable"));
+    QVERIFY(!isTicked(hidden, "compressCB") && isTicked(hidden, "par2CB"));
+    hidden->findChild<QPushButton *>("postLevelSecret")->click();
+    QCOMPARE(name->text(), QString("Typed.Name"));
+    QVERIFY(choose("postLevelDirect"));
+    for (const char *box : { "compressCB", "par2CB", "hideSubjectsCB" })
+        QVERIFY2(!isTicked(hidden, box) && !isTicked(shown, box), box);
+
+    hidden->findChild<QCheckBox *>("hideSubjectsCB")->setChecked(true);
+    QVERIFY(addShutdownTestFile(hidden, sandbox.rootPath() + "/hidden.bin"));
+    QVERIFY(addShutdownTestFile(shown, sandbox.rootPath() + "/shown.bin"));
+    ngPost.saveConfig();
+    QVERIFY(!savedConfiguration().contains("\nobfuscate = "));
+    hidden->postFiles(true);
+    shown->postFiles(true);
+    QTRY_VERIFY_WITH_TIMEOUT(!ngPost.hasPostingJobs() && mock.receivedArticles().size() == 2,
+                             15000);
+    QStringList subjects;
+    for (const QString &article : mock.receivedArticles())
+        for (const QByteArray &line : mock.readArticle(article).split('\n'))
+            if (line.startsWith("Subject:"))
+                subjects << QString::fromUtf8(line.trimmed());
+    QCOMPARE(subjects.size(), 2);
+    QCOMPARE(subjects.filter("shown.bin").size(), 1);
+    QVERIFY2(subjects.filter("hidden.bin").isEmpty(), qPrintable(subjects.join('\n')));
+}
+
+// The level of the Auto Post page is its own, obfuscation included, and is
+// still there at the next start.
+void TestMainWindow::the_auto_page_keeps_its_own_level()
+{
+    HomeSandbox sandbox;
+    int argc = 1;
+    QByteArray arg0("tst_MainWindow");
+    char *argv[] = { arg0.data(), nullptr };
+    QString saved;
+    {
+        NgPost ngPost(argc, argv);
+        QString error;
+        auto *window = bootWindow(ngPost,
+                                  QString("GROUPS = alt.binaries.test\nRAR_SOURCE = custom\n"
+                                          "RAR_PATH = %1\nPAR2_TOOL = par2cmdline\n"
+                                          "PAR2_SOURCE = custom\nPAR2_PATH = %1\n")
+                                      .arg(QCoreApplication::applicationFilePath()),
+                                  &error);
+        QVERIFY2(window, qPrintable(error));
+        AutoPostWidget *automatic = window->autoWidget();
+        QVERIFY(!automatic->findChild<QPushButton *>("autoLevelDirect")->isEnabled());
+        auto *secret = automatic->findChild<QPushButton *>("autoLevelSecret");
+        secret->click();
+        QVERIFY(secret->isChecked());
+        QCOMPARE(autoArchive(automatic)->currentIndex(), int(kAutoRandomName));
+        QVERIFY(isTicked(automatic, "hideSubjectsCB"));
+        QVERIFY(!isTicked(window->addNewQuickTab(), "hideSubjectsCB"));
+        ngPost.saveConfig();
+        saved = savedConfiguration();
+    }
+    for (const char *line : { "\nAUTO_PACK = COMPRESS, GEN_NAME, GEN_PAR2\n",
+                              "\nAUTO_PASS = random\n",
+                              "\nAUTO_OBFUSCATE = article\n" })
+        QVERIFY2(saved.contains(line), qPrintable(line + saved));
+    QVERIFY(!saved.contains("\nobfuscate = "));
+    // bootWindow() only runs the harmless shutdown command of the tests.
+    saved.remove(QRegularExpression(QStringLiteral("\nSHUTDOWN_CMD = [^\n]*")));
+    NgPost ngPost(argc, argv);
+    QString error;
+    auto *window = bootWindow(ngPost, saved, &error);
+    QVERIFY2(window, qPrintable(error));
+    QVERIFY(window->autoWidget()->findChild<QPushButton *>("autoLevelSecret")->isChecked());
+    QVERIFY(!isTicked(window->addNewQuickTab(), "hideSubjectsCB"));
+}
+
+void TestMainWindow::files_copied_elsewhere_are_pasted_in_a_post()
+{
+    HomeSandbox sandbox;
+    int argc = 1;
+    QByteArray arg0("tst_MainWindow");
+    char *argv[] = { arg0.data(), nullptr };
+    NgPost ngPost(argc, argv);
+    QString error;
+    auto *window = bootWindow(ngPost, "GROUPS = alt.binaries.test\n", &error);
+    QVERIFY2(window, qPrintable(error));
+    const QString first = sandbox.rootPath() + "/first.bin";
+    const QString second = sandbox.rootPath() + "/second.bin";
+    for (const QString &path : { first, second }) {
+        QFile file(path);
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        file.write("pasted");
+    }
+    PostingWidget *post = window->addNewQuickTab();
+    auto *copied = new QMimeData;
+    copied->setUrls({ QUrl::fromLocalFile(first) });
+    QApplication::clipboard()->setMimeData(copied);
+    post->pasteFiles();
+    // The paths, one a line; what is no file is left out.
+    QApplication::clipboard()->setText(second + "\n" + sandbox.rootPath() + "/none.bin\n");
+    post->pasteFiles();
+    QCOMPARE(post->previewFiles(), (QFileInfoList{ QFileInfo(first), QFileInfo(second) }));
+
+    // With the keys too, in the first tab as in any other (review 259.10).
+    auto *tabs = window->findChild<QTabWidget *>("postTabWidget");
+    auto *quick = qobject_cast<PostingWidget *>(tabs->widget(quickAt()));
+    tabs->setCurrentWidget(quick);
+    QTest::keyClick(tabs, Qt::Key_V, Qt::ControlModifier);
+    QCOMPARE(quick->previewFiles(), QFileInfoList{ QFileInfo(second) });
+}
+
+void TestMainWindow::a_post_without_a_name_takes_its_first_files()
+{
+    HomeSandbox sandbox;
+    int argc = 1;
+    QByteArray arg0("tst_MainWindow");
+    char *argv[] = { arg0.data(), nullptr };
+    NgPost ngPost(argc, argv);
+    QString error;
+    auto *window = bootWindow(ngPost, "GROUPS = alt.binaries.test\n", &error);
+    QVERIFY2(window, qPrintable(error));
+    const auto listed = [&](const QString &name) {
+        const QString path = sandbox.rootPath() + "/" + name;
+        QFile file(path);
+        if (file.open(QIODevice::WriteOnly))
+            file.write("content");
+        PostingWidget *post = window->addNewQuickTab();
+        post->addPath(path, 0, 0);
+        return post;
+    };
+    PostingWidget *first = listed("first.bin");
+    first->findChild<QLineEdit *>("nzbFileEdit")->clear();
+    listed("second.bin"); // names its own NZB meanwhile
+    PostingJobOptions options;
+    QVERIFY2(first->draftOptions(&options, &error), qPrintable(error));
+    QCOMPARE(QFileInfo(options.nzbFilePath).fileName(), QStringLiteral("first.nzb"));
+}
+
+void TestMainWindow::a_monitored_post_has_the_sheet_the_auto_page_shows()
+{
+    HomeSandbox sandbox;
+    QString const release = releaseFile(sandbox);
+    int argc = 1;
+    QByteArray arg0("tst_MainWindow");
+    char *argv[] = { arg0.data(), nullptr };
+    NgPost ngPost(argc, argv);
+    QString error;
+    auto *window = bootWindow(ngPost,
+                              "GROUPS = alt.binaries.test\nPAR2_PCT = 150\n"
+                              "AUTO_PACK = COMPRESS, GEN_PAR2\n",
+                              &error);
+    QVERIFY2(window, qPrintable(error));
+    auto *sheet = window->autoWidget()->findChild<QCheckBox *>("autoPostInfoCB");
+    QVERIFY(sheet);
+    for (bool wanted : { true, false }) {
+        sheet->setChecked(wanted);
+        QCOMPARE(ngPost.monitoredPostOptionsForTest(QFileInfo(release)).writePostInfoFile, wanted);
+    }
+    // A rate of its own is one its field can show, and the next start reads.
+    autoPar2(window)->setCurrentIndex(kAutoOwnRate);
+    QCOMPARE(ngPost.monitoredPostOptionsForTest(QFileInfo(release)).par2Pct, 100u);
+}
+
+void TestMainWindow::a_setting_is_found_by_its_words_or_its_key()
+{
+    HomeSandbox sandbox;
+    int argc = 1;
+    QByteArray arg0("tst_MainWindow");
+    char *argv[] = { arg0.data(), nullptr };
+    NgPost ngPost(argc, argv);
+    QString error;
+    auto *window = bootWindow(ngPost, "GROUPS = alt.binaries.test\n", &error);
+    QVERIFY2(window, qPrintable(error));
+    window->showSettings(true);
+    auto *page = window->settingsPage();
+    auto *search = page->findChild<QLineEdit *>("settingsSearch");
+    const auto *title = page->findChild<QLabel *>("settingsTitle");
+    const auto *none = page->findChild<QWidget *>("settingsEmpty");
+    const auto *margin = page->findChild<QDoubleSpinBox *>("queueMarginSB");
+    const auto *lost = page->findChild<QComboBox *>("connectionLostCB");
+    QVERIFY(search && title && none && margin && lost);
+    page->showPage(SettingsPage::Page::Servers);
+    QVERIFY(lost->isVisibleTo(page) && !margin->isVisibleTo(page));
+    const QString servers = title->text();
+
+    for (const char *words : { "queue_tmp_margin", "SPACE to  keep" }) {
+        search->setText(words);
+        QTRY_VERIFY(margin->isVisibleTo(page));
+        QVERIFY(!lost->isVisibleTo(page));
+        QVERIFY2(title->text().startsWith("1 "), qPrintable(title->text()));
+    }
+    search->setText("no such setting");
+    QTRY_VERIFY(none->isVisibleTo(page));
+    QVERIFY(!margin->isVisibleTo(page) && !lost->isVisibleTo(page));
+    search->clear();
+    QTRY_VERIFY(!none->isVisibleTo(page));
+    page->showPage(SettingsPage::Page::Servers);
+    QVERIFY(lost->isVisibleTo(page) && !margin->isVisibleTo(page));
+    QCOMPARE(title->text(), servers);
+    QVERIFY(title->isVisibleTo(page));
+
+    // By the words beside a box of a group too, and the key as it is written.
+    const auto *subjects = page->findChild<QCheckBox *>("obfuscateMsgIdCB");
+    search->setText(subjects->text());
+    QTRY_VERIFY(subjects->isVisibleTo(page) && !lost->isVisibleTo(page));
+    search->setText("useVpn");
+    QTRY_VERIFY(!subjects->isVisibleTo(page));
+    QVERIFY(!none->isVisibleTo(page));
+}
+
+void TestMainWindow::what_is_typed_in_the_settings_outlives_another_change()
+{
+    HomeSandbox sandbox;
+    int argc = 1;
+    QByteArray arg0("tst_MainWindow");
+    char *argv[] = { arg0.data(), nullptr };
+    NgPost ngPost(argc, argv);
+    QString error;
+    auto *window = bootWindow(ngPost,
+                              "GROUPS = alt.binaries.test\nPAR2_PCT = 20\nPACK = COMPRESS\n",
+                              &error);
+    QVERIFY2(window, qPrintable(error));
+    window->showSettings(true);
+    auto *page = window->settingsPage();
+    page->showPage(SettingsPage::Page::Preparation);
+
+    // A rate of 1 % typed is 1 %, not a step up from none.
+    auto *rate = page->findChild<QSpinBox *>("par2DefaultSB");
+    QCOMPARE(rate->value(), 0);
+    rate->setFocus();
+    rate->selectAll();
+    QTest::keyClicks(rate, "1");
+    QTest::keyClick(rate, Qt::Key_Return);
+    QCOMPARE(rate->value(), 1);
+
+    // A folder to correct stays there, and why.
+    auto *folder = page->findChild<QLineEdit *>("compressPathEdit");
+    QVERIFY(folder);
+    const QString missing = sandbox.rootPath() + "/missing/folder";
+    folder->setText(missing);
+    emit folder->editingFinished();
+    auto *keep = page->findChild<QCheckBox *>("historyPasswordsCB");
+    QVERIFY(keep);
+    keep->toggle();
+    QCOMPARE(folder->text(), missing);
+    // Not once the page is opened again.
+    window->showSettings(false);
+    window->showSettings(true);
+    QVERIFY(folder->text() != missing);
+}
+
+void TestMainWindow::the_queue_settings_change_only_what_was_changed()
+{
+    HomeSandbox sandbox;
+    int argc = 1;
+    QByteArray arg0("tst_MainWindow");
+    char *argv[] = { arg0.data(), nullptr };
+    NgPost ngPost(argc, argv);
+    QString error;
+    // A margin the box can only show rounded.
+    auto *window = bootWindow(ngPost,
+                              "GROUPS = alt.binaries.test\nQUEUE_TMP_MARGIN = 1500\n",
+                              &error);
+    QVERIFY2(window, qPrintable(error));
+    window->showSettings(true);
+    auto *page = window->settingsPage();
+    page->showPage(SettingsPage::Page::Queue);
+    QSignalSpy writes(&ngPost, &NgPost::configSaved);
+    pick(page->findChild<QComboBox *>("queueRestoreCB"), 2);
+    pick(page->findChild<QComboBox *>("queueKeepOnCloseCB"), 2);
+    QTRY_VERIFY_WITH_TIMEOUT(writes.size() > 0, 3000);
+    QString saved = savedConfiguration();
+    for (const char *line : { "\nQUEUE_RESTORE = auto\n",
+                              "\nQUEUE_KEEP_ON_CLOSE = clear\n",
+                              "\nQUEUE_TMP_MARGIN = 1500\n" })
+        QVERIFY2(saved.contains(line), qPrintable(line + saved));
+    writes.clear();
+    page->findChild<QDoubleSpinBox *>("queueMarginSB")->setValue(2);
+    QTRY_VERIFY_WITH_TIMEOUT(writes.size() > 0, 3000);
+    saved = savedConfiguration();
+    QVERIFY2(saved.contains("\nQUEUE_TMP_MARGIN = 2048\n"), qPrintable(saved));
+}
+
+// The file had no such key when it was read: what the window chose is no less
+// a change, and wins over the file as for any other (review 261.1).
+void TestMainWindow::a_choice_wins_over_the_file_for_a_key_it_did_not_have()
+{
+    HomeSandbox sandbox;
+    int argc = 1;
+    QByteArray arg0("tst_MainWindow");
+    char *argv[] = { arg0.data(), nullptr };
+    NgPost ngPost(argc, argv);
+    QString error;
+    auto *window = bootWindow(ngPost, "GROUPS = alt.binaries.test\n", &error);
+    QVERIFY2(window, qPrintable(error));
+    QFile file(PathHelper::configFilePath());
+    QVERIFY(file.open(QIODevice::Append | QIODevice::Text));
+    file.write("\nQUEUE_KEEP_ON_CLOSE = clear\nQUEUE_TMP_MARGIN = 3072\n");
+    file.close();
+    window->showSettings(true);
+    auto *page = window->settingsPage();
+    page->showPage(SettingsPage::Page::Queue);
+    QSignalSpy writes(&ngPost, &NgPost::configSaved);
+    pick(page->findChild<QComboBox *>("queueKeepOnCloseCB"), 1);
+    QTRY_VERIFY_WITH_TIMEOUT(writes.size() > 0, 3000);
+    const QString saved = savedConfiguration();
+    QVERIFY2(saved.contains("\nQUEUE_KEEP_ON_CLOSE = keep\n"), qPrintable(saved));
+    // The one changed in the file alone is taken from there.
+    QVERIFY2(saved.contains("\nQUEUE_TMP_MARGIN = 3072\n"), qPrintable(saved));
+}
+
+void TestMainWindow::the_history_is_filtered_and_counts_its_successes()
+{
+    HomeSandbox sandbox;
+    const QString root = sandbox.rootPath();
+    int argc = 1;
+    QByteArray arg0("tst_MainWindow");
+    char *argv[] = { arg0.data(), nullptr };
+    NgPost ngPost(argc, argv);
+    QString error;
+    auto *window = bootWindow(
+        ngPost,
+        QString("GROUPS = alt.binaries.test\nPOST_DB = %1/history.sqlite\n").arg(root),
+        &error);
+    QVERIFY2(window, qPrintable(error));
+    QVERIFY(ngPost.ensureHistoryStoreForTest());
+    {
+        PostHistoryStore store(root + "/history.sqlite", false);
+        QVERIFY2(store.initialize(&error), qPrintable(error));
+        for (const char *status : { "success", "failed", "partial", "cancelled" }) {
+            PostHistoryStore::PostRecord post;
+            post.nzbName = QStringLiteral("a-%1-post").arg(QLatin1String(status));
+            post.nzbPath = root + "/" + post.nzbName + ".nzb";
+            post.groups = { QStringLiteral("alt.binaries.test") };
+            const qint64 id = store.createPost(post, &error);
+            QVERIFY2(id > 0
+                         && store.updatePostStatus(id,
+                                                   QLatin1String(status),
+                                                   1,
+                                                   2,
+                                                   0,
+                                                   4096,
+                                                   QString(),
+                                                   &error),
+                     qPrintable(error));
+        }
+    }
+    window->findChild<QTabWidget *>("postTabWidget")->setCurrentIndex(historyAt());
+    auto *table = window->findChild<QTableWidget *>("historyTable");
+    auto *status = window->findChild<QComboBox *>("historyStatusCB");
+    auto *search = window->findChild<QLineEdit *>("historySearch");
+    auto *clear = window->findChild<QPushButton *>("historyClearButton");
+    window->findChild<QPushButton *>("historyRefreshButton")->click();
+    QTRY_COMPARE(table->rowCount(), 4);
+    QVERIFY(clear->isHidden());
+    status->setCurrentIndex(status->findData("failed"));
+    QTRY_COMPARE(table->rowCount(), 1);
+    QVERIFY(!clear->isHidden());
+    clear->click();
+    QTRY_COMPARE(table->rowCount(), 4);
+    QCOMPARE(status->currentIndex(), 0);
+    search->setText("a-partial"); // as it is typed
+    QTRY_COMPARE(table->rowCount(), 1);
+    search->clear();
+    QTRY_COMPARE(table->rowCount(), 4);
+    // Read again, the post selected is still the one its details are about; of
+    // another one just selected, nothing can be done before it is read.
+    const auto *remove = window->findChild<QPushButton *>("historyDeleteButton");
+    auto *detail = window->findChild<QLabel *>("historyDetailName");
+    QVERIFY(remove && detail);
+    table->setCurrentCell(1, 0);
+    QTRY_VERIFY(remove->isEnabled());
+    const QString name = detail->text();
+    detail->clear();
+    window->findChild<QPushButton *>("historyRefreshButton")->click();
+    QTRY_VERIFY(remove->isEnabled() && !detail->text().isEmpty());
+    QCOMPARE(detail->text(), name);
+    QCOMPARE(table->currentRow(), 1);
+    table->setCurrentCell(2, 0);
+    QVERIFY(!remove->isEnabled());
+    QTRY_VERIFY(remove->isEnabled());
+    QVERIFY(detail->text() != name);
+
+    // A post cancelled neither succeeded nor failed: one out of three.
+    const auto *rate = window->findChild<QLabel *>("statsFigure2");
+    const auto *failed = window->findChild<QLabel *>("statsNote2");
+    QVERIFY(rate && failed);
+    QTRY_COMPARE(rate->text(), QLocale().toString(33.3, 'f', 1) + " %");
+    QCOMPARE(failed->text(), QString("2 failed"));
+}
+
+// Polished anew, the style sheets tell of a palette again: answered, that one
+// kept the window drawing itself for ever.
+void TestMainWindow::a_change_of_theme_comes_to_an_end()
+{
+    HomeSandbox sandbox;
+    int argc = 1;
+    QByteArray arg0("tst_MainWindow");
+    char *argv[] = { arg0.data(), nullptr };
+    NgPost ngPost(argc, argv);
+    QString error;
+    auto *window = bootWindow(ngPost, "GROUPS = alt.binaries.test\n", &error);
+    QVERIFY2(window, qPrintable(error));
+    const auto systemLook = qScopeGuard([window] { window->applyUiTheme("auto"); });
+    window->show();
+    struct Counter : QObject
+    {
+        int styled = 0;
+        bool eventFilter(QObject *, QEvent *event) override
+        {
+            styled += event->type() == QEvent::StyleChange ? 1 : 0;
+            return false;
+        }
+    } counter;
+    window->installEventFilter(&counter);
+    for (const char *theme : { "dark", "light" }) {
+        window->applyUiTheme(theme);
+        QTest::qWait(200);
+        QVERIFY(counter.styled > 0);
+        counter.styled = 0;
+        QTest::qWait(300);
+        QCOMPARE(counter.styled, 0);
+    }
+}
+
+void TestMainWindow::the_settings_take_the_theme_and_the_zoom()
+{
+    HomeSandbox sandbox;
+    int argc = 1;
+    QByteArray arg0("tst_MainWindow");
+    char *argv[] = { arg0.data(), nullptr };
+    NgPost ngPost(argc, argv);
+    QString error;
+    auto *window = bootWindow(ngPost, "GROUPS = alt.binaries.test\n", &error);
+    QVERIFY2(window, qPrintable(error));
+    const auto usual = qScopeGuard([window] {
+        window->applyUiZoom(100);
+        window->applyUiTheme("auto");
+    });
+    SettingsPage *page = window->settingsPage();
+    auto *title = page->findChild<QLabel *>("settingsTitle");
+    window->showSettings(true);
+    window->show();
+    for (const bool dark : { false, true }) {
+        window->applyUiTheme(dark ? "dark" : "light");
+        QVERIFY(window->styleSheet().contains(uitheme::colors(dark).soft.name()));
+        QVERIFY(!window->styleSheet().contains(uitheme::colors(!dark).soft.name()));
+        QCOMPARE(title->palette().color(QPalette::WindowText), uitheme::colors(dark).text);
+    }
+    const int before = QFontInfo(title->font()).pixelSize();
+    window->applyUiZoom(150);
+    QVERIFY(QFontInfo(title->font()).pixelSize() > before * 1.3);
+    // Nothing goes out of a page: its fields come under one another.
+    for (auto *area : page->findChildren<QScrollArea *>())
+        QVERIFY(area->widget()->minimumSizeHint().width() <= window->width());
+}
+
+void TestMainWindow::what_a_lost_connection_does_is_a_setting()
+{
+    HomeSandbox sandbox;
+    int argc = 1;
+    QByteArray arg0("tst_MainWindow");
+    char *argv[] = { arg0.data(), nullptr };
+    NgPost ngPost(argc, argv);
+    QString error;
+    auto *window = bootWindow(ngPost,
+                              "GROUPS = alt.binaries.test\nNO_RESUME_AUTO = true\n",
+                              &error);
+    QVERIFY2(window, qPrintable(error));
+    window->showSettings(true);
+    auto *lost = window->settingsPage()->findChild<QComboBox *>("connectionLostCB");
+    QCOMPARE(lost->currentIndex(), 1);
+    pick(lost, 0);
+    QTRY_VERIFY(savedConfiguration().contains("\n#NO_RESUME_AUTO = true\n"));
+    pick(lost, 1);
+    QTRY_VERIFY(savedConfiguration().contains("\nNO_RESUME_AUTO = true\n"));
 }
 
 void TestMainWindow::a_saved_proxy_is_still_there_at_the_next_start_data()

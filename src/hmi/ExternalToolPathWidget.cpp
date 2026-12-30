@@ -1,6 +1,7 @@
 // Copyright (C) 2026 Hydro74000. GPL-3.0-or-later.
 #include "ExternalToolPathWidget.h"
 #include <QComboBox>
+#include <QEvent>
 #include <QLineEdit>
 #include <QLabel>
 #include <QPushButton>
@@ -22,15 +23,15 @@ ExternalToolPathWidget::ExternalToolPathWidget(const QString &tool,
     layout->setContentsMargins(0, 0, 0, 0);
     _mode = new QComboBox(this);
     _mode->setObjectName(prefix + QStringLiteral("PathMode"));
-    _mode->addItem(tr("Automatic (recommended)"), int(externaltool::PathMode::Automatic));
-    _mode->addItem(tr("Custom…"), int(externaltool::PathMode::Custom));
+    _mode->addItem(QString(), int(externaltool::PathMode::Automatic));
+    _mode->addItem(QString(), int(externaltool::PathMode::Custom));
     _mode->setCurrentIndex(_mode->findData(int(mode)));
     layout->addWidget(_mode);
     auto *row = new QHBoxLayout;
     _path = new QLineEdit(this);
     _path->setObjectName(prefix == QLatin1String("rar") ? QStringLiteral("rarEdit")
                                                         : prefix + QStringLiteral("Path"));
-    _browse = new QPushButton(tr("Browse…"), this);
+    _browse = new QPushButton(this);
     row->addWidget(_path, 1);
     row->addWidget(_browse);
     layout->addLayout(row);
@@ -41,7 +42,6 @@ ExternalToolPathWidget::ExternalToolPathWidget(const QString &tool,
     layout->addWidget(_status);
     _details = new QToolButton(this);
     _details->setObjectName(prefix + QStringLiteral("PathDetails"));
-    _details->setText(tr("Show path"));
     _details->setCheckable(true);
     layout->addWidget(_details, 0, Qt::AlignLeft);
     connect(_details, &QToolButton::toggled, this, [this] { refresh(); });
@@ -65,7 +65,30 @@ ExternalToolPathWidget::ExternalToolPathWidget(const QString &tool,
         if (!chosen.isEmpty())
             _path->setText(chosen);
     });
+    _say();
+}
+void ExternalToolPathWidget::_say()
+{
+    _mode->setItemText(0, tr("Automatic (recommended)"));
+    _mode->setItemText(1, tr("Custom…"));
+    _browse->setText(tr("Browse…"));
+    _details->setText(tr("Show path"));
     refresh();
+}
+void ExternalToolPathWidget::changeEvent(QEvent *event)
+{
+    QWidget::changeEvent(event);
+    if (event->type() == QEvent::LanguageChange && _details)
+        _say();
+}
+void ExternalToolPathWidget::showTool(const QString &tool,
+                                      externaltool::PathMode mode,
+                                      const QString &path)
+{
+    _customPath = path;
+    const QSignalBlocker blocker(_mode);
+    _mode->setCurrentIndex(_mode->findData(int(mode)));
+    setTool(tool);
 }
 externaltool::PathMode ExternalToolPathWidget::mode() const
 {
@@ -93,6 +116,7 @@ void ExternalToolPathWidget::refresh()
 {
     _updating = true;
     const auto resolved = externaltool::resolve(_tool, mode(), _customPath);
+    _origin = resolved.origin;
     const bool custom = mode() == externaltool::PathMode::Custom;
     // While the user types a custom path, the text already is that path:
     // setText() would move the cursor to the end and clear the undo history.

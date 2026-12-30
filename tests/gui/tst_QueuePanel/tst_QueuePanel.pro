@@ -10,9 +10,11 @@ SOURCES += tst_QueuePanel.cpp \
            ../../../src/hmi/QueueIcons.cpp \
            ../../../src/hmi/QueueItemDelegate.cpp \
            ../../../src/hmi/QueuePanel.cpp \
-           ../../../src/hmi/QueueTableModel.cpp
+           ../../../src/hmi/QueueTableModel.cpp \
+           ../../../src/hmi/UiTheme.cpp
 HEADERS += ../../../src/hmi/ForeignQueuesView.h \
            ../../../src/hmi/QueueIcons.h \
            ../../../src/hmi/QueueItemDelegate.h \
            ../../../src/hmi/QueuePanel.h \
-           ../../../src/hmi/QueueTableModel.h
+           ../../../src/hmi/QueueTableModel.h \
+           ../../../src/hmi/UiTheme.h

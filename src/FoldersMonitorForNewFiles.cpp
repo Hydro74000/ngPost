@@ -30,8 +30,8 @@
 #include <windows.h>
 #endif
 
-ulong FoldersMonitorForNewFiles::sMSleep
-    = 1000; //!< 1sec in case we move file from samba or unrar when the system is quite loaded
+std::atomic<ulong> FoldersMonitorForNewFiles::sMSleep =
+    1000; //!< 1sec in case we move file from samba or unrar when the system is quite loaded
 ushort FoldersMonitorForNewFiles::sNbStableScans = 2;
 #if defined(Q_OS_WIN)
 ushort FoldersMonitorForNewFiles::sMaxLockRetries = 30;
@@ -286,7 +286,7 @@ void FoldersMonitorForNewFiles::_emitSettledPath(const PendingPath &entry, ushor
         return;
     }
 
-    qDebug() << "[directoryChanged] after " << nbWait * sMSleep << " msec, "
+    qDebug() << "[directoryChanged] after " << nbWait * sMSleep.load() << " msec, "
              << "ready to process file: " << fi.absoluteFilePath() << ", size: " << entry.size
              << ", lastModif: " << fi.lastModified();
 

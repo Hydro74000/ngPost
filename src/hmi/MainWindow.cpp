@@ -28,11 +28,9 @@
 #include "PostingWidget.h"
 #include "AutoPostWidget.h"
 #include "StartupTabBar.h"
-#include "PostingControlIcon.h"
 #include "UiTheme.h"
 #include "NgPost.h"
 #include "PostingJob.h"
-#include "CompressionSettingsDialog.h"
 #include "SettingsPage.h"
 #include "history/PostHistoryService.h"
 #include "history/PostHistoryStore.h"
@@ -112,6 +110,7 @@ QString guiSettingsFilePath()
     return PathHelper::configDir() + QStringLiteral("/ngPost_gui.ini");
 }
 const QString kMainWindowGeometryKey = QStringLiteral("MainWindow/geometry");
+const QString kPostDetailKey = QStringLiteral("MainWindow/postDetail");
 const QString kLogBoxCollapsedKey = QStringLiteral("MainWindow/logBoxCollapsed");
 const QString kLogBoxWidthKey = QStringLiteral("MainWindow/logBoxWidth");
 const QString kUpdatePromptKey = QStringLiteral("MainWindow/lastUpdatePrompt");
@@ -190,50 +189,6 @@ constexpr int kAutoStartupId = 1;
 constexpr int kHistoryStartupId = 2;
 constexpr int kQueueStartupId = 3;
 
-//! What sTabWidgetStyle puts around the contents of an unselected tab, the
-//! tallest: a 2px border above and below, and a 2px top margin.
-constexpr int kTabFrameHeight = 2 + 2 + 2;
-
-//! The posts of the rows selected in \a table, read before any question: a
-//! history read arriving meanwhile rebuilds the table, and other posts may then
-//! be on those rows (review 130.1).
-QList<qint64> selectedPostIds(const QTableWidget *table)
-{
-    QList<qint64> ids;
-    for (const QModelIndex &idx : table->selectionModel()->selectedRows())
-        if (const QTableWidgetItem *item = table->item(idx.row(), 0))
-            ids << item->data(Qt::UserRole).toLongLong();
-    return ids;
-}
-
-//! How much taller than a corner widget of \a height the tab bar of \a tabs must
-//! be for the style to give that widget its whole height. Most styles stand it on
-//! the pane, which overlaps the bar (Fusion by 2px); QTabWidget also caps it at
-//! the bar height less PM_TabBarBaseHeight. The style is asked where it would go.
-int tabBarExcessOverCorner(const QTabWidget *tabs, int height)
-{
-    QStyleOptionTabWidgetFrame frame;
-    frame.initFrom(tabs);
-    frame.lineWidth = tabs->style()->pixelMetric(QStyle::PM_DefaultFrameWidth, nullptr, tabs);
-    frame.shape = QTabBar::RoundedNorth;
-    frame.tabBarSize = QSize(tabs->width(), height);
-    frame.rightCornerWidgetSize = QSize(1, height);
-    const QRect corner = tabs->style()->subElementRect(QStyle::SE_TabWidgetRightCorner,
-                                                       &frame,
-                                                       tabs);
-    return qMax(tabs->style()->pixelMetric(QStyle::PM_TabBarBaseHeight, nullptr, tabs),
-                -corner.top());
-}
-
-//! Column widths of the history table, as QHeaderView::saveState() writes
-//! them. Absent as long as the user has not resized a column: ngPost then
-//! computes the widths itself, run after run.
-const QString kHistoryColumnsKey = QStringLiteral("MainWindow/historyColumns");
-
-//! Column of the post name in the history table, the one given the room the
-//! others leave (see MainWindow::_fitHistoryColumns).
-constexpr int kHistoryNameColumn = 1;
-
 //! The stable id of the pinned tab, or -1 when nothing valid is pinned.
 int readStartupTab()
 {
@@ -277,18 +232,14 @@ MainWindow::MainWindow(QWidget *parent)
 
     _ui->setupUi(this);
 
-    _ui->fileBox->setStyleSheet(sGroupBoxStyle);
-    _ui->logBox->setStyleSheet(sGroupBoxStyle);
-
     _ui->postSplitter->setStretchFactor(0, 3);
     _ui->postSplitter->setStretchFactor(1, 1);
     _ui->postSplitter->setCollapsible(0, false);
-    _initLogBoxToggle();
-    _initSettingsButton(); // before the display mode
-    _initThemeControl(); // first: the zoom comes after it, at the right end
-    _initZoomControl();
+    _baseFont = font();
+    _buildShell();
+    _initSettingsShortcut();
     _initQueuePanel();
-    _ui->progressBar->setRange(0, 100);
+    _progressBar->setRange(0, 100);
     updateProgressBar(0, 0, "");
 
     QSize screenSize = qApp->screens()[0]->size();
@@ -299,6 +250,7 @@ MainWindow::MainWindow(QWidget *parent)
     // Restore the previous session's window size/position. The centered 80%
     // default computed just above is the fallback for the very first run.
     QSettings guiSettings(guiSettingsFilePath(), QSettings::IniFormat);
+    _postDetailShown = guiSettings.value(kPostDetailKey, false).toBool();
     const QByteArray savedGeometry = guiSettings.value(kMainWindowGeometryKey).toByteArray();
     if (!savedGeometry.isEmpty())
         restoreGeometry(savedGeometry);
@@ -309,8 +261,7 @@ MainWindow::MainWindow(QWidget *parent)
     _ui->logBrowser->document()->setUndoRedoEnabled(false);
 
     connect(_ui->clearLogButton, &QAbstractButton::clicked, _ui->logBrowser, &QTextEdit::clear);
-    connect(_ui->debugBox,       &QAbstractButton::toggled, this,            &MainWindow::onDebugToggled);
-    connect(_ui->pauseButton,    &QAbstractButton::clicked, this,            &MainWindow::onPauseClicked);
+    connect(_ui->debugBox, &QAbstractButton::toggled, this, &MainWindow::onDebugToggled);
 
 #if QT_VERSION < QT_VERSION_CHECK(5, 12, 0)
     connect(_ui->debugSB, static_cast<void(QSpinBox::*)(int)>(&QSpinBox::valueChanged), this, &MainWindow::onDebugValue);
@@ -344,11 +295,9 @@ void MainWindow::init(NgPost *ngPost)
     // Once the bar is full, quick post tabs lose the start of their title before
     // scroll arrows show up, never their "#N" (see StartupTabBar).
     tabBar->setElideMode(Qt::TextElideMode::ElideLeft);
-    tabBar->setIconSize({18, 18});
 
     _ui->postTabWidget->clear();
     _ui->postTabWidget->setUsesScrollButtons(true);
-    _ui->postTabWidget->setStyleSheet(sTabWidgetStyle);
     // The queue tab, when it exists, goes before them (_initEngineQueuePanel).
     _ui->postTabWidget->addTab(_buildHistoryTab(), QIcon(":/icons/monitor.png"), tr("History"));
     tabBar->setTabToolTip(_fixedTab(FixedTab::History),
@@ -357,9 +306,7 @@ void MainWindow::init(NgPost *ngPost)
                                QIcon(":/icons/auto.png"),
                                _ngPost->folderMonitoringName());
     tabBar->setTabToolTip(_fixedTab(FixedTab::Auto), _ngPost->folderMonitoringName());
-    _ui->postTabWidget->addTab(_quickJobTab,
-                               QIcon(":/icons/quick.svg"),
-                               QString("%1 #1").arg(_ngPost->quickJobName()));
+    _ui->postTabWidget->addTab(_quickJobTab, _tabTitle(_quickJobTab));
     tabBar->setTabToolTip(_fixedTab(FixedTab::Quick),
                           tr("Default %1").arg(_ngPost->quickJobName()));
 
@@ -372,17 +319,17 @@ void MainWindow::init(NgPost *ngPost)
     _ui->postTabWidget->setTabsClosable(true);
     for (FixedTab tab : { FixedTab::History, FixedTab::Auto, FixedTab::Quick })
         _pinTab(_fixedTab(tab));
+    // The rail leads to these: their tabs are not shown.
+    for (FixedTab tab : { FixedTab::History, FixedTab::Auto })
+        tabBar->setTabVisible(_fixedTab(tab), false);
     _buildPostingControls();
     _ui->postTabWidget->installEventFilter(this);
     // The queue tab, first in the bar (lot C7a.6, design 154).
     _initEngineQueuePanel();
 
-    refreshJobLabel();
-
-
     _initSettings();
+    _retranslateShell();
     _connectVpn();
-    connect(_ui->shutdownCB, &QAbstractButton::toggled, this, &MainWindow::onShutdownToggled);
     _quickJobTab->init();
     _autoPostTab->init();
 
@@ -400,6 +347,7 @@ void MainWindow::init(NgPost *ngPost)
     applyUiTheme(_ngPost->uiTheme(), false);
 
     updateProgressBar(0, 0);
+    _ngPost->rememberOwnConfig();
 }
 
 #ifdef NGPOST_TESTING
@@ -408,36 +356,6 @@ QWidget *MainWindow::buildHistoryTabForTest()
     return _buildHistoryTab();
 }
 #endif
-
-
-void MainWindow::updateProgressBar(uint nbArticlesTotal,
-                                   uint nbArticlesUploaded,
-                                   const QString &avgSpeed
-#ifdef __COMPUTE_IMMEDIATE_SPEED__
-                                   ,
-                                   const QString &immediateSpeed
-#endif
-)
-{
-//    qDebug() << "[MainWindow::updateProgressBar] _nbArticlesUploaded: " << nbArticlesUploaded;
-    _ui->progressBar->setValue(static_cast<int>(nbArticlesUploaded));
-
-#ifdef __COMPUTE_IMMEDIATE_SPEED__
-    _ui->uploadLbl->setText(QString("%5 (%1 / %2) %3: %4").arg(
-                                nbArticlesUploaded).arg(
-                                nbArticlesTotal).arg(
-                                tr("avg speed")).arg(
-                                avgSpeed).arg(
-                                immediateSpeed));
-#else
-    _ui->uploadLbl->setText(QString("(%1 / %2) %3: %4").arg(
-                                nbArticlesUploaded).arg(
-                                nbArticlesTotal).arg(
-                                tr("avg speed")).arg(
-                                avgSpeed));
-#endif
-    _showActiveEta(true); // the queue's transfer, with its counters (lot C7b.7)
-}
 
 
 //! Ask what to do about a VPN state ngPost did not create. Returns false when
@@ -653,13 +571,6 @@ bool MainWindow::hasAutoCompress() const
     return _ngPost->_packAuto;
 }
 
-void MainWindow::setPackingDefaultsEnabled(bool enabled)
-{
-    if (_settings)
-        _settings->showPackingDefaults(enabled);
-    onAutoCompressToggled(enabled);
-}
-
 #include <QGraphicsDropShadowEffect>
 #include <QKeyEvent>
 #include <QMouseEvent>
@@ -739,10 +650,10 @@ bool MainWindow::eventFilter(QObject *obj, QEvent *event)
     {
         QKeyEvent *keyEvent = static_cast<QKeyEvent *>(event);
         qDebug() << "[MainWindow] getting key event: " << keyEvent->key();
-        int currentTabIdx = _ui->postTabWidget->currentIndex();
         if (_ui->postTabWidget->currentWidget() == _autoPostTab)
             _autoPostTab->handleKeyEvent(keyEvent);
-        else if (PostingWidget *postWidget = _getPostWidget(currentTabIdx))
+        else if (auto *postWidget = qobject_cast<PostingWidget *>(
+                     _ui->postTabWidget->currentWidget()))
             postWidget->handleKeyEvent(keyEvent);
     }
     return QObject::eventFilter(obj, event);
@@ -751,6 +662,7 @@ bool MainWindow::eventFilter(QObject *obj, QEvent *event)
 void MainWindow::resizeEvent(QResizeEvent *event)
 {
     QMainWindow::resizeEvent(event);
+    _fitShell();
     if (_zoomPopup && _zoomPopup->isVisible())
         _repositionZoomPopup();
 }
@@ -764,7 +676,28 @@ void MainWindow::dragEnterEvent(QDragEnterEvent *e)
         // Read, never taken: a move would let the source delete them (90.1).
         e->setDropAction(Qt::CopyAction);
         e->accept();
+        _showDropTarget(true);
     }
+}
+
+void MainWindow::dragLeaveEvent(QDragLeaveEvent *e)
+{
+    QMainWindow::dragLeaveEvent(e);
+    _showDropTarget(false);
+}
+
+void MainWindow::setPostDetailShown(bool shown)
+{
+    if (std::exchange(_postDetailShown, shown) == shown)
+        return;
+    QSettings guiSettings(guiSettingsFilePath(), QSettings::IniFormat);
+    guiSettings.setValue(kPostDetailKey, shown);
+}
+
+void MainWindow::_showDropTarget(bool over)
+{
+    if (auto *post = qobject_cast<PostingWidget *>(_ui->postTabWidget->currentWidget()))
+        post->showDropTarget(over);
 }
 
 bool MainWindow::_currentTabTakesDrops() const
@@ -781,6 +714,7 @@ bool MainWindow::_currentTabTakesDrops() const
 
 void MainWindow::dropEvent(QDropEvent *e)
 {
+    _showDropTarget(false);
     // A move only, or a tab that does nothing with them: never confirmed (90.1).
     if (!e->possibleActions().testFlag(Qt::CopyAction) || !_currentTabTakesDrops())
         return e->ignore();
@@ -1106,20 +1040,23 @@ void MainWindow::changeEvent(QEvent *event)
         _retranslate();
     if (event->type() == QEvent::PaletteChange) {
         // A system switch, in auto: the style sheets read the palette anew,
-        // once the whole application has taken it.
-        if (!_repolishPending) {
+        // once the whole application has taken it. Polished, they tell of a
+        // palette in turn: polishing again for that one would never end.
+        if (!_repolishPending && !_repolishing) {
             _repolishPending = true;
             QTimer::singleShot(0, this, [this] {
                 _repolishPending = false;
+                const QScopedValueRollback repolishing(_repolishing, true);
                 uitheme::repolishStyleSheets();
             });
         }
         _refreshThemeButton();
-        _refreshSettingsButton();
         _refreshPostingControls();
         _refreshNewQuickTab();
         if (_autoPostTab)
             _autoPostTab->refreshPendingColors();
+        _historyStale = true; // its states and its charts have the colours of the theme
+        _refreshHistoryIfStale();
     }
 }
 
@@ -1130,35 +1067,20 @@ void MainWindow::_retranslate()
     _ui->retranslateUi(this);
     _retranslateSettings();
     updatePostAllButton();
-#ifdef __COMPUTE_IMMEDIATE_SPEED__
-    _ui->uploadLbl->setToolTip(tr("Immediate speed (avg on %1 sec) - (nb Articles uploaded / total "
-                                  "number of Articles) - avg speed")
-                                   .arg(NgPost::immediateSpeedDuration()));
-#endif
-    _ui->shutdownCB->setToolTip(tr("Shutdown the computer once all the posts are done"));
-
-    _ui->fileBox->setTitle(tr("Files"));
-    _ui->logBox->setTitle(tr("Posting Log"));
-    _updateLogToggleBtn();
+    _retranslateShell();
     if (_zoomBtn)
         _zoomBtn->setToolTip(tr("UI Zoom: %1% (Click to adjust)").arg(_ngPost->uiZoom()));
     _refreshThemeButton();
 
     const int quick = _fixedTab(FixedTab::Quick);
-    tabBar->setTabText(
-        quick,
-        QString("%1 #%2").arg(_ngPost->quickJobName()).arg(_quickJobTab->displayNumber()));
+    for (PostingWidget *post : _postingWidgets())
+        _refreshTabTitle(post);
     tabBar->setTabToolTip(quick, tr("Default %1").arg(_ngPost->quickJobName()));
     tabBar->setTabText(_fixedTab(FixedTab::Auto), _ngPost->folderMonitoringName());
     tabBar->setTabToolTip(_fixedTab(FixedTab::Auto), _ngPost->folderMonitoringName());
     tabBar->setTabText(_fixedTab(FixedTab::History), tr("History"));
     tabBar->setTabToolTip(_fixedTab(FixedTab::History),
                           tr("Post history, statistics and resume center"));
-    for (int i = _fixedTab(FixedTab::FirstPost); i < tabBar->count(); ++i)
-        if (auto *post = _getPostWidget(i))
-            tabBar->setTabText(
-                i,
-                QString("%1 #%2").arg(_ngPost->quickJobName()).arg(post->displayNumber()));
     _refreshNewQuickTab();
 
     refreshJobLabel();
@@ -1280,6 +1202,7 @@ void MainWindow::onToggleStartupTab(int tabIndex)
     // The bold moves at once; the tick is read from _startupTabId the next
     // time the menu is opened, so it follows on its own.
     _startupTabBar()->setStartupTab(_startupTabIndex());
+    _refreshStartupMark();
 }
 
 bool MainWindow::hasUnsubmittedPosts() const
@@ -1312,6 +1235,10 @@ void MainWindow::_connectPostingWidget(PostingWidget *post)
         _ngPost->requestShutdownRecheck();
     };
     connect(post, &PostingWidget::submissionEligibilityChanged, this, changed);
+    connect(post, &PostingWidget::nameChanged, this, [this, post] {
+        _refreshTabTitle(post);
+        _refreshPage();
+    });
     connect(post, &QObject::destroyed, this, changed);
 }
 
@@ -1334,12 +1261,6 @@ void MainWindow::onCloseAllFinishedQuickTabs()
         if (postWidget && postWidget->isPostingFinished())
             onCloseJob(idx);
     }
-}
-
-void MainWindow::onSetProgressBarRange(int nbArticles)
-{
-    qDebug() << "MainWindow::onSetProgressBarRange: " << nbArticles;
-    _ui->progressBar->setRange(0, nbArticles);
 }
 
 void MainWindow::onNewVersionAvailable(const QString &tag, const QString &notes, const QUrl &releasePage)
@@ -1506,8 +1427,8 @@ void MainWindow::_showUpdateLink()
         label->setTextFormat(Qt::RichText);
         label->setTextInteractionFlags(Qt::TextBrowserInteraction);
         connect(label, &QLabel::linkActivated, this, &MainWindow::_promptUpdate);
-        // Left of the zoom control, which stays the rightmost item.
-        statusBar()->insertPermanentWidget(0, label);
+        // After what is being sent, which is not one of the permanent items.
+        statusBar()->insertPermanentWidget(1, label);
     }
     const QString text = tr("Update available: %1").arg(_updateTag);
     label->setText(QStringLiteral("<a href=\"%1\" style=\"color: #ff5252;\">%2</a>")
@@ -1566,835 +1487,6 @@ void MainWindow::_downloadUpdate(UpdateChecker *uc)
 QString MainWindow::fixedArchivePassword() const
 {
     return _ngPost->_rarPassFixed;
-}
-
-namespace {
-
-static QString histHumanSize(qint64 bytes)
-{
-    if (bytes < 1024LL)
-        return QStringLiteral("%1 B").arg(bytes);
-    if (bytes < 1024LL * 1024)
-        return QStringLiteral("%1 KB").arg(bytes / 1024.0, 0, 'f', 1);
-    if (bytes < 1024LL * 1024 * 1024)
-        return QStringLiteral("%1 MB").arg(bytes / (1024.0 * 1024), 0, 'f', 1);
-    return QStringLiteral("%1 GB").arg(bytes / (1024.0 * 1024 * 1024), 0, 'f', 2);
-}
-
-static bool isDarkMode()
-{
-    return qApp->palette().color(QPalette::Window).lightness() < 128;
-}
-
-static QColor statusColor(const QString &status)
-{
-    const bool dark = isDarkMode();
-    if (status == QStringLiteral("success"))
-        return dark ? QColor(0x4C, 0xFF, 0x4C) : QColor(Qt::darkGreen);
-    if (status == QStringLiteral("partial"))
-        return QColor(0xFF, 0xA2, 0x00);
-    if (status == QStringLiteral("failed"))
-        return dark ? QColor(0xFF, 0x60, 0x60) : QColor(Qt::darkRed);
-    if (status == QStringLiteral("cancelled"))
-        return dark ? QColor(0xAA, 0xAA, 0xAA) : QColor(Qt::gray);
-    if (status == QStringLiteral("resumable"))
-        return dark ? QColor(0x66, 0xAA, 0xFF) : QColor(Qt::darkBlue);
-    if (status == QStringLiteral("partial_resumable"))
-        return QColor(0xFF, 0xA2, 0x00);
-    if (status == QStringLiteral("posting"))
-        return QColor(0xFF, 0xA2, 0x00);
-    if (status == QStringLiteral("unknown"))
-        return dark ? QColor(0xFF, 0x66, 0xFF) : QColor(Qt::darkMagenta);
-    return qApp->palette().color(QPalette::WindowText);
-}
-
-//! Empties \a chart before it is filled again. removeAllSeries() deletes the
-//! series, but removeAxis() only hands each axis back, parentless: without the
-//! deleteLater() every refresh would leak them. Later, not now, because the
-//! chart drops the axis' graphics item with a deleteLater() of its own.
-static void clearChart(QChart *chart)
-{
-    chart->removeAllSeries();
-    for (QAbstractAxis *axis : chart->axes()) {
-        chart->removeAxis(axis);
-        axis->deleteLater();
-    }
-}
-
-} // namespace
-
-void MainWindow::_retranslateHistoryTab()
-{
-    if (!_innerHistoryTabs)
-        return;
-
-    // Inner tab labels
-    _innerHistoryTabs->setTabText(0, tr("History"));
-    _innerHistoryTabs->setTabText(1, tr("Stats"));
-    _innerHistoryTabs->setTabText(2, tr("Resume"));
-
-    // Banner
-    if (_bannerLabel && _bannerLabel->isVisible()) {
-        // Re-emit the count from the current text is fragile; just retranslate the format.
-        // The actual count will be refreshed next time _buildHistoryTab triggers the banner.
-    }
-    if (_bannerResumeBtn)
-        _bannerResumeBtn->setText(tr("Open Resume \342\206\222"));
-
-    // History filter row 1
-    if (_histSearchLabel)  _histSearchLabel->setText(tr("Search:"));
-    if (_histStatusLabel)  _histStatusLabel->setText(tr("Status:"));
-    if (_histRefreshBtn)   _histRefreshBtn->setText(tr("Refresh"));
-    if (_histExportCsvBtn) _histExportCsvBtn->setText(tr("Export CSV\342\200\246"));
-    if (_historySearchEdit)
-        _historySearchEdit->setPlaceholderText(tr("Search name, NZB, archive\342\200\246"));
-    if (_historyStatusFilter) {
-        const int cur = _historyStatusFilter->currentIndex();
-        _historyStatusFilter->setItemText(0, tr("All statuses"));
-        _historyStatusFilter->setCurrentIndex(cur);
-    }
-    if (_historyPassFilter)  _historyPassFilter->setText(tr("Has password"));
-
-    // History filter row 2
-    if (_histFromLabel)  _histFromLabel->setText(tr("From:"));
-    if (_histToLabel)    _histToLabel->setText(tr("To:"));
-    if (_histGroupLabel) _histGroupLabel->setText(tr("Group:"));
-    if (_historyGroupEdit)
-        _historyGroupEdit->setPlaceholderText(tr("Group filter\342\200\246"));
-    if (_historyErrorsFilter) _historyErrorsFilter->setText(tr("Has errors"));
-    if (_histClearBtn) {
-        _histClearBtn->setText(tr("Clear"));
-        _histClearBtn->setToolTip(tr("Clear all filters"));
-    }
-    if (_histPrevPageBtn) _histPrevPageBtn->setText(tr("Previous"));
-    if (_histNextPageBtn) _histNextPageBtn->setText(tr("Next"));
-    if (_historyDateFrom) _historyDateFrom->setSpecialValueText(tr("Any date"));
-    if (_historyDateTo)   _historyDateTo->setSpecialValueText(tr("Any date"));
-
-    // History table headers
-    if (_historyTable)
-        _historyTable->setHorizontalHeaderLabels({
-            tr("Date"), tr("Name"), tr("Status"), tr("Size"), tr("Speed"),
-            tr("Files"), tr("Articles"), tr("Failed"), tr("Groups"), tr("Password"), tr("NZB path")});
-
-    // History detail panel
-    if (_historyDetailInfo && _historyDetailInfo->text().contains("Select a post"))
-        _historyDetailInfo->setText(tr("<i>Select a post to see its details.</i>"));
-    if (_histRegenNzbBtn)  _histRegenNzbBtn->setText(tr("Regenerate NZB\342\200\246"));
-    if (_histExportInfoBtn) _histExportInfoBtn->setText(tr("Export info file\342\200\246"));
-    if (_histCopyPassBtn)  _histCopyPassBtn->setText(tr("Copy password"));
-    if (_histPurgePassBtn) _histPurgePassBtn->setText(tr("Purge password"));
-    if (_histOpenNzbBtn)   _histOpenNzbBtn->setText(tr("Open NZB location"));
-    if (_histDeleteBtn)    _histDeleteBtn->setText(tr("Delete entry"));
-
-    // Stats filter bar
-    if (_statsPeriodLabel) _statsPeriodLabel->setText(tr("Period:"));
-    if (_statsGroupLabel)  _statsGroupLabel->setText(tr("Group:"));
-    if (_statsRefreshBtn)  _statsRefreshBtn->setText(tr("Refresh"));
-    if (_statsPeriodFilter) {
-        const int cur = _statsPeriodFilter->currentIndex();
-        _statsPeriodFilter->setItemText(0, tr("Last 7 days"));
-        _statsPeriodFilter->setItemText(1, tr("Last 30 days"));
-        _statsPeriodFilter->setItemText(2, tr("Last 90 days"));
-        _statsPeriodFilter->setItemText(3, tr("This year"));
-        _statsPeriodFilter->setItemText(4, tr("All time"));
-        _statsPeriodFilter->setCurrentIndex(cur);
-    }
-    if (_statsGroupFilter && _statsGroupFilter->count() > 0)
-        _statsGroupFilter->setItemText(0, tr("All groups"));
-
-    // Stats inner tabs
-    if (_statsInnerTabs) {
-        _statsInnerTabs->setTabText(0, tr("Timeline"));
-        _statsInnerTabs->setTabText(1, tr("By group"));
-        _statsInnerTabs->setTabText(2, tr("Top posts"));
-    }
-    if (_statsTimelineChart) _statsTimelineChart->setTitle(tr("Volume and failures per day"));
-    if (_statsGroupChart)    _statsGroupChart->setTitle(tr("Posts by newsgroup"));
-    if (_statsTopTable)
-        _statsTopTable->setHorizontalHeaderLabels({
-            tr("Name"), tr("Date"), tr("Size"), tr("Status"), tr("Groups")});
-
-    // Resume tab
-    if (_resumeDetailInfo && _resumeDetailInfo->text().contains("Select a post"))
-        _resumeDetailInfo->setText(tr("<i>Select a post to see resume details.</i>"));
-    if (_resumeTable)
-        _resumeTable->setHorizontalHeaderLabels({
-            tr("Name"), tr("Status"), tr("Posted"), tr("To repost"), tr("Unknown"), tr("Reason")});
-    if (_resumeResumeBtn) {
-        _resumeResumeBtn->setText(tr("Resume"));
-        _resumeResumeBtn->setToolTip(tr("Resume posting the selected post(s) from where they stopped"));
-    }
-    if (_resumeAbandonBtn) {
-        _resumeAbandonBtn->setText(tr("Abandon"));
-        _resumeAbandonBtn->setToolTip(tr("Mark selected post(s) as abandoned (keep history entry)"));
-    }
-    if (_resumePurgeBtn) {
-        _resumePurgeBtn->setText(tr("Purge resume data"));
-        _resumePurgeBtn->setToolTip(tr("Delete the technical resume data for selected post(s)"));
-    }
-    if (_resumeIgnoreBtn) {
-        _resumeIgnoreBtn->setText(tr("Ignore (session)"));
-        _resumeIgnoreBtn->setToolTip(tr("Hide selected post(s) from this view for this session"));
-    }
-    if (_resumeDeleteBtn) {
-        _resumeDeleteBtn->setText(tr("Delete entry"));
-        _resumeDeleteBtn->setToolTip(tr("Permanently delete selected post(s) from the history database"));
-    }
-    if (_resumeRefreshBtn) _resumeRefreshBtn->setText(tr("Refresh"));
-}
-
-QWidget *MainWindow::_buildHistoryTab()
-{
-    QWidget *root = new QWidget(_ui->postTabWidget);
-    QVBoxLayout *rootLayout = new QVBoxLayout(root);
-    rootLayout->setContentsMargins(4, 4, 4, 4);
-
-    // Banner: shown when resumable posts exist
-    _bannerLabel = new QLabel(root);
-    _bannerLabel->setVisible(false);
-    _bannerLabel->setStyleSheet(
-        "QLabel { border: 2px solid #FFA200; color: palette(windowText); "
-        "padding: 6px; border-radius: 4px; }");
-    _bannerResumeBtn = new QPushButton(tr("Open Resume \342\206\222"), root);
-    _bannerResumeBtn->setFlat(true);
-    _bannerResumeBtn->setCursor(Qt::PointingHandCursor);
-    _bannerResumeBtn->setVisible(false);
-    QHBoxLayout *bannerRow = new QHBoxLayout();
-    bannerRow->addWidget(_bannerLabel, 1);
-    bannerRow->addWidget(_bannerResumeBtn);
-    rootLayout->addLayout(bannerRow);
-
-    _innerHistoryTabs = new QTabWidget(root);
-    rootLayout->addWidget(_innerHistoryTabs);
-
-    // ===== Tab 0: History =====
-    QWidget *histTab = new QWidget(_innerHistoryTabs);
-    QVBoxLayout *histLayout = new QVBoxLayout(histTab);
-    histLayout->setContentsMargins(4, 4, 4, 4);
-
-    _buildHistoryFilters(histTab, histLayout);
-
-    // Splitter: table / detail panel
-    QSplitter *histSplitter = new QSplitter(Qt::Vertical, histTab);
-    histLayout->addWidget(histSplitter);
-
-    _buildHistoryTable(histSplitter);
-
-    _buildHistoryDetail(histSplitter);
-
-    QHBoxLayout *historyPageRow = new QHBoxLayout();
-    _histPrevPageBtn = new QPushButton(tr("Previous"), histTab);
-    _histNextPageBtn = new QPushButton(tr("Next"), histTab);
-    _histPageLabel = new QLabel(histTab);
-    _histPrevPageBtn->setEnabled(false);
-    _histNextPageBtn->setEnabled(false);
-    _histPageLabel->setAlignment(Qt::AlignCenter);
-    historyPageRow->addStretch();
-    historyPageRow->addWidget(_histPrevPageBtn);
-    historyPageRow->addWidget(_histPageLabel);
-    historyPageRow->addWidget(_histNextPageBtn);
-    historyPageRow->addStretch();
-    histLayout->addLayout(historyPageRow);
-
-    _innerHistoryTabs->addTab(histTab, tr("History"));
-
-    _buildHistoryStats();
-
-    _buildHistoryResume();
-
-    _connectHistoryControls();
-
-    // ===== Initial data load =====
-    _refreshHistoryViews();
-
-    return root;
-}
-
-void MainWindow::_buildHistoryFilters(QWidget *histTab, QVBoxLayout *histLayout)
-{
-    // Filter row 1: search / status / password
-    QHBoxLayout *filterRow1 = new QHBoxLayout();
-    _historySearchEdit = new QLineEdit(histTab);
-    _historySearchEdit->setPlaceholderText(tr("Search name, NZB, archive\342\200\246"));
-    _historyStatusFilter = new QComboBox(histTab);
-    _historyStatusFilter->addItems({tr("All statuses"),
-                                    QStringLiteral("success"),
-                                    QStringLiteral("partial"),
-                                    QStringLiteral("failed"),
-                                    QStringLiteral("cancelled"),
-                                    QStringLiteral("resumable"),
-                                    QStringLiteral("posting"),
-                                    QStringLiteral("unknown")});
-    _historyPassFilter = new QCheckBox(tr("Has password"), histTab);
-    _histRefreshBtn   = new QPushButton(tr("Refresh"), histTab);
-    _histExportCsvBtn = new QPushButton(tr("Export CSV\342\200\246"), histTab);
-    _histSearchLabel = new QLabel(tr("Search:"), histTab);
-    filterRow1->addWidget(_histSearchLabel);
-    filterRow1->addWidget(_historySearchEdit, 1);
-    _histStatusLabel = new QLabel(tr("Status:"), histTab);
-    filterRow1->addWidget(_histStatusLabel);
-    filterRow1->addWidget(_historyStatusFilter);
-    filterRow1->addWidget(_historyPassFilter);
-    filterRow1->addWidget(_histRefreshBtn);
-    filterRow1->addWidget(_histExportCsvBtn);
-    histLayout->addLayout(filterRow1);
-
-    // Filter row 2: date range / group / errors
-    QHBoxLayout *filterRow2 = new QHBoxLayout();
-    _historyDateFrom = new QDateEdit(histTab);
-    _historyDateFrom->setCalendarPopup(true);
-    _historyDateFrom->setDisplayFormat(QStringLiteral("yyyy-MM-dd"));
-    _historyDateFrom->setSpecialValueText(tr("Any date"));
-    _historyDateFrom->setMinimumDate(QDate(2000, 1, 1));
-    _historyDateFrom->setDate(_historyDateFrom->minimumDate());
-
-    _historyDateTo = new QDateEdit(histTab);
-    _historyDateTo->setCalendarPopup(true);
-    _historyDateTo->setDisplayFormat(QStringLiteral("yyyy-MM-dd"));
-    _historyDateTo->setSpecialValueText(tr("Any date"));
-    _historyDateTo->setMinimumDate(QDate(2000, 1, 1));
-    _historyDateTo->setDate(_historyDateTo->minimumDate());
-
-    _historyGroupEdit = new QLineEdit(histTab);
-    _historyGroupEdit->setPlaceholderText(tr("Group filter\342\200\246"));
-    _historyGroupEdit->setMaximumWidth(200);
-
-    _historyErrorsFilter = new QCheckBox(tr("Has errors"), histTab);
-
-    _histClearBtn = new QPushButton(tr("Clear"), histTab);
-    _histClearBtn->setToolTip(tr("Clear all filters"));
-
-    _histFromLabel  = new QLabel(tr("From:"), histTab);
-    _histToLabel    = new QLabel(tr("To:"), histTab);
-    _histGroupLabel = new QLabel(tr("Group:"), histTab);
-    filterRow2->addWidget(_histFromLabel);
-    filterRow2->addWidget(_historyDateFrom);
-    filterRow2->addWidget(_histToLabel);
-    filterRow2->addWidget(_historyDateTo);
-    filterRow2->addWidget(_histGroupLabel);
-    filterRow2->addWidget(_historyGroupEdit);
-    filterRow2->addWidget(_historyErrorsFilter);
-    filterRow2->addWidget(_histClearBtn);
-    filterRow2->addStretch();
-    histLayout->addLayout(filterRow2);
-}
-
-void MainWindow::_buildHistoryTable(QSplitter *histSplitter)
-{
-    // History table — 11 columns
-    _historyTable = new QTableWidget(histSplitter);
-    _historyTable->setObjectName(QStringLiteral("historyTable"));
-    _historyTable->setColumnCount(11);
-    _historyTable->setHorizontalHeaderLabels({
-        tr("Date"), tr("Name"), tr("Status"), tr("Size"), tr("Speed"),
-        tr("Files"), tr("Articles"), tr("Failed"), tr("Groups"), tr("Password"), tr("NZB path")});
-    _historyTable->setEditTriggers(QAbstractItemView::NoEditTriggers);
-    _historyTable->setSelectionBehavior(QAbstractItemView::SelectRows);
-    _historyTable->setSelectionMode(QAbstractItemView::ExtendedSelection);
-    _historyTable->setSortingEnabled(true);
-    QHeaderView *historyHeader = _historyTable->horizontalHeader();
-    historyHeader->setStretchLastSection(false);
-    // Every column is draggable, the name one included. It used to be a Stretch
-    // section so that it filled the width, but the header sizes those itself
-    // and the mouse cannot touch them -- the name column, the widest and the
-    // first one anybody wants to narrow, could not be resized at all. The room
-    // is now given to it by _fitHistoryColumns(), which steps aside for good as
-    // soon as the user drags a column of their own.
-    historyHeader->setSectionResizeMode(QHeaderView::Interactive);
-
-    // A drag fires one of these per pixel: the widths are written to the
-    // settings once it has settled, not five hundred times on the way.
-    _historyColumnsSaveTimer = new QTimer(this);
-    _historyColumnsSaveTimer->setSingleShot(true);
-    _historyColumnsSaveTimer->setInterval(500);
-    connect(_historyColumnsSaveTimer, &QTimer::timeout, this, &MainWindow::_saveHistoryColumns);
-
-    connect(historyHeader, &QHeaderView::sectionResized, this, [this](int, int, int) {
-        if (_resizingHistoryColumns)
-            return;
-        _historyColumnsResizedByUser = true;
-        _historyColumnsSaveTimer->start();
-    });
-    // The name column follows the width of the table until then.
-    _historyTable->viewport()->installEventFilter(this);
-
-    // Right click on the header hands the columns back to ngPost.
-    historyHeader->setContextMenuPolicy(Qt::CustomContextMenu);
-    connect(historyHeader, &QWidget::customContextMenuRequested,
-            this, &MainWindow::_onHistoryHeaderContextMenu);
-
-    _historyTable->verticalHeader()->hide();
-    _historyTable->setContextMenuPolicy(Qt::CustomContextMenu);
-
-    // Last, once the header is wired: widths kept from the previous run.
-    _restoreHistoryColumns();
-    histSplitter->addWidget(_historyTable);
-}
-
-void MainWindow::_buildHistoryDetail(QSplitter *histSplitter)
-{
-    // Detail panel
-    QWidget *detailPanel = new QWidget(histSplitter);
-    QVBoxLayout *detailLayout = new QVBoxLayout(detailPanel);
-    detailLayout->setContentsMargins(4, 4, 4, 4);
-    QScrollArea *detailScroll = new QScrollArea(detailPanel);
-    detailScroll->setObjectName(QStringLiteral("historyDetailScroll"));
-    detailScroll->setWidgetResizable(true);
-    detailScroll->setFrameShape(QFrame::NoFrame);
-    detailScroll->setSizeAdjustPolicy(QAbstractScrollArea::AdjustIgnored);
-    detailScroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAsNeeded);
-    detailScroll->setVerticalScrollBarPolicy(Qt::ScrollBarAsNeeded);
-    detailScroll->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
-
-    _historyDetailInfo = new QLabel(
-        tr("<i>Select a post to see its details.</i>"), detailScroll);
-    _historyDetailInfo->setObjectName(QStringLiteral("historyDetailInfo"));
-    _historyDetailInfo->setWordWrap(true);
-    _historyDetailInfo->setTextFormat(Qt::RichText);
-    _historyDetailInfo->setAlignment(Qt::AlignTop | Qt::AlignLeft);
-    _historyDetailInfo->setTextInteractionFlags(Qt::TextSelectableByMouse);
-    _historyDetailInfo->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Ignored);
-    _historyDetailInfo->setMinimumSize(0, 0);
-    detailScroll->setWidget(_historyDetailInfo);
-    detailLayout->addWidget(detailScroll, 1);
-
-    QHBoxLayout *detailActions = new QHBoxLayout();
-    _histRegenNzbBtn  = new QPushButton(tr("Regenerate NZB\342\200\246"), detailPanel);
-    _histExportInfoBtn = new QPushButton(tr("Export info file\342\200\246"), detailPanel);
-    _histCopyPassBtn  = new QPushButton(tr("Copy password"), detailPanel);
-    _histPurgePassBtn = new QPushButton(tr("Purge password"), detailPanel);
-    _histOpenNzbBtn   = new QPushButton(tr("Open NZB location"), detailPanel);
-    _histDeleteBtn    = new QPushButton(tr("Delete entry"), detailPanel);
-    _histDeleteBtn->setStyleSheet("QPushButton { color: #dd4444; }");
-    for (QPushButton *btn : {_histRegenNzbBtn, _histExportInfoBtn, _histCopyPassBtn,
-                             _histPurgePassBtn, _histOpenNzbBtn, _histDeleteBtn})
-        btn->setEnabled(false);
-    detailActions->addWidget(_histRegenNzbBtn);
-    detailActions->addWidget(_histExportInfoBtn);
-    detailActions->addWidget(_histCopyPassBtn);
-    detailActions->addWidget(_histPurgePassBtn);
-    detailActions->addWidget(_histOpenNzbBtn);
-    detailActions->addStretch();
-    detailActions->addWidget(_histDeleteBtn);
-    detailLayout->addLayout(detailActions);
-    histSplitter->addWidget(detailPanel);
-    histSplitter->setStretchFactor(0, 3);
-    histSplitter->setStretchFactor(1, 1);
-}
-
-void MainWindow::_buildHistoryStats()
-{
-    // ===== Tab 1: Stats =====
-    QWidget *statsTab = new QWidget(_innerHistoryTabs);
-    QVBoxLayout *statsLayout = new QVBoxLayout(statsTab);
-    statsLayout->setContentsMargins(4, 4, 4, 4);
-
-    // Stats filter bar
-    QHBoxLayout *statsFilterBar = new QHBoxLayout();
-    _statsPeriodFilter = new QComboBox(statsTab);
-    _statsPeriodFilter->addItems({tr("Last 7 days"), tr("Last 30 days"), tr("Last 90 days"),
-                                  tr("This year"), tr("All time")});
-    _statsPeriodFilter->setCurrentIndex(1);
-    _statsGroupFilter = new QComboBox(statsTab);
-    _statsGroupFilter->addItem(tr("All groups"));
-    _statsRefreshBtn = new QPushButton(tr("Refresh"), statsTab);
-    _statsPeriodLabel = new QLabel(tr("Period:"), statsTab);
-    _statsGroupLabel  = new QLabel(tr("Group:"), statsTab);
-    statsFilterBar->addWidget(_statsPeriodLabel);
-    statsFilterBar->addWidget(_statsPeriodFilter);
-    statsFilterBar->addWidget(_statsGroupLabel);
-    statsFilterBar->addWidget(_statsGroupFilter);
-    statsFilterBar->addWidget(_statsRefreshBtn);
-    statsFilterBar->addStretch();
-    statsLayout->addLayout(statsFilterBar);
-
-    // Stats inner tabs: Timeline / By group / Top posts
-    _statsInnerTabs = new QTabWidget(statsTab);
-    statsLayout->addWidget(_statsInnerTabs, 1);
-
-    const QChart::ChartTheme chartTheme = isDarkMode()
-                                              ? QChart::ChartThemeDark
-                                              : QChart::ChartThemeLight;
-
-    _statsTimelineChart = new QChart();
-    _statsTimelineChart->setTheme(chartTheme);
-    _statsTimelineChart->setTitle(tr("Volume and failures per day"));
-    _statsTimelineChart->legend()->setVisible(true);
-    QChartView *timelineView = new QChartView(_statsTimelineChart, statsTab);
-    timelineView->setRenderHint(QPainter::Antialiasing);
-    _statsInnerTabs->addTab(timelineView, tr("Timeline"));
-
-    _statsGroupChart = new QChart();
-    _statsGroupChart->setTheme(chartTheme);
-    _statsGroupChart->setTitle(tr("Posts by newsgroup"));
-    _statsGroupChart->legend()->setVisible(false);
-    QChartView *groupView = new QChartView(_statsGroupChart, statsTab);
-    groupView->setRenderHint(QPainter::Antialiasing);
-    _statsInnerTabs->addTab(groupView, tr("By group"));
-
-    _statsTopTable = new QTableWidget(statsTab);
-    _statsTopTable->setColumnCount(5);
-    _statsTopTable->setHorizontalHeaderLabels({
-        tr("Name"), tr("Date"), tr("Size"), tr("Status"), tr("Groups")});
-    _statsTopTable->setEditTriggers(QAbstractItemView::NoEditTriggers);
-    _statsTopTable->setSelectionBehavior(QAbstractItemView::SelectRows);
-    _statsTopTable->setSelectionMode(QAbstractItemView::SingleSelection);
-    _statsTopTable->horizontalHeader()->setSectionResizeMode(0, QHeaderView::Stretch);
-    _statsTopTable->verticalHeader()->hide();
-    _statsInnerTabs->addTab(_statsTopTable, tr("Top posts"));
-
-    _innerHistoryTabs->addTab(statsTab, tr("Stats"));
-}
-
-void MainWindow::_buildHistoryResume()
-{
-    // ===== Tab 2: Resume =====
-    QWidget *resumeTab = new QWidget(_innerHistoryTabs);
-    QVBoxLayout *resumeLayout = new QVBoxLayout(resumeTab);
-    resumeLayout->setContentsMargins(4, 4, 4, 4);
-
-    _resumeDetailInfo = new QLabel(tr("<i>Select a post to see resume details.</i>"), resumeTab);
-    _resumeDetailInfo->setWordWrap(true);
-    _resumeDetailInfo->setTextFormat(Qt::RichText);
-    resumeLayout->addWidget(_resumeDetailInfo);
-
-    _resumeTable = new QTableWidget(resumeTab);
-    _resumeTable->setColumnCount(6);
-    _resumeTable->setHorizontalHeaderLabels({
-        tr("Name"), tr("Status"), tr("Posted"), tr("To repost"), tr("Unknown"), tr("Reason")});
-    _resumeTable->setEditTriggers(QAbstractItemView::NoEditTriggers);
-    _resumeTable->setSelectionBehavior(QAbstractItemView::SelectRows);
-    _resumeTable->setSelectionMode(QAbstractItemView::MultiSelection);
-    _resumeTable->horizontalHeader()->setSectionResizeMode(0, QHeaderView::Stretch);
-    _resumeTable->verticalHeader()->hide();
-    resumeLayout->addWidget(_resumeTable, 1);
-
-    QHBoxLayout *resumeActions = new QHBoxLayout();
-    _resumeResumeBtn  = new QPushButton(tr("Resume"), resumeTab);
-    _resumeAbandonBtn = new QPushButton(tr("Abandon"), resumeTab);
-    _resumePurgeBtn   = new QPushButton(tr("Purge resume data"), resumeTab);
-    _resumeIgnoreBtn  = new QPushButton(tr("Ignore (session)"), resumeTab);
-    _resumeDeleteBtn  = new QPushButton(tr("Delete entry"), resumeTab);
-    _resumeRefreshBtn = new QPushButton(tr("Refresh"), resumeTab);
-    _resumeResumeBtn->setToolTip(tr("Resume posting the selected post(s) from where they stopped"));
-    _resumeAbandonBtn->setToolTip(tr("Mark selected post(s) as abandoned (keep history entry)"));
-    _resumePurgeBtn->setToolTip(tr("Delete the technical resume data for selected post(s)"));
-    _resumeIgnoreBtn->setToolTip(tr("Hide selected post(s) from this view for this session"));
-    _resumeDeleteBtn->setToolTip(tr("Permanently delete selected post(s) from the history database"));
-    _resumeDeleteBtn->setStyleSheet("QPushButton { color: #dd4444; }");
-    for (QPushButton *btn : {_resumeResumeBtn, _resumeAbandonBtn, _resumePurgeBtn,
-                             _resumeIgnoreBtn, _resumeDeleteBtn})
-        btn->setEnabled(false);
-    resumeActions->addWidget(_resumeResumeBtn);
-    resumeActions->addWidget(_resumeAbandonBtn);
-    resumeActions->addWidget(_resumePurgeBtn);
-    resumeActions->addWidget(_resumeIgnoreBtn);
-    resumeActions->addStretch();
-    resumeActions->addWidget(_resumeDeleteBtn);
-    resumeActions->addWidget(_resumeRefreshBtn);
-    resumeLayout->addLayout(resumeActions);
-
-    _innerHistoryTabs->addTab(resumeTab, tr("Resume"));
-}
-
-void MainWindow::_connectHistoryControls()
-{
-    // ===== Connect signals =====
-    auto refreshFirstHistoryPage = [this]() {
-        _historyPageOffset = 0;
-        _refreshHistoryViews();
-    };
-    connect(_histRefreshBtn,      &QPushButton::clicked,  this, &MainWindow::_onHistoryRefresh);
-    connect(_resumeRefreshBtn,    &QPushButton::clicked,  this, &MainWindow::_onHistoryRefresh);
-    connect(_innerHistoryTabs, &QTabWidget::currentChanged, this, [this] {
-        _refreshHistoryIfStale();
-    });
-    connect(_histExportCsvBtn,    &QPushButton::clicked,  this, &MainWindow::_onHistoryExportCsv);
-    connect(_historySearchEdit,   &QLineEdit::returnPressed, this, refreshFirstHistoryPage);
-    connect(_historyStatusFilter, qOverload<int>(&QComboBox::currentIndexChanged),
-            this, [refreshFirstHistoryPage](int) { refreshFirstHistoryPage(); });
-    connect(_historyPassFilter,   &QCheckBox::toggled,
-            this, [refreshFirstHistoryPage](bool) { refreshFirstHistoryPage(); });
-    connect(_historyErrorsFilter, &QCheckBox::toggled,
-            this, [refreshFirstHistoryPage](bool) { refreshFirstHistoryPage(); });
-    connect(_historyDateFrom,     &QDateEdit::dateChanged,
-            this, [refreshFirstHistoryPage](const QDate &) { refreshFirstHistoryPage(); });
-    connect(_historyDateTo,       &QDateEdit::dateChanged,
-            this, [refreshFirstHistoryPage](const QDate &) { refreshFirstHistoryPage(); });
-    connect(_historyGroupEdit,    &QLineEdit::returnPressed, this, refreshFirstHistoryPage);
-    connect(_histPrevPageBtn,     &QPushButton::clicked,  this, &MainWindow::_onHistoryPreviousPage);
-    connect(_histNextPageBtn,     &QPushButton::clicked,  this, &MainWindow::_onHistoryNextPage);
-    connect(_histClearBtn,        &QPushButton::clicked,  this, [this]() {
-        _historySearchEdit->clear();
-        _historyStatusFilter->setCurrentIndex(0);
-        _historyPassFilter->setChecked(false);
-        _historyErrorsFilter->setChecked(false);
-        _historyDateFrom->setDate(_historyDateFrom->minimumDate());
-        _historyDateTo->setDate(_historyDateTo->minimumDate());
-        _historyGroupEdit->clear();
-        _historyPageOffset = 0;
-        _onHistoryRefresh();
-    });
-    connect(_historyTable,        &QTableWidget::currentCellChanged,
-            this, [this](int row, int, int, int) { _onHistoryRowSelected(row); });
-    connect(_histRegenNzbBtn,     &QPushButton::clicked,  this, &MainWindow::_onHistoryRegenNzb);
-    connect(_histExportInfoBtn,   &QPushButton::clicked,  this, &MainWindow::_onHistoryExportInfo);
-    connect(_histCopyPassBtn,     &QPushButton::clicked,  this, &MainWindow::_onHistoryCopyPassword);
-    connect(_histPurgePassBtn,    &QPushButton::clicked,  this, &MainWindow::_onHistoryPurgePassword);
-    connect(_histDeleteBtn,       &QPushButton::clicked,  this, &MainWindow::_onHistoryDeleteEntry);
-    // Del key triggers the delete button, but only while the history table has
-    // focus (so it never fires from the resume tab or a text field).
-    auto *histDeleteShortcut = new QShortcut(QKeySequence::Delete, _historyTable);
-    histDeleteShortcut->setContext(Qt::WidgetShortcut);
-    connect(histDeleteShortcut,   &QShortcut::activated,  this, &MainWindow::_onHistoryDeleteEntry);
-    connect(_histOpenNzbBtn,      &QPushButton::clicked,  this, &MainWindow::_onHistoryOpenNzb);
-    connect(_historyTable,        &QTableWidget::customContextMenuRequested,
-            this, &MainWindow::_onHistoryContextMenu);
-    connect(_statsRefreshBtn,     &QPushButton::clicked,  this, &MainWindow::_onStatsRefresh);
-    connect(_statsPeriodFilter,   qOverload<int>(&QComboBox::currentIndexChanged),
-            this, &MainWindow::_onStatsRefresh);
-    connect(_statsGroupFilter,    qOverload<int>(&QComboBox::currentIndexChanged),
-            this, &MainWindow::_onStatsRefresh);
-    connect(_resumeTable,         &QTableWidget::itemSelectionChanged,
-            this, &MainWindow::_onResumeSelectionChanged);
-    connect(_resumeResumeBtn,     &QPushButton::clicked,  this, &MainWindow::_onResumePost);
-    connect(_resumeAbandonBtn,    &QPushButton::clicked,  this, &MainWindow::_onResumeAbandon);
-    connect(_resumePurgeBtn,      &QPushButton::clicked,  this, &MainWindow::_onResumePurge);
-    connect(_resumeIgnoreBtn,     &QPushButton::clicked,  this, &MainWindow::_onResumeIgnore);
-    connect(_resumeDeleteBtn,     &QPushButton::clicked,  this, &MainWindow::_onResumeDeleteEntries);
-    connect(_bannerResumeBtn, &QPushButton::clicked, this, [this]() {
-        _innerHistoryTabs->setCurrentIndex(2);
-    });
-}
-
-void MainWindow::_refreshHistoryViews(bool rewindEmptyPage)
-{
-    PostHistoryService *history = _ngPost ? _ngPost->historyService() : nullptr;
-    if (!history)
-        return;
-    _historyStale = false; // what leaves the queue from now on marks it again
-
-    PostHistoryStore::ListFilter filter;
-    if (_historyStatusFilter && _historyStatusFilter->currentIndex() > 0)
-        filter.status = _historyStatusFilter->currentText();
-    if (_historySearchEdit)
-        filter.search = _historySearchEdit->text().trimmed();
-    filter.onlyWithPassword = _historyPassFilter && _historyPassFilter->isChecked();
-    filter.onlyWithErrors   = _historyErrorsFilter && _historyErrorsFilter->isChecked();
-    if (_historyGroupEdit)
-        filter.group = _historyGroupEdit->text().trimmed();
-    if (_historyDateFrom && _historyDateFrom->date() > _historyDateFrom->minimumDate())
-        filter.dateFrom = _historyDateFrom->date().toString(Qt::ISODate);
-    if (_historyDateTo && _historyDateTo->date() > _historyDateTo->minimumDate())
-        filter.dateTo = _historyDateTo->date().toString(Qt::ISODate);
-    filter.limit = sHistoryPageSize;
-    filter.offset = _historyPageOffset > 0 ? _historyPageOffset : 0;
-    _historyPageOffset = filter.offset;
-
-    const QSet<qint64> ignoredResumeIds = _ignoredResumeIds;
-    const int generation = ++_historyRefreshGeneration;
-    history->requestHistorySnapshot(filter, ignoredResumeIds, this, [this, generation, rewindEmptyPage](const PostHistoryService::HistorySnapshot &snapshot) {
-        if (generation != _historyRefreshGeneration)
-            return;
-        if (!snapshot.error.isEmpty()) {
-            statusBar()->showMessage(tr("History refresh failed: %1").arg(snapshot.error), 6000);
-            _historyStale = true; // still to read: tried again when shown (review 130.3)
-            return;
-        }
-
-        if (!_historyTable || !_resumeTable)
-            return;
-
-        if (rewindEmptyPage && snapshot.posts.isEmpty() && snapshot.hasPreviousPage) {
-            _historyPageOffset = qMax(0, _historyPageOffset - sHistoryPageSize);
-            _refreshHistoryViews();
-            return;
-        }
-
-        _historyTable->setSortingEnabled(false);
-        const QList<PostHistoryStore::PostSummary> posts = snapshot.posts;
-        _historyTable->setRowCount(posts.size());
-        for (int row = 0; row < posts.size(); ++row) {
-            const PostHistoryStore::PostSummary &p = posts.at(row);
-            const QStringList values = {
-                p.createdAt,
-                p.nzbName,
-                p.status,
-                histHumanSize(p.sizeBytes),
-                p.avgSpeed,
-                QString::number(p.nbFiles),
-                QString::number(p.nbArticles),
-                p.nbFailedArticles > 0 ? QString::number(p.nbFailedArticles) : QString(),
-                p.groups,
-                p.hasPassword ? QStringLiteral("***") : QString(),
-                p.nzbPath
-            };
-            for (int col = 0; col < values.size(); ++col) {
-                auto *item = new QTableWidgetItem(values.at(col));
-                if (col == 2)
-                    item->setForeground(statusColor(p.status));
-                item->setData(Qt::UserRole, p.id);
-                _historyTable->setItem(row, col, item);
-            }
-        }
-        _fitHistoryColumns(true);
-        _historyTable->setSortingEnabled(true);
-
-        if (_histPrevPageBtn)
-            _histPrevPageBtn->setEnabled(snapshot.hasPreviousPage);
-        if (_histNextPageBtn)
-            _histNextPageBtn->setEnabled(snapshot.hasNextPage);
-        if (_histPageLabel) {
-            if (posts.isEmpty())
-                _histPageLabel->setText(tr("No entries"));
-            else
-                _histPageLabel->setText(tr("Entries %1-%2")
-                                            .arg(snapshot.pageOffset + 1)
-                                            .arg(snapshot.pageOffset + posts.size()));
-        }
-
-        // Nothing left to send but its NZB: the queue engine's alone (C6.5d).
-        QList<PostHistoryService::ResumeRow> resumeRows;
-        for (const PostHistoryService::ResumeRow &resume : snapshot.resumeRows)
-            if (_ngPost->queueEngineEnabled() || resume.state != QLatin1String("finalization_only"))
-                resumeRows << resume;
-        const int resumableCount = static_cast<int>(resumeRows.size());
-        if (_bannerLabel) {
-            _bannerLabel->setText(tr("%1 post(s) can be resumed.").arg(resumableCount));
-            _bannerLabel->setVisible(resumableCount > 0);
-        }
-        if (_bannerResumeBtn)
-            _bannerResumeBtn->setVisible(resumableCount > 0);
-
-        _resumeTable->setRowCount(0);
-        for (const PostHistoryService::ResumeRow &resume : std::as_const(resumeRows)) {
-            const int row = _resumeTable->rowCount();
-            _resumeTable->setRowCount(row + 1);
-            const QStringList values = {
-                resume.name, resume.state,
-                QString::number(resume.postedArticles),
-                QString::number(resume.pendingArticles + resume.failedArticles),
-                QString::number(resume.unknownArticles), resume.reason
-            };
-            for (int col = 0; col < values.size(); ++col) {
-                auto *item = new QTableWidgetItem(values.at(col));
-                if (col == 1)
-                    item->setForeground(statusColor(resume.status));
-                item->setData(Qt::UserRole, resume.postId);
-                _resumeTable->setItem(row, col, item);
-            }
-        }
-        _resumeTable->resizeColumnsToContents();
-        _resumeTable->horizontalHeader()->setSectionResizeMode(0, QHeaderView::Stretch);
-
-        // Reset selection state only after a successful snapshot.
-        _selectedHistoryId = 0;
-        for (QPushButton *btn : {_histRegenNzbBtn, _histCopyPassBtn, _histPurgePassBtn,
-                                 _histOpenNzbBtn, _histDeleteBtn})
-            if (btn) btn->setEnabled(false);
-        for (QPushButton *btn : {_resumeResumeBtn, _resumeAbandonBtn, _resumePurgeBtn,
-                                 _resumeIgnoreBtn, _resumeDeleteBtn})
-            if (btn) btn->setEnabled(false);
-        if (_historyDetailInfo)
-            _historyDetailInfo->setText(tr("<i>Select a post to see its details.</i>"));
-        if (_resumeDetailInfo)
-            _resumeDetailInfo->setText(tr("<i>Select a post to see resume details.</i>"));
-    });
-
-    _onStatsRefresh();
-}
-
-void MainWindow::_fitHistoryColumns(bool toContents)
-{
-    // Widths belong to the user from the moment they drag one: a refresh, or a
-    // window resize, must not undo what they set.
-    if (!_historyTable || _historyColumnsResizedByUser)
-        return;
-
-    // sectionResized cannot tell a drag from a resize we asked for, so ours
-    // run behind this flag.
-    _resizingHistoryColumns = true;
-    if (toContents)
-        _historyTable->resizeColumnsToContents();
-
-    QHeaderView *header = _historyTable->horizontalHeader();
-    int          taken  = 0;
-    for (int col = 0; col < _historyTable->columnCount(); ++col)
-        if (col != kHistoryNameColumn)
-            taken += header->sectionSize(col);
-
-    // What the other columns leave goes to the name, whether that widens it or
-    // narrows it: a window made smaller must take the room back, as it did when
-    // the section was a Stretch one. Nothing left at all and the horizontal
-    // scroll bar takes over, again as before.
-    int const room = _historyTable->viewport()->width() - taken;
-    if (room >= header->minimumSectionSize())
-        header->resizeSection(kHistoryNameColumn, room);
-    _resizingHistoryColumns = false;
-}
-
-void MainWindow::_restoreHistoryColumns()
-{
-    if (!_historyTable)
-        return;
-
-    QSettings guiSettings(guiSettingsFilePath(), QSettings::IniFormat);
-    QByteArray const state = guiSettings.value(kHistoryColumnsKey).toByteArray();
-    if (state.isEmpty())
-        return;
-
-    // restoreState() resizes sections, which our handler must not read as a
-    // drag. It also refuses a state that does not fit the table -- a history
-    // written by an ngPost with other columns -- and the widths ngPost computes
-    // itself stay in charge, which is exactly the right fallback.
-    _resizingHistoryColumns = true;
-    bool const restored = _historyTable->horizontalHeader()->restoreState(state);
-    _resizingHistoryColumns = false;
-
-    // Restored widths are the user's: ngPost must not size the columns again.
-    _historyColumnsResizedByUser = restored;
-}
-
-void MainWindow::_saveHistoryColumns()
-{
-    if (!_historyTable)
-        return;
-
-    QSettings guiSettings(guiSettingsFilePath(), QSettings::IniFormat);
-    guiSettings.setValue(kHistoryColumnsKey, _historyTable->horizontalHeader()->saveState());
-    guiSettings.sync();
-}
-
-void MainWindow::_resetHistoryColumns()
-{
-    if (!_historyTable)
-        return;
-
-    // Nothing left in the settings to bring the old widths back on the next
-    // run, and ngPost sizes the columns again from here on.
-    if (_historyColumnsSaveTimer)
-        _historyColumnsSaveTimer->stop();
-    _historyColumnsResizedByUser = false;
-
-    QSettings guiSettings(guiSettingsFilePath(), QSettings::IniFormat);
-    guiSettings.remove(kHistoryColumnsKey);
-    guiSettings.sync();
-
-    _fitHistoryColumns(true);
-}
-
-void MainWindow::_onHistoryHeaderContextMenu(const QPoint &pos)
-{
-    if (!_historyTable || !_ngPost)
-        return;
-    const auto shutdownHold = _ngPost->holdShutdown(); // through the menu (review 132.1)
-
-    QMenu    menu(this);
-    QAction *reset = menu.addAction(tr("Reset column widths"));
-    reset->setEnabled(_historyColumnsResizedByUser);
-    if (menu.exec(_historyTable->horizontalHeader()->mapToGlobal(pos)) == reset)
-        _resetHistoryColumns();
 }
 
 bool MainWindow::_isPostingQueueRunning() const
@@ -2505,11 +1597,8 @@ void MainWindow::clearJobTab(QWidget *postWidget)
         return;
     auto *bar = _ui->postTabWidget->tabBar();
     bar->setTabToolTip(index, "");
-    bar->setTabTextColor(index,
-                         palette().color(QPalette::Window).lightness() < 128
-                             ? QColor(Qt::white)
-                             : palette().color(QPalette::WindowText));
-    bar->setTabIcon(index, QIcon(":/icons/quick.svg"));
+    bar->setTabTextColor(index, palette().color(QPalette::WindowText));
+    bar->setTabIcon(index, QIcon());
 }
 
 void MainWindow::updateJobTab(QWidget *postWidget, const QColor &color, const QIcon &icon, const QString &tooltip)
@@ -2561,20 +1650,6 @@ QIcon MainWindow::pendingIcon(bool dark)
     return QIcon(pendingIconPath(dark));
 }
 
-void MainWindow::refreshJobLabel()
-{
-    // The selected tab can be unrelated to the transfer shown by the progress bar.
-    // Keep the last identity when the queue empties, including on retranslation.
-    if (_ngPost && _ngPost->_activeJob) {
-        const auto *post = _ngPost->_activeJob->widget();
-        _progressJobNumber = post ? static_cast<int>(post->jobNumber()) : -1;
-    }
-    _ui->jobLabel->setText(
-        QString("<b><u>Post #%1</u></b>")
-            .arg(_progressJobNumber > 0 ? QString::number(_progressJobNumber) : "Auto"));
-}
-
-
 PostingWidget *MainWindow::_getPostWidget(int tabIndex) const
 {
     if (tabIndex >= _fixedTab(FixedTab::FirstPost) && tabIndex < _ui->postTabWidget->count())
@@ -2593,42 +1668,6 @@ int MainWindow::_getPostWidgetIndex(PostingWidget *postWidget) const
     return 0;
 }
 
-
-void MainWindow::onRarPassUpdated(const QString &fixedPass)
-{
-    _ngPost->_rarPassFixed = fixedPass;
-//    if (!_quickJobTab->isPosting())
-        _quickJobTab->setNzbPassword(fixedPass);
-    PostingWidget *currentQuickPost = _getPostWidget(_ui->postTabWidget->currentIndex());
-    if (currentQuickPost) //&& !currentQuickPost->isPosting())
-        currentQuickPost->setNzbPassword(fixedPass);
-}
-
-void MainWindow::onCompressionSettingsClicked()
-{
-    CompressionSettingsDialog dlg(_ngPost, this);
-    if (dlg.exec() != QDialog::Accepted)
-        return;
-
-    // The dialog already wrote everything into NgPost; only the tabs still show
-    // the previous password. An empty one means the default password was
-    // switched off, and ticking a tab's box over an empty field would be a lie.
-    QString const pass = dlg.fixedPassword();
-    if (!pass.isEmpty())
-        onRarPassUpdated(pass);
-    _autoPostTab->refreshPasswordChoices();
-}
-
-void MainWindow::onAutoCompressToggled(bool checked)
-{
-    // The defaults of the posting tabs only: the Auto Posting tab has its own.
-    _ngPost->enableAutoPacking(checked);
-    if (!_quickJobTab->isPosting())
-        _quickJobTab->setPackingAuto(checked, _ngPost->_packAutoKeywords);
-    PostingWidget *currentQuickPost = _getPostWidget(_ui->postTabWidget->currentIndex());
-    if (currentQuickPost && !currentQuickPost->isPosting())
-        currentQuickPost->setPackingAuto(checked, _ngPost->_packAutoKeywords);
-}
 
 void MainWindow::onDebugToggled(bool checked)
 {
@@ -2669,49 +1708,59 @@ void MainWindow::_buildPostingControls()
     auto *controls = new QWidget(_ui->postTabWidget);
     auto *layout = new QHBoxLayout(controls);
     layout->setContentsMargins(0, 0, 0, 0);
-    layout->setSpacing(4);
+    layout->setSpacing(8);
 
-    // Outside the tab bar, so neither a full bar nor its scrolling can hide it.
+    // After the last tab, where neither a full bar nor its scrolling hides it.
     _newQuickTabAction = new QAction(tr("New"), this);
     // Not QKeySequence::AddTab: under KDE its first binding is Ctrl+Shift+N.
     _newQuickTabAction->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_T));
-    _newQuickTabButton = new QToolButton(controls);
+    _newQuickTabButton = new QToolButton(_ui->postTabWidget);
     _newQuickTabButton->setObjectName(QStringLiteral("newQuickTabButton"));
     _newQuickTabButton->setDefaultAction(_newQuickTabAction);
-    layout->addWidget(_newQuickTabButton);
+    _newQuickTabButton->setCursor(Qt::PointingHandCursor);
+    uitheme::setLook(_newQuickTabButton, "flat");
+    _ui->postTabWidget->setTrailingButton(_newQuickTabButton);
     connect(_newQuickTabAction, &QAction::triggered, this, &MainWindow::onNewQuickTab);
+    addAction(_newQuickTabAction); // its shortcut answers from every page of the rail
     _refreshNewQuickTab();
+
+    _draftsMenuButton = new QPushButton(controls);
+    _draftsMenuButton->setObjectName(QStringLiteral("draftsMenuButton"));
+    _draftsMenuButton->setIcon(queueicons::inkIcon(queueicons::Glyph::Dots));
+    _draftsMenuButton->setCursor(Qt::PointingHandCursor);
+    uitheme::setLook(_draftsMenuButton, "flat");
+    auto *menu = new QMenu(_draftsMenuButton);
+    _closeAllAction = menu->addAction(QString(), this, &MainWindow::onCloseAllTabs);
+    _closeAllAction->setObjectName(QStringLiteral("closeAllTabsAction"));
+    _closeFinishedAction = menu->addAction(QString(),
+                                           this,
+                                           &MainWindow::onCloseAllFinishedQuickTabs);
+    connect(menu, &QMenu::aboutToShow, this, &MainWindow::_refreshDraftsMenu);
+    _draftsMenuButton->setMenu(menu);
+    layout->addWidget(_draftsMenuButton);
 
     _postAllButton = new QPushButton(controls);
     _postAllButton->setObjectName(QStringLiteral("postAllTabsButton"));
-    _postAllButton->setIcon(QIcon(":/icons/ngPost.png"));
+    _postAllButton->setIcon(queueicons::inkIcon(queueicons::Glyph::List));
     layout->addWidget(_postAllButton);
 
-    // Move the existing global pause control next to Post All Tabs.
-    layout->addWidget(_ui->pauseButton);
-    _ui->pauseButton->setIconSize(_postAllButton->iconSize());
-    _newQuickTabButton->setIconSize(_postAllButton->iconSize());
-
-    // One of the two is shown at a time, see _refreshStopOrCloseAll().
-    _stopAllButton = _addPostingControl(layout, "stopAllTabsButton", QIcon());
-    _closeAllButton = _addPostingControl(layout,
-                                         "closeAllTabsButton",
-                                         QIcon(QStringLiteral(":/icons/closeAll.png")));
-
     _ui->postTabWidget->setCornerWidget(controls, Qt::TopRightCorner);
-    connect(_stopAllButton, &QPushButton::clicked, this, &MainWindow::_onStopAll);
-    connect(_closeAllButton, &QPushButton::clicked, this, &MainWindow::onCloseAllTabs);
     connect(_ngPost, &NgPost::postingStateChanged, this, &MainWindow::updatePostAllButton);
     connect(_ngPost, &NgPost::postingStateChanged, this, &MainWindow::refreshJobLabel);
     connect(_postAllButton, &QPushButton::clicked, this, &MainWindow::onPostAllTabs);
-    connect(_ui->postTabWidget,
-            &QTabWidget::currentChanged,
-            this,
-            &MainWindow::updatePostAllButton);
     connect(_ui->postTabWidget, &QTabWidget::currentChanged, this, [this] {
+        updatePostAllButton();
+        _refreshPage();
         _refreshHistoryIfStale();
     });
+    connect(_ui->postTabWidget, &StartupTabWidget::tabsChanged, this, &MainWindow::_refreshPage);
     updatePostAllButton();
+}
+
+void MainWindow::_refreshDraftsMenu()
+{
+    _closeAllAction->setEnabled(!_ngPost->hasPostingJobs() && _hasTabsToReset());
+    _closeFinishedAction->setEnabled(hasFinishedPosts());
 }
 
 void MainWindow::_refreshNewQuickTab()
@@ -2722,21 +1771,7 @@ void MainWindow::_refreshNewQuickTab()
     _newQuickTabAction->setToolTip(
         tr("New tab (%1)\nor double-click the empty part of the tab bar")
             .arg(_newQuickTabAction->shortcut().toString(QKeySequence::NativeText)));
-
-    _newQuickTabAction->setIcon(
-        PostingControlIcon::icon(PostingControlIcon::Glyph::NewTab, isDarkMode()));
-}
-
-QPushButton *MainWindow::_addPostingControl(QHBoxLayout *layout,
-                                            const char *name,
-                                            const QIcon &icon)
-{
-    auto *button = new QPushButton(layout->parentWidget());
-    button->setObjectName(QLatin1String(name));
-    button->setIcon(icon);
-    button->setIconSize(_postAllButton->iconSize());
-    layout->addWidget(button);
-    return button;
+    _newQuickTabAction->setIcon(queueicons::inkIcon(queueicons::Glyph::Plus));
 }
 
 void MainWindow::updatePostAllButton()
@@ -2748,7 +1783,9 @@ void MainWindow::updatePostAllButton()
         ++tabs;
         ready += post->canSubmit();
     }
-    _postAllButton->setText(tr("Post all tabs"));
+    _postAllButton->setText(_ngPost->queueEngineEnabled() ? tr("Queue them all (%1)").arg(ready)
+                                                          : tr("Post them all (%1)").arg(ready));
+    _postAllButton->setVisible(tabs > 1);
     _postAllButton->setToolTip(tr("Submit %1 prepared posts in tab order. Empty, finished, queued and active posts are skipped. Requires at least two posting tabs.").arg(ready));
     _postAllButton->setEnabled(!_submittingAll && !_ngPost->_cancelingAll && tabs > 1 && ready > 0);
     _refreshPostingControls();
@@ -2966,87 +2003,33 @@ void MainWindow::onLangChanged(const QString &lang)
     _ngPost->changeLanguage(lang.toLower());
 }
 
-void MainWindow::onShutdownToggled(bool checked)
-{
-    if (checked)
-    {
-        int res = QMessageBox::question(this,
-                                        tr("Automatic Shutdown?"),
-                                        QString("%1\n%2").arg(
-                                            tr("You're about to schedule the shutdown of the computer once all the current Postings will be finished")).arg(
-                                            tr("Are you sure you want to switch off the computer?")),
-                                        QMessageBox::Yes,
-                                        QMessageBox::No);
-        if (res == QMessageBox::Yes)
-            _ngPost->setShutdownWhenDone(checked);
-        else
-            _ui->shutdownCB->setChecked(false);
-    }
-    else
-        _ngPost->setShutdownWhenDone(false);
-}
-
-void MainWindow::_fitPostingControls()
-{
-    if (!_postAllButton)
-        return;
-    // "+", Pause and Stop (or Close all) are squares as tall as Post all tabs, and the tabs
-    // beside them take that height too: with them the tab bar and its scroll arrows.
-    // The "+" is a tool button, whose own size hint is a size smaller.
-    const int buttonHeight = _postAllButton->sizeHint().height();
-    _newQuickTabButton->setFixedSize(buttonHeight, buttonHeight);
-    for (auto *button : { _ui->pauseButton, _stopAllButton, _closeAllButton })
-        button->setFixedSize(buttonHeight, buttonHeight);
-
-    // What the tabs have beyond the buttons reaches down over the top line of
-    // the pane.
-    QTabBar *tabBar = _ui->postTabWidget->tabBar();
-    const int barHeight = buttonHeight + tabBarExcessOverCorner(_ui->postTabWidget, buttonHeight);
-    const int contents = qMax(barHeight - kTabFrameHeight, tabBar->fontMetrics().height());
-    const QString sheet = QStringLiteral("QTabBar::tab { height: %1px; }").arg(contents);
-    // A new style sheet repolishes the whole bar, and this runs on every change
-    // of the posting state.
-    if (tabBar->styleSheet() != sheet)
-        tabBar->setStyleSheet(sheet);
-}
-
 void MainWindow::_refreshPostingControls()
 {
-    _fitPostingControls();
     // A restoration to finish is taken up from here, even with nothing queued.
     const bool retry = _ngPost->restorationIncomplete();
     const bool enabled = (_ngPost->hasPostingJobs() || retry) && !_ngPost->_cancelingAll;
     const bool paused = _ngPost->isPaused() || retry;
-    _ui->pauseButton->setEnabled(enabled);
-    _ui->pauseButton->setIcon(PostingControlIcon::icon(paused ? PostingControlIcon::Glyph::Resume
-                                                              : PostingControlIcon::Glyph::Pause,
-                                                       isDarkMode()));
-    _ui->pauseButton->setToolTip(paused ? tr("Resume all tabs") : tr("Pause all tabs"));
-    _ui->pauseButton->setAccessibleName(_ui->pauseButton->toolTip());
-    _refreshStopOrCloseAll();
+    const bool posting = _ngPost->hasPostingJobs();
+    _pauseButton->setVisible(posting || retry);
+    _pauseButton->setEnabled(enabled);
+    _pauseButton->setIcon(
+        queueicons::inkIcon(paused ? queueicons::Glyph::Play : queueicons::Glyph::Pause));
+    _pauseButton->setToolTip(paused ? tr("Resume the posts") : tr("Pause the posts"));
+    _pauseButton->setAccessibleName(_pauseButton->toolTip());
+    // Greyed until the cancellation it started is over.
+    _stopAllButton->setVisible(posting);
+    _stopAllButton->setEnabled(posting && !_ngPost->_cancelingAll);
+    _stopAllButton->setAccessibleName(tr("Stop the posts"));
+    _stopAllButton->setToolTip(tr("Cancel all active and queued posts"));
+    _draftsMenuButton->setToolTip(tr("Close the tabs"));
+    _draftsMenuButton->setAccessibleName(_draftsMenuButton->toolTip());
+    _closeAllAction->setText(tr("Close all tabs"));
+    _closeFinishedAction->setText(tr("Close All finished Tabs"));
     for (auto *post : _postingWidgets())
         post->refreshPostingState();
     for (const QPointer<PostingWidget> &post : std::as_const(_tabsOutOfBar))
         if (post)
             post->refreshPostingState();
-}
-
-void MainWindow::_refreshStopOrCloseAll()
-{
-    // Stop is there while a post is in progress, greyed until the cancellation
-    // it started is over. Otherwise the same place closes the tabs: a stopped
-    // tab can be posted again or thrown away, never left stranded.
-    const bool posting = _ngPost->hasPostingJobs();
-    _stopAllButton->setVisible(posting);
-    _stopAllButton->setEnabled(posting && !_ngPost->_cancelingAll);
-    _stopAllButton->setIcon(
-        PostingControlIcon::icon(PostingControlIcon::Glyph::Stop, isDarkMode()));
-    _stopAllButton->setAccessibleName(tr("Stop all tabs"));
-    _stopAllButton->setToolTip(tr("Cancel all active and queued posts"));
-    _closeAllButton->setVisible(!posting);
-    _closeAllButton->setEnabled(!posting && _hasTabsToReset());
-    _closeAllButton->setAccessibleName(tr("Close all tabs"));
-    _closeAllButton->setToolTip(tr("Close every Quick Post tab and empty Quick Post #1"));
 }
 
 bool MainWindow::_hasTabsToReset() const
@@ -3085,785 +2068,18 @@ void MainWindow::onPauseClicked()
     }
 }
 
-// ============================================================
-// History tab slots
-// ============================================================
-
-void MainWindow::_onHistoryRefresh()
-{
-    _refreshHistoryViews();
-}
-
-void MainWindow::_refreshHistoryIfStale()
-{
-    // Read again only once shown: a selection being made there is never reset
-    // under the user's eyes (review 129.2).
-    if (!_historyStale || _ui->postTabWidget->currentIndex() != _fixedTab(FixedTab::History))
-        return;
-    _refreshHistoryViews();
-}
-
-void MainWindow::_onHistoryPreviousPage()
-{
-    _historyPageOffset = qMax(0, _historyPageOffset - sHistoryPageSize);
-    _refreshHistoryViews();
-}
-
-void MainWindow::_onHistoryNextPage()
-{
-    _historyPageOffset += sHistoryPageSize;
-    _refreshHistoryViews();
-}
-
-void MainWindow::_onHistoryRowSelected(int row)
-{
-    if (!_historyTable || row < 0) {
-        _selectedHistoryId = 0;
-        if (_historyDetailInfo)
-            _historyDetailInfo->setText(tr("<i>Select a post to see its details.</i>"));
-        for (QPushButton *btn : {_histRegenNzbBtn, _histCopyPassBtn, _histPurgePassBtn,
-                                 _histOpenNzbBtn, _histDeleteBtn})
-            if (btn) btn->setEnabled(false);
-        return;
-    }
-
-    QTableWidgetItem *item = _historyTable->item(row, 0);
-    if (!item) return;
-    _selectedHistoryId = item->data(Qt::UserRole).toLongLong();
-
-    PostHistoryService *history = _ngPost ? _ngPost->historyService() : nullptr;
-    if (!history || !_selectedHistoryId) return;
-    const qint64 requestedId = _selectedHistoryId;
-    history->requestPostDetails(requestedId, this, [this, requestedId](bool ok,
-                                                                       const PostHistoryStore::PostDetails &details,
-                                                                       const QString &err) {
-        if (requestedId != _selectedHistoryId)
-            return;
-        if (!ok) {
-            if (_historyDetailInfo)
-                _historyDetailInfo->setText(tr("<i>Could not load details: %1</i>").arg(err));
-            return;
-        }
-        _showHistoryDetails(details);
-    });
-}
-
-QString MainWindow::_newerPostNote()
-{
-    return tr("Managed by a newer ngPost: read only here");
-}
-
-void MainWindow::_showHistoryDetails(const PostHistoryStore::PostDetails &details)
-{
-    const PostHistoryStore::PostSummary &s = details.post;
-    QString html = QStringLiteral(
-        "<table cellspacing='4'>"
-        "<tr><td><b>%1</b></td><td>%2</td>"
-        "<td>&nbsp;&nbsp;<b>%3</b></td><td>%4</td></tr>"
-        "<tr><td><b>%5</b></td><td>%6</td>"
-        "<td>&nbsp;&nbsp;<b>%7</b></td><td>%8</td></tr>"
-        "<tr><td><b>%9</b></td><td>%10</td>"
-        "<td>&nbsp;&nbsp;<b>%11</b></td><td>%12</td></tr>"
-        "<tr><td><b>%13</b></td><td>%14</td>"
-        "<td>&nbsp;&nbsp;<b>%15</b></td><td>%16</td></tr>"
-        "<tr><td><b>%17</b></td><td colspan='3'>%18</td></tr>"
-        "<tr><td><b>%19</b></td><td colspan='3'>%20</td></tr>"
-        "</table>")
-        .arg(tr("Name:"), s.nzbName,
-             tr("Status:"),
-             QStringLiteral("<span style='color:%1'>%2</span>")
-                 .arg(statusColor(s.status).name(), s.status))
-        .arg(tr("Created:"), s.createdAt,
-             tr("Finished:"), s.finishedAt.isEmpty() ? tr("\342\200\224") : s.finishedAt)
-        .arg(tr("Size:"), histHumanSize(s.sizeBytes),
-             tr("Speed:"), s.avgSpeed.isEmpty() ? tr("\342\200\224") : s.avgSpeed)
-        .arg(tr("Files:"), QString::number(s.nbFiles),
-             tr("Articles:"), QString("%1 / %2 failed")
-                 .arg(s.nbArticles).arg(s.nbFailedArticles))
-        .arg(tr("Groups:"), s.groups.isEmpty() ? tr("\342\200\224") : s.groups)
-        .arg(tr("Archive:"), details.rarName.isEmpty() ? tr("\342\200\224") : details.rarName);
-
-    if (!details.nzbPath.isEmpty())
-        html += QStringLiteral("<table cellspacing='4'><tr><td><b>%1</b></td><td>%2</td></tr></table>")
-                    .arg(tr("NZB path:"), details.nzbPath);
-
-    if (s.hasPassword) {
-        const QString passInfo = s.passwordStored
-            ? tr("stored (%1 \342\200\224 hidden)").arg(details.passwordOrigin)
-            : tr("present but not stored (%1)").arg(details.passwordOrigin);
-        html += QStringLiteral("<table cellspacing='4'><tr><td><b>%1</b></td><td>%2</td></tr></table>")
-                    .arg(tr("Password:"), passInfo);
-    }
-
-    if (!details.files.isEmpty()) {
-        html += QStringLiteral("<br/><b>%1</b><br/><table cellspacing='2'>"
-                               "<tr><th align='left'>%2</th><th>%3</th><th>%4</th></tr>")
-                    .arg(tr("Files:"), tr("Name"), tr("Size"), tr("Status"));
-        for (const PostHistoryStore::FileSummary &f : details.files) {
-            html += QStringLiteral("<tr><td>%1</td><td align='right'>%2</td>"
-                                   "<td align='center'><span style='color:%3'>%4</span></td></tr>")
-                        .arg(f.postedName.isEmpty() ? f.originalPath : f.postedName,
-                             histHumanSize(f.sizeBytes),
-                             statusColor(f.status).name(),
-                             f.status);
-        }
-        html += QStringLiteral("</table>");
-    }
-
-    // Left to the newer ngPost that marked it: shown, nothing done with it here.
-    const bool own = !s.foreign;
-    if (!own)
-        html = QStringLiteral("<p><b>%1</b></p>").arg(_newerPostNote().toHtmlEscaped()) + html;
-
-    if (_historyDetailInfo)
-        _historyDetailInfo->setText(html);
-
-    if (_histRegenNzbBtn)
-        _histRegenNzbBtn->setEnabled(own);
-    if (_histExportInfoBtn)
-        _histExportInfoBtn->setEnabled(own);
-    if (_histDeleteBtn)
-        _histDeleteBtn->setEnabled(own);
-    if (_histCopyPassBtn)
-        _histCopyPassBtn->setEnabled(own && s.hasPassword && s.passwordStored);
-    if (_histPurgePassBtn)
-        _histPurgePassBtn->setEnabled(own && s.hasPassword && s.passwordStored);
-    if (_histOpenNzbBtn)
-        _histOpenNzbBtn->setEnabled(own && !details.nzbPath.isEmpty());
-}
-
-void MainWindow::_onHistoryRegenNzb()
-{
-    if (!_selectedHistoryId || !_ngPost) return;
-    const auto shutdownHold = _ngPost->holdShutdown();
-    // Read once: a history read during its dialogs may select another row (review 131.1).
-    const qint64 postId = _selectedHistoryId;
-
-    PostHistoryService *history = _ngPost->historyService();
-    if (!history) return;
-
-    PostHistoryStore::PostDetails details;
-    QString err;
-    if (!history->loadPostDetails(postId, &details, &err))
-        return;
-
-    bool includePassword = false;
-    if (details.post.hasPassword && details.post.passwordStored) {
-        const int res = QMessageBox::question(
-            this, tr("Include password?"),
-            tr("This post has a stored password.\n"
-               "Include the password in the regenerated NZB?"),
-            QMessageBox::Yes | QMessageBox::No);
-        includePassword = (res == QMessageBox::Yes);
-    }
-
-    const QString outPath = QFileDialog::getSaveFileName(
-        this,
-        tr("Save regenerated NZB"),
-        _ngPost->_nzbPath,
-        tr("NZB files (*.nzb)"));
-    if (outPath.isEmpty()) return;
-
-    if (_ngPost->regenerateNzbGui(postId, outPath, includePassword))
-        QMessageBox::information(this, tr("NZB regenerated"),
-                                 tr("NZB written to:\n%1").arg(outPath));
-    else
-        QMessageBox::warning(this, tr("NZB regeneration failed"),
-                             tr("Could not regenerate the NZB.\n"
-                                "Check that the post has complete article history."));
-}
-
-void MainWindow::_onHistoryExportInfo()
-{
-    if (_selectedHistoryId && _ngPost)
-        _exportPostInfo(_selectedHistoryId);
-}
-
-void MainWindow::_exportPostInfo(qint64 postId)
-{
-    // The post read before its dialogs: a history read meanwhile may select
-    // another row (review 131.1).
-    const auto shutdownHold = _ngPost->holdShutdown();
-
-    // The model can be the configured one, or any file the user picks: it is
-    // the index that decides the format, not ngPost.
-    QString templatePath = _ngPost->postInfoTemplatePath();
-    if (templatePath.isEmpty() || !QFileInfo::exists(templatePath)) {
-        QMessageBox::information(
-            this, tr("Pick a model"),
-            tr("A post info file is written from a model you provide: a small text file "
-               "where the values are written as __variables__.\n\n"
-               "Pick one now, or set POST_INFO_TEMPLATE in your configuration to always "
-               "use the same."));
-        templatePath = QFileDialog::getOpenFileName(this, tr("Post info model"), QString(),
-                                                    tr("Text files (*.txt *.tpl);;All files (*)"));
-        if (templatePath.isEmpty()) return;
-    }
-
-    // Only ask about the password when the model actually asks for it.
-    bool includePassword = false;
-    QFile tmpl(templatePath);
-    if (tmpl.open(QIODevice::ReadOnly)) {
-        const QString content = QString::fromUtf8(tmpl.readAll());
-        tmpl.close();
-        if (content.contains(QStringLiteral("__rarPass__"))) {
-            const int res = QMessageBox::question(
-                this, tr("Include password?"),
-                tr("This model writes the archive password into the file.\n"
-                   "Include it?"),
-                QMessageBox::Yes | QMessageBox::No);
-            includePassword = (res == QMessageBox::Yes);
-        }
-    }
-
-    const QString outPath = QFileDialog::getSaveFileName(
-        this, tr("Save post info file"), _ngPost->_nzbPath, tr("Text files (*.txt);;All files (*)"));
-    if (outPath.isEmpty()) return;
-
-    QString error;
-    bool incomplete = false;
-    QStringList warnings;
-    if (_ngPost->exportPostInfoGui(postId,
-                                   templatePath,
-                                   outPath,
-                                   includePassword,
-                                   &error,
-                                   &incomplete,
-                                   &warnings)) {
-        QString msg = tr("Post info file written to:\n%1").arg(outPath);
-        if (!warnings.isEmpty())
-            msg += QStringLiteral("\n\n") + warnings.join(QStringLiteral("\n"));
-        if (incomplete) {
-            // Being explicit beats a file that quietly pretends to be complete.
-            msg += tr("\n\nThis post was made before ngPost recorded these details, so the "
-                      "par2 percentage, the source name and your own information are empty.");
-        }
-        QMessageBox::information(this, tr("Post info file written"), msg);
-    } else {
-        QMessageBox::warning(this, tr("Export failed"),
-                             error.isEmpty() ? tr("Could not write the post info file.") : error);
-    }
-}
-
-void MainWindow::_onHistoryExportCsv()
-{
-    PostHistoryService *history = _ngPost ? _ngPost->historyService() : nullptr;
-    if (!history) return;
-    const auto shutdownHold = _ngPost->holdShutdown();
-
-    const QString path = QFileDialog::getSaveFileName(
-        this, tr("Export history as CSV"), QString(), tr("CSV files (*.csv)"));
-    if (path.isEmpty()) return;
-
-    QFile f(path);
-    if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
-        QMessageBox::warning(this, tr("Export failed"),
-                             tr("Cannot write file:\n%1").arg(path));
-        return;
-    }
-    QTextStream stream(&f);
-    QString err;
-    if (history->exportCsv(stream, false, &err))
-        QMessageBox::information(this, tr("Export done"),
-                                 tr("History exported to:\n%1").arg(path));
-    else
-        QMessageBox::warning(this, tr("Export failed"), err);
-}
-
-void MainWindow::_onHistoryCopyPassword()
-{
-    if (!_selectedHistoryId || !_ngPost) return;
-    PostHistoryService *history = _ngPost->historyService();
-    if (!history) return;
-
-    PostHistoryStore::PostDetails details;
-    QString err;
-    if (!history->loadPostDetails(_selectedHistoryId, &details, &err)) return;
-    if (details.rarPass.isEmpty()) return;
-
-    QApplication::clipboard()->setText(details.rarPass);
-    statusBar()->showMessage(tr("Password copied to clipboard."), 4000);
-}
-
-void MainWindow::_onHistoryPurgePassword()
-{
-    if (!_selectedHistoryId || !_ngPost) return;
-    const auto shutdownHold = _ngPost->holdShutdown();
-    // Read before the question: a history read may select another row meanwhile.
-    const qint64 postId = _selectedHistoryId;
-    const int res = QMessageBox::question(
-        this, tr("Purge password"),
-        tr("Remove the stored password for this post?\n"
-           "The history entry is kept; only the password value is erased."),
-        QMessageBox::Yes, QMessageBox::No);
-    if (res != QMessageBox::Yes) return;
-
-    PostHistoryService *history = _ngPost->historyService();
-    QString err;
-    if (!history || !history->purgePassword(postId, &err))
-        QMessageBox::warning(this, tr("Error"), err.isEmpty()
-                             ? tr("Could not purge password.") : err);
-    else
-        _refreshHistoryViews();
-}
-
-void MainWindow::_onHistoryDeleteEntry()
-{
-    if (!_historyTable || !_ngPost) return;
-
-    // Collect the post id of every selected row (multi-selection), falling back
-    // to the current row if the selection model happens to be empty.
-    QList<qint64> postIds;
-    for (const QModelIndex &idx : _historyTable->selectionModel()->selectedRows()) {
-        if (QTableWidgetItem *item = _historyTable->item(idx.row(), 0))
-            postIds << item->data(Qt::UserRole).toLongLong();
-    }
-    if (postIds.isEmpty() && _selectedHistoryId)
-        postIds << _selectedHistoryId;
-    if (postIds.isEmpty()) return;
-    const auto shutdownHold = _ngPost->holdShutdown(); // review 131.2
-
-    const int res = QMessageBox::question(
-        this, tr("Delete history entries"),
-        tr("Permanently delete %1 selected post(s) from the history?\n"
-           "This also removes all associated file and article records.")
-            .arg(postIds.size()),
-        QMessageBox::Yes, QMessageBox::No);
-    if (res != QMessageBox::Yes) return;
-
-    PostHistoryService *history = _ngPost->historyService();
-    if (!history) return;
-
-    QString firstError;
-    int failures = 0;
-    for (const qint64 postId : postIds) {
-        QString err;
-        if (!history->deletePost(postId, &err)) {
-            ++failures;
-            if (firstError.isEmpty())
-                firstError = err;
-        }
-    }
-    if (failures)
-        QMessageBox::warning(this, tr("Error"),
-                             firstError.isEmpty()
-                                 ? tr("Could not delete %1 of %2 selected entries.")
-                                       .arg(failures).arg(postIds.size())
-                                 : firstError);
-    _refreshHistoryViews();
-}
-
-void MainWindow::_onHistoryOpenNzb()
-{
-    if (!_selectedHistoryId || !_ngPost) return;
-    const auto shutdownHold = _ngPost->holdShutdown();
-    PostHistoryService *history = _ngPost->historyService();
-    if (!history) return;
-    PostHistoryStore::PostDetails details;
-    QString err;
-    if (!history->loadPostDetails(_selectedHistoryId, &details, &err)) return;
-    if (details.nzbPath.isEmpty()) {
-        QMessageBox::information(this, tr("No NZB path"),
-                                 tr("No NZB path stored for this post."));
-        return;
-    }
-    QDesktopServices::openUrl(
-        QUrl::fromLocalFile(QFileInfo(details.nzbPath).absolutePath()));
-}
-
-void MainWindow::_onHistoryResumePost()
-{
-    if (!_selectedHistoryId)
-        return;
-    _startResumePost(_selectedHistoryId, true);
-}
-
-// ============================================================
-// Stats tab slots
-// ============================================================
-
-void MainWindow::_onStatsRefresh()
-{
-    PostHistoryService *history = _ngPost ? _ngPost->historyService() : nullptr;
-    if (!history) return;
-
-    // Compute date range from period combo
-    QString dateFrom, dateTo;
-    if (_statsPeriodFilter) {
-        const QDate today = QDate::currentDate();
-        switch (_statsPeriodFilter->currentIndex()) {
-        case 0: dateFrom = today.addDays(-6).toString(Qt::ISODate); break;
-        case 1: dateFrom = today.addDays(-29).toString(Qt::ISODate); break;
-        case 2: dateFrom = today.addDays(-89).toString(Qt::ISODate); break;
-        case 3: dateFrom = QDate(today.year(), 1, 1).toString(Qt::ISODate); break;
-        default: break; // All time
-        }
-        dateTo = today.toString(Qt::ISODate);
-    }
-
-    const QString groupFilter = (_statsGroupFilter && _statsGroupFilter->currentIndex() > 0)
-                                    ? _statsGroupFilter->currentText() : QString();
-
-    const QString previousGroup = (_statsGroupFilter && _statsGroupFilter->currentIndex() > 0)
-                                      ? _statsGroupFilter->currentText() : QString();
-
-    history->requestStatsSnapshot(dateFrom, dateTo, groupFilter, this, [this, previousGroup](const PostHistoryService::StatsSnapshot &snapshot) {
-    if (!snapshot.error.isEmpty()) {
-        statusBar()->showMessage(tr("History stats refresh failed: %1").arg(snapshot.error), 6000);
-        return;
-    }
-
-    if (_statsGroupFilter) {
-        _statsGroupFilter->blockSignals(true);
-        _statsGroupFilter->clear();
-        _statsGroupFilter->addItem(tr("All groups"));
-        for (const QString &g : snapshot.groups)
-            _statsGroupFilter->addItem(g);
-        if (!previousGroup.isEmpty()) {
-            const int idx = _statsGroupFilter->findText(previousGroup);
-            if (idx >= 0)
-                _statsGroupFilter->setCurrentIndex(idx);
-        }
-        _statsGroupFilter->blockSignals(false);
-    }
-
-    if (_statsTimelineChart) {
-        clearChart(_statsTimelineChart);
-
-        auto *volSet  = new QBarSet(tr("Volume (MB)"), _statsTimelineChart);
-        auto *failSet = new QBarSet(tr("Failed"), _statsTimelineChart);
-        volSet->setColor(QColor(Qt::darkGreen));
-        failSet->setColor(QColor(Qt::darkRed));
-
-        QStringList labels;
-        for (const PostHistoryStore::DayStats &d : snapshot.days) {
-            *volSet  << (d.totalBytes / (1024.0 * 1024.0));
-            *failSet << d.nbFailed;
-            labels   << d.date.mid(5); // MM-DD
-        }
-
-        auto *series = new QBarSeries(_statsTimelineChart);
-        series->append(volSet);
-        series->append(failSet);
-        _statsTimelineChart->addSeries(series);
-
-        auto *axisX = new QBarCategoryAxis(_statsTimelineChart);
-        axisX->append(labels);
-        _statsTimelineChart->addAxis(axisX, Qt::AlignBottom);
-        series->attachAxis(axisX);
-
-        auto *axisY = new QValueAxis(_statsTimelineChart);
-        axisY->setLabelFormat("%.0f");
-        _statsTimelineChart->addAxis(axisY, Qt::AlignLeft);
-        series->attachAxis(axisY);
-    }
-
-    if (_statsGroupChart) {
-        clearChart(_statsGroupChart);
-
-        auto *set = new QBarSet(tr("Posts"), _statsGroupChart);
-        set->setColor(QColor(Qt::darkBlue));
-        QStringList labels;
-        for (const PostHistoryStore::GroupStats &g : snapshot.groupStats) {
-            *set << g.nbPosts;
-            labels << g.group;
-        }
-
-        auto *series = new QBarSeries(_statsGroupChart);
-        series->append(set);
-        _statsGroupChart->addSeries(series);
-
-        auto *axisX = new QBarCategoryAxis(_statsGroupChart);
-        axisX->append(labels);
-        _statsGroupChart->addAxis(axisX, Qt::AlignBottom);
-        series->attachAxis(axisX);
-
-        auto *axisY = new QValueAxis(_statsGroupChart);
-        axisY->setLabelFormat("%d");
-        _statsGroupChart->addAxis(axisY, Qt::AlignLeft);
-        series->attachAxis(axisY);
-    }
-
-    if (_statsTopTable) {
-        _statsTopTable->setRowCount(0);
-        const QList<PostHistoryStore::PostSummary> tops = snapshot.topPosts;
-        _statsTopTable->setRowCount(tops.size());
-        for (int row = 0; row < tops.size(); ++row) {
-            const PostHistoryStore::PostSummary &p = tops.at(row);
-            const QStringList values = {
-                p.nzbName, p.createdAt, histHumanSize(p.sizeBytes), p.status, p.groups
-            };
-            for (int col = 0; col < values.size(); ++col) {
-                auto *item = new QTableWidgetItem(values.at(col));
-                if (col == 3) item->setForeground(statusColor(p.status));
-                _statsTopTable->setItem(row, col, item);
-            }
-        }
-        _statsTopTable->resizeColumnsToContents();
-        _statsTopTable->horizontalHeader()->setSectionResizeMode(0, QHeaderView::Stretch);
-    }
-    });
-}
-
-// ============================================================
-// Resume tab slots
-// ============================================================
-
-void MainWindow::_onResumeSelectionChanged()
-{
-    if (!_resumeTable) return;
-    const QModelIndexList selected = _resumeTable->selectionModel()->selectedRows();
-    const bool hasSelection = !selected.isEmpty();
-    for (QPushButton *btn : {_resumeResumeBtn, _resumeAbandonBtn, _resumePurgeBtn,
-                             _resumeIgnoreBtn, _resumeDeleteBtn})
-        if (btn) btn->setEnabled(hasSelection);
-
-    if (!_resumeDetailInfo) return;
-    if (!hasSelection) {
-        _resumeDetailInfo->setText(tr("<i>Select a post to see resume details.</i>"));
-        return;
-    }
-
-    const int firstRow = selected.first().row();
-    QTableWidgetItem *item = _resumeTable->item(firstRow, 0);
-    if (!item) return;
-    const qint64 postId = item->data(Qt::UserRole).toLongLong();
-    if (!postId || !_ngPost) return;
-    PostHistoryService *history = _ngPost->historyService();
-    if (!history) return;
-
-    PostHistoryService::ResumeRow dec;
-    QString err;
-    history->checkResume(postId, &dec, &err);
-    // Only its NZB left to publish: the queue engine's alone (lot C6.5).
-    const bool finalizationOnly = dec.state == QStringLiteral("finalization_only")
-        && _ngPost->queueEngineEnabled();
-    const QString stateStr = dec.state == QStringLiteral("resumable")
-        ? tr("<span style='color:darkgreen'>Resumable</span>")
-        : dec.state == QStringLiteral("partial_resumable")
-        ? tr("<span style='color:#FFA200'>Partially resumable</span>")
-        : finalizationOnly ? tr("<span style='color:darkblue'>Finalization only</span>")
-                           : tr("<span style='color:darkred'>Not resumable</span>");
-    _resumeDetailInfo->setText(
-        QStringLiteral("<b>%1</b> ") + QChar(0x2014) + QStringLiteral(" %2 | "
-                       "Posted: %3 | Pending: %4 | Failed: %5 | Unknown: %6%7")
-            .arg(item->text(), stateStr)
-            .arg(dec.postedArticles).arg(dec.pendingArticles)
-            .arg(dec.failedArticles).arg(dec.unknownArticles)
-            .arg(dec.reason.isEmpty()
-                     ? QString()
-                     : QStringLiteral("<br/>%1").arg(dec.reason)));
-}
-
-void MainWindow::_onResumePost()
-{
-    if (!_resumeTable || !_ngPost) return;
-    const auto shutdownHold = _ngPost->holdShutdown();
-    const QList<qint64> postIds = selectedPostIds(_resumeTable);
-    if (postIds.isEmpty())
-        return;
-    const int res = QMessageBox::question(this,
-                                          tr("Resume post(s)"),
-                                          tr("Resume posting for %1 selected post(s)?\n"
-                                             "Only missing or failed articles will be re-sent.")
-                                              .arg(postIds.size()),
-                                          QMessageBox::Yes,
-                                          QMessageBox::No);
-    if (res != QMessageBox::Yes) return;
-    int failed = 0;
-    for (const qint64 postId : postIds)
-        if (!_startResumePost(postId, false))
-            ++failed;
-    if (failed)
-        QMessageBox::warning(this, tr("Resume failed"),
-                             tr("%1 post(s) could not be resumed.\n"
-                                "Source files may be missing.").arg(failed));
-    _refreshHistoryViews();
-}
-
-void MainWindow::_onResumeAbandon()
-{
-    if (!_resumeTable || !_ngPost) return;
-    const auto shutdownHold = _ngPost->holdShutdown();
-    const QList<qint64> postIds = selectedPostIds(_resumeTable);
-    if (postIds.isEmpty())
-        return;
-    const int res = QMessageBox::question(
-        this,
-        tr("Abandon post(s)"),
-        tr("Mark %1 selected post(s) as abandoned?\n"
-           "The history entries are kept but the posts will no longer be offered for resume.")
-            .arg(postIds.size()),
-        QMessageBox::Yes,
-        QMessageBox::No);
-    if (res != QMessageBox::Yes) return;
-    PostHistoryService *history = _ngPost->historyService();
-    if (!history) return;
-    for (const qint64 postId : postIds) {
-        QString err;
-        history->setPostAbandoned(postId, &err);
-    }
-    _refreshHistoryViews();
-}
-
-void MainWindow::_onResumePurge()
-{
-    if (!_resumeTable || !_ngPost) return;
-    const auto shutdownHold = _ngPost->holdShutdown();
-    const QList<qint64> postIds = selectedPostIds(_resumeTable);
-    if (postIds.isEmpty())
-        return;
-    const int res = QMessageBox::question(
-        this,
-        tr("Purge resume data"),
-        tr("Delete the technical resume data for %1 selected post(s)?\n"
-           "The posts will no longer be resumable but the history entries are kept.")
-            .arg(postIds.size()),
-        QMessageBox::Yes,
-        QMessageBox::No);
-    if (res != QMessageBox::Yes) return;
-    PostHistoryService *history = _ngPost->historyService();
-    if (!history) return;
-    for (const qint64 postId : postIds) {
-        QString err;
-        history->purgeResumeData(postId, &err);
-    }
-    _refreshHistoryViews();
-}
-
-void MainWindow::_onResumeIgnore()
-{
-    if (!_resumeTable) return;
-    for (const qint64 postId : selectedPostIds(_resumeTable))
-        _ignoredResumeIds.insert(postId);
-    _refreshHistoryViews();
-}
-
-void MainWindow::_onResumeDeleteEntries()
-{
-    if (!_resumeTable || !_ngPost) return;
-    const auto shutdownHold = _ngPost->holdShutdown();
-    const QList<qint64> postIds = selectedPostIds(_resumeTable);
-    if (postIds.isEmpty())
-        return;
-    const int res = QMessageBox::question(
-        this,
-        tr("Delete history entries"),
-        tr("Permanently delete %1 selected post(s) from the history database?\n"
-           "This also removes all associated file and article records.")
-            .arg(postIds.size()),
-        QMessageBox::Yes,
-        QMessageBox::No);
-    if (res != QMessageBox::Yes) return;
-    PostHistoryService *history = _ngPost->historyService();
-    if (!history) return;
-    for (const qint64 postId : postIds) {
-        QString err;
-        history->deletePost(postId, &err);
-    }
-    _refreshHistoryViews();
-}
-
-// ============================================================
-// History table context menu (reveal password)
-// ============================================================
-
-void MainWindow::_onHistoryContextMenu(const QPoint &pos)
-{
-    if (!_historyTable || !_ngPost) return;
-    QTableWidgetItem *clicked = _historyTable->itemAt(pos);
-    if (!clicked) return;
-
-    const int row = clicked->row();
-    QTableWidgetItem *idItem = _historyTable->item(row, 0);
-    if (!idItem) return;
-    _historyTable->setCurrentCell(row, clicked->column());
-    _onHistoryRowSelected(row);
-    const qint64 postId = idItem->data(Qt::UserRole).toLongLong();
-    if (!postId) return;
-
-    PostHistoryService *history = _ngPost->historyService();
-    if (!history) return;
-    const auto shutdownHold = _ngPost->holdShutdown();
-
-    PostHistoryStore::PostDetails details;
-    QString err;
-    if (!history->loadPostDetails(postId, &details, &err)) return;
-
-    QMenu menu(this);
-    QAction *resumeAct = nullptr;
-    PostHistoryService::ResumeRow dec;
-    if (history->checkResume(postId, &dec, &err))
-        resumeAct = menu.addAction(tr("Resume"));
-
-    if (!menu.actions().isEmpty())
-        menu.addSeparator();
-    QAction *exportInfoAct = menu.addAction(tr("Export info file\342\200\246"));
-
-    QAction *revealAct = nullptr;
-    QAction *copyAct = nullptr;
-    if (details.post.hasPassword && details.post.passwordStored) {
-        if (!menu.actions().isEmpty())
-            menu.addSeparator();
-        revealAct = menu.addAction(tr("Reveal password"));
-        copyAct   = menu.addAction(tr("Copy password"));
-    }
-
-    if (menu.actions().isEmpty())
-        return;
-
-    const QAction *chosen = menu.exec(_historyTable->viewport()->mapToGlobal(pos));
-    if (!chosen) return;
-
-    if (chosen == resumeAct) {
-        _startResumePost(postId, true);
-    } else if (chosen == exportInfoAct) {
-        _exportPostInfo(postId); // the row clicked, whatever is selected since
-    } else if (chosen == revealAct) {
-        QMessageBox box(this);
-        box.setWindowTitle(tr("Archive password"));
-        box.setText(tr("Password for <b>%1</b>:").arg(details.post.nzbName));
-        box.setInformativeText(details.rarPass);
-        box.setIcon(QMessageBox::Information);
-        box.setStandardButtons(QMessageBox::Ok);
-        box.exec();
-    } else if (chosen == copyAct) {
-        QApplication::clipboard()->setText(details.rarPass);
-        statusBar()->showMessage(tr("Password copied to clipboard."), 4000);
-    }
-}
-
 void MainWindow::_initLogBoxToggle()
 {
-    // A direct QWidget child of QSplitter becomes another pane. Reserve a
-    // narrow strip beside the tabs so the button also survives hiding logBox.
-    _logToggleBtn = new QToolButton(_ui->fileBox);
+    _logToggleBtn = new QPushButton(statusBar());
     _logToggleBtn->setObjectName(QStringLiteral("logToggleBtn"));
-    _logToggleBtn->setFixedSize(14, 38);
+    _logToggleBtn->setIcon(queueicons::inkIcon(queueicons::Glyph::Log));
+    _logToggleBtn->setCheckable(true);
     _logToggleBtn->setCursor(Qt::PointingHandCursor);
-    _logToggleBtn->setFocusPolicy(Qt::StrongFocus);
-    _logToggleBtn->setStyleSheet(QStringLiteral("QToolButton#logToggleBtn {"
-                                                "  border: none;"
-                                                "  background: transparent;"
-                                                "  padding: 0px;"
-                                                "  margin: 0px;"
-                                                "}"
-                                                "QToolButton#logToggleBtn:hover {"
-                                                "  background: rgba(128, 128, 128, 0.25);"
-                                                "  border-radius: 2px;"
-                                                "}"
-                                                "QToolButton#logToggleBtn:pressed {"
-                                                "  background: rgba(128, 128, 128, 0.4);"
-                                                "}"));
+    uitheme::setLook(_logToggleBtn, "flat");
+    statusBar()->addPermanentWidget(_logToggleBtn);
 
-    connect(_logToggleBtn, &QToolButton::clicked, this, &MainWindow::_onToggleLogBox);
+    connect(_logToggleBtn, &QAbstractButton::clicked, this, &MainWindow::_onToggleLogBox);
     connect(_ui->postSplitter, &QSplitter::splitterMoved, this, &MainWindow::_onPostSplitterMoved);
-    _ui->verticalLayout_3->removeWidget(_ui->postTabWidget);
-    auto *layout = new QHBoxLayout;
-    layout->setSpacing(0);
-    layout->addWidget(_ui->postTabWidget, 1);
-    layout->addWidget(_logToggleBtn, 0, Qt::AlignVCenter);
-    _ui->verticalLayout_3->addLayout(layout);
 
     QSettings guiSettings(guiSettingsFilePath(), QSettings::IniFormat);
     _logBoxCollapsed = guiSettings.value(kLogBoxCollapsedKey, true).toBool();
@@ -3885,9 +2101,10 @@ void MainWindow::_updateLogToggleBtn()
     if (!_logToggleBtn)
         return;
     const bool collapsed = _isLogBoxCollapsed();
-    _logToggleBtn->setArrowType(collapsed ? Qt::LeftArrow : Qt::RightArrow);
+    _logToggleBtn->setChecked(!collapsed);
+    _logToggleBtn->setText(_rail->isCompact() ? QString() : tr("Log"));
     _logToggleBtn->setToolTip(collapsed ? tr("Open Posting Log") : tr("Close Posting Log"));
-    _logToggleBtn->setAccessibleName(collapsed ? tr("Open Posting Log") : tr("Close Posting Log"));
+    _logToggleBtn->setAccessibleName(_logToggleBtn->toolTip());
 }
 
 void MainWindow::_setLogBoxCollapsed(bool collapsed, bool saveSetting)
@@ -3896,12 +2113,11 @@ void MainWindow::_setLogBoxCollapsed(bool collapsed, bool saveSetting)
         const int currentWidth = _ui->postSplitter->sizes().value(1);
         if (collapsed && !_logBoxCollapsed && currentWidth > 0)
             _lastLogBoxWidth = currentWidth;
-        // Hiding releases the log's minimum width on smaller screens. The
-        // toggle belongs to fileBox and remains available beside the tabs.
+        // Hiding releases the log's minimum width on smaller screens.
         _ui->logBox->setVisible(!collapsed);
         const int total = _ui->postSplitter->width()
             - (collapsed ? 0 : _ui->postSplitter->handleWidth());
-        const int available = qMax(1, total - _ui->fileBox->minimumSizeHint().width());
+        const int available = qMax(1, total - _ui->mainPages->minimumSizeHint().width());
         const int width = collapsed ? 0 : qMin(_lastLogBoxWidth, available);
         _ui->postSplitter->setSizes({ qMax(1, total - width), width });
     }
@@ -3969,19 +2185,7 @@ void MainWindow::_initThemeControl()
     _themeBtn->setIconSize(QSize(16, 16));
     _themeBtn->setCursor(Qt::PointingHandCursor);
     _themeBtn->setFocusPolicy(Qt::NoFocus);
-    _themeBtn->setStyleSheet(QStringLiteral("QToolButton#themeBtn {"
-                                            "  border: none;"
-                                            "  background: transparent;"
-                                            "  padding: 2px 6px;"
-                                            "  margin: 0px;"
-                                            "}"
-                                            "QToolButton#themeBtn:hover {"
-                                            "  background: rgba(128, 128, 128, 0.25);"
-                                            "  border-radius: 3px;"
-                                            "}"
-                                            "QToolButton#themeBtn:pressed {"
-                                            "  background: rgba(128, 128, 128, 0.4);"
-                                            "}"));
+    uitheme::setLook(_themeBtn, "flat");
     statusBar()->addPermanentWidget(_themeBtn);
     connect(_themeBtn, &QToolButton::clicked, this, [this] {
         applyUiTheme(uitheme::name(uitheme::next(themeOf(_ngPost))), true);
@@ -4015,29 +2219,15 @@ void MainWindow::applyUiTheme(const QString &theme, bool userInteractive)
 
 void MainWindow::_initZoomControl()
 {
-    _baseFont = font();
-
     _zoomBtn = new QToolButton(statusBar());
     _zoomBtn->setObjectName(QStringLiteral("zoomBtn"));
-    _zoomBtn->setIcon(QIcon(QStringLiteral(":/icons/zoom.svg")));
+    _zoomBtn->setIcon(queueicons::inkIcon(queueicons::Glyph::Zoom));
     _zoomBtn->setIconSize(QSize(16, 16));
-    _zoomBtn->setText(QStringLiteral("100%"));
+    _zoomBtn->setText(tr("%1 %").arg(100));
     _zoomBtn->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
     _zoomBtn->setCursor(Qt::PointingHandCursor);
     _zoomBtn->setFocusPolicy(Qt::NoFocus);
-    _zoomBtn->setStyleSheet(QStringLiteral("QToolButton#zoomBtn {"
-                                           "  border: none;"
-                                           "  background: transparent;"
-                                           "  padding: 2px 6px;"
-                                           "  margin: 0px;"
-                                           "}"
-                                           "QToolButton#zoomBtn:hover {"
-                                           "  background: rgba(128, 128, 128, 0.25);"
-                                           "  border-radius: 3px;"
-                                           "}"
-                                           "QToolButton#zoomBtn:pressed {"
-                                           "  background: rgba(128, 128, 128, 0.4);"
-                                           "}"));
+    uitheme::setLook(_zoomBtn, "flat");
     _zoomBtn->setToolTip(tr("UI Zoom: %1% (Click to adjust)").arg(100));
     statusBar()->addPermanentWidget(_zoomBtn);
     connect(_zoomBtn, &QToolButton::clicked, this, &MainWindow::_toggleZoomPopup);
@@ -4049,16 +2239,7 @@ void MainWindow::_createZoomPopup()
 {
     _zoomPopup = new QFrame(this);
     _zoomPopup->setObjectName(QStringLiteral("zoomPopup"));
-    _zoomPopup->setStyleSheet(QStringLiteral(
-        "QFrame#zoomPopup { background-color: #2b2b2b; border: 1px solid #555555; border-radius: "
-        "6px; }\n"
-        "QLabel { color: #e0e0e0; }\n"
-        "QPushButton#zoomResetBtn { border: 1px solid #555555; border-radius: 3px; "
-        "background-color: #3a3a3a; color: #e0e0e0; padding: 1px 6px; font-size: 11px; }\n"
-        "QPushButton#zoomResetBtn:hover { background-color: #4a4a4a; }\n"
-        "QToolButton#zoomStepBtn { border: 1px solid #555555; border-radius: 3px; "
-        "background-color: #3a3a3a; color: #e0e0e0; font-weight: bold; }\n"
-        "QToolButton#zoomStepBtn:hover { background-color: #4a4a4a; }"));
+    uitheme::setLook(_zoomPopup, "card");
 
     auto *shadow = new QGraphicsDropShadowEffect(_zoomPopup);
     shadow->setBlurRadius(12);
@@ -4166,47 +2347,24 @@ void MainWindow::_toggleZoomPopup()
 
 void MainWindow::_scaleWidgetChildren(QWidget *parent, qreal scale)
 {
-    if (!parent)
-        return;
-
-    const int iconBtnSize = qRound(24 * scale);
-    const int iconSize = qRound(16 * scale);
-
-    for (auto *btn : parent->findChildren<QPushButton *>(QStringLiteral("genCompressName"))) {
-        btn->setFixedSize(iconBtnSize, iconBtnSize);
-        btn->setIconSize(QSize(iconSize, iconSize));
+    // A smaller icon than the others' says its own size.
+    const auto buttons = parent->findChildren<QAbstractButton *>();
+    for (QAbstractButton *button : buttons) {
+        const int own = button->property(uitheme::kIconSizeProperty).toInt();
+        const int side = qRound((own > 0 ? own : 16) * scale);
+        button->setIconSize({ side, side });
     }
-    for (auto *btn : parent->findChildren<QPushButton *>(QStringLiteral("genPass"))) {
-        btn->setFixedSize(iconBtnSize, iconBtnSize);
-        btn->setIconSize(QSize(iconSize, iconSize));
-    }
-    for (auto *btn : parent->findChildren<QPushButton *>(QStringLiteral("nzbFileButton")))
-        btn->setMaximumWidth(qRound(30 * scale));
-
-    for (auto *sb : parent->findChildren<QSpinBox *>(QStringLiteral("nameLengthSB")))
-        sb->setMaximumWidth(qRound(60 * scale));
-    for (auto *sb : parent->findChildren<QSpinBox *>(QStringLiteral("passLengthSB")))
-        sb->setMaximumWidth(qRound(60 * scale));
-    for (auto *sb : parent->findChildren<QSpinBox *>(QStringLiteral("redundancySB")))
-        sb->setMaximumWidth(qRound(70 * scale));
 }
 
-void MainWindow::_scaleTables(int rowHeight)
+void MainWindow::_scaleTables(int rowHeight, int iconSide)
 {
-    if (_historyTable) {
-        _historyTable->verticalHeader()->setDefaultSectionSize(rowHeight);
-        for (int r = 0; r < _historyTable->rowCount(); ++r)
-            _historyTable->setRowHeight(r, rowHeight);
-    }
-    if (_resumeTable) {
-        _resumeTable->verticalHeader()->setDefaultSectionSize(rowHeight);
-        for (int r = 0; r < _resumeTable->rowCount(); ++r)
-            _resumeTable->setRowHeight(r, rowHeight);
-    }
-    if (_statsTopTable) {
-        _statsTopTable->verticalHeader()->setDefaultSectionSize(rowHeight);
-        for (int r = 0; r < _statsTopTable->rowCount(); ++r)
-            _statsTopTable->setRowHeight(r, rowHeight);
+    for (QTableWidget *table : { _historyTable, _resumeTable, _statsTopTable }) {
+        if (!table)
+            continue;
+        table->setIconSize({ iconSide, iconSide });
+        table->verticalHeader()->setDefaultSectionSize(rowHeight);
+        for (int r = 0; r < table->rowCount(); ++r)
+            table->setRowHeight(r, rowHeight);
     }
 }
 
@@ -4248,7 +2406,7 @@ void MainWindow::applyUiZoom(int percent, bool userInteractive)
     const qreal scale = percent / 100.0;
     const QFont f = scaledFont(_baseFont, scale);
     _applyZoomFont(f, scale);
-    _scaleTables(qMax(26, QFontMetrics(f).height() + 10));
+    _scaleTables(qMax(26, QFontMetrics(f).height() + 16), qRound(16 * scale));
     _scaleZoomedControls(scale);
     _showZoomLevel(percent);
     if (userInteractive)
@@ -4267,13 +2425,9 @@ void MainWindow::_applyZoomFont(const QFont &f, qreal scale)
             w->setFont(resizedFont(w->font(), f));
     }
 
-    if (_ui->postTabWidget && _ui->postTabWidget->tabBar()) {
-        _ui->postTabWidget->tabBar()->setFont(f);
-        _ui->postTabWidget->tabBar()->setIconSize(QSize(qRound(16 * scale), qRound(16 * scale)));
-        _ui->postTabWidget->tabBar()->updateGeometry();
-        _ui->postTabWidget->tabBar()->update();
-        _ui->postTabWidget->updateGeometry();
-    }
+    // The style sheet is made for the size of the text.
+    uitheme::dress(this, f);
+    _ui->postTabWidget->tabBar()->setIconSize(QSize(qRound(16 * scale), qRound(16 * scale)));
 }
 
 void MainWindow::_scaleZoomedControls(qreal scale)
@@ -4282,24 +2436,17 @@ void MainWindow::_scaleZoomedControls(qreal scale)
 
     if (_settings)
         _settings->applyScale(scale);
-    if (_settingsBtn)
-        _settingsBtn->setIconSize(iconSize);
-    if (_zoomBtn)
-        _zoomBtn->setIconSize(iconSize);
-    if (_themeBtn)
-        _themeBtn->setIconSize(iconSize);
-    if (_logToggleBtn)
-        _logToggleBtn->setIconSize(iconSize);
-    _fitPostingControls();
+    // First every button, then the ones that have their own sizes (the rail).
     _scaleWidgetChildren(this, scale);
+    _scaleShell(scale);
 }
 
 void MainWindow::_showZoomLevel(int percent)
 {
     if (_zoomValueLabel)
-        _zoomValueLabel->setText(QString("%1%").arg(percent));
+        _zoomValueLabel->setText(tr("%1 %").arg(percent));
     if (_zoomBtn) {
-        _zoomBtn->setText(QString("%1%").arg(percent));
+        _zoomBtn->setText(tr("%1 %").arg(percent));
         _zoomBtn->setToolTip(tr("UI Zoom: %1% (Click to adjust)").arg(percent));
     }
     if (_zoomSlider && _zoomSlider->value() != percent) {
@@ -4333,7 +2480,7 @@ void MainWindow::_configureWaylandSplitters()
         return;
     const auto handles = findChildren<QSplitterHandle *>();
     for (auto *proxy : findChildren<QWidget *>(QString(), Qt::FindDirectChildrenOnly)) {
-        if (proxy == centralWidget() || proxy == menuBar() || proxy == statusBar())
+        if (proxy == centralWidget() || proxy == statusBar())
             continue;
         const QString name = QString::fromLatin1(proxy->metaObject()->className());
         if (!name.endsWith(QLatin1String("SplitterProxy"))
@@ -4359,53 +2506,3 @@ void MainWindow::showEvent(QShowEvent *event)
         _setLogBoxCollapsed(_logBoxCollapsed, false);
     }
 }
-
-
-const QString MainWindow::sGroupBoxStyle = "\
-        QGroupBox {\
-        border: 1px solid palette(mid);\
-        border-radius: 6px;\
-        margin-top: 6px;\
-        }\
-        QGroupBox::title {\
-        font-weight: bold;\
-        subcontrol-origin:  margin;\
-        left: 7px;\
-        padding: 0 5px 0 5px;\
-        }";
-
-const QString MainWindow::sTabWidgetStyle = "\
-        QTabWidget::pane {\
-            border-top: 2px solid palette(mid);\
-        }\
-        QTabWidget::tab-bar {\
-            left: 0px;\
-        }\
-        QTabBar::tab {\
-            background: palette(button);\
-            border: 2px solid palette(mid);\
-            border-bottom-color: palette(window);\
-            border-top-left-radius: 4px;\
-            border-top-right-radius: 4px;\
-            min-width: 10ex;\
-            padding: 0 0.8em;\
-        }\
-        QTabBar::tab:selected, QTabBar::tab:hover {\
-            background: palette(window);\
-        }\
-        QTabBar::tab:selected {\
-            border-color: palette(dark);\
-            border-bottom-color: palette(window);\
-            margin-left: -4px;\
-            margin-right: -4px;\
-        }\
-        QTabBar::tab:!selected {\
-            margin-top: 2px;\
-        }\
-        QTabBar::tab:first:selected { margin-left: 0; }\
-        QTabBar::tab:last:selected  { margin-right: 0; }\
-        QTabBar::tab:only-one       { margin: 0; }\
-        QTabBar::scroller { width: 40px; }\
-        QTabBar QToolButton::right-arrow { image: url(:/icons/right.png); }\
-        QTabBar QToolButton::left-arrow  { image: url(:/icons/left.png);  }\
-";

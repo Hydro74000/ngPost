@@ -1,8 +1,8 @@
 // Copyright (C) 2026 Hydro74000 <acymap@gmail.com>
 //========================================================================
 //
-// Small icons of the queue manager, drawn with QPainter so they follow the
-// palette and need neither an emoji font nor new image resources.
+// The icons of the window, drawn with QPainter so they follow the palette and
+// need neither an emoji font nor image resources.
 //
 //========================================================================
 
@@ -39,7 +39,21 @@ enum class Glyph {
     List,
     Resume,
     Folder,
-    Back
+    Back,
+    ChevronUp,
+    Check,
+    Dice,
+    Upload,
+    Eye,
+    Shield,
+    Log,
+    Zoom,
+    Copy,
+    Cross,
+    File,
+    Dots,
+    Hold,
+    Right
 };
 
 QIcon icon(Glyph glyph, const QColor &color, int size = 16);
@@ -47,6 +61,14 @@ QIcon icon(Glyph glyph, const QColor &color, int size = 16);
 //! \a glyph in the ink of the buttons, read from the application each time it
 //! is drawn: it is still readable once the theme changed.
 QIcon inkIcon(Glyph glyph);
+//! The same, in the colour of the links.
+QIcon linkIcon(Glyph glyph);
+//! The same, in the ink of the secondary texts.
+QIcon muteIcon(Glyph glyph);
+//! The same, in the colour of what cannot be undone.
+QIcon badIcon(Glyph glyph);
+//! The same in the ink of the texts, in the colour of the links once checked.
+QIcon navIcon(Glyph glyph);
 
 } // namespace queueicons
 

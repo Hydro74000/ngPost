@@ -354,7 +354,7 @@ QString QueueTableModel::originText(const QueueEntry &entry)
 {
     switch (entry.origin) {
     case Origin::Quick:
-        return entry.tabNumber > 0 ? tr("Tab #%1").arg(entry.tabNumber) : tr("Quick");
+        return entry.tabNumber > 0 ? tr("Post #%1").arg(entry.tabNumber) : tr("Quick");
     case Origin::Auto: return tr("Auto");
     case Origin::Cli: return tr("CLI");
     case Origin::Resume: return tr("Resume");
@@ -466,6 +466,20 @@ QString QueueTableModel::detailText(const QueueEntry &entry) const
     return {};
 }
 
+QString QueueTableModel::resolveLinkText(const BlockReason &reason)
+{
+    static const QSet<QString> lost{ QStringLiteral("sources_missing"),
+                                     QStringLiteral("sources_changed"),
+                                     QStringLiteral("source_blocked") };
+    return lost.contains(reason.code) ? tr("Locate…") : tr("Resolve…");
+}
+
+bool QueueTableModel::isSending() const
+{
+    return !_rows.isEmpty() && _rows.first().slot == Slot::Transfer
+        && _rows.first().lifecycle == Lifecycle::Posting;
+}
+
 QString QueueTableModel::cancelLinkTip()
 {
     // Its place, not its sending: a paused queue holds it (review 167.4).
@@ -497,8 +511,6 @@ QVariant QueueTableModel::data(const QModelIndex &index, int role) const
         return e->postId;
     if (role == PercentRole)
         return _live.value(e->postId).percent;
-    if (role == Qt::TextAlignmentRole && index.column() == SizeColumn)
-        return QVariant(Qt::AlignRight | Qt::AlignVCenter);
     if (role == Qt::ToolTipRole && index.column() == PostColumn)
         return e->options.job.nzbFilePath;
     if (role == Qt::ToolTipRole && e->blocked.isBlocked()
@@ -542,7 +554,7 @@ QVariant QueueTableModel::headerData(int section, Qt::Orientation orientation, i
     case PostColumn: return tr("Post");
     case OriginColumn: return tr("Origin");
     case StateColumn: return tr("State");
-    case ProgressColumn: return tr("Progress / details");
+    case ProgressColumn: return tr("Progress");
     case SizeColumn: return tr("Size");
     case AddedColumn: return tr("Added");
     default: return {};

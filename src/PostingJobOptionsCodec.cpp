@@ -208,6 +208,8 @@ std::vector<Field> recipeFields()
                         FieldClass::ArtifactRecipe,
                         &PostingJobOptions::passwordGenerated));
     f.push_back(
+        jobBool("nameGenerated", FieldClass::ArtifactRecipe, &PostingJobOptions::nameGenerated));
+    f.push_back(
         { "passwordOrigin", FieldClass::ArtifactRecipe, false, [](const PersistedQueueOptions &o) {
         return QJsonValue(passwordOriginName(o.passwordOrigin));
     }, [](PersistedQueueOptions &o, const QJsonValue &v) {

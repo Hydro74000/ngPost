@@ -22,15 +22,42 @@
 #define SIGNEDLISTWIDGET_H
 
 #include <QListWidget>
-class QLabel;
+
+#include <atomic>
+#include <memory>
+
+class QFileInfo;
+
+//! The files of a post, one a row: its name, its size, a cross to take it off
+//! the list. The text of an item is its path, all the rest is only shown.
 class SignedListWidget : public QListWidget
 {
     Q_OBJECT
 
 public:
-    SignedListWidget(QWidget *parent = nullptr);
+    explicit SignedListWidget(QWidget *parent = nullptr);
+    ~SignedListWidget() override;
 
-    void setSignature(const QString &str);
+    //! The names of its columns, above the rows.
+    void setTitles(const QString &name, const QString &size);
+    //! What came by itself: its state and where its NZB goes, no size nor cross.
+    void setArrivalTitles(const QString &name, const QString &state, const QString &place);
+    bool showsArrivals() const { return _arrivals; }
+    enum class Tone {
+        Waiting,
+        Preparing,
+        Posting,
+        Good,
+        Warning,
+        Bad
+    };
+    //! @p item is @p file, whose NZB goes to @p place.
+    void setArrival(QListWidgetItem *item, const QFileInfo &file, const QString &place);
+    void setState(QListWidgetItem *item, const QString &said, Tone tone);
+    //! What is listed, files and folders, and how much it weighs: -1 until
+    //! every folder was measured.
+    qint64 totalBytes() const;
+    bool hasFolder() const;
 
     void addPath(const QString &path, bool isDir = false);
     bool addPathIfNotInList(const QString &path, int lastIndexToCheck, bool isDir = false);
@@ -44,11 +71,14 @@ public:
     //! Row of the followed item, -1 when none.
     int followedRow() const;
     //! While false, Delete and Backspace leave the rows alone.
-    void setEditable(bool editable) { _editable = editable; }
+    void setEditable(bool editable);
+    bool isEditable() const { return _editable; }
 
 signals:
     void rightClick();
     void empty();
+    //! The size of a folder is known.
+    void measured();
 
 public slots:
     void clear2();
@@ -60,21 +90,32 @@ protected:
     void resizeEvent(QResizeEvent *e) override;
     void showEvent(QShowEvent *e) override;
     void mousePressEvent(QMouseEvent * e) override;
+    void mouseReleaseEvent(QMouseEvent *e) override;
+    void mouseMoveEvent(QMouseEvent *e) override;
+    void changeEvent(QEvent *e) override;
     void keyPressEvent(QKeyEvent *e) override;
     bool eventFilter(QObject *obj, QEvent *event) override;
 
 
 private:
     bool _isShown(const QModelIndex &index) const;
+    void _fitTitles();
+    //! Sums a folder up without holding the window, however slow its disk is.
+    void _measure(const QString &folder);
+    void _takeMeasure(const QString &folder, qint64 bytes, int files);
+    //! The row whose cross is at @p pos; invalid when none is.
+    QModelIndex _crossAt(const QPoint &pos) const;
 
-    QLabel *_asciiLbl;
-    QSize   _sizeAscii;
-    QIcon   _fileIcon;
-    QIcon   _folderIcon;
+    class Titles;
+    Titles *_titles;
+    QPersistentModelIndex _pressedCross;
+    //! Set once nobody waits for the folders being measured.
+    std::shared_ptr<std::atomic<bool>> _stopMeasures;
     QPersistentModelIndex _followed;
     //! Set when the user scrolls (bar, wheel, keys), cleared when following resumes.
     bool _scrolledAway = false;
     bool _editable = true;
+    bool _arrivals = false;
 };
 
 

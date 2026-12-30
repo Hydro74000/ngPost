@@ -6,18 +6,21 @@
 #include "QueueIcons.h"
 #include "QueueItemDelegate.h"
 #include "QueueTableModel.h"
+#include "UiTheme.h"
 
 #include <QAction>
 #include <QTimer>
 #include <QApplication>
 #include <QButtonGroup>
 #include <QCheckBox>
+#include <QComboBox>
 #include <QContextMenuEvent>
 #include <QCoreApplication>
 #include <QDateTime>
 #include <QDesktopServices>
 #include <QDragMoveEvent>
 #include <QFileInfo>
+#include <QFontInfo>
 #include <QHBoxLayout>
 #include <QHeaderView>
 #include <QItemSelectionModel>
@@ -127,12 +130,19 @@ QString refusalText(const QString &code)
                 : QCoreApplication::translate("QueuePanel", "Not possible now (%1)").arg(code);
 }
 
-QToolButton *toolButton(QAction *action, bool withText)
+QLabel *looksAs(const char *look, QWidget *parent)
 {
-    auto *button = new QToolButton;
-    button->setDefaultAction(action);
-    button->setToolButtonStyle(withText ? Qt::ToolButtonTextBesideIcon : Qt::ToolButtonIconOnly);
-    button->setAutoRaise(false);
+    auto *label = new QLabel(parent);
+    uitheme::setLook(label, look);
+    return label;
+}
+
+QPushButton *chip(const char *name, const char *look, QWidget *parent)
+{
+    auto *button = new QPushButton(parent);
+    button->setObjectName(QLatin1String(name));
+    button->setCheckable(true);
+    uitheme::setLook(button, look);
     return button;
 }
 
@@ -349,7 +359,7 @@ protected:
         QStyleOptionViewItem option;
         initViewItemOption(&option);
         option.rect = visualRect(index);
-        if (!delegate->cancelRect(option, index).contains(at))
+        if (!delegate->linkRect(option, index).contains(at))
             return false;
         static_cast<QAbstractItemDelegate *>(delegate)->editorEvent(event, model(), option, index);
         event->accept();
@@ -733,16 +743,15 @@ QueuePanel::QueuePanel(PostQueue *queue, QueueExecutor *executor, QWidget *paren
     , _queue(queue)
 {
     setObjectName(QStringLiteral("queuePanel"));
-    setFrameShape(QFrame::StyledPanel);
     _model = new QueueTableModel(queue, executor, this);
     createActions();
     auto *box = new QVBoxLayout(this);
-    box->setContentsMargins(8, 6, 8, 6);
-    box->setSpacing(6);
+    box->setContentsMargins(0, 0, 0, 0); // those of its page are the shell's
+    box->setSpacing(12);
     buildHeader();
     buildRestoreBanner();
+    buildDomains();
     buildToolbar();
-    buildFilters();
     buildLotBar();
     buildTable();
     buildFooter(box);
@@ -826,7 +835,7 @@ QString QueuePanel::commandText(Command command) const
     case Command::Remove: return tr("Remove from queue");
     case Command::Resolve: return tr("Resolve…");
     case Command::OpenNzbFolder: return tr("Open the NZB folder");
-    case Command::AddFiles: return tr("Add files…");
+    case Command::AddFiles: return tr("Add files");
     }
     return {};
 }
@@ -835,13 +844,10 @@ void QueuePanel::applyTexts()
 {
     for (auto it = _actions.cbegin(); it != _actions.cend(); ++it)
         it.value()->setText(commandText(it.key()));
-    const QStringList drawer{ tr("Enlarge or reduce the queue"),
-                              tr("Detach into a window"),
-                              tr("Fold the queue") };
-    for (qsizetype i = 0; i < _drawerButtons.size() && i < drawer.size(); ++i) {
-        _drawerButtons.at(i)->setToolTip(drawer.at(i));
-        _drawerButtons.at(i)->setAccessibleName(drawer.at(i));
-    }
+    _actions[Command::Remove]->setIconText(tr("Remove")); // in the toolbar
+    _title->setText(tr("Queue"));
+    _moveButton->setText(tr("Move"));
+    _addButton->setText(tr("Add files"));
     const QList<std::pair<const char *, QString>> buttons{
         { "restoreResume", tr("Resume the queue") },
         { "restoreCheck", tr("Check") },
@@ -865,6 +871,8 @@ void QueuePanel::applyTexts()
 #else
     _search->setPlaceholderText(tr("Search (Ctrl+F)"));
 #endif
+    _search->setAccessibleName(tr("Search the queue"));
+    _originCombo->setAccessibleName(tr("Posts shown"));
 }
 
 void QueuePanel::retranslate()
@@ -885,15 +893,19 @@ void QueuePanel::changeEvent(QEvent *event)
     QFrame::changeEvent(event);
     if (event->type() == QEvent::LanguageChange && _search)
         retranslate();
-    if (event->type() == QEvent::PaletteChange && _headerIcon)
-        _headerIcon->setPixmap(queueicons::inkIcon(Glyph::List).pixmap(16, 16));
+    if (event->type() == QEvent::StyleChange && _toolbar) // another zoom
+        QMetaObject::invokeMethod(this, [this] {
+            defaultColumnWidths();
+            fitColumns();
+            fitToolbar();
+        }, Qt::QueuedConnection);
 }
 
 void QueuePanel::createActions()
 {
-    const QColor ink; // none of its own: that of the buttons, in any theme
-    auto add = [this](Command c, Glyph g, const QColor &color, const QKeySequence &key) {
-        auto *a = new QAction(color.isValid() ? queueicons::icon(g, color) : queueicons::inkIcon(g),
+    auto add = [this](Command c, Glyph g, const QKeySequence &key) {
+        auto *a = new QAction(c == Command::Remove ? queueicons::badIcon(g)
+                                                   : queueicons::inkIcon(g),
                               commandText(c),
                               this);
         a->setShortcut(key);
@@ -907,27 +919,21 @@ void QueuePanel::createActions()
         _actions.insert(c, a);
         _keys.insert(c, key); // its tooltip, set with its state (setCommandState)
     };
-    add(Command::PostNow,
-        Glyph::Play,
-        QColor(0x1f, 0x6f, 0xbf),
-        QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_Return));
-    add(Command::PostNext, Glyph::Next, ink, QKeySequence(Qt::SHIFT | Qt::Key_Return));
-    add(Command::Top, Glyph::Top, ink, QKeySequence(Qt::ALT | Qt::Key_Home));
-    add(Command::Up, Glyph::Up, ink, QKeySequence(Qt::ALT | Qt::Key_Up));
-    add(Command::Down, Glyph::Down, ink, QKeySequence(Qt::ALT | Qt::Key_Down));
+    add(Command::PostNow, Glyph::Play, QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_Return));
+    add(Command::PostNext, Glyph::Next, QKeySequence(Qt::SHIFT | Qt::Key_Return));
+    add(Command::Top, Glyph::Top, QKeySequence(Qt::ALT | Qt::Key_Home));
+    add(Command::Up, Glyph::Up, QKeySequence(Qt::ALT | Qt::Key_Up));
+    add(Command::Down, Glyph::Down, QKeySequence(Qt::ALT | Qt::Key_Down));
     for (Command step : { Command::Up, Command::Down })
         _actions[step]->setAutoRepeat(true); // held down: rank after rank
-    add(Command::Bottom, Glyph::Bottom, ink, QKeySequence(Qt::ALT | Qt::Key_End));
-    add(Command::Hold, Glyph::Pause, ink, QKeySequence(Qt::Key_Space));
+    add(Command::Bottom, Glyph::Bottom, QKeySequence(Qt::ALT | Qt::Key_End));
+    add(Command::Hold, Glyph::Hold, QKeySequence(Qt::Key_Space));
     // Its tab, out of the bar or made for it: to follow it, or edit it while
     // it can be (D12, lot C7a.6).
-    add(Command::Edit, Glyph::Edit, ink, QKeySequence(Qt::Key_F2));
-    add(Command::Duplicate, Glyph::Plus, ink, QKeySequence(Qt::CTRL | Qt::Key_D));
-    add(Command::Remove,
-        Glyph::Trash,
-        QColor(0xc2, 0x41, 0x0c),
-        QKeySequence(QKeySequence::Delete));
-    add(Command::Resolve, Glyph::Warn, QColor(0xc2, 0x41, 0x0c), QKeySequence(Qt::Key_Return));
+    add(Command::Edit, Glyph::Edit, QKeySequence(Qt::Key_F2));
+    add(Command::Duplicate, Glyph::Plus, QKeySequence(Qt::CTRL | Qt::Key_D));
+    add(Command::Remove, Glyph::Trash, QKeySequence(QKeySequence::Delete));
+    add(Command::Resolve, Glyph::Warn, QKeySequence(Qt::Key_Return));
     // Enter resolves a blocked post as a double click does, and opens any
     // other: its own action, the one that knows which (review 158).
     _actions[Command::Resolve]->setShortcut(QKeySequence());
@@ -936,36 +942,44 @@ void QueuePanel::createActions()
     _activate->setShortcutContext(Qt::WidgetShortcut);
     _activate->setAutoRepeat(false);
     connect(_activate, &QAction::triggered, this, &QueuePanel::activate);
-    add(Command::OpenNzbFolder, Glyph::Folder, ink, QKeySequence());
-    add(Command::AddFiles, Glyph::Plus, ink, QKeySequence());
+    add(Command::OpenNzbFolder, Glyph::Folder, QKeySequence());
+    add(Command::AddFiles, Glyph::Plus, QKeySequence());
 }
 
 void QueuePanel::buildHeader()
 {
     auto *header = new QHBoxLayout;
-    _headerIcon = new QLabel(this);
-    _headerIcon->setPixmap(queueicons::inkIcon(Glyph::List).pixmap(16, 16));
-    header->addWidget(_headerIcon);
-    _title = new QLabel(this);
-    QFont font = _title->font();
-    font.setBold(true);
-    _title->setFont(font);
+    header->setSpacing(8);
+    _title = looksAs("h1", this); // its text: applyTexts()
     header->addWidget(_title);
-    _message = new QLabel(this);
-    _message->setObjectName(QStringLiteral("queueMessage"));
-    _message->setWordWrap(true);
-    header->addWidget(_message, 1);
-    auto addButton = [this, header](Glyph g, void (QueuePanel::*signal)()) {
-        auto *button = new QToolButton(this);
-        button->setIcon(queueicons::inkIcon(g));
-        button->setAutoRaise(true); // its tooltip: applyTexts()
-        connect(button, &QToolButton::clicked, this, signal);
-        header->addWidget(button);
-        _drawerButtons << button;
-    };
-    addButton(Glyph::Expand, &QueuePanel::expandToggled);
-    addButton(Glyph::PopOut, &QueuePanel::detachRequested);
-    addButton(Glyph::Chevron, &QueuePanel::collapseRequested);
+    header->addSpacing(10);
+    _counts = looksAs("mute", this);
+    _counts->setObjectName(QStringLiteral("queueCounts"));
+    header->addWidget(_counts);
+    _filterNote = looksAs("mute", this);
+    _filterNote->setObjectName(QStringLiteral("queueFilterNote"));
+    header->addWidget(_filterNote);
+    header->addStretch(1);
+    _search = new QLineEdit(this);
+    _search->setObjectName(QStringLiteral("queueSearch"));
+    _search->setClearButtonEnabled(true);
+    _search->addAction(queueicons::muteIcon(Glyph::Search), QLineEdit::LeadingPosition);
+    // Its placeholder: applyTexts().
+    _search->setMinimumWidth(120);
+    _search->setMaximumWidth(230);
+    _search->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+    connect(_search, &QLineEdit::textChanged, this, &QueuePanel::applyFilter);
+    header->addWidget(_search, 100);
+    auto *find = new QShortcut(QKeySequence::Find, this);
+    find->setContext(Qt::WidgetWithChildrenShortcut);
+    connect(find, &QShortcut::activated, this, [this] {
+        _search->setFocus(Qt::ShortcutFocusReason);
+        _search->selectAll();
+    });
+    _addButton = new QPushButton(queueicons::inkIcon(Glyph::Plus), QString(), this);
+    _addButton->setObjectName(QStringLiteral("queueAddButton"));
+    connect(_addButton, &QPushButton::clicked, _actions[Command::AddFiles], &QAction::trigger);
+    header->addWidget(_addButton);
     static_cast<QVBoxLayout *>(layout())->addLayout(header);
 }
 
@@ -973,13 +987,10 @@ void QueuePanel::buildRestoreBanner()
 {
     _restoreBanner = new QFrame(this);
     _restoreBanner->setObjectName(QStringLiteral("queueRestoreBanner"));
-    _restoreBanner->setFrameShape(QFrame::StyledPanel);
-    _restoreBanner->setAutoFillBackground(true);
-    QPalette tint = _restoreBanner->palette();
-    tint.setColor(QPalette::Window, tint.color(QPalette::AlternateBase));
-    _restoreBanner->setPalette(tint);
+    uitheme::setLook(_restoreBanner, "note");
     auto *row = new QHBoxLayout(_restoreBanner);
-    row->setContentsMargins(8, 4, 4, 4);
+    row->setContentsMargins(12, 8, 8, 8);
+    row->setSpacing(8);
     _restoreText = new QLabel(_restoreBanner);
     _restoreText->setWordWrap(true);
     row->addWidget(_restoreText, 1);
@@ -996,18 +1007,11 @@ void QueuePanel::buildRestoreBanner()
     add(QStringLiteral("restoreClear"), &QueuePanel::restoreClearRequested);
     auto *close = new QToolButton(_restoreBanner);
     close->setObjectName(QStringLiteral("restoreClose"));
-    close->setText(QStringLiteral("×"));
-    close->setAutoRaise(true);
+    close->setIcon(queueicons::muteIcon(Glyph::Cross));
     connect(close, &QToolButton::clicked, this, &QueuePanel::restoreBannerClosed);
     row->addWidget(close);
     _restoreBanner->hide();
     static_cast<QVBoxLayout *>(layout())->addWidget(_restoreBanner);
-}
-
-void QueuePanel::setTabbed()
-{
-    for (QToolButton *button : std::as_const(_drawerButtons))
-        button->hide();
 }
 
 void QueuePanel::setRestoreBanner(int restored, int blocked, bool intentDropped)
@@ -1039,85 +1043,134 @@ QString QueuePanel::restoreBannerText(int restored, int blocked, bool intentDrop
     return text;
 }
 
-void QueuePanel::buildToolbar()
+QToolButton *QueuePanel::barButton(Command command, const char *look)
 {
-    auto *bar = new QHBoxLayout;
-    bar->setSpacing(4);
-    bar->addWidget(toolButton(_actions[Command::PostNow], true));
-    bar->addWidget(toolButton(_actions[Command::PostNext], true));
-    for (Command c : { Command::Top, Command::Up, Command::Down, Command::Bottom })
-        bar->addWidget(toolButton(_actions[c], false));
-    for (Command c : { Command::Hold, Command::Edit, Command::Remove })
-        bar->addWidget(toolButton(_actions[c], true));
-    bar->addStretch(1);
-    bar->addWidget(toolButton(_actions[Command::AddFiles], true));
-    static_cast<QVBoxLayout *>(layout())->addLayout(bar);
+    auto *button = new QToolButton(_toolbar);
+    button->setDefaultAction(_actions[command]);
+    button->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+    button->setFocusPolicy(Qt::TabFocus);
+    uitheme::setLook(button, look);
+    _barButtons << button;
+    return button;
 }
 
-void QueuePanel::buildFilters()
+void QueuePanel::buildMoveButton()
 {
-    // One origin at a time, the attention chips, the search (plan §4.3);
-    // first, this session or the posts not restored (lot C7b.3).
-    auto *row = new QHBoxLayout;
-    row->setSpacing(4);
-    auto *domains = new QButtonGroup(this);
-    domains->setExclusive(true);
-    _sessionButton = filterButton(QStringLiteral("queueDomain_session"), row);
-    _deferredButton = filterButton(QStringLiteral("queueDomain_deferred"), row);
-    _foreignButton = filterButton(QStringLiteral("queueDomain_foreign"), row);
-    domains->addButton(_sessionButton);
-    domains->addButton(_deferredButton);
-    domains->addButton(_foreignButton);
-    _sessionButton->setChecked(true);
-    connect(_sessionButton, &QToolButton::clicked, this, [this] { showDomain(Domain::Session); });
-    connect(_deferredButton, &QToolButton::clicked, this, [this] { showDomain(Domain::Deferred); });
-    connect(_foreignButton, &QToolButton::clicked, this, [this] { showDomain(Domain::Foreign); });
-    row->addSpacing(12);
-    auto *origins = new QButtonGroup(this);
-    origins->setExclusive(true);
+    _moveButton = new QToolButton(_toolbar);
+    _moveButton->setObjectName(QStringLiteral("queueMoveButton"));
+    _moveButton->setIcon(queueicons::inkIcon(Glyph::Chevron));
+    _moveButton->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+    _moveButton->setFocusPolicy(Qt::TabFocus);
+    _moveButton->setPopupMode(QToolButton::InstantPopup);
+    uitheme::setLook(_moveButton, "flat");
+    _barButtons << _moveButton;
+    _moveMenu = new QMenu(_moveButton);
+    _moveMenu->installEventFilter(new RepeatsIgnored(_moveMenu));
+    _moveMenu->setToolTipsVisible(true);
+    for (Command c : { Command::Top, Command::Up, Command::Down, Command::Bottom })
+        _moveMenu->addAction(_actions[c]);
+    _moveButton->setMenu(_moveMenu);
+    // Its commands act on what it was opened on, as the context menu's do
+    // (C7b.1); let go once the one chosen, triggered after it hides, has run.
+    connect(_moveMenu, &QMenu::aboutToShow, this, [this] {
+        _moveHold = holdShutdown();
+        _pinned = targets();
+        updateActions();
+    });
+    connect(_moveMenu, &QMenu::aboutToHide, this, [this] {
+        _moveHold.reset();
+        _pinned.reset();
+        updateActions();
+    }, Qt::QueuedConnection);
+}
+
+void QueuePanel::buildToolbar()
+{
+    // What the selection may be asked, then what is shown (mockup 04).
+    _toolbar = new QWidget(this);
+    _toolbar->setMinimumWidth(1); // fitToolbar() makes it fit, never the window
+    auto *bar = new QHBoxLayout(_toolbar);
+    bar->setContentsMargins(0, 0, 0, 0);
+    bar->setSpacing(4);
+    for (Command c : { Command::PostNow, Command::PostNext, Command::Hold, Command::Edit })
+        bar->addWidget(barButton(c, "flat"));
+    buildMoveButton();
+    bar->addWidget(_moveButton);
+    bar->addWidget(barButton(Command::Remove, "danger"));
+    bar->addStretch(1);
+    _blockedChip = chip("queueBlockedChip", "warnchip", _toolbar);
+    _heldChip = chip("queueHeldChip", "chipbutton", _toolbar);
+    for (QPushButton *button : { _blockedChip, _heldChip }) {
+        connect(button, &QPushButton::toggled, this, &QueuePanel::applyFilter);
+        bar->addWidget(button);
+    }
+    bar->addSpacing(6);
+    _originCombo = new QComboBox(_toolbar);
+    _originCombo->setObjectName(QStringLiteral("queueOrigin"));
+    _originCombo->setMinimumWidth(170);
     for (int origin : { -1,
                         int(Origin::Quick),
                         int(Origin::Auto),
-                        int(Origin::Cli),
+                        int(Origin::Drop),
                         int(Origin::Resume),
-                        int(Origin::Drop) }) {
-        QToolButton *button = filterButton(origin < 0
-                                               ? QStringLiteral("queueOrigin_all")
-                                               : QStringLiteral("queueOrigin_%1").arg(origin),
-                                           row);
-        origins->addButton(button, origin);
-        _originButtons.insert(origin, button);
+                        int(Origin::Cli) })
+        _originCombo->addItem(QString(), origin); // its text: updateFilterCounts()
+    connect(_originCombo, &QComboBox::currentIndexChanged, this, [this](int index) {
+        setOrigin(_originCombo->itemData(index).toInt());
+    });
+    bar->addWidget(_originCombo);
+    static_cast<QVBoxLayout *>(layout())->addWidget(_toolbar);
+}
+
+void QueuePanel::fitToolbar()
+{
+    // Words give way to the icons, the least used first, their tooltips
+    // still naming them.
+    const QList<int> steps{ 0, 2, static_cast<int>(_barButtons.size()) };
+    for (int icons : steps) {
+        const auto count = static_cast<int>(_barButtons.size());
+        for (int i = 0; i < count; ++i) {
+            const auto style = i >= count - icons ? Qt::ToolButtonIconOnly
+                                                  : Qt::ToolButtonTextBesideIcon;
+            if (_barButtons.at(i)->toolButtonStyle() != style)
+                _barButtons.at(i)->setToolButtonStyle(style);
+        }
+        _toolbar->layout()->invalidate();
+        if (_toolbar->layout()->sizeHint().width() <= width())
+            return;
     }
-    _originButtons.value(-1)->setChecked(true);
-    connect(origins, &QButtonGroup::idClicked, this, [this](int origin) {
-        _origin = origin;
-        applyFilter();
-    });
-    row->addSpacing(12);
-    _blockedChip = filterButton(QStringLiteral("queueBlockedChip"), row);
-    _heldChip = filterButton(QStringLiteral("queueHeldChip"), row);
-    for (QToolButton *chip : { _blockedChip, _heldChip })
-        connect(chip, &QToolButton::toggled, this, &QueuePanel::applyFilter);
+}
+
+void QueuePanel::resizeEvent(QResizeEvent *event)
+{
+    QFrame::resizeEvent(event);
+    fitToolbar();
+}
+
+void QueuePanel::buildDomains()
+{
+    // This session, the posts not restored (lot C7b.3) or the other
+    // instances' (C7b.4): shown only when there is more than this session.
+    _domains = new QWidget(this);
+    auto *row = new QHBoxLayout(_domains);
+    row->setContentsMargins(0, 0, 0, 0);
+    row->setSpacing(0);
+    auto *group = new QButtonGroup(this);
+    _sessionButton = chip("queueDomain_session", "segmentfirst", _domains);
+    _deferredButton = chip("queueDomain_deferred", "segment", _domains);
+    _foreignButton = chip("queueDomain_foreign", "segmentlast", _domains);
+    for (QPushButton *button : { _sessionButton, _deferredButton, _foreignButton }) {
+        group->addButton(button);
+        row->addWidget(button);
+    }
+    // The panel owns the group of the segments.
+    // NOLINTNEXTLINE(clang-analyzer-cplusplus.NewDeleteLeaks)
     row->addStretch(1);
-    _filterNote = new QLabel(this);
-    row->addWidget(_filterNote);
-    _search = new QLineEdit(this);
-    _search->setObjectName(QStringLiteral("queueSearch"));
-    _search->setClearButtonEnabled(true);
-    // Its placeholder: applyTexts(). Room for a name or two words, not more
-    // than the filters beside it need (a user found it too small).
-    const int x = QFontMetrics(font()).horizontalAdvance(QLatin1Char('x'));
-    _search->setMinimumWidth(x * 34);
-    _search->setMaximumWidth(x * 56);
-    connect(_search, &QLineEdit::textChanged, this, &QueuePanel::applyFilter);
-    row->addWidget(_search);
-    auto *find = new QShortcut(QKeySequence::Find, this);
-    find->setContext(Qt::WidgetWithChildrenShortcut);
-    connect(find, &QShortcut::activated, this, [this] {
-        _search->setFocus(Qt::ShortcutFocusReason);
-        _search->selectAll();
-    });
-    static_cast<QVBoxLayout *>(layout())->addLayout(row);
+    _sessionButton->setChecked(true);
+    connect(_sessionButton, &QPushButton::clicked, this, [this] { showDomain(Domain::Session); });
+    connect(_deferredButton, &QPushButton::clicked, this, [this] { showDomain(Domain::Deferred); });
+    connect(_foreignButton, &QPushButton::clicked, this, [this] { showDomain(Domain::Foreign); });
+    static_cast<QVBoxLayout *>(layout())->addWidget(_domains);
 }
 
 void QueuePanel::buildLotBar()
@@ -1125,9 +1178,10 @@ void QueuePanel::buildLotBar()
     // The posts not restored, as a lot: taken up again, or abandoned.
     _lotBar = new QFrame(this);
     _lotBar->setObjectName(QStringLiteral("queueLotBar"));
-    _lotBar->setFrameShape(QFrame::StyledPanel);
+    uitheme::setLook(_lotBar, "note");
     auto *row = new QHBoxLayout(_lotBar);
-    row->setContentsMargins(8, 4, 8, 4);
+    row->setContentsMargins(12, 8, 12, 8);
+    row->setSpacing(8);
     _lotText = new QLabel(_lotBar);
     _lotText->setWordWrap(true);
     row->addWidget(_lotText, 1);
@@ -1210,14 +1264,12 @@ void QueuePanel::updateDomains()
     const bool offerForeign = foreign > 0 || _foreignShown;
     _deferredButton->setVisible(deferred > 0);
     _foreignButton->setVisible(offerForeign);
-    _sessionButton->setVisible(deferred > 0 || offerForeign);
+    uitheme::setLook(_deferredButton, offerForeign ? "segment" : "segmentlast");
+    _domains->setVisible(deferred > 0 || offerForeign);
     _lotBar->setVisible(!_foreignShown && _model->domain() == Domain::Deferred);
     // Their filters are this process's lists'.
-    for (QToolButton *button : std::as_const(_originButtons))
-        button->setEnabled(!_foreignShown);
-    for (QWidget *filter : { static_cast<QWidget *>(_blockedChip),
-                             static_cast<QWidget *>(_heldChip),
-                             static_cast<QWidget *>(_search) })
+    for (QWidget *filter :
+         std::initializer_list<QWidget *>{ _originCombo, _blockedChip, _heldChip, _search })
         filter->setEnabled(!_foreignShown);
     // The lot named: its queue and since when it waits (128.5).
     QDateTime since;
@@ -1276,14 +1328,13 @@ void QueuePanel::abandonLot()
     report(_queue->remove(ids, RemovePolicy::Default, seen));
 }
 
-QToolButton *QueuePanel::filterButton(const QString &name, QHBoxLayout *row)
+void QueuePanel::setOrigin(int origin)
 {
-    auto *button = new QToolButton(this);
-    button->setObjectName(name);
-    button->setCheckable(true);
-    button->setAutoRaise(true);
-    row->addWidget(button);
-    return button;
+    if (_origin == origin)
+        return;
+    _origin = origin;
+    _originCombo->setCurrentIndex(_originCombo->findData(origin));
+    applyFilter();
 }
 
 bool QueuePanel::isFiltered() const
@@ -1296,8 +1347,7 @@ void QueuePanel::showBlocked()
 {
     if (!showsSession())
         showDomain(Domain::Session); // the blocked counted are the session's (128.4)
-    _origin = -1;
-    _originButtons.value(-1)->setChecked(true);
+    setOrigin(-1);
     _heldChip->setChecked(false);
     _search->clear();
     _blockedChip->setChecked(true);
@@ -1357,10 +1407,11 @@ void QueuePanel::applyFilter()
     _model->setReorderEnabled(reorder);
     _model->setFileDropsEnabled(!filtered && session && !_unavailable.contains(Command::AddFiles));
     _table->setDragEnabled(reorder);
-    _filterNote->setText(!filtered ? QString()
-                             : shown == 0
-                             ? tr("No post matches")
-                             : tr("%1 of %2 shown").arg(shown).arg(_model->rowCount()));
+    _filterNote->setText(!filtered        ? QString()
+                             : shown == 0 ? QStringLiteral("· ") + tr("No post matches")
+                                          : QStringLiteral("· ")
+                                 + tr("%1 of %2 shown").arg(shown).arg(_model->rowCount()));
+    _filterNote->setVisible(filtered);
     updateFilterCounts();
     // The commands follow: a user's filter deselects what it hides (a
     // selection change), and a post hidden as it changes comes with a
@@ -1505,24 +1556,23 @@ void QueuePanel::updateFilterCounts()
             blocked += entry->blocked.isBlocked() ? 1 : 0;
             held += entry->held ? 1 : 0;
         }
-    const QHash<int, QString> names{ { -1, tr("All") },
-                                     { int(Origin::Quick), tr("Tabs") },
-                                     { int(Origin::Auto), tr("Auto") },
-                                     { int(Origin::Cli), tr("CLI") },
-                                     { int(Origin::Resume), tr("Resume") },
-                                     { int(Origin::Drop), tr("Drop") } };
-    for (auto it = _originButtons.cbegin(); it != _originButtons.cend(); ++it) {
-        const int count = it.key() < 0 ? _model->rowCount() : byOrigin.value(it.key());
-        it.value()->setText(QStringLiteral("%1 (%2)").arg(names.value(it.key())).arg(count));
-        // The command line only when it is there, or chosen.
-        if (it.key() == int(Origin::Cli))
-            it.value()->setVisible(count > 0 || it.value()->isChecked());
+    const QHash<int, QString> names{ { -1, tr("All the posts (%1)") },
+                                     { int(Origin::Quick), tr("By hand (%1)") },
+                                     { int(Origin::Auto), tr("Auto Post (%1)") },
+                                     { int(Origin::Cli), tr("Command line (%1)") },
+                                     { int(Origin::Resume), tr("Resumed (%1)") },
+                                     { int(Origin::Drop), tr("Drops (%1)") } };
+    for (int i = 0; i < _originCombo->count(); ++i) {
+        const int origin = _originCombo->itemData(i).toInt();
+        const int count = origin < 0 ? _model->rowCount() : byOrigin.value(origin);
+        _originCombo->setItemText(i, names.value(origin).arg(count));
     }
-    _blockedChip->setText(tr("Blocked (%1)").arg(blocked));
-    _heldChip->setText(tr("Held (%1)").arg(held));
+    _blockedChip->setText(tr("%1 blocked").arg(blocked));
+    _heldChip->setText(tr("%1 held").arg(held));
     // Shown only when there is something to see, or while they filter.
     _blockedChip->setVisible(blocked > 0 || _blockedChip->isChecked());
     _heldChip->setVisible(held > 0 || _heldChip->isChecked());
+    fitToolbar();
 }
 
 void QueuePanel::wireCancelLinks()
@@ -1531,6 +1581,13 @@ void QueuePanel::wireCancelLinks()
     // of its double click never reaches Qt (QueueTableView::echoOfLink): no
     // double click of the table is held back for it (168.4).
     _delegate->setCancelLinks(true);
+    _delegate->setResolveLinks(true);
+    connect(_delegate, &QueueItemDelegate::resolveClicked, this, [this](qint64 postId) {
+        // The post of that row, whatever is selected.
+        if (showsSession() && !_unavailable.contains(Command::Resolve)
+            && _queue->capabilityOf(_queue->tryAgainAction(postId), postId).allowed)
+            emit resolveRequested(postId, _model->shownView());
+    });
     connect(_delegate,
             &QueueItemDelegate::cancelPostNowClicked,
             this,
@@ -1626,7 +1683,6 @@ void QueuePanel::buildTable()
     wireDragHints();
     _table->setShowGrid(false);
     _table->verticalHeader()->hide();
-    _table->verticalHeader()->setDefaultSectionSize(QFontMetrics(font()).height() + 14);
     _table->setSelectionBehavior(QAbstractItemView::SelectRows);
     _table->setSelectionMode(QAbstractItemView::ExtendedSelection);
     _table->setDragDropMode(QAbstractItemView::DragDrop);
@@ -1657,9 +1713,9 @@ void QueuePanel::buildTable()
 
 namespace
 {
-const QString kColumnsKey = QStringLiteral("Queue/columns");
+const QString kColumnsKey = QStringLiteral("Queue/tableColumns");
 //! Which columns that state is for: another ngPost's is never read back.
-const QString kColumnsCountKey = QStringLiteral("Queue/columnCount");
+const QString kColumnsCountKey = QStringLiteral("Queue/tableColumnCount");
 } // namespace
 
 void QueuePanel::buildColumns()
@@ -1687,7 +1743,12 @@ void QueuePanel::buildColumns()
         _columnsByUser = true;
         _columnsSave->start();
     };
-    connect(h, &QHeaderView::sectionResized, this, byUser);
+    connect(h, &QHeaderView::sectionResized, this, [byUser](int, int before, int after) {
+        // A column hidden or shown again: Qt does both, to the hidden one, each
+        // time the rows change their order.
+        if (before > 0 && after > 0)
+            byUser();
+    });
     connect(h, &QHeaderView::sectionMoved, this, byUser);
     _table->viewport()->installEventFilter(this); // the name follows the width until then
     h->setContextMenuPolicy(Qt::CustomContextMenu);
@@ -1696,20 +1757,22 @@ void QueuePanel::buildColumns()
 
 void QueuePanel::defaultColumnWidths()
 {
-    const QFontMetrics fm(font());
     const QScopedValueRollback<bool> laying(_layingColumns, true);
+    const QFontMetrics fm(_table->font());
+    const double scale = QFontInfo(_table->font()).pixelSize() / 13.0; // the design's text
+    const auto px = [scale](int pixels) { return qRound(pixels * scale); };
+    _table->verticalHeader()->setDefaultSectionSize(px(35));
+    if (_columnsByUser)
+        return;
     _table->setColumnWidth(QueueTableModel::RankColumn,
-                           fm.horizontalAdvance(QStringLiteral("0000")) + 34);
-    _table->setColumnWidth(QueueTableModel::PostColumn,
-                           fm.horizontalAdvance(QLatin1Char('x')) * 40);
-    _table->setColumnWidth(QueueTableModel::OriginColumn,
-                           fm.horizontalAdvance(QStringLiteral("Onglet #00")) + 34);
+                           std::max(px(40), fm.horizontalAdvance(QStringLiteral("0000")) + px(16)));
     _table->setColumnWidth(QueueTableModel::StateColumn,
-                           fm.horizontalAdvance(QStringLiteral("Suspendu · prêt")) + 48);
-    _table->setColumnWidth(QueueTableModel::ProgressColumn,
-                           fm.horizontalAdvance(QLatin1Char('x')) * 48);
-    _table->setColumnWidth(QueueTableModel::SizeColumn,
-                           fm.horizontalAdvance(QueueTableModel::sizeText(999LL << 30)) + 24);
+                           std::max(px(130),
+                                    fm.horizontalAdvance(tr("Held · ready")) + px(16 + 22)));
+    _table->setColumnWidth(QueueTableModel::SizeColumn, px(90));
+    _table->setColumnWidth(QueueTableModel::OriginColumn, px(90));
+    _table->setColumnWidth(QueueTableModel::AddedColumn, px(110));
+    _table->setColumnHidden(QueueTableModel::AddedColumn, true); // its title's menu shows it
 }
 
 void QueuePanel::fitColumns()
@@ -1717,16 +1780,17 @@ void QueuePanel::fitColumns()
     if (_columnsByUser)
         return; // theirs from the first one they sized or moved
     QHeaderView *h = _table->horizontalHeader();
-    int taken = 0;
+    int room = _table->viewport()->width();
     for (int col = 0; col < QueueTableModel::ColumnCount; ++col)
-        if (col != QueueTableModel::PostColumn)
-            taken += h->sectionSize(col);
-    // A window made smaller takes the room back, as the Stretch section did,
-    // down to the header's least width: the scroll bar takes over there, the
-    // other columns (a "Cancel" link among them) staying in sight.
+        if (col != QueueTableModel::PostColumn && col != QueueTableModel::ProgressColumn)
+            room -= h->sectionSize(col);
+    // A window made smaller takes the room back, down to the header's least
+    // width: the scroll bar takes over there.
     const QScopedValueRollback<bool> laying(_layingColumns, true);
-    h->resizeSection(QueueTableModel::PostColumn,
-                     std::max(_table->viewport()->width() - taken, h->minimumSectionSize()));
+    const int name = std::max(room / 3, h->minimumSectionSize());
+    h->resizeSection(QueueTableModel::PostColumn, name);
+    h->resizeSection(QueueTableModel::ProgressColumn,
+                     std::max(room - name, h->minimumSectionSize()));
 }
 
 void QueuePanel::setSettingsFile(const QString &path)
@@ -1791,10 +1855,26 @@ void QueuePanel::showHeaderMenu(const QPoint &pos)
 {
     const auto hold = holdShutdown();
     QMenu menu(this);
+    QAction *added = menu.addAction(
+        _model->headerData(QueueTableModel::AddedColumn, Qt::Horizontal, Qt::DisplayRole)
+            .toString());
+    added->setCheckable(true);
+    added->setChecked(!_table->isColumnHidden(QueueTableModel::AddedColumn));
+    menu.addSeparator();
     QAction *reset = menu.addAction(tr("Reset columns"));
     reset->setEnabled(_columnsByUser);
-    if (menu.exec(_table->horizontalHeader()->mapToGlobal(pos)) == reset)
+    QAction *chosen = menu.exec(_table->horizontalHeader()->mapToGlobal(pos));
+    if (chosen == reset)
         resetColumns();
+    if (chosen != added)
+        return;
+    {
+        const QScopedValueRollback<bool> laying(_layingColumns, true);
+        _table->setColumnHidden(QueueTableModel::AddedColumn, !added->isChecked());
+    }
+    fitColumns(); // before the columns are the user's
+    _columnsByUser = true;
+    _columnsSave->start();
 }
 
 QueuePanel::~QueuePanel()
@@ -1901,7 +1981,8 @@ void QueuePanel::updateActions()
         { Command::Edit, single }, // opening is always possible
         { Command::Duplicate, refused(Action::Duplicate, true) },
         { Command::Remove, refused(Action::Remove) },
-        { Command::Resolve, refused(Action::Revalidate, true) },
+        { Command::Resolve,
+          refused(one ? _queue->tryAgainAction(one->postId) : Action::Revalidate, true) },
         { Command::OpenNzbFolder, single },
         { Command::AddFiles, QString() },
     };
@@ -1920,6 +2001,12 @@ void QueuePanel::updateActions()
                                            : tr("Not restored: restore their lot first");
     for (auto it = why.cbegin(); it != why.cend(); ++it)
         setCommandState(it.key(), it.value());
+    const QList<Command> moves{ Command::Top, Command::Up, Command::Down, Command::Bottom };
+    _moveButton->setEnabled(std::any_of(moves.cbegin(), moves.cend(), [this](Command c) {
+        return _actions[c]->isEnabled();
+    }));
+    const QString still = why.value(Command::Top);
+    _moveButton->setToolTip(still.isEmpty() ? tr("Move") : tr("Move") + QLatin1Char('\n') + still);
 }
 
 void QueuePanel::setCommandState(Command command, const QString &refused)
@@ -1979,19 +2066,35 @@ void QueuePanel::setUnavailable(const QList<Command> &commands)
         _unavailable.insert(c);
         _actions[c]->setVisible(false);
         _actions[c]->setEnabled(false);
-        for (QToolButton *button : findChildren<QToolButton *>())
+        for (QToolButton *button : std::as_const(_barButtons))
             if (button->defaultAction() == _actions[c])
                 button->hide();
     }
+    if (commands.contains(Command::AddFiles))
+        _addButton->hide();
+    if (commands.contains(Command::Resolve))
+        _delegate->setResolveLinks(false);
+    if (commands.contains(Command::Up))
+        _moveButton->hide();
     applyFilter(); // the drop policy follows the commands offered too
     updateActions();
 }
 
 void QueuePanel::buildFooter(QBoxLayout *box)
 {
-    _footer = new QLabel(this);
+    auto *row = new QHBoxLayout;
+    row->setSpacing(12);
+    _footer = looksAs("small", this);
     _footer->setObjectName(QStringLiteral("queueFooter"));
-    box->addWidget(_footer);
+    row->addWidget(_footer);
+    // What a command or a drag has to say: under the table, which stays
+    // where it is while rows are dragged over it.
+    _message = looksAs("small", this);
+    _message->setObjectName(QStringLiteral("queueMessage"));
+    _message->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+    _message->setWordWrap(true);
+    row->addWidget(_message, 1);
+    box->addLayout(row);
     // The time left follows what the executor measures, at most once a
     // second; nothing measured, nothing to work out (reviews 192, 194.1).
     _etaTimer = new QTimer(this);
@@ -2007,21 +2110,19 @@ void QueuePanel::buildFooter(QBoxLayout *box)
 
 void QueuePanel::updateFooter()
 {
-    int held = 0, blocked = 0;
+    int blocked = 0;
     qint64 remaining = 0, temp = 0;
     const QList<QueueEntry> entries = _queue->snapshot();
     for (const QueueEntry &e : entries) {
-        held += e.held ? 1 : 0;
         blocked += e.blocked.isBlocked() ? 1 : 0;
         remaining += e.sourceBytes;
         temp += e.retainedBytes();
     }
-    _title->setText(tr("Queue (%1)").arg(entries.size()));
-    _footerCounts = tr("Posts: %1 (%2 held, %3 blocked) · %4 left · temporary files: %5")
-                        .arg(entries.size())
-                        .arg(held)
-                        .arg(blocked)
-                        .arg(QueueTableModel::sizeText(remaining), QueueTableModel::sizeText(temp));
+    _countsText = entries.isEmpty()
+        ? tr("No post")
+        : tr("%1 posts · %2").arg(entries.size()).arg(QueueTableModel::sizeText(remaining));
+    _footer->setText(temp > 0 ? tr("%1 of temporary files").arg(QueueTableModel::sizeText(temp))
+                              : QString());
     updateEta(entries);
     emit countsChanged(static_cast<int>(entries.size()), blocked);
 }
@@ -2029,11 +2130,10 @@ void QueuePanel::updateFooter()
 void QueuePanel::updateEta(const QList<QueueEntry> &session)
 {
     const QueueEta::Total total = _model->queueLeft(session);
-    // Worked out once, read by the footer and the bottom bar alike.
+    // Worked out once, read by the page and the bottom bar alike.
     const QString eta = total.work ? QueueEta::text(total.seconds) : QString();
-    _footer->setText(eta.isEmpty()
-                         ? _footerCounts
-                         : _footerCounts + QStringLiteral(" · ") + tr("time left: %1").arg(eta));
+    _counts->setText(eta.isEmpty() ? _countsText
+                                   : _countsText + QStringLiteral(" · ") + tr("%1 left").arg(eta));
     if (eta == _etaText)
         return;
     _etaText = eta;
@@ -2511,7 +2611,7 @@ void QueuePanel::postNow(const Targets &on)
             return;
         }
         if (dontAsk->isChecked())
-            stopAskingPostNow();
+            setAsksPostNow(false);
     }
     report(_queue->postNow(ids.first(), on.seen, false));
 }
@@ -2527,14 +2627,15 @@ bool QueuePanel::asksPostNow() const
         .toBool();
 }
 
-void QueuePanel::stopAskingPostNow()
+void QueuePanel::setAsksPostNow(bool asks)
 {
-    _asksPostNow = false;
+    _asksPostNow = asks;
     if (_settingsFile.isEmpty())
         return;
     QSettings settings(_settingsFile, QSettings::IniFormat);
-    settings.setValue(QLatin1String(kConfirmPostNowKey), false);
+    settings.setValue(QLatin1String(kConfirmPostNowKey), asks);
     settings.sync(); // kept now, not when ngPost is closed
+    emit asksPostNowSaved(settings.status() == QSettings::NoError);
 }
 
 QueuePanel::PostNowQuestion QueuePanel::postNowQuestion(const QueueEntry &target,

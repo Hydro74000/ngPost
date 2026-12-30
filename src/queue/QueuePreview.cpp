@@ -60,13 +60,13 @@ void QueuePreview::add(const QString &name,
 void QueuePreview::addDemoPosts()
 {
     constexpr qint64 GB = 1024LL * 1024 * 1024;
-    add(QStringLiteral("Linux_Mint_22_Cinnamon_x64"), false, false, 3 * GB, Origin::Quick, 2);
-    add(QStringLiteral("Debian_13_Netinst"), true, true, GB / 2, Origin::Auto, 0);
-    add(QStringLiteral("Archlinux-2026.11.01-x86_64"), true, false, GB, Origin::Auto, 0);
-    add(QStringLiteral("Fedora-Workstation-Live-43"), true, true, 2 * GB, Origin::Quick, 3);
-    add(QStringLiteral("Ubuntu-26.04-Desktop-amd64"), true, true, 5 * GB, Origin::Auto, 0);
-    add(QStringLiteral("FreeBSD_15_Release_amd64"), false, false, 2 * GB, Origin::Resume, 0);
-    add(QStringLiteral("openSUSE-Tumbleweed-DVD"), true, false, 4 * GB, Origin::Drop, 0);
+    add(QStringLiteral("archlinux-2026.12"), false, false, GB, Origin::Quick, 2);
+    add(QStringLiteral("photos-ete"), true, true, 4 * GB, Origin::Quick, 3);
+    add(QStringLiteral("vacances-2026"), true, true, GB, Origin::Quick, 4);
+    add(QStringLiteral("documentaire"), true, true, 13 * GB, Origin::Auto, 0);
+    add(QStringLiteral("sauvegarde-photos"), false, false, 6 * GB, Origin::Resume, 0);
+    add(QStringLiteral("concert-live"), true, false, 8 * GB, Origin::Drop, 0);
+    add(QStringLiteral("podcast-saison-3"), true, true, 5 * GB, Origin::Auto, 0);
 }
 
 void QueuePreview::addPaths(const QStringList &paths)

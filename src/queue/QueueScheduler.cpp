@@ -70,6 +70,13 @@ QueueScheduler::QueueScheduler(PostQueue *queue,
     });
 }
 
+void QueueScheduler::setRoom(int preparedMax, qint64 marginBytes)
+{
+    _budget.preparedMax = preparedMax;
+    _budget.marginBytes = marginBytes;
+    scheduleReevaluate();
+}
+
 void QueueScheduler::setAdmission(std::function<Admission(const QueueEntry &)> admission)
 {
     _admission = std::move(admission);

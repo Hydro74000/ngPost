@@ -21,20 +21,29 @@ public:
     void selectTool(const QString &tool);
     //! Changes the engine Automatic looks for, keeping the mode and custom path.
     void setTool(const QString &tool);
+    //! The engine, the mode and the path as they are configured: no signal.
+    void showTool(const QString &tool, externaltool::PathMode mode, const QString &path);
+    //! Where the executable shown comes from.
+    externaltool::Origin origin() const { return _origin; }
     externaltool::PathMode mode() const;
     QString customPath() const;
     QLineEdit *editor() const { return _path; }
 signals:
     void selectionChanged();
 
+protected:
+    void changeEvent(QEvent *event) override;
+
 private:
     void refresh();
+    void _say();
+    externaltool::Origin _origin = externaltool::Origin::Missing;
     QString _tool, _customPath;
     QComboBox *_mode;
     QLineEdit *_path;
     QLabel *_status;
     QPushButton *_browse;
-    QToolButton *_details;
+    QToolButton *_details = nullptr;
     bool _updating = false;
 };
 #endif

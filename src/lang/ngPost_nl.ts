@@ -9,27 +9,6 @@
         <translation>Wanneer een geplaatst bestand een naastgelegen .nfo-bestand heeft (zelfde naam, andere extensie), dat .nfo in dezelfde post opnemen (de losse .nfo wordt niet apart geplaatst)</translation>
     </message>
     <message>
-        <location line="+3"/>
-        <source>copy nfo alongside other files</source>
-        <translation>nfo samen met andere bestanden plaatsen</translation>
-    </message>
-    <message>
-        <location line="-115"/>
-        <source>Form</source>
-        <translatorcomment>Controleren</translatorcomment>
-        <translation>Form</translation>
-    </message>
-    <message>
-        <location line="+46"/>
-        <source>...</source>
-        <translation>...</translation>
-    </message>
-    <message>
-        <location line="-35"/>
-        <source>&lt;b&gt;Auto Dir&lt;/b&gt; path: </source>
-        <translation>&lt;b&gt;Auto Dir&lt;/b&gt; pad: </translation>
-    </message>
-    <message>
         <location line="+19"/>
         <source>Auto Dir path</source>
         <translation>Auto Dir-pad</translation>
@@ -45,24 +24,9 @@
         <translation>voeg een andere map toe om te monitoren (je moet al in monitoring zijn)</translation>
     </message>
     <message>
-        <location line="+29"/>
-        <source>Extensions:</source>
-        <translation>Extensies:</translation>
-    </message>
-    <message>
-        <location line="+7"/>
-        <source>Add monitoring extension filter (coma separated, not dot, no space, ex: mkv,mp4,avi,iso,tar)</source>
-        <translation>Monitoring extensie-filter toevoegen (komma gescheiden, geen punt, geen spatie, bijv .: mkv, mp4, avi, iso, tar)</translation>
-    </message>
-    <message>
         <location line="+7"/>
         <source>shall we post incoming folders</source>
         <translation>zullen we inkomende mappen posten</translation>
-    </message>
-    <message>
-        <location line="+3"/>
-        <source>post Folders</source>
-        <translation>Post Mappen</translation>
     </message>
     <message>
         <location line="+32"/>
@@ -70,35 +34,9 @@
         <translation>Toon eerst de nieuwste bestanden (anders wordt het gesorteerd op naam)</translation>
     </message>
     <message>
-        <location line="+3"/>
-        <source>latest files first</source>
-        <translation>laatste bestanden eerst</translation>
-    </message>
-    <message>
         <location line="+7"/>
         <source>Scan the Auto directory. Delete manually the files/folder you don&apos;t want to post (using DEL)</source>
         <translation>Scan de Auto map. Verwijder handmatig de bestanden / map die u niet wilt posten (met DEL)</translation>
-    </message>
-    <message>
-        <location line="+3"/>
-        <source> Scan</source>
-        <translation> Scan</translation>
-    </message>
-    <message>
-        <location line="+15"/>
-        <source>compress</source>
-        <translation>comprimeer</translation>
-    </message>
-    <message>
-        <location line="+12"/>
-        <location filename="../hmi/AutoPostWidget.cpp" line="+314"/>
-        <source>generate a random name for the archive</source>
-        <translation>genereer een willekeurige naam voor het archief</translation>
-    </message>
-    <message>
-        <location line="+3"/>
-        <source>generate random name</source>
-        <translation>genereer willekeurige naam</translation>
     </message>
     <message>
         <location line="+7"/>
@@ -113,47 +51,14 @@
         <translation>lengte van het willekeurige wachtwoord</translation>
     </message>
     <message>
-        <location line="+35"/>
-        <location line="+3"/>
-        <source>generate par2</source>
-        <translation>par2 genereren</translation>
-    </message>
-    <message>
-        <location line="-29"/>
-        <location filename="../hmi/AutoPostWidget.cpp" line="+2"/>
-        <source>by default archives and par2 files are deleted uppon post success but you can choose to keep them</source>
-        <translation>standaard worden archieven en par2-bestanden verwijderd na het posten, maar je kunt ervoor kiezen om ze te behouden</translation>
-    </message>
-    <message>
-        <location line="+3"/>
-        <source>keep archives</source>
-        <translation>Bewaar archieven</translation>
-    </message>
-    <message>
         <location line="+56"/>
         <source>delete files/folders once they have been successfully posted (careful with that it&apos;s irreversible!!!)</source>
         <translation>verwijder bestanden / mappen zodra ze met succes zijn gepost (let op, dit is onomkeerbaar !!!)</translation>
     </message>
     <message>
-        <location line="+3"/>
-        <source>delete files once posted</source>
-        <translation>verwijder bestanden die zijn gepost</translation>
-    </message>
-    <message>
-        <location line="+24"/>
-        <location filename="../hmi/AutoPostWidget.cpp" line="-111"/>
-        <source>Monitor Folder</source>
-        <translation>Monitor Map</translation>
-    </message>
-    <message>
         <location line="+11"/>
         <source>start all posts when generating them</source>
         <translation>start alle posts bij het genereren ervan</translation>
-    </message>
-    <message>
-        <location line="+3"/>
-        <source>start all Posts</source>
-        <translation>start alle Posts</translation>
     </message>
     <message>
         <location line="+7"/>
@@ -226,18 +131,6 @@ Weet je zeker dat je verder wilt gaan?</translation>
         <translation>De automatische map moet bestaan ​​en leesbaar zijn ...</translation>
     </message>
     <message>
-        <location line="+5"/>
-        <source>To be implemented...</source>
-        <translation>Uit te voeren...</translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>You can&apos;t monitor a folder without compression using the GUI...
-It&apos;s possible in command line if MONITOR_IGNORE_DIR is enabled in your configuration file.</source>
-        <translation>U kunt een map niet controleren zonder compressie met behulp van de GUI...
-Het is mogelijk in de opdrachtregel als MONITOR_IGNORE_DIR is ingeschakeld in uw configuratiebestand.</translation>
-    </message>
-    <message>
         <location line="+3"/>
         <location line="+72"/>
         <source>Monitoring %1</source>
@@ -268,12 +161,6 @@ Bestanden worden definitief verwijderd...</translation>
         <translation>Selecteer een te monitorern map om toe te voegen</translation>
     </message>
     <message>
-        <location line="+18"/>
-        <location line="+18"/>
-        <source>requires: %1</source>
-        <translation>vereist: %1</translation>
-    </message>
-    <message>
         <location line="-1"/>
         <source>Using the PAR2 arguments of the configuration: %1</source>
         <translation>PAR2-argumenten uit de configuratie worden gebruikt: %1</translation>
@@ -284,49 +171,9 @@ Bestanden worden definitief verwijderd...</translation>
         <translation>Selecteer 1 of meer bestanden</translation>
     </message>
     <message>
-        <location line="+84"/>
-        <source>You can use the &lt;b&gt;Monitor Mode&lt;/b&gt;</source>
-        <translation>Je kunt de &lt;b&gt; Monitor modus &lt;/b&gt; gebruiken</translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>or &lt;b&gt;Generate Posts&lt;/b&gt; by adding files:</source>
-        <translation>of &lt;b&gt; Posts genereren &lt;/b&gt; door bestanden toe te voegen:</translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>Drag &amp; Drop files/folders</source>
-        <translation>Bestanden en mappen slepen en neerzetten</translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>Right Click to add Files</source>
-        <translation>Rechtermuis klik om bestanden toe te voegen</translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>Click on the Scan Button</source>
-        <translation>Klik op de Scan-knop</translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>Bare in mind you can select items in the list and press DEL to remove them</source>
-        <translation>Hou er rekening mee dat je items in de lijst kunt selecteren en op DEL kunt drukken om ze te verwijderen</translation>
-    </message>
-    <message>
-        <location line="+87"/>
-        <source>Create a post info file</source>
-        <translation>Een infobestand maken</translation>
-    </message>
-    <message>
         <location line="+2"/>
         <source>Applies to every post this auto posting launches.</source>
         <translation>Geldt voor elke post die dit automatisch posten start.</translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>Post information…</source>
-        <translation>Postinformatie…</translation>
     </message>
     <message>
         <location line="+1"/>
@@ -344,254 +191,298 @@ Bestanden worden definitief verwijderd...</translation>
         <translation>Standaardwaarden opgeslagen: model %1, geschreven naar %2</translation>
     </message>
     <message>
-        <source>no password</source>
-        <translation>geen wachtwoord</translation>
+        <source>Monitor this folder</source>
+        <translation>Deze map bewaken</translation>
     </message>
     <message>
-        <source>random password</source>
-        <translation>willekeurig wachtwoord</translation>
+        <source>Folder</source>
+        <translation>Map</translation>
     </message>
     <message>
-        <source>default password</source>
-        <translation>standaardwachtwoord</translation>
+        <source>Browse…</source>
+        <translation>Bladeren…</translation>
     </message>
     <message>
-        <source>password of the archives: none, a random one, or the default password of the Compression Settings</source>
-        <translation>wachtwoord van de archieven: geen, een willekeurig, of het standaardwachtwoord van de Compressie-instellingen</translation>
+        <source>Scan</source>
+        <translation>Scannen</translation>
     </message>
     <message>
-        <source>Scan the folder</source>
-        <translation>Map scannen</translation>
-    </message>
-    <message>
-        <source>Monitor the folder</source>
-        <translation>Map monitoren</translation>
-    </message>
-    <message>
-        <source>Add folder</source>
+        <source>Add a folder</source>
         <translation>Map toevoegen</translation>
     </message>
     <message>
-        <source>&lt;b&gt;Compression&lt;/b&gt;:</source>
-        <translation>&lt;b&gt;Compressie&lt;/b&gt;:</translation>
+        <source>Files</source>
+        <translation>Bestanden</translation>
     </message>
     <message>
-        <source>Folder and posts</source>
-        <translation>Map en posts</translation>
+        <source>or drop them here; Del takes them off</source>
+        <translation>of zet ze hier neer; Del haalt ze weg</translation>
+    </message>
+    <message>
+        <source>Latest first</source>
+        <translation>Nieuwste eerst</translation>
+    </message>
+    <message>
+        <source>Start at once</source>
+        <translation>Meteen starten</translation>
+    </message>
+    <message>
+        <source>Protection</source>
+        <translation>Bescherming</translation>
+    </message>
+    <message>
+        <source>The protection is locked while a folder is monitored.</source>
+        <translation>De bescherming is vergrendeld zolang een map wordt bewaakt.</translation>
+    </message>
+    <message>
+        <source>Delete the monitored files once posted</source>
+        <translation>Bewaakte bestanden verwijderen zodra ze gepost zijn</translation>
+    </message>
+    <message>
+        <source>Advanced options: delay, NZB subfolders</source>
+        <translation>Geavanceerde opties: interval, NZB-submappen</translation>
+    </message>
+    <message>
+        <source>Monitored extensions</source>
+        <translation>Bewaakte extensies</translation>
+    </message>
+    <message>
+        <source>all of them</source>
+        <translation>allemaal</translation>
+    </message>
+    <message>
+        <source>Only the files with these extensions are posted, separated by commas (ex: mkv, mp4, iso)</source>
+        <translation>Alleen bestanden met deze extensies worden gepost, gescheiden door komma&apos;s (bijv. mkv, mp4, iso)</translation>
+    </message>
+    <message>
+        <source>Folders too</source>
+        <translation>Ook mappen</translation>
+    </message>
+    <message>
+        <source>Add the .nfo of the same name</source>
+        <translation>De .nfo met dezelfde naam toevoegen</translation>
+    </message>
+    <message>
+        <source>Post info sheet</source>
+        <translation>Postinfoblad</translation>
+    </message>
+    <message>
+        <source>Edit the sheet…</source>
+        <translation>Infoblad bewerken…</translation>
+    </message>
+    <message>
+        <source>Look at the folder every</source>
+        <translation>Map controleren elke</translation>
+    </message>
+    <message>
+        <source> s</source>
+        <translation> s</translation>
+    </message>
+    <message>
+        <source>Put the NZB files in a subfolder named after the monitored folder</source>
+        <translation>NZB-bestanden in een submap met de naam van de bewaakte map plaatsen</translation>
+    </message>
+    <message numerus="yes">
+        <source>Monitoring · %n folder(s)</source>
+        <translation>
+            <numerusform>Bewaking · %n map</numerusform>
+            <numerusform>Bewaking · %n mappen</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Unticking it also spares the posts under way.</source>
+        <translation>Uitvinken spaart ook de lopende posts.</translation>
+    </message>
+    <message>
+        <source>Only while a folder is monitored.</source>
+        <translation>Alleen terwijl een map wordt bewaakt.</translation>
+    </message>
+    <message>
+        <source>Arrivals</source>
+        <translation>Binnengekomen</translation>
+    </message>
+    <message>
+        <source>State</source>
+        <translation>Status</translation>
+    </message>
+    <message>
+        <source>NZB saved in</source>
+        <translation>NZB opgeslagen in</translation>
+    </message>
+    <message>
+        <source>To post</source>
+        <translation>Te posten</translation>
+    </message>
+    <message>
+        <source>Size</source>
+        <translation>Grootte</translation>
+    </message>
+    <message numerus="yes">
+        <source>Generate %n post(s)</source>
+        <translation>
+            <numerusform>%n post maken</numerusform>
+            <numerusform>%n posts maken</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>In the queue, place %1</source>
+        <translation>In de wachtrij, plaats %1</translation>
+    </message>
+    <message>
+        <source>Found</source>
+        <translation>Gevonden</translation>
+    </message>
+    <message>
+        <source>Posting</source>
+        <translation>Plaatsen</translation>
+    </message>
+    <message>
+        <source>Waiting</source>
+        <translation>Wacht</translation>
+    </message>
+    <message>
+        <source>Blocked: %1</source>
+        <translation>Geblokkeerd: %1</translation>
+    </message>
+    <message>
+        <source>Posted</source>
+        <translation>Geplaatst</translation>
+    </message>
+    <message>
+        <source>Not posted</source>
+        <translation>Niet gepost</translation>
+    </message>
+    <message>
+        <source>%1 articles of %2 missing</source>
+        <translation>%1 van %2 artikelen ontbreken</translation>
+    </message>
+    <message>
+        <source>Without an archive, a folder can neither be posted nor monitored.</source>
+        <translation>Zonder archief kan een map niet worden gepost of bewaakt.</translation>
+    </message>
+    <message>
+        <source>The extracted files lose their real name and their extension. The names inside a folder do not change.</source>
+        <translation>De uitgepakte bestanden verliezen hun echte naam en extensie. De namen in een map veranderen niet.</translation>
+    </message>
+    <message>
+        <source>Auto Post never sends files without an archive or repair files.</source>
+        <translation>Auto-post verstuurt nooit bestanden zonder archief of herstelbestanden.</translation>
+    </message>
+    <message>
+        <source>No archive tool was found on this computer (Settings, Preparation).</source>
+        <translation>Geen archiefprogramma gevonden op deze computer (Instellingen, Voorbereiding).</translation>
+    </message>
+    <message>
+        <source>No PAR2 tool was found on this computer (Settings, Preparation).</source>
+        <translation>Geen PAR2-programma gevonden op deze computer (Instellingen, Voorbereiding).</translation>
+    </message>
+    <message>
+        <source>Only with an archive</source>
+        <translation>Alleen met een archief</translation>
+    </message>
+    <message>
+        <source>Only for a random name</source>
+        <translation>Alleen voor een willekeurige naam</translation>
+    </message>
+    <message>
+        <source>password of the archives: none, a random one, or the default password of the settings</source>
+        <translation>wachtwoord van de archieven: geen, een willekeurig, of het standaardwachtwoord uit de instellingen</translation>
+    </message>
+    <message>
+        <source>Only for a random password</source>
+        <translation>Alleen voor een willekeurig wachtwoord</translation>
+    </message>
+    <message>
+        <source>The files are renamed at random before they are packed</source>
+        <translation>De bestanden krijgen een willekeurige naam voordat ze worden ingepakt</translation>
+    </message>
+    <message>
+        <source>Random subjects and a random poster: only the NZB file finds the post</source>
+        <translation>Willekeurige onderwerpen en afzender: alleen het NZB-bestand vindt de post</translation>
+    </message>
+    <message>
+        <source>The archives and the PAR2 files stay on disk once they are posted, instead of being deleted</source>
+        <translation>De archieven en PAR2-bestanden blijven na het posten op schijf in plaats van te worden verwijderd</translation>
+    </message>
+    <message>
+        <source>Hide the detail</source>
+        <translation>Details verbergen</translation>
+    </message>
+    <message>
+        <source>Detail</source>
+        <translation>Details</translation>
+    </message>
+    <message>
+        <source>Archive name</source>
+        <translation>Naam van het archief</translation>
+    </message>
+    <message>
+        <source>Password</source>
+        <translation>Wachtwoord</translation>
+    </message>
+    <message>
+        <source>Obfuscation</source>
+        <translation>Verduistering</translation>
+    </message>
+    <message>
+        <source>Random</source>
+        <translation>Willekeurig</translation>
+    </message>
+    <message>
+        <source>That of the file</source>
+        <translation>Die van het bestand</translation>
+    </message>
+    <message>
+        <source>No archive</source>
+        <translation>Geen archief</translation>
+    </message>
+    <message>
+        <source>None</source>
+        <translation>Geen</translation>
+    </message>
+    <message>
+        <source>Usual</source>
+        <translation>Gebruikelijk</translation>
+    </message>
+    <message>
+        <source>General rate (%1 %)</source>
+        <translation>Algemeen percentage (%1 %)</translation>
+    </message>
+    <message>
+        <source>Its own rate</source>
+        <translation>Eigen percentage</translation>
+    </message>
+    <message>
+        <source> char.</source>
+        <translation> tek.</translation>
+    </message>
+    <message>
+        <source>Subjects and poster</source>
+        <translation>Onderwerpen en poster</translation>
+    </message>
+    <message>
+        <source>Names of the files</source>
+        <translation>Bestandsnamen</translation>
+    </message>
+    <message>
+        <source>Keep the archives</source>
+        <translation>Archieven bewaren</translation>
+    </message>
+    <message>
+        <source>Length of the archive name</source>
+        <translation>Lengte van de archiefnaam</translation>
+    </message>
+    <message>
+        <source>Length of the password</source>
+        <translation>Lengte van het wachtwoord</translation>
+    </message>
+    <message>
+        <source>PAR2 rate</source>
+        <translation>PAR2-percentage</translation>
     </message>
 </context>
 <context>
     <name>CompressionSettingsDialog</name>
-    <message>
-        <location filename="../hmi/CompressionSettingsDialog.ui" line="+14"/>
-        <source>Compression settings</source>
-        <translation>Compressie-instellingen</translation>
-    </message>
-    <message>
-        <location line="+6"/>
-        <source>Archives</source>
-        <translation>Archieven</translation>
-    </message>
-    <message>
-        <location line="+6"/>
-        <source>Compress Path: </source>
-        <translation>Compressie pad: </translation>
-    </message>
-    <message>
-        <location line="+9"/>
-        <source>temporary folder where the archives and par2 will be created (it will be cleaned once the post is done)</source>
-        <translation>tijdelijke map waarin de archieven en par2 worden gemaakt (deze wordt opgeschoond zodra de post is voltooid)</translation>
-    </message>
-    <message>
-        <location line="+13"/>
-        <source>select the temporary folder where the archives and par2 will be created (it will be cleaned once the post is done)</source>
-        <translation>selecteer de tijdelijke map waar de rar en par2 worden gemaakt (deze wordt opgeschoond zodra de post is voltooid)</translation>
-    </message>
-    <message>
-        <location line="+3"/>
-        <source>...</source>
-        <translation>...</translation>
-    </message>
-    <message>
-        <location line="+24"/>
-        <source>to split the rar archive in several volumes (0 to don&apos;t split)</source>
-        <translation>om het rar-archief in verschillende delen te splitsen (0 om niet te splitsen)</translation>
-    </message>
-    <message>
-        <location line="+7"/>
-        <source>cap the number of volumes: ngPost raises the volume size rather than making more of them (config RAR_MAX)</source>
-        <translation>het aantal delen begrenzen: ngPost verhoogt de volumegrootte in plaats van meer delen te maken (config RAR_MAX)</translation>
-    </message>
-    <message>
-        <location line="+32"/>
-        <source>Archives and par2 are deleted once the post succeeds.
-Ticked, they are left in the compression path folder instead.
-This is the default every new post starts with; each post can still decide otherwise (config KEEP_RAR).</source>
-        <translation>Archieven en par2 worden verwijderd zodra de post is geslaagd.
-Aangevinkt blijven ze in de map van het compressiepad staan.
-Dit is de standaard waarmee elke nieuwe post begint; elke post kan alsnog anders kiezen (config KEEP_RAR).</translation>
-    </message>
-    <message>
-        <location line="+5"/>
-        <source>Keep the archives on disk</source>
-        <translation>De archieven op schijf bewaren</translation>
-    </message>
-    <message>
-        <location line="+16"/>
-        <source>Archive password</source>
-        <translation>Archiefwachtwoord</translation>
-    </message>
-    <message>
-        <location line="+6"/>
-        <source>use the same password for every post (config RAR_PASS)</source>
-        <translation>gebruik hetzelfde wachtwoord voor elke post (config RAR_PASS)</translation>
-    </message>
-    <message>
-        <location line="+3"/>
-        <source>Enable the default archive password</source>
-        <translation>Standaard archiefwachtwoord inschakelen</translation>
-    </message>
-    <message>
-        <location line="+7"/>
-        <source>password used for all the archives (it is also written in the header of the nzb file)</source>
-        <translation>wachtwoord voor alle archieven (het wordt ook in de header van het nzb-bestand geschreven)</translation>
-    </message>
-    <message>
-        <location line="+13"/>
-        <source>length of the password drawn by the dice button (config LENGTH_PASS)</source>
-        <translation>lengte van het wachtwoord dat de dobbelsteenknop trekt (configuratie LENGTH_PASS)</translation>
-    </message>
-    <message>
-        <location line="+13"/>
-        <source>generate random password</source>
-        <translation>genereer willekeurige wachtwoord</translation>
-    </message>
-    <message>
-        <location filename="../hmi/CompressionSettingsDialog.cpp" line="+207"/>
-        <source>Select a Folder</source>
-        <translation>Selecteer een Map</translation>
-    </message>
-    <message>
-        <location filename="../hmi/CompressionSettingsDialog.ui" line="-117"/>
-        <source>Volume size (MiB):</source>
-        <translation>Volumegrootte (MiB):</translation>
-    </message>
-    <message>
-        <location line="+25"/>
-        <source>Limit the number of volumes to</source>
-        <translation>Aantal volumes beperken tot</translation>
-    </message>
-    <message>
-        <location filename="../hmi/CompressionSettingsDialog.cpp" line="-75"/>
-        <source>Volume size</source>
-        <translation>Volumegrootte</translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>&quot;%1&quot; is not a valid volume size, so nothing was saved.
-
-Enter a whole number of MiB between 0 and 1000000 (0 disables splitting only when the volume limit is off).</source>
-        <translation>“%1” is geen geldige volumegrootte; er is niets opgeslagen.
-
-Voer een geheel aantal MiB tussen 0 en 1000000 in (0 schakelt splitsen alleen uit als de volumelimiet uitstaat).</translation>
-    </message>
-    <message>
-        <location line="+58"/>
-        <source>The volume size is calculated automatically from the source size and the volume limit.</source>
-        <translation>De volumegrootte wordt automatisch berekend uit de brongrootte en de volumelimiet.</translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>The archive is not split into volumes.</source>
-        <translation>Het archief wordt niet opgesplitst in volumes.</translation>
-    </message>
-    <message>
-        <location line="+2"/>
-        <source>If necessary, ngPost increases the volume size to meet this limit. The volume limit then takes priority over the size entered.</source>
-        <translation>Indien nodig vergroot ngPost de volumes om deze limiet te halen. De volumelimiet krijgt dan voorrang op de ingevoerde grootte.</translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>The requested volume size is kept; the last volume may be smaller.</source>
-        <translation>De gewenste grootte blijft behouden; het laatste volume kan kleiner zijn.</translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>1 MiB = 1,048,576 bytes. The calculation uses the source size, with rounding.</source>
-        <translation>1 MiB = 1.048.576 bytes. De berekening gebruikt de brongrootte, met afronding.</translation>
-    </message>
-    <message>
-        <location line="-96"/>
-        <source>Save</source>
-        <translation>Opslaan</translation>
-    </message>
-    <message>
-        <location line="-58"/>
-        <source>Tool:</source>
-        <translation>Hulpmiddel:</translation>
-    </message>
-    <message>
-        <location line="+6"/>
-        <source>Path:</source>
-        <translation>Pad:</translation>
-    </message>
-    <message>
-        <location line="+54"/>
-        <source>Cancel</source>
-        <translation>Annuleren</translation>
-    </message>
-    <message>
-        <source>Same switch as the box of the main window. Unticked, a new post starts with nothing ticked (config PACK).</source>
-        <translation>Dezelfde schakelaar als het vakje in het hoofdvenster. Uitgevinkt begint een nieuwe post zonder aangevinkte opties (config PACK).</translation>
-    </message>
-    <message>
-        <source>Enable compression by default on posts</source>
-        <translation>Compressie standaard inschakelen voor posts</translation>
-    </message>
-    <message>
-        <source>Every new Quick Post, and every Quick Post you empty, starts with the options ticked here. Each post can still change them in its own tab. The Auto Posting tab keeps its own options, set in that tab.</source>
-        <translation>Elke nieuwe Quick Post, en elke Quick Post die u leegmaakt, begint met de hier aangevinkte opties. Elke post kan ze nog wijzigen in zijn eigen tabblad. Het Auto Posting-tabblad houdt zijn eigen opties, ingesteld in dat tabblad.</translation>
-    </message>
-    <message>
-        <source>Compress the files into an archive</source>
-        <translation>De bestanden in een archief comprimeren</translation>
-    </message>
-    <message>
-        <source>hides the name of the files: the archive gets random letters instead of the name of the first file</source>
-        <translation>verbergt de naam van de bestanden: het archief krijgt willekeurige letters in plaats van de naam van het eerste bestand</translation>
-    </message>
-    <message>
-        <source>Give the archive a random name</source>
-        <translation>Het archief een willekeurige naam geven</translation>
-    </message>
-    <message>
-        <source>Length:</source>
-        <translation>Lengte:</translation>
-    </message>
-    <message>
-        <source>length of the random archive names, also drawn by the dice button of a post (config LENGTH_NAME)</source>
-        <translation>lengte van de willekeurige archiefnamen, ook getrokken met de dobbelsteenknop van een post (config LENGTH_NAME)</translation>
-    </message>
-    <message>
-        <source>Protect the archive with a random password</source>
-        <translation>Het archief beveiligen met een willekeurig wachtwoord</translation>
-    </message>
-    <message>
-        <source>length of the random archive passwords, the same as the one of the default password above (config LENGTH_PASS)</source>
-        <translation>lengte van de willekeurige archiefwachtwoorden, dezelfde als die van het standaardwachtwoord hierboven (config LENGTH_PASS)</translation>
-    </message>
-    <message>
-        <source>repair files that let a download be fixed when part of it is missing (their amount comes from the PAR2 settings)</source>
-        <translation>herstelbestanden waarmee een onvolledige download gerepareerd kan worden (de hoeveelheid komt uit de PAR2-instellingen)</translation>
-    </message>
-    <message>
-        <source>Add PAR2 repair files</source>
-        <translation>PAR2-herstelbestanden toevoegen</translation>
-    </message>
-    <message>
-        <source>Not used while the default archive password is enabled: every post gets that one.</source>
-        <translation>Niet gebruikt zolang het standaard archiefwachtwoord is ingeschakeld: elke post krijgt dat wachtwoord.</translation>
-    </message>
 </context>
 <context>
     <name>ExternalToolPathWidget</name>
@@ -692,24 +583,9 @@ Voer een geheel aantal MiB tussen 0 en 1000000 in (0 schakelt splitsen alleen ui
         <translation>VPN: uitgeschakeld</translation>
     </message>
     <message>
-        <location line="+54"/>
-        <source>Shutdown Computer</source>
-        <translation>Computer afsluiten</translation>
-    </message>
-    <message>
         <location line="+74"/>
         <source>Show Debug Info</source>
         <translation>Toon debug informatie</translation>
-    </message>
-    <message>
-        <location line="+45"/>
-        <source>Job 1</source>
-        <translation>Taak 1</translation>
-    </message>
-    <message>
-        <location line="+9"/>
-        <source>Add</source>
-        <translation>Toevoegen</translation>
     </message>
     <message>
         <location line="+20"/>
@@ -732,11 +608,6 @@ Voer een geheel aantal MiB tussen 0 en 1000000 in (0 schakelt splitsen alleen ui
         <location line="+199"/>
         <source>Clear</source>
         <translation>Legen</translation>
-    </message>
-    <message>
-        <location line="+48"/>
-        <source>TextLabel</source>
-        <translation>Tekst label</translation>
     </message>
     <message>
         <location line="+1"/>
@@ -763,12 +634,6 @@ Voer een geheel aantal MiB tussen 0 en 1000000 in (0 schakelt splitsen alleen ui
         <location line="+419"/>
         <source>New</source>
         <translation>Nieuw</translation>
-    </message>
-    <message>
-        <location line="-362"/>
-        <location line="+7"/>
-        <source>avg speed</source>
-        <translation>gemiddelde snelheid</translation>
     </message>
     <message>
         <location line="+17"/>
@@ -832,11 +697,6 @@ Sluit die andere ngPost om de VPN hier te gebruiken. Draait er geen, dan kunt u 
 Are you sure you want to quit?</source>
         <translation>ngPost is momenteel aan het posten.
 Weet je zeker dat je wilt stoppen?</translation>
-    </message>
-    <message>
-        <location line="+68"/>
-        <source>Immediate speed (avg on %1 sec) - (nb Articles uploaded / total number of Articles) - avg speed</source>
-        <translation>Directe snelheid (gem.%1 sec.) - (nb Geuploade artikelen / totaal aantal artikelen) - gem. Snelheid</translation>
     </message>
     <message>
         <location line="+2"/>
@@ -976,28 +836,10 @@ De taak blijft in de wachtrij.</translation>
         <translation>Het VPN-herstel kon niet opnieuw worden gestart.</translation>
     </message>
     <message>
-        <location line="+202"/>
-        <location line="+117"/>
-        <source>Open Resume →</source>
-        <translation>Hervatting openen →</translation>
-    </message>
-    <message>
         <location line="-111"/>
         <location line="+183"/>
         <source>Export CSV…</source>
         <translation>CSV exporteren…</translation>
-    </message>
-    <message>
-        <location line="-181"/>
-        <location line="+169"/>
-        <source>Search name, NZB, archive…</source>
-        <translation>Zoek een naam, een NZB, een archief…</translation>
-    </message>
-    <message>
-        <location line="-156"/>
-        <location line="+197"/>
-        <source>Group filter…</source>
-        <translation>Groepsfilter…</translation>
     </message>
     <message>
         <location line="-191"/>
@@ -1010,28 +852,6 @@ De taak blijft in de wachtrij.</translation>
         <location line="+118"/>
         <source>Next</source>
         <translation>Volgende</translation>
-    </message>
-    <message>
-        <location line="-111"/>
-        <location line="+39"/>
-        <location line="+7"/>
-        <location line="+167"/>
-        <location line="+149"/>
-        <location line="+26"/>
-        <location line="+1022"/>
-        <source>Name</source>
-        <translation>Naam</translation>
-    </message>
-    <message>
-        <location line="-1410"/>
-        <location line="+39"/>
-        <location line="+7"/>
-        <location line="+167"/>
-        <location line="+149"/>
-        <location line="+26"/>
-        <location line="+1022"/>
-        <source>Status</source>
-        <translation>Status</translation>
     </message>
     <message>
         <location line="-1410"/>
@@ -1075,12 +895,6 @@ De taak blijft in de wachtrij.</translation>
         <location line="+1688"/>
         <source>Export info file…</source>
         <translation>Infobestand exporteren…</translation>
-    </message>
-    <message>
-        <location line="-1961"/>
-        <location line="+311"/>
-        <source>Period:</source>
-        <translation>Periode:</translation>
     </message>
     <message>
         <location line="+195"/>
@@ -1153,85 +967,6 @@ Alleen ontbrekende of mislukte artikelen worden opnieuw verzonden.</translation>
         <location line="+1"/>
         <source>Are you sure you want to switch off the computer?</source>
         <translation>Weet je zeker dat u de computer wilt uitschakelen?</translation>
-    </message>
-    <message>
-        <location line="+89"/>
-        <source>&lt;i&gt;Could not load details: %1&lt;/i&gt;</source>
-        <translation>&lt;i&gt;Details konden niet worden geladen: %1&lt;/i&gt;</translation>
-    </message>
-    <message>
-        <location line="+23"/>
-        <source>Name:</source>
-        <translation>Naam:</translation>
-    </message>
-    <message>
-        <location line="+4"/>
-        <source>Created:</source>
-        <translation>Aangemaakt:</translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>Finished:</source>
-        <translation>Klaar:</translation>
-    </message>
-    <message>
-        <location line="+0"/>
-        <location line="+2"/>
-        <location line="+4"/>
-        <location line="+1"/>
-        <source>—</source>
-        <translation>—</translation>
-    </message>
-    <message>
-        <location line="-6"/>
-        <source>Size:</source>
-        <translation>Grootte:</translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>Speed:</source>
-        <translation>Snelheid:</translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <location line="+21"/>
-        <source>Files:</source>
-        <translation>Bestanden:</translation>
-    </message>
-    <message>
-        <location line="-20"/>
-        <source>Articles:</source>
-        <translation>Artikelen:</translation>
-    </message>
-    <message>
-        <location line="+2"/>
-        <source>Groups:</source>
-        <translation>Groepen:</translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>Archive:</source>
-        <translation>Archief:</translation>
-    </message>
-    <message>
-        <location line="+4"/>
-        <source>NZB path:</source>
-        <translation>NZB-pad:</translation>
-    </message>
-    <message>
-        <location line="+4"/>
-        <source>stored (%1 — hidden)</source>
-        <translation>opgeslagen (%1 — verborgen)</translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>present but not stored (%1)</source>
-        <translation>aanwezig maar niet opgeslagen (%1)</translation>
-    </message>
-    <message>
-        <location line="+2"/>
-        <source>Password:</source>
-        <translation>Wachtwoord:</translation>
     </message>
     <message>
         <location line="+43"/>
@@ -1451,21 +1186,6 @@ Dit verwijdert ook alle bijbehorende bestands- en artikelgegevens.</translation>
         <translation>Posts</translation>
     </message>
     <message>
-        <location line="+76"/>
-        <source>&lt;span style=&apos;color:darkgreen&apos;&gt;Resumable&lt;/span&gt;</source>
-        <translation>&lt;span style=&apos;color:darkgreen&apos;&gt;Hervatbaar&lt;/span&gt;</translation>
-    </message>
-    <message>
-        <location line="+2"/>
-        <source>&lt;span style=&apos;color:#FFA200&apos;&gt;Partially resumable&lt;/span&gt;</source>
-        <translation>&lt;span style=&apos;color:#FFA200&apos;&gt;Gedeeltelijk hervatbaar&lt;/span&gt;</translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>&lt;span style=&apos;color:darkred&apos;&gt;Not resumable&lt;/span&gt;</source>
-        <translation>&lt;span style=&apos;color:darkred&apos;&gt;Niet hervatbaar&lt;/span&gt;</translation>
-    </message>
-    <message>
         <location line="+19"/>
         <source>Resume post(s)</source>
         <translation>Post(s) hervatten</translation>
@@ -1588,18 +1308,6 @@ Dit verwijdert ook alle bijbehorende bestands- en artikelgegevens.</translation>
         <translation>Inzoomen (+5%)</translation>
     </message>
     <message>
-        <location line="-2281"/>
-        <location line="+168"/>
-        <source>All statuses</source>
-        <translation>Alle statussen</translation>
-    </message>
-    <message>
-        <location line="-165"/>
-        <location line="+173"/>
-        <source>Has password</source>
-        <translation>Met wachtwoord</translation>
-    </message>
-    <message>
         <location line="-182"/>
         <location line="+46"/>
         <location line="+51"/>
@@ -1608,33 +1316,6 @@ Dit verwijdert ook alle bijbehorende bestands- en artikelgegevens.</translation>
         <location line="+78"/>
         <source>Refresh</source>
         <translation>Vernieuwen</translation>
-    </message>
-    <message>
-        <location line="-434"/>
-        <location line="+187"/>
-        <source>Search:</source>
-        <translation>Zoeken:</translation>
-    </message>
-    <message>
-        <location line="-186"/>
-        <location line="+189"/>
-        <location line="+1224"/>
-        <source>Status:</source>
-        <translation>Status:</translation>
-    </message>
-    <message>
-        <location line="-1388"/>
-        <location line="+1"/>
-        <location line="+176"/>
-        <location line="+7"/>
-        <source>Any date</source>
-        <translation>Elke datum</translation>
-    </message>
-    <message>
-        <location line="-191"/>
-        <location line="+199"/>
-        <source>Has errors</source>
-        <translation>Met fouten</translation>
     </message>
     <message>
         <location line="-196"/>
@@ -1653,14 +1334,6 @@ Dit verwijdert ook alle bijbehorende bestands- en artikelgegevens.</translation>
         <location line="+209"/>
         <source>To:</source>
         <translation>Tot:</translation>
-    </message>
-    <message>
-        <location line="-208"/>
-        <location line="+31"/>
-        <location line="+178"/>
-        <location line="+133"/>
-        <source>Group:</source>
-        <translation>Groep:</translation>
     </message>
     <message>
         <location line="-326"/>
@@ -1683,14 +1356,6 @@ Dit verwijdert ook alle bijbehorende bestands- en artikelgegevens.</translation>
         <translation>NZB-pad</translation>
     </message>
     <message>
-        <location line="-209"/>
-        <location line="+269"/>
-        <location line="+339"/>
-        <location line="+724"/>
-        <source>&lt;i&gt;Select a post to see its details.&lt;/i&gt;</source>
-        <translation>&lt;i&gt;Selecteer een post om de details te zien.&lt;/i&gt;</translation>
-    </message>
-    <message>
         <location line="-1329"/>
         <location line="+280"/>
         <location line="+1695"/>
@@ -1709,14 +1374,6 @@ Dit verwijdert ook alle bijbehorende bestands- en artikelgegevens.</translation>
         <location line="+280"/>
         <source>Open NZB location</source>
         <translation>NZB-locatie openen</translation>
-    </message>
-    <message>
-        <location line="-279"/>
-        <location line="+53"/>
-        <location line="+227"/>
-        <location line="+110"/>
-        <source>Delete entry</source>
-        <translation>Item verwijderen</translation>
     </message>
     <message>
         <location line="-1408"/>
@@ -1770,18 +1427,6 @@ Dit verwijdert ook alle bijbehorende bestands- en artikelgegevens.</translation>
         <translation>Volume en fouten per dag</translation>
     </message>
     <message>
-        <location line="-314"/>
-        <location line="+318"/>
-        <source>Timeline</source>
-        <translation>Tijdlijn</translation>
-    </message>
-    <message>
-        <location line="-317"/>
-        <location line="+325"/>
-        <source>By group</source>
-        <translation>Per groep</translation>
-    </message>
-    <message>
         <location line="-324"/>
         <location line="+335"/>
         <source>Top posts</source>
@@ -1798,14 +1443,6 @@ Dit verwijdert ook alle bijbehorende bestands- en artikelgegevens.</translation>
         <location line="+414"/>
         <source>Stats</source>
         <translation>Statistieken</translation>
-    </message>
-    <message>
-        <location line="-327"/>
-        <location line="+337"/>
-        <location line="+235"/>
-        <location line="+1187"/>
-        <source>&lt;i&gt;Select a post to see resume details.&lt;/i&gt;</source>
-        <translation>&lt;i&gt;Selecteer een post om de hersteldetails te zien.&lt;/i&gt;</translation>
     </message>
     <message>
         <location line="-1756"/>
@@ -1890,39 +1527,9 @@ Dit verwijdert ook alle bijbehorende bestands- en artikelgegevens.</translation>
         <translation>Het/de geselecteerde post(s) permanent uit de database verwijderen</translation>
     </message>
     <message>
-        <location line="+170"/>
-        <source>%1 post(s) can be resumed.</source>
-        <translation>%1 post(s) kunnen worden hervat.</translation>
-    </message>
-    <message>
-        <location line="+129"/>
-        <source>Reset column widths</source>
-        <translation>Kolombreedtes herstellen</translation>
-    </message>
-    <message>
-        <location line="+1742"/>
-        <source>Post all tabs</source>
-        <translation>Alle tabbladen posten</translation>
-    </message>
-    <message>
         <location line="+1"/>
         <source>Submit %1 prepared posts in tab order. Empty, finished, queued and active posts are skipped. Requires at least two posting tabs.</source>
         <translation>%1 voorbereide posts in tabvolgorde toevoegen. Lege, voltooide, wachtende en actieve posts worden overgeslagen. Minimaal twee posttabbladen vereist.</translation>
-    </message>
-    <message>
-        <location line="+150"/>
-        <source>Pause all tabs</source>
-        <translation>Alle tabbladen pauzeren</translation>
-    </message>
-    <message>
-        <location line="+0"/>
-        <source>Resume all tabs</source>
-        <translation>Alle tabbladen hervatten</translation>
-    </message>
-    <message>
-        <location line="+4"/>
-        <source>Stop all tabs</source>
-        <translation>Alle tabbladen stoppen</translation>
     </message>
     <message>
         <location line="+1"/>
@@ -1932,10 +1539,6 @@ Dit verwijdert ook alle bijbehorende bestands- en artikelgegevens.</translation>
     <message>
         <source>Close all tabs</source>
         <translation>Alle tabbladen sluiten</translation>
-    </message>
-    <message>
-        <source>Close every Quick Post tab and empty Quick Post #1</source>
-        <translation>Alle Quick Post-tabbladen sluiten en Quick Post #1 leegmaken</translation>
     </message>
     <message>
         <source>Are you sure? All tabs will be lost.</source>
@@ -1982,10 +1585,6 @@ Hun NZB-bestand naar %2 schrijven in plaats van hun huidige map?</translation>
 The log tells why; resuming the posts tries again.</source>
         <translation>De wachtrij kon niet worden opgeslagen, dus ngPost blijft open.
 Het logboek vermeldt de reden; de posts hervatten probeert het opnieuw.</translation>
-    </message>
-    <message>
-        <source>&lt;span style=&apos;color:darkblue&apos;&gt;Finalization only&lt;/span&gt;</source>
-        <translation>&lt;span style=&apos;color:darkblue&apos;&gt;Alleen afronding&lt;/span&gt;</translation>
     </message>
     <message>
         <source>Blocked post</source>
@@ -2120,10 +1719,6 @@ Het logboek vertelt waarom; het hervatten van de posts probeert het opnieuw.</tr
     <message>
         <source>The queue: every post sent, and in which order</source>
         <translation>De wachtrij: elke verzonden post, en in welke volgorde</translation>
-    </message>
-    <message>
-        <source>Show the queue (Ctrl+Shift+Q)</source>
-        <translation>Wachtrij tonen (Ctrl+Shift+Q)</translation>
     </message>
     <message>
         <source>%1 is no longer the post being sent: nothing was stopped.</source>
@@ -2300,6 +1895,385 @@ U behoudt uw huidige versie, met uw geschiedenis. De volgende versie van dat kan
     <message>
         <source>Servers and every setting (Ctrl+,)</source>
         <translation>Servers en alle instellingen (Ctrl+,)</translation>
+    </message>
+    <message>
+        <source>No application could open %1</source>
+        <translation>Geen enkele toepassing kon %1 openen</translation>
+    </message>
+    <message>
+        <source>Queue them all (%1)</source>
+        <translation>Alles in de wachtrij (%1)</translation>
+    </message>
+    <message>
+        <source>Post them all (%1)</source>
+        <translation>Alles posten (%1)</translation>
+    </message>
+    <message>
+        <source>Resume the posts</source>
+        <translation>Posts hervatten</translation>
+    </message>
+    <message>
+        <source>Pause the posts</source>
+        <translation>Posts pauzeren</translation>
+    </message>
+    <message>
+        <source>Stop the posts</source>
+        <translation>Posts stoppen</translation>
+    </message>
+    <message>
+        <source>Close the tabs</source>
+        <translation>Tabbladen sluiten</translation>
+    </message>
+    <message>
+        <source>Log</source>
+        <translation>Log</translation>
+    </message>
+    <message>
+        <source>%1 %</source>
+        <translation>%1 %</translation>
+    </message>
+    <message>
+        <source>Incomplete</source>
+        <translation>Onvolledig</translation>
+    </message>
+    <message>
+        <source>Cancelled</source>
+        <translation>Geannuleerd</translation>
+    </message>
+    <message>
+        <source>To resume</source>
+        <translation>Te hervatten</translation>
+    </message>
+    <message>
+        <source>Posting</source>
+        <translation>Plaatsen</translation>
+    </message>
+    <message>
+        <source>Partly resumable</source>
+        <translation>Deels hervatbaar</translation>
+    </message>
+    <message>
+        <source>NZB to write</source>
+        <translation>NZB te schrijven</translation>
+    </message>
+    <message>
+        <source>Search  (Ctrl+F)</source>
+        <translation>Zoeken  (Ctrl+F)</translation>
+    </message>
+    <message>
+        <source>In the names, the NZB files and the archives</source>
+        <translation>In de namen, de NZB-bestanden en de archieven</translation>
+    </message>
+    <message>
+        <source>All the states</source>
+        <translation>Alle statussen</translation>
+    </message>
+    <message>
+        <source>State</source>
+        <translation>Status</translation>
+    </message>
+    <message>
+        <source>Dates</source>
+        <translation>Datums</translation>
+    </message>
+    <message>
+        <source>All the dates</source>
+        <translation>Alle datums</translation>
+    </message>
+    <message>
+        <source>Between two dates…</source>
+        <translation>Tussen twee datums…</translation>
+    </message>
+    <message>
+        <source>Group</source>
+        <translation>Groep</translation>
+    </message>
+    <message>
+        <source>With a password</source>
+        <translation>Met wachtwoord</translation>
+    </message>
+    <message>
+        <source>With errors</source>
+        <translation>Met fouten</translation>
+    </message>
+    <message>
+        <source>Reset</source>
+        <translation>Herstellen</translation>
+    </message>
+    <message>
+        <source>Post</source>
+        <translation>Post</translation>
+    </message>
+    <message>
+        <source>Errors</source>
+        <translation>Fouten</translation>
+    </message>
+    <message>
+        <source>Open the folder</source>
+        <translation>Map openen</translation>
+    </message>
+    <message>
+        <source>Delete</source>
+        <translation>Verwijderen</translation>
+    </message>
+    <message>
+        <source>Remove the selected posts from the history</source>
+        <translation>De geselecteerde posts uit de geschiedenis verwijderen</translation>
+    </message>
+    <message>
+        <source>Show the password</source>
+        <translation>Wachtwoord tonen</translation>
+    </message>
+    <message>
+        <source>NZB</source>
+        <translation>NZB</translation>
+    </message>
+    <message>
+        <source>Archive</source>
+        <translation>Archief</translation>
+    </message>
+    <message>
+        <source>Content</source>
+        <translation>Inhoud</translation>
+    </message>
+    <message>
+        <source>Select a post to see its details.</source>
+        <translation>Selecteer een post om de details te zien.</translation>
+    </message>
+    <message>
+        <source>Period</source>
+        <translation>Periode</translation>
+    </message>
+    <message>
+        <source>Volume posted</source>
+        <translation>Verzonden volume</translation>
+    </message>
+    <message>
+        <source>Average speed</source>
+        <translation>Gemiddelde snelheid</translation>
+    </message>
+    <message>
+        <source>Success rate</source>
+        <translation>Slagingspercentage</translation>
+    </message>
+    <message>
+        <source>Resume the post</source>
+        <translation>Hervatten</translation>
+    </message>
+    <message>
+        <source>Resume (%1)</source>
+        <translation>Hervatten (%1)</translation>
+    </message>
+    <message>
+        <source>No post here yet, or none like this.</source>
+        <translation>Nog geen post hier, of geen zoals deze.</translation>
+    </message>
+    <message>
+        <source>Its password is kept</source>
+        <translation>Het wachtwoord is bewaard</translation>
+    </message>
+    <message>
+        <source>Its password was not kept</source>
+        <translation>Het wachtwoord is niet bewaard</translation>
+    </message>
+    <message>
+        <source>Reset the columns</source>
+        <translation>Kolommen herstellen</translation>
+    </message>
+    <message>
+        <source>Could not load details: %1</source>
+        <translation>Kan de details niet laden: %1</translation>
+    </message>
+    <message>
+        <source>finished %1</source>
+        <translation>klaar %1</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n file(s)</source>
+        <translation>
+            <numerusform>%n bestand</numerusform>
+            <numerusform>%n bestanden</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n article(s)</source>
+        <translation>
+            <numerusform>%n artikel</numerusform>
+            <numerusform>%n artikelen</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n failed</source>
+        <translation>
+            <numerusform>%n mislukt</numerusform>
+            <numerusform>%n mislukt</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>None</source>
+        <translation>Geen</translation>
+    </message>
+    <message>
+        <source>Not kept</source>
+        <translation>Niet bewaard</translation>
+    </message>
+    <message>
+        <source>Its origin</source>
+        <translation>De herkomst</translation>
+    </message>
+    <message>
+        <source>%1/s</source>
+        <translation>%1/s</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n post(s)</source>
+        <translation>
+            <numerusform>%n post</numerusform>
+            <numerusform>%n posts</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>best day: %1</source>
+        <translation>beste dag: %1</translation>
+    </message>
+    <message>
+        <source>Failed articles</source>
+        <translation>Mislukte artikelen</translation>
+    </message>
+    <message>
+        <source>These posts were interrupted: only their missing articles are sent again. Select one to see what is left.</source>
+        <translation>Deze posts zijn onderbroken: alleen de ontbrekende artikelen worden opnieuw verzonden. Selecteer er een om te zien wat er nog over is.</translation>
+    </message>
+    <message>
+        <source>Nothing to resume. A post interrupted before its end comes here, with what is left to send.</source>
+        <translation>Niets te hervatten. Een post die voor het einde is onderbroken komt hier, met wat er nog te verzenden is.</translation>
+    </message>
+    <message>
+        <source>Resumable</source>
+        <translation>Hervatbaar</translation>
+    </message>
+    <message>
+        <source>Partially resumable</source>
+        <translation>Deels hervatbaar</translation>
+    </message>
+    <message>
+        <source>Finalization only</source>
+        <translation>Alleen het NZB nog te schrijven</translation>
+    </message>
+    <message>
+        <source>Not resumable</source>
+        <translation>Niet hervatbaar</translation>
+    </message>
+    <message>
+        <source>Posted: %1 · To send: %2 · Failed: %3 · Unknown: %4</source>
+        <translation>Gepost: %1 · Te verzenden: %2 · Mislukt: %3 · Onbekend: %4</translation>
+    </message>
+    <message>
+        <source>queue %1</source>
+        <translation>wachtrij %1</translation>
+    </message>
+    <message>
+        <source>The VPN and its settings</source>
+        <translation>De VPN en de instellingen ervan</translation>
+    </message>
+    <message>
+        <source>Shut down</source>
+        <translation>Uitschakelen</translation>
+    </message>
+    <message>
+        <source>At the end</source>
+        <translation>Aan het einde</translation>
+    </message>
+    <message>
+        <source>Queue</source>
+        <translation>Wachtrij</translation>
+    </message>
+    <message>
+        <source>Post</source>
+        <comment>verb</comment>
+        <translation>Posten</translation>
+    </message>
+    <message>
+        <source>Prepare the posts</source>
+        <translation>Posts voorbereiden</translation>
+    </message>
+    <message>
+        <source>New post</source>
+        <translation>Nieuwe post</translation>
+    </message>
+    <message>
+        <source>More</source>
+        <translation>Meer</translation>
+    </message>
+    <message>
+        <source>Paste files</source>
+        <translation>Bestanden plakken</translation>
+    </message>
+    <message>
+        <source>Defaults of the new posts…</source>
+        <translation>Standaardinstellingen van nieuwe posts…</translation>
+    </message>
+    <message>
+        <source>At the end:</source>
+        <translation>Aan het einde:</translation>
+    </message>
+    <message>
+        <source>Do nothing</source>
+        <translation>Niets doen</translation>
+    </message>
+    <message>
+        <source>Shut down the computer</source>
+        <translation>Computer uitschakelen</translation>
+    </message>
+    <message>
+        <source>ngPost opens on this page</source>
+        <translation>ngPost opent op deze pagina</translation>
+    </message>
+    <message>
+        <source>The queue is paused</source>
+        <translation>De wachtrij is gepauzeerd</translation>
+    </message>
+    <message>
+        <source>Preparing the next post</source>
+        <translation>De volgende post wordt voorbereid</translation>
+    </message>
+    <message>
+        <source>No active server: add one in the settings</source>
+        <translation>Geen actieve server: voeg er een toe in de instellingen</translation>
+    </message>
+    <message>
+        <source>Ready · %1, %2</source>
+        <translation>Gereed · %1, %2</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n active server(s)</source>
+        <translation>
+            <numerusform>%n actieve server</numerusform>
+            <numerusform>%n actieve servers</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>%1 % · %2</source>
+        <translation>%1 % · %2</translation>
+    </message>
+    <message>
+        <source>Articles sent: %1 of %2. Average speed: %3</source>
+        <translation>Verzonden artikelen: %1 van %2. Gemiddelde snelheid: %3</translation>
+    </message>
+    <message>
+        <source>Post #%1</source>
+        <translation>Post #%1</translation>
+    </message>
+    <message>
+        <source>Auto post</source>
+        <translation>Auto-post</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n connection(s)</source>
+        <translation>
+            <numerusform>%n verbinding</numerusform>
+            <numerusform>%n verbindingen</numerusform>
+        </translation>
     </message>
 </context>
 <context>
@@ -5208,6 +5182,10 @@ Welke wilt u behouden?</translation>
         <source>## where the updates come from: stable, unstable or preview (default: where this ngPost came from)</source>
         <translation>## waar de updates vandaan komen: stable, unstable of preview (standaard: waar deze ngPost vandaan komt)</translation>
     </message>
+    <message>
+        <source>## what its posts hide: none, article, filename or both (not set: obfuscate above)</source>
+        <translation>## wat de posts verbergen: none, article, filename of both (niet ingesteld: obfuscate hierboven)</translation>
+    </message>
 </context>
 <context>
     <name>NntpCheckCon</name>
@@ -7621,163 +7599,6 @@ Stel PAR2_SOURCE = custom in en corrigeer PAR2_PATH in de configuratie (PAR2-ins
 <context>
     <name>PostingWidget</name>
     <message>
-        <location filename="../hmi/PostingWidget.ui" line="+14"/>
-        <source>Form</source>
-        <translation>Form</translation>
-    </message>
-    <message>
-        <location line="+94"/>
-        <source>Select the files to post (they may be compressed if needed) you can also right click on the files area just above</source>
-        <translation>Selecteer de bestanden die je wilt posten (ze kunnen indien nodig worden gecomprimeerd). U kunt ook met de rechtermuisknop klikken op het bestandsgedeelte net erboven</translation>
-    </message>
-    <message>
-        <location line="+3"/>
-        <source>Select Files</source>
-        <translation>Selecteer bestanden</translation>
-    </message>
-    <message>
-        <location line="+11"/>
-        <source>remove all files</source>
-        <translation>verwijder alle bestanden</translation>
-    </message>
-    <message>
-        <location line="+3"/>
-        <source>Remove All</source>
-        <translation>Verwijder alles</translation>
-    </message>
-    <message>
-        <location line="+11"/>
-        <source>select a folder (only if you use compression)</source>
-        <translation>selecteer een map (alleen als je compressie gebruikt)</translation>
-    </message>
-    <message>
-        <location line="+3"/>
-        <source>Select Folder</source>
-        <translation>Selecteer map</translation>
-    </message>
-    <message>
-        <location line="-115"/>
-        <source>NZB file:</source>
-        <translation>NZB bestand:</translation>
-    </message>
-    <message>
-        <location line="+272"/>
-        <source>Gen PAR2</source>
-        <translation>Genereer PAR2</translation>
-    </message>
-    <message>
-        <location line="-218"/>
-        <source>If a .nfo file is present in the original files (before rar/renames), copy it next to the generated nzb (with the same base name)</source>
-        <translation>Als een .nfo bestand aanwezig is in de originele bestanden (voor rar/hernoemingen), kopieer het naast de gegenereerde nzb (met dezelfde basisnaam)</translation>
-    </message>
-    <message>
-        <location line="+115"/>
-        <location filename="../hmi/PostingWidget.cpp" line="+395"/>
-        <source>length of the archive name drawn by the dice button (config LENGTH_NAME)</source>
-        <translation>lengte van de archiefnaam die de dobbelsteenknop trekt (configuratie LENGTH_NAME)</translation>
-    </message>
-    <message>
-        <location line="+63"/>
-        <location filename="../hmi/PostingWidget.cpp" line="-88"/>
-        <source>length of the password drawn by the dice button (config LENGTH_PASS)</source>
-        <translation>lengte van het wachtwoord dat de dobbelsteenknop trekt (configuratie LENGTH_PASS)</translation>
-    </message>
-    <message>
-        <location line="-175"/>
-        <source>Copy NFO alongside the nzb file (if available)</source>
-        <translation>Kopieer NFO naast het nzb bestand (indien beschikbaar)</translation>
-    </message>
-    <message>
-        <location line="-38"/>
-        <source>full path of the nzb file that would be created (check the nzbPath keyword in the config file to set the default directory)</source>
-        <translation>volledig pad van het nzb-bestand dat zou worden gemaakt (controleer het sleutelwoord nzbPath in het configuratiebestand om de standaardmap in te stellen)</translation>
-    </message>
-    <message>
-        <location line="+13"/>
-        <source>select the nzb file absolute file name</source>
-        <translation>selecteer de absolute bestandsnaam van het nzb-bestand</translation>
-    </message>
-    <message>
-        <location line="+3"/>
-        <source> ... </source>
-        <translation> ... </translation>
-    </message>
-    <message>
-        <location line="+114"/>
-        <source>Compress this post:</source>
-        <translation>Deze post comprimeren:</translation>
-    </message>
-    <message>
-        <location line="+57"/>
-        <location filename="../hmi/PostingWidget.cpp" line="+96"/>
-        <source>This should be the password of the archive you&apos;re posting</source>
-        <translation>Dit moet het wachtwoord zijn van het archief dat je plaatst</translation>
-    </message>
-    <message>
-        <location line="+13"/>
-        <location filename="../hmi/PostingWidget.cpp" line="-99"/>
-        <source>password used in your archive that would also be added in the header of the nzb file</source>
-        <translation>wachtwoord van het archief dat ook word toegevoegd in de koptekst van het nzb-bestand</translation>
-    </message>
-    <message>
-        <location line="+26"/>
-        <location filename="../hmi/PostingWidget.cpp" line="+4"/>
-        <source>generate random password</source>
-        <translation>maak willekeurig wachtwoord</translation>
-    </message>
-    <message>
-        <location line="-99"/>
-        <source>compress the selected files using rar before posting</source>
-        <translation>pak de geselecteerde bestanden in met rar voordat je ze plaatst</translation>
-    </message>
-    <message>
-        <location line="+10"/>
-        <location filename="../hmi/PostingWidget.cpp" line="+85"/>
-        <source>archive name (file name obfuscation)</source>
-        <translation>archiefnaam (versleuteld)</translation>
-    </message>
-    <message>
-        <location line="+26"/>
-        <location filename="../hmi/PostingWidget.cpp" line="+5"/>
-        <source>generate random archive name</source>
-        <translation>genereer willekeurige archiefnaam</translation>
-    </message>
-    <message>
-        <location line="+27"/>
-        <source>Archive password</source>
-        <translation>Archiefwachtwoord</translation>
-    </message>
-    <message>
-        <location line="+93"/>
-        <source>Keep Archives</source>
-        <translation>Behoud archieven</translation>
-    </message>
-    <message>
-        <location line="-33"/>
-        <location filename="../hmi/PostingWidget.cpp" line="+7"/>
-        <source>generate the par2 of this post, with or without compression</source>
-        <translation>genereer par2 voor deze post, met of zonder compressie</translation>
-    </message>
-    <message>
-        <location line="+30"/>
-        <location filename="../hmi/PostingWidget.cpp" line="-5"/>
-        <source>by default archives and par2 files are deleted uppon post success but you can choose to keep them</source>
-        <translation>standaard worden rar en par2-bestanden verwijderd na het posten, maar je kunt ervoor kiezen om ze te behouden</translation>
-    </message>
-    <message>
-        <location line="+27"/>
-        <source>Let&apos;s Post!</source>
-        <translation>Nu Posten!</translation>
-    </message>
-    <message>
-        <location line="+3"/>
-        <location filename="../hmi/PostingWidget.cpp" line="-332"/>
-        <location line="+836"/>
-        <location line="+10"/>
-        <source>Start Quick Post #%1</source>
-        <translation>Quick Post #%1 starten</translation>
-    </message>
-    <message>
         <location filename="../hmi/PostingWidget.cpp" line="-717"/>
         <source>There are no selected files to post...</source>
         <translation>Er zijn geen geselecteerde bestanden om te posten...</translation>
@@ -7849,21 +7670,11 @@ Wil je het overschrijven?</translation>
         <translation>Maak een nzb-bestand</translation>
     </message>
     <message>
-        <location line="+233"/>
-        <source>Create a post info file</source>
-        <translation>Een infobestand maken</translation>
-    </message>
-    <message>
         <location line="+1"/>
         <source>Write a small text file describing this post next to the nzb.
 Some Usenet indexes ask for one.</source>
         <translation>Naast de nzb een klein tekstbestand schrijven dat deze post beschrijft.
 Sommige Usenet-indexen vragen erom.</translation>
-    </message>
-    <message>
-        <location line="+2"/>
-        <source>Post information…</source>
-        <translation>Postinformatie…</translation>
     </message>
     <message>
         <location line="+1"/>
@@ -7879,43 +7690,6 @@ Sommige Usenet-indexen vragen erom.</translation>
         <location line="+23"/>
         <source>Post info defaults saved: model %1, written to %2</source>
         <translation>Standaardwaarden opgeslagen: model %1, geschreven naar %2</translation>
-    </message>
-    <message>
-        <location line="+72"/>
-        <location line="+182"/>
-        <source>Copy archive name to clipboard</source>
-        <translation>Archiefnaam naar klembord kopiëren</translation>
-    </message>
-    <message>
-        <location line="-181"/>
-        <location line="+184"/>
-        <source>Copy password to clipboard</source>
-        <translation>Wachtwoord naar klembord kopiëren</translation>
-    </message>
-    <message>
-        <location line="-179"/>
-        <source>You can add files or folder by:</source>
-        <translation>Je kunt bestanden of mappen toevoegen door:</translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>Drag &amp; Drop files/folders</source>
-        <translation>Bestanden en mappen slepen en neerzetten</translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>Right Click to add Files</source>
-        <translation>Klik met de rechtermuisknop om bestanden toe te voegen</translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>Click on Select Files/Folder buttons</source>
-        <translation>Klik op de  Selecteer Bestanden / Mappen knop</translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>Bare in mind you can select items in the list and press DEL to remove them</source>
-        <translation>Weet dat je items in de lijst kunt selecteren en op DEL kunt drukken om ze te verwijderen</translation>
     </message>
     <message>
         <location line="+140"/>
@@ -8015,6 +7789,278 @@ Sommige Usenet-indexen vragen erom.</translation>
     <message>
         <source>Added to the queue, which stays paused: resume the queue to send it.</source>
         <translation>Toegevoegd aan de wachtrij, die gepauzeerd blijft: hervat de wachtrij om hem te verzenden.</translation>
+    </message>
+    <message>
+        <source>Drop files or a folder</source>
+        <translation>Zet bestanden of een map hier neer</translation>
+    </message>
+    <message>
+        <source>Choose files</source>
+        <translation>Bestanden kiezen</translation>
+    </message>
+    <message>
+        <source>Choose a folder</source>
+        <translation>Map kiezen</translation>
+    </message>
+    <message>
+        <source>Choose files to add</source>
+        <translation>Toe te voegen bestanden kiezen</translation>
+    </message>
+    <message>
+        <source>Files</source>
+        <translation>Bestanden</translation>
+    </message>
+    <message>
+        <source>Choose a folder to add</source>
+        <translation>Toe te voegen map kiezen</translation>
+    </message>
+    <message>
+        <source>Folder</source>
+        <translation>Map</translation>
+    </message>
+    <message>
+        <source>Empty the list, to start another post</source>
+        <translation>De lijst leegmaken om een andere post te beginnen</translation>
+    </message>
+    <message>
+        <source>Remove all</source>
+        <translation>Alles verwijderen</translation>
+    </message>
+    <message>
+        <source>Protection</source>
+        <translation>Bescherming</translation>
+    </message>
+    <message>
+        <source>Pack the files in an archive before posting them</source>
+        <translation>De bestanden inpakken in een archief voordat ze worden gepost</translation>
+    </message>
+    <message>
+        <source>Compress, archive name</source>
+        <translation>Inpakken, archiefnaam</translation>
+    </message>
+    <message>
+        <source>Keep the archives</source>
+        <translation>Archieven bewaren</translation>
+    </message>
+    <message>
+        <source>Password</source>
+        <translation>Wachtwoord</translation>
+    </message>
+    <message>
+        <source>Make the files that repair a damaged download</source>
+        <translation>Bestanden maken die een beschadigde download herstellen</translation>
+    </message>
+    <message>
+        <source>PAR2 repair files</source>
+        <translation>PAR2-herstelbestanden</translation>
+    </message>
+    <message>
+        <source>Obfuscation</source>
+        <translation>Verduistering</translation>
+    </message>
+    <message>
+        <source>Random subjects and a random poster: only the NZB file finds the post</source>
+        <translation>Willekeurige onderwerpen en afzender: alleen het NZB-bestand vindt de post</translation>
+    </message>
+    <message>
+        <source>Subjects and poster</source>
+        <translation>Onderwerpen en poster</translation>
+    </message>
+    <message>
+        <source>File names</source>
+        <translation>Bestandsnamen</translation>
+    </message>
+    <message>
+        <source>Attached files</source>
+        <translation>Bijgevoegde bestanden</translation>
+    </message>
+    <message>
+        <source>Copy the .nfo of the post, if it has one, next to its NZB file</source>
+        <translation>De .nfo van de post, als die er is, naast het NZB-bestand kopiëren</translation>
+    </message>
+    <message>
+        <source>Copy the .nfo next to the NZB</source>
+        <translation>De .nfo naast de NZB kopiëren</translation>
+    </message>
+    <message>
+        <source>Choose where the NZB file goes, and its name</source>
+        <translation>Kiezen waar het NZB-bestand komt, en de naam</translation>
+    </message>
+    <message>
+        <source>Browse…</source>
+        <translation>Bladeren…</translation>
+    </message>
+    <message>
+        <source>Add to the queue</source>
+        <translation>Aan de wachtrij toevoegen</translation>
+    </message>
+    <message>
+        <source>The password of the archive, also written in the NZB file</source>
+        <translation>Het wachtwoord van het archief, ook in het NZB-bestand geschreven</translation>
+    </message>
+    <message>
+        <source>Draw a random password
+Right click: its length</source>
+        <translation>Een willekeurig wachtwoord trekken
+Rechtsklik: de lengte</translation>
+    </message>
+    <message>
+        <source>The name of the archive, without its extension</source>
+        <translation>De naam van het archief, zonder extensie</translation>
+    </message>
+    <message>
+        <source>Draw a random name
+Right click: its length</source>
+        <translation>Een willekeurige naam trekken
+Rechtsklik: de lengte</translation>
+    </message>
+    <message>
+        <source>Protect the archive with a password</source>
+        <translation>Het archief met een wachtwoord beveiligen</translation>
+    </message>
+    <message>
+        <source>The files are archived under random names</source>
+        <translation>De bestanden worden onder willekeurige namen ingepakt</translation>
+    </message>
+    <message>
+        <source>The archives and the PAR2 files stay on disk once they are posted, instead of being deleted</source>
+        <translation>De archieven en PAR2-bestanden blijven na het posten op schijf in plaats van te worden verwijderd</translation>
+    </message>
+    <message>
+        <source>Post info sheet</source>
+        <translation>Postinfoblad</translation>
+    </message>
+    <message>
+        <source>Edit the sheet…</source>
+        <translation>Infoblad bewerken…</translation>
+    </message>
+    <message>
+        <source>File</source>
+        <translation>Bestand</translation>
+    </message>
+    <message>
+        <source>Size</source>
+        <translation>Grootte</translation>
+    </message>
+    <message>
+        <source>Copy to the clipboard</source>
+        <translation>Naar het klembord kopiëren</translation>
+    </message>
+    <message>
+        <source>Draw a random name</source>
+        <translation>Een willekeurige naam trekken</translation>
+    </message>
+    <message>
+        <source>Draw a random password</source>
+        <translation>Een willekeurig wachtwoord maken</translation>
+    </message>
+    <message>
+        <source>Show the password</source>
+        <translation>Wachtwoord tonen</translation>
+    </message>
+    <message>
+        <source>Follow the general setting again</source>
+        <translation>Weer de algemene instelling volgen</translation>
+    </message>
+    <message>
+        <source>Length:</source>
+        <translation>Lengte:</translation>
+    </message>
+    <message>
+        <source>Hide the detail</source>
+        <translation>Details verbergen</translation>
+    </message>
+    <message>
+        <source>Detail</source>
+        <translation>Details</translation>
+    </message>
+    <message>
+        <source>No archive tool was found on this computer (Settings, Preparation).</source>
+        <translation>Geen archiefprogramma gevonden op deze computer (Instellingen, Voorbereiding).</translation>
+    </message>
+    <message>
+        <source>No PAR2 tool was found on this computer (Settings, Preparation).</source>
+        <translation>Geen PAR2-programma gevonden op deze computer (Instellingen, Voorbereiding).</translation>
+    </message>
+    <message>
+        <source>The extracted files lose their real name and their extension.</source>
+        <translation>De uitgepakte bestanden verliezen hun echte naam en extensie.</translation>
+    </message>
+    <message>
+        <source>The names inside the folder do not change.</source>
+        <translation>De namen in de map veranderen niet.</translation>
+    </message>
+    <message>
+        <source>The real names can still be read in the PAR2 files and in the NZB file.</source>
+        <translation>De echte namen zijn nog te lezen in de PAR2-bestanden en in het NZB-bestand.</translation>
+    </message>
+    <message>
+        <source>The real names can still be read in the NZB file.</source>
+        <translation>De echte namen zijn nog te lezen in het NZB-bestand.</translation>
+    </message>
+    <message>
+        <source>Anyone can read what the archive holds.</source>
+        <translation>Iedereen kan lezen wat het archief bevat.</translation>
+    </message>
+    <message>
+        <source>The name of the archive can be read in the PAR2 files and in the NZB file.</source>
+        <translation>De naam van het archief is te lezen in de PAR2-bestanden en in het NZB-bestand.</translation>
+    </message>
+    <message>
+        <source>The name of the archive can be read in the NZB file.</source>
+        <translation>De naam van het archief is te lezen in het NZB-bestand.</translation>
+    </message>
+    <message>
+        <source>Anyone can read the .nfo.</source>
+        <translation>Iedereen kan de .nfo lezen.</translation>
+    </message>
+    <message>
+        <source>Keep the NZB file: it holds the password, and it alone finds the post.</source>
+        <translation>Bewaar het NZB-bestand: het bevat het wachtwoord en alleen daarmee vindt u de post.</translation>
+    </message>
+    <message>
+        <source>A folder is only posted in an archive: choose &quot;Protected&quot;, or compress this post.</source>
+        <translation>Een map wordt alleen in een archief gepost: kies &quot;Beschermd&quot; of pak deze post in.</translation>
+    </message>
+    <message>
+        <source>PAR2 at 0 %: no repair file is made.</source>
+        <translation>PAR2 op 0 %: er wordt geen herstelbestand gemaakt.</translation>
+    </message>
+    <message>
+        <source>With an archive name of your own, this post is neither &quot;Protected&quot; nor &quot;Secret&quot;.</source>
+        <translation>Met een eigen archiefnaam is deze post niet &quot;Beschermd&quot; en niet &quot;Geheim&quot;.</translation>
+    </message>
+    <message>
+        <source>Random name</source>
+        <translation>Willekeurige naam</translation>
+    </message>
+    <message>
+        <source>General setting: %1 %</source>
+        <translation>Algemene instelling: %1 %</translation>
+    </message>
+    <message>
+        <source>general setting</source>
+        <translation>algemene instelling</translation>
+    </message>
+    <message>
+        <source>Named after the first file</source>
+        <translation>Genoemd naar het eerste bestand</translation>
+    </message>
+    <message>
+        <source>Named after the first file, in %1</source>
+        <translation>Genoemd naar het eerste bestand, in %1</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n item(s)</source>
+        <translation>
+            <numerusform>%n item</numerusform>
+            <numerusform>%n items</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Post</source>
+        <comment>verb</comment>
+        <translation>Posten</translation>
     </message>
 </context>
 <context>
@@ -9335,28 +9381,12 @@ Zijn configuratiebestand onder &lt;configDir&gt;/vpn/ en zijn inloggegevens in d
 <context>
     <name>QueuePanel</name>
     <message>
-        <source>Posts: %1 (%2 held, %3 blocked) · %4 left · temporary files: %5</source>
-        <translation>Posts: %1 (%2 gepauzeerd, %3 geblokkeerd) · %4 resterend · tijdelijke bestanden: %5</translation>
-    </message>
-    <message>
-        <source>time left: %1</source>
-        <translation>resterende tijd: %1</translation>
-    </message>
-    <message>
         <source>Reset columns</source>
         <translation>Kolommen herstellen</translation>
     </message>
     <message>
-        <source>Add files…</source>
-        <translation>Bestanden toevoegen…</translation>
-    </message>
-    <message>
         <source>Another post is already waiting to be posted now.</source>
         <translation>Een andere post wacht al om nu geplaatst te worden.</translation>
-    </message>
-    <message>
-        <source>Detach into a window</source>
-        <translation>Losmaken in een venster</translation>
     </message>
     <message>
         <source>Don&apos;t ask again</source>
@@ -9365,14 +9395,6 @@ Zijn configuratiebestand onder &lt;configDir&gt;/vpn/ en zijn inloggegevens in d
     <message>
         <source>Duplicate</source>
         <translation>Dupliceren</translation>
-    </message>
-    <message>
-        <source>Enlarge or reduce the queue</source>
-        <translation>Wachtrij vergroten of verkleinen</translation>
-    </message>
-    <message>
-        <source>Fold the queue</source>
-        <translation>Wachtrij inklappen</translation>
     </message>
     <message>
         <source>Hold</source>
@@ -9417,10 +9439,6 @@ Zijn configuratiebestand onder &lt;configDir&gt;/vpn/ en zijn inloggegevens in d
     <message>
         <source>Post now?</source>
         <translation>Nu plaatsen?</translation>
-    </message>
-    <message>
-        <source>Queue (%1)</source>
-        <translation>Wachtrij (%1)</translation>
     </message>
     <message>
         <source>Release</source>
@@ -9525,38 +9543,6 @@ Zijn configuratiebestand onder &lt;configDir&gt;/vpn/ en zijn inloggegevens in d
     <message>
         <source>%1 of %2 shown</source>
         <translation>%1 van %2 getoond</translation>
-    </message>
-    <message>
-        <source>All</source>
-        <translation>Alles</translation>
-    </message>
-    <message>
-        <source>Tabs</source>
-        <translation>Tabbladen</translation>
-    </message>
-    <message>
-        <source>Auto</source>
-        <translation>Auto</translation>
-    </message>
-    <message>
-        <source>CLI</source>
-        <translation>CLI</translation>
-    </message>
-    <message>
-        <source>Resume</source>
-        <translation>Hervatting</translation>
-    </message>
-    <message>
-        <source>Drop</source>
-        <translation>Neergezet</translation>
-    </message>
-    <message>
-        <source>Blocked (%1)</source>
-        <translation>Geblokkeerd (%1)</translation>
-    </message>
-    <message>
-        <source>Held (%1)</source>
-        <translation>Vastgehouden (%1)</translation>
     </message>
     <message>
         <source>Search (Ctrl+F)</source>
@@ -9854,6 +9840,74 @@ Zijn configuratiebestand onder &lt;configDir&gt;/vpn/ en zijn inloggegevens in d
         <source>The rows moved under the pointer: nothing was moved.</source>
         <translation>De rijen zijn onder de aanwijzer verschoven: er is niets verplaatst.</translation>
     </message>
+    <message>
+        <source>Add files</source>
+        <translation>Bestanden toevoegen</translation>
+    </message>
+    <message>
+        <source>Queue</source>
+        <translation>Wachtrij</translation>
+    </message>
+    <message>
+        <source>Search the queue</source>
+        <translation>Zoeken in de wachtrij</translation>
+    </message>
+    <message>
+        <source>Posts shown</source>
+        <translation>Getoonde posts</translation>
+    </message>
+    <message>
+        <source>All the posts (%1)</source>
+        <translation>Alle posts (%1)</translation>
+    </message>
+    <message>
+        <source>By hand (%1)</source>
+        <translation>Handmatig (%1)</translation>
+    </message>
+    <message>
+        <source>Auto Post (%1)</source>
+        <translation>Auto-post (%1)</translation>
+    </message>
+    <message>
+        <source>Command line (%1)</source>
+        <translation>Opdrachtregel (%1)</translation>
+    </message>
+    <message>
+        <source>Resumed (%1)</source>
+        <translation>Hervat (%1)</translation>
+    </message>
+    <message>
+        <source>Drops (%1)</source>
+        <translation>Neergezet (%1)</translation>
+    </message>
+    <message>
+        <source>%1 blocked</source>
+        <translation>%1 geblokkeerd</translation>
+    </message>
+    <message>
+        <source>%1 held</source>
+        <translation>%1 vastgehouden</translation>
+    </message>
+    <message>
+        <source>Held · ready</source>
+        <translation>Gepauzeerd · klaar</translation>
+    </message>
+    <message>
+        <source>No post</source>
+        <translation>Geen post</translation>
+    </message>
+    <message>
+        <source>%1 posts · %2</source>
+        <translation>%1 posts · %2</translation>
+    </message>
+    <message>
+        <source>%1 of temporary files</source>
+        <translation>%1 aan tijdelijke bestanden</translation>
+    </message>
+    <message>
+        <source>%1 left</source>
+        <translation>nog %1</translation>
+    </message>
 </context>
 <context>
     <name>QueueTableModel</name>
@@ -9950,10 +10004,6 @@ Zijn configuratiebestand onder &lt;configDir&gt;/vpn/ en zijn inloggegevens in d
         <translation>Voorbereiden</translation>
     </message>
     <message>
-        <source>Progress / details</source>
-        <translation>Voortgang / details</translation>
-    </message>
-    <message>
         <source>Queued</source>
         <translation>In wachtrij</translation>
     </message>
@@ -10008,10 +10058,6 @@ Zijn configuratiebestand onder &lt;configDir&gt;/vpn/ en zijn inloggegevens in d
     <message>
         <source>Stopping…</source>
         <translation>Stoppen…</translation>
-    </message>
-    <message>
-        <source>Tab #%1</source>
-        <translation>Tabblad #%1</translation>
     </message>
     <message>
         <source>The NZB could not be written</source>
@@ -10092,6 +10138,22 @@ Zijn configuratiebestand onder &lt;configDir&gt;/vpn/ en zijn inloggegevens in d
     <message>
         <source>Cancel “Post now”: the post being sent keeps its place</source>
         <translation>‘Nu plaatsen’ annuleren: de post die wordt verzonden behoudt zijn plaats</translation>
+    </message>
+    <message>
+        <source>Post #%1</source>
+        <translation>Post #%1</translation>
+    </message>
+    <message>
+        <source>Locate…</source>
+        <translation>Zoeken…</translation>
+    </message>
+    <message>
+        <source>Resolve…</source>
+        <translation>Oplossen…</translation>
+    </message>
+    <message>
+        <source>Progress</source>
+        <translation>Voortgang</translation>
     </message>
 </context>
 <context>
@@ -10357,10 +10419,6 @@ Zijn configuratiebestand onder &lt;configDir&gt;/vpn/ en zijn inloggegevens in d
         <translation>zonder gebruikersnaam</translation>
     </message>
     <message>
-        <source>through the VPN</source>
-        <translation>via de VPN</translation>
-    </message>
-    <message>
         <source>checks NZB files</source>
         <translation>controleert NZB-bestanden</translation>
     </message>
@@ -10371,10 +10429,6 @@ Zijn configuratiebestand onder &lt;configDir&gt;/vpn/ en zijn inloggegevens in d
     <message>
         <source>Post with %1</source>
         <translation>Met %1 posten</translation>
-    </message>
-    <message>
-        <source>Edit...</source>
-        <translation>Bewerken...</translation>
     </message>
     <message>
         <source>Edit %1</source>
@@ -10395,6 +10449,14 @@ Zijn configuratiebestand onder &lt;configDir&gt;/vpn/ en zijn inloggegevens in d
     <message>
         <source>Remove %1 and its username and password from ngPost?</source>
         <translation>%1 met gebruikersnaam en wachtwoord uit ngPost verwijderen?</translation>
+    </message>
+    <message>
+        <source>Edit</source>
+        <translation>Bewerken</translation>
+    </message>
+    <message>
+        <source>Through the VPN</source>
+        <translation>Via de VPN</translation>
     </message>
 </context>
 <context>
@@ -10428,24 +10490,8 @@ Zijn configuratiebestand onder &lt;configDir&gt;/vpn/ en zijn inloggegevens in d
         <translation>Geldt meteen.</translation>
     </message>
     <message>
-        <source>Applies to the next post: one being sent keeps its servers and its attempts.</source>
-        <translation>Geldt voor de volgende post: een post die wordt verzonden houdt zijn servers en zijn pogingen.</translation>
-    </message>
-    <message>
-        <source>Applies to the posts not submitted yet, and to the command line, which reads the same file.</source>
-        <translation>Geldt voor posts die nog niet zijn gestart en voor de opdrachtregel, die hetzelfde bestand leest.</translation>
-    </message>
-    <message>
-        <source>Applies to the next Quick Posts, and to the command line, which reads the same file.</source>
-        <translation>Geldt voor de volgende Quick Posts en voor de opdrachtregel, die hetzelfde bestand leest.</translation>
-    </message>
-    <message>
         <source>Applies to the next connection.</source>
         <translation>Geldt voor de volgende verbinding.</translation>
-    </message>
-    <message>
-        <source>Back to the posts</source>
-        <translation>Terug naar de posts</translation>
     </message>
     <message>
         <source>Settings</source>
@@ -10502,10 +10548,6 @@ Zijn configuratiebestand onder &lt;configDir&gt;/vpn/ en zijn inloggegevens in d
     <message>
         <source>Add Server</source>
         <translation>Voege een server toe</translation>
-    </message>
-    <message>
-        <source>Transfer</source>
-        <translation>Overdracht</translation>
     </message>
     <message>
         <source>Attempts for each article</source>
@@ -10584,70 +10626,6 @@ Zijn configuratiebestand onder &lt;configDir&gt;/vpn/ en zijn inloggegevens in d
         <translation>Waar gepost wordt, gescheiden door komma&apos;s, spaties of nieuwe regels.</translation>
     </message>
     <message>
-        <source>New posts</source>
-        <translation>Nieuwe posts</translation>
-    </message>
-    <message>
-        <source>Enable compression by default on posts</source>
-        <translation>Compressie standaard inschakelen voor posts</translation>
-    </message>
-    <message>
-        <source>Every new Quick Post starts with the options ticked in the Compression Settings: archive, random name, random password, PAR2 repair files. The Auto Posting tab keeps its own options.</source>
-        <translation>Elke nieuwe Quick Post begint met de opties die in de Compressie-instellingen zijn aangevinkt: archief, willekeurige naam, willekeurig wachtwoord, PAR2-herstelbestanden. Het tabblad voor automatisch posten houdt zijn eigen opties.</translation>
-    </message>
-    <message>
-        <source>Compression Settings</source>
-        <translation>Compressie-instellingen</translation>
-    </message>
-    <message>
-        <source>Archives</source>
-        <translation>Archieven</translation>
-    </message>
-    <message>
-        <source>The tool, the folder and the size of the volumes, the default password, and the options of the new posts.</source>
-        <translation>Het programma, de map en de grootte van de volumes, het standaardwachtwoord en de opties van nieuwe posts.</translation>
-    </message>
-    <message>
-        <source>PAR2 Settings…</source>
-        <translation>PAR2-instellingen…</translation>
-    </message>
-    <message>
-        <source>PAR2 repair files</source>
-        <translation>PAR2-herstelbestanden</translation>
-    </message>
-    <message>
-        <source>How much can be repaired, and the tool that makes them.</source>
-        <translation>Hoeveel er hersteld kan worden, en het programma dat ze maakt.</translation>
-    </message>
-    <message>
-        <source>Obfuscation</source>
-        <translation>Verduistering</translation>
-    </message>
-    <message>
-        <source>Subjects and poster</source>
-        <translation>Onderwerpen en poster</translation>
-    </message>
-    <message>
-        <source>Each article gets a random subject and a random poster: keep the NZB file, nothing else finds the post.</source>
-        <translation>Elk artikel krijgt een willekeurig onderwerp en een willekeurige poster: bewaar het NZB-bestand, de post is anders niet terug te vinden.</translation>
-    </message>
-    <message>
-        <source>File names</source>
-        <translation>Bestandsnamen</translation>
-    </message>
-    <message>
-        <source>With an archive only: the files are renamed before they go in it. Once extracted, they no longer have their real name nor their extension.</source>
-        <translation>Alleen met een archief: de bestanden worden hernoemd voordat ze erin gaan. Na het uitpakken hebben ze hun echte naam en extensie niet meer.</translation>
-    </message>
-    <message>
-        <source>Keep the .nfo readable</source>
-        <translation>De .nfo leesbaar houden</translation>
-    </message>
-    <message>
-        <source>The .nfo stays in the archive and is also posted next to it, under the name of the archive: anyone can read it.</source>
-        <translation>De .nfo blijft in het archief en wordt er ook naast gepost, onder de naam van het archief: iedereen kan hem lezen.</translation>
-    </message>
-    <message>
         <source>NZB files</source>
         <translation>NZB-bestanden</translation>
     </message>
@@ -10688,8 +10666,647 @@ Zijn configuratiebestand onder &lt;configDir&gt;/vpn/ en zijn inloggegevens in d
         <translation>Opgeslagen.</translation>
     </message>
     <message>
+        <source>Not saved: whether to ask before &quot;Post now&quot; could not be written. Change it again to try again.</source>
+        <translation>Niet opgeslagen: de vraag vóór ‘Nu plaatsen’ kon niet worden geschreven. Wijzig deze opnieuw om het nog eens te proberen.</translation>
+    </message>
+    <message>
         <source>Not saved: the configuration file could not be written. It is tried again at the next change, and when ngPost closes. The log says why.</source>
         <translation>Niet opgeslagen: het configuratiebestand kon niet worden geschreven. Bij de volgende wijziging en bij het sluiten van ngPost wordt het opnieuw geprobeerd. Het logboek zegt waarom.</translation>
+    </message>
+    <message>
+        <source>Open ngPost.conf</source>
+        <translation>ngPost.conf openen</translation>
+    </message>
+    <message>
+        <source>Connection</source>
+        <translation>Verbinding</translation>
+    </message>
+    <message>
+        <source>Resume automatically</source>
+        <translation>Automatisch hervatten</translation>
+    </message>
+    <message>
+        <source>Stop the post</source>
+        <translation>De post stoppen</translation>
+    </message>
+    <message>
+        <source>When the network is lost</source>
+        <translation>Als de verbinding wegvalt</translation>
+    </message>
+    <message>
+        <source>The articles already confirmed are never sent again: a post that stopped is resumed from the History.</source>
+        <translation>Al bevestigde artikelen worden nooit opnieuw verzonden: een gestopte post wordt hervat vanuit de Geschiedenis.</translation>
+    </message>
+    <message>
+        <source>Advanced options: attempts, threads, article size</source>
+        <translation>Geavanceerde opties: pogingen, threads, artikelgrootte</translation>
+    </message>
+    <message>
+        <source>Queue</source>
+        <translation>Wachtrij</translation>
+    </message>
+    <message>
+        <source>Applies to the next post.</source>
+        <translation>Geldt voor de volgende post.</translation>
+    </message>
+    <message>
+        <source>Applies to the next drafts and to the command line.</source>
+        <translation>Geldt voor de volgende concepten en de opdrachtregel.</translation>
+    </message>
+    <message>
+        <source>Each line says when it takes effect.</source>
+        <translation>Elke regel zegt wanneer ze ingaat.</translation>
+    </message>
+    <message>
+        <source>Search a setting</source>
+        <translation>Een instelling zoeken</translation>
+    </message>
+    <message>
+        <source>Recommended values for this page</source>
+        <translation>Aanbevolen waarden voor deze pagina</translation>
+    </message>
+    <message>
+        <source>Try another word, or a key of ngPost.conf (PAR2, SSL, VPN...).</source>
+        <translation>Probeer een ander woord, of een sleutel uit ngPost.conf (PAR2, SSL, VPN...).</translation>
+    </message>
+    <message>
+        <source>Clear the search</source>
+        <translation>Zoekopdracht wissen</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n setting(s) for &quot;%1&quot;</source>
+        <translation>
+            <numerusform>%n instelling voor &quot;%1&quot;</numerusform>
+            <numerusform>%n instellingen voor &quot;%1&quot;</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>No setting for &quot;%1&quot;</source>
+        <translation>Geen instelling voor &quot;%1&quot;</translation>
+    </message>
+    <message>
+        <source>Each setting applies as its page says.</source>
+        <translation>Elke instelling geldt zoals de pagina ervan zegt.</translation>
+    </message>
+    <message>
+        <source>Auto Post</source>
+        <translation>Auto-post</translation>
+    </message>
+    <message>
+        <source>Folder</source>
+        <translation>Map</translation>
+    </message>
+    <message>
+        <source>Protection</source>
+        <translation>Bescherming</translation>
+    </message>
+    <message>
+        <source>Archive name</source>
+        <translation>Naam van het archief</translation>
+    </message>
+    <message>
+        <source>Archive password</source>
+        <translation>Archiefwachtwoord</translation>
+    </message>
+    <message>
+        <source>PAR2 repair files</source>
+        <translation>PAR2-herstelbestanden</translation>
+    </message>
+    <message>
+        <source>Obfuscation</source>
+        <translation>Verduistering</translation>
+    </message>
+    <message>
+        <source>Keep the archives on disk</source>
+        <translation>De archieven op schijf bewaren</translation>
+    </message>
+    <message>
+        <source>Add the .nfo of the same name</source>
+        <translation>De .nfo met dezelfde naam toevoegen</translation>
+    </message>
+    <message>
+        <source>Monitored extensions</source>
+        <translation>Bewaakte extensies</translation>
+    </message>
+    <message>
+        <source>Monitored folders</source>
+        <translation>Bewaakte mappen</translation>
+    </message>
+    <message>
+        <source>Monitoring delay</source>
+        <translation>Bewakingsinterval</translation>
+    </message>
+    <message>
+        <source>NZB subfolders</source>
+        <translation>NZB-submappen</translation>
+    </message>
+    <message>
+        <source>Open Auto Post…</source>
+        <translation>Auto-post openen…</translation>
+    </message>
+    <message>
+        <source>History</source>
+        <translation>Geschiedenis</translation>
+    </message>
+    <message>
+        <source>Keep the passwords in the history</source>
+        <translation>De wachtwoorden in de geschiedenis bewaren</translation>
+    </message>
+    <message>
+        <source>On this computer, to find the one of an old post again. Those already kept stay until they are removed from the History page.</source>
+        <translation>Op deze computer, om dat van een oude post terug te vinden. Reeds bewaarde blijven staan tot ze op de pagina Geschiedenis worden verwijderd.</translation>
+    </message>
+    <message>
+        <source>Advanced options: password given to the commands</source>
+        <translation>Geavanceerde opties: wachtwoord voor de opdrachten</translation>
+    </message>
+    <message>
+        <source>Give the password to the commands</source>
+        <translation>Het wachtwoord aan de opdrachten geven</translation>
+    </message>
+    <message>
+        <source>In the environment and the JSON of the commands run after a post. __rarPass__ in their arguments works either way.</source>
+        <translation>In de omgeving en de JSON van de opdrachten die na een post worden uitgevoerd. __rarPass__ in hun argumenten werkt altijd.</translation>
+    </message>
+    <message>
+        <source>Yes</source>
+        <translation>Ja</translation>
+    </message>
+    <message>
+        <source>Recommended values</source>
+        <translation>Aanbevolen waarden</translation>
+    </message>
+    <message>
+        <source>This page already has the recommended values.</source>
+        <translation>Deze pagina heeft al de aanbevolen waarden.</translation>
+    </message>
+    <message>
+        <source>Change these settings?</source>
+        <translation>Deze instellingen wijzigen?</translation>
+    </message>
+</context>
+<context>
+    <name>PackingSettings</name>
+    <message>
+        <source>%1 (with a random password)</source>
+        <translation>%1 (met een willekeurig wachtwoord)</translation>
+    </message>
+    <message>
+        <source>Advanced options: lengths, number of volumes, archives kept, path of the tool, PAR2</source>
+        <translation>Geavanceerde opties: lengtes, aantal volumes, archieven bewaren, pad van het programma, PAR2</translation>
+    </message>
+    <message>
+        <source>Protection of the new posts</source>
+        <translation>Bescherming van de nieuwe posts</translation>
+    </message>
+    <message>
+        <source>Archive name</source>
+        <translation>Naam van het archief</translation>
+    </message>
+    <message>
+        <source>Archive password</source>
+        <translation>Archiefwachtwoord</translation>
+    </message>
+    <message>
+        <source>Draw a random password</source>
+        <translation>Een willekeurig wachtwoord maken</translation>
+    </message>
+    <message>
+        <source>Password of every archive</source>
+        <translation>Wachtwoord van alle archieven</translation>
+    </message>
+    <message>
+        <source>Like any other, it is also written in the NZB file.</source>
+        <translation>Zoals elk ander staat het ook in het NZB-bestand.</translation>
+    </message>
+    <message>
+        <source>None</source>
+        <translation>Geen</translation>
+    </message>
+    <message>
+        <source>PAR2 repair files</source>
+        <translation>PAR2-herstelbestanden</translation>
+    </message>
+    <message>
+        <source>Subjects and poster</source>
+        <translation>Onderwerpen en poster</translation>
+    </message>
+    <message>
+        <source>File names</source>
+        <translation>Bestandsnamen</translation>
+    </message>
+    <message>
+        <source>Obfuscation</source>
+        <translation>Verduistering</translation>
+    </message>
+    <message>
+        <source>Hiding the file names makes them lose their real name and their extension once extracted. It needs an archive.</source>
+        <translation>Verborgen bestandsnamen: na het uitpakken zijn de echte naam en de extensie weg. Een archief is nodig.</translation>
+    </message>
+    <message>
+        <source>Change…</source>
+        <translation>Wijzigen…</translation>
+    </message>
+    <message>
+        <source>Auto Posting</source>
+        <translation>Auto Posting</translation>
+    </message>
+    <message>
+        <source>Archives</source>
+        <translation>Archieven</translation>
+    </message>
+    <message>
+        <source>Tool</source>
+        <translation>Programma</translation>
+    </message>
+    <message>
+        <source> MiB</source>
+        <translation> MiB</translation>
+    </message>
+    <message>
+        <source>Volume size</source>
+        <translation>Volumegrootte</translation>
+    </message>
+    <message>
+        <source>Temporary folder</source>
+        <translation>Tijdelijke map</translation>
+    </message>
+    <message>
+        <source>Select a Folder</source>
+        <translation>Selecteer een Map</translation>
+    </message>
+    <message>
+        <source>Length of the random names</source>
+        <translation>Lengte van de willekeurige namen</translation>
+    </message>
+    <message>
+        <source>Length of the random passwords</source>
+        <translation>Lengte van de willekeurige wachtwoorden</translation>
+    </message>
+    <message>
+        <source>At most</source>
+        <translation>Hoogstens</translation>
+    </message>
+    <message>
+        <source>Number of volumes</source>
+        <translation>Aantal volumes</translation>
+    </message>
+    <message>
+        <source>Keep the archives on disk</source>
+        <translation>De archieven op schijf bewaren</translation>
+    </message>
+    <message>
+        <source>They stay in the temporary folder once the post is done. Each post can still change it.</source>
+        <translation>Ze blijven in de tijdelijke map als de post klaar is. Elke post kan het nog wijzigen.</translation>
+    </message>
+    <message>
+        <source>Keep the .nfo readable</source>
+        <translation>De .nfo leesbaar houden</translation>
+    </message>
+    <message>
+        <source>The .nfo stays in the archive and is also posted next to it, under the name of the archive: anyone can read it.</source>
+        <translation>De .nfo blijft in het archief en wordt er ook naast gepost, onder de naam van het archief: iedereen kan hem lezen.</translation>
+    </message>
+    <message>
+        <source>Path of the archive tool</source>
+        <translation>Pad van het archiefprogramma</translation>
+    </message>
+    <message>
+        <source>PAR2 Settings…</source>
+        <translation>PAR2-instellingen…</translation>
+    </message>
+    <message>
+        <source>PAR2 tool</source>
+        <translation>PAR2-programma</translation>
+    </message>
+    <message>
+        <source>Its path, the blocks and the recovery volumes, the threads, the GPU.</source>
+        <translation>Het pad, de blokken en de herstelvolumes, de threads, de GPU.</translation>
+    </message>
+    <message>
+        <source>This folder does not exist, or nothing can be written in it. The one used is still %1.</source>
+        <translation>Deze map bestaat niet, of er kan niets in worden geschreven. Gebruikt wordt nog steeds %1.</translation>
+    </message>
+    <message>
+        <source>No archive</source>
+        <translation>Geen archief</translation>
+    </message>
+    <message>
+        <source>The name of the posted files</source>
+        <translation>De naam van de geposte bestanden</translation>
+    </message>
+    <message numerus="yes">
+        <source>Random, %n character(s)</source>
+        <translation>
+            <numerusform>Willekeurig, %n teken</numerusform>
+            <numerusform>Willekeurig, %n tekens</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>No password</source>
+        <translation>Geen wachtwoord</translation>
+    </message>
+    <message>
+        <source>Always the same</source>
+        <translation>Altijd hetzelfde</translation>
+    </message>
+    <message>
+        <source>Needs an archive.</source>
+        <translation>Heeft een archief nodig.</translation>
+    </message>
+    <message>
+        <source>No PAR2 tool was found on this computer (advanced options).</source>
+        <translation>Er is geen PAR2-programma gevonden op deze computer (geavanceerde opties).</translation>
+    </message>
+    <message>
+        <source>No archive tool was found on this computer (advanced options).</source>
+        <translation>Er is geen archiefprogramma gevonden op deze computer (geavanceerde opties).</translation>
+    </message>
+    <message>
+        <source>Not found on this computer</source>
+        <translation>Niet gevonden op deze computer</translation>
+    </message>
+    <message>
+        <source>Included with ngPost</source>
+        <translation>Meegeleverd met ngPost</translation>
+    </message>
+    <message>
+        <source>At the path you gave</source>
+        <translation>Op het pad dat u opgaf</translation>
+    </message>
+    <message>
+        <source>Found on this computer</source>
+        <translation>Gevonden op deze computer</translation>
+    </message>
+    <message>
+        <source>Automatic</source>
+        <translation>Automatisch</translation>
+    </message>
+    <message>
+        <source>Not split</source>
+        <translation>Niet gesplitst</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n volume(s) at most</source>
+        <translation>
+            <numerusform>hoogstens %n volume</numerusform>
+            <numerusform>hoogstens %n volumes</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>The volume size is calculated automatically from the source size and the volume limit.</source>
+        <translation>De volumegrootte wordt automatisch berekend uit de brongrootte en de volumelimiet.</translation>
+    </message>
+    <message>
+        <source>The archive is not split into volumes.</source>
+        <translation>Het archief wordt niet opgesplitst in volumes.</translation>
+    </message>
+    <message>
+        <source>If necessary, ngPost increases the volume size to meet this limit. The volume limit then takes priority over the size entered.</source>
+        <translation>Indien nodig vergroot ngPost de volumes om deze limiet te halen. De volumelimiet krijgt dan voorrang op de ingevoerde grootte.</translation>
+    </message>
+    <message>
+        <source>The requested volume size is kept; the last volume may be smaller.</source>
+        <translation>De gewenste grootte blijft behouden; het laatste volume kan kleiner zijn.</translation>
+    </message>
+    <message>
+        <source>1 MiB = 1,048,576 bytes. The calculation uses the source size, with rounding.</source>
+        <translation>1 MiB = 1.048.576 bytes. De berekening gebruikt de brongrootte, met afronding.</translation>
+    </message>
+    <message>
+        <source>It has its own archive, password and PAR2 options, which do not follow these.</source>
+        <translation>Heeft eigen archief-, wachtwoord- en PAR2-opties, die deze niet volgen.</translation>
+    </message>
+    <message>
+        <source>Prepare the next post while one is being sent</source>
+        <translation>De volgende post voorbereiden tijdens het verzenden</translation>
+    </message>
+    <message>
+        <source>No</source>
+        <translation>Nee</translation>
+    </message>
+</context>
+<context>
+    <name>ProtectionPicker</name>
+    <message>
+        <source>Direct</source>
+        <translation>Direct</translation>
+    </message>
+    <message>
+        <source>Repairable</source>
+        <translation>Herstelbaar</translation>
+    </message>
+    <message>
+        <source>Protected</source>
+        <translation>Beschermd</translation>
+    </message>
+    <message>
+        <source>Secret</source>
+        <translation>Geheim</translation>
+    </message>
+    <message>
+        <source>Custom</source>
+        <translation>Aangepast</translation>
+    </message>
+    <message>
+        <source>The files are posted as they are: no archive, no repair files.</source>
+        <translation>De bestanden worden gepost zoals ze zijn: geen archief, geen herstelbestanden.</translation>
+    </message>
+    <message>
+        <source>The files are posted as they are, with PAR2 repair files.</source>
+        <translation>De bestanden worden gepost zoals ze zijn, met PAR2-herstelbestanden.</translation>
+    </message>
+    <message>
+        <source>An archive with a random name, protected by a password, with PAR2 repair files. The password is written in the NZB file and in the history.</source>
+        <translation>Archief met een willekeurige naam, beschermd met een wachtwoord, met PAR2-herstelbestanden. Het wachtwoord staat in het NZB-bestand en in de geschiedenis.</translation>
+    </message>
+    <message>
+        <source>An archive with a random name, protected by a password, with PAR2 repair files. The password is written in the NZB file.</source>
+        <translation>Archief met een willekeurige naam, beschermd met een wachtwoord, met PAR2-herstelbestanden. Het wachtwoord staat in het NZB-bestand.</translation>
+    </message>
+    <message>
+        <source>Like &quot;Protected&quot;, with random subjects and a random poster. Keep the NZB file: it holds the password, and nothing else finds the post.</source>
+        <translation>Zoals &quot;Beschermd&quot;, met willekeurige onderwerpen en afzender. Bewaar het NZB-bestand: het bevat het wachtwoord, en alleen daarmee is de post te vinden.</translation>
+    </message>
+    <message>
+        <source>Your own choice of the options.</source>
+        <translation>Uw eigen keuze van de opties.</translation>
+    </message>
+    <message>
+        <source>Files as they are</source>
+        <translation>Bestanden zoals ze zijn</translation>
+    </message>
+    <message>
+        <source>%1, random name</source>
+        <translation>%1, willekeurige naam</translation>
+    </message>
+    <message>
+        <source>%1, chosen name</source>
+        <translation>%1, gekozen naam</translation>
+    </message>
+    <message>
+        <source>%1 archive</source>
+        <translation>%1-archief</translation>
+    </message>
+    <message>
+        <source>No password</source>
+        <translation>Geen wachtwoord</translation>
+    </message>
+    <message>
+        <source>Password</source>
+        <translation>Wachtwoord</translation>
+    </message>
+    <message>
+        <source>Random password</source>
+        <translation>Willekeurig wachtwoord</translation>
+    </message>
+    <message>
+        <source>Usual password</source>
+        <translation>Gebruikelijk wachtwoord</translation>
+    </message>
+    <message>
+        <source>Chosen password</source>
+        <translation>Gekozen wachtwoord</translation>
+    </message>
+    <message>
+        <source>No repair files</source>
+        <translation>Geen herstelbestanden</translation>
+    </message>
+    <message>
+        <source>PAR2 %1 %</source>
+        <translation>PAR2 %1 %</translation>
+    </message>
+    <message>
+        <source>Hidden subjects</source>
+        <translation>Verborgen onderwerpen</translation>
+    </message>
+    <message>
+        <source>Readable subjects</source>
+        <translation>Leesbare onderwerpen</translation>
+    </message>
+    <message>
+        <source>Hidden names</source>
+        <translation>Verborgen namen</translation>
+    </message>
+</context>
+<context>
+    <name>QueueSettings</name>
+    <message>
+        <source>Starting and closing</source>
+        <translation>Starten en sluiten</translation>
+    </message>
+    <message>
+        <source>Ask me whether to resume them</source>
+        <translation>Vragen of ze hervat moeten worden</translation>
+    </message>
+    <message>
+        <source>Bring them back paused, without asking</source>
+        <translation>Gepauzeerd terughalen, zonder te vragen</translation>
+    </message>
+    <message>
+        <source>Resume them at once</source>
+        <translation>Meteen hervatten</translation>
+    </message>
+    <message>
+        <source>Keep them apart, without running them</source>
+        <translation>Apart houden, zonder ze te starten</translation>
+    </message>
+    <message>
+        <source>At startup, with posts still queued</source>
+        <translation>Bij het starten, met posts nog in de wachtrij</translation>
+    </message>
+    <message>
+        <source>To ask, they come back paused and a banner offers to resume them, to review them or to set them aside. From the next start on.</source>
+        <translation>Om te vragen komen ze gepauzeerd terug en biedt een balk aan ze te hervatten, te bekijken of apart te zetten. Vanaf de volgende start.</translation>
+    </message>
+    <message>
+        <source>Ask me</source>
+        <translation>Vragen</translation>
+    </message>
+    <message>
+        <source>Keep them for the next start</source>
+        <translation>Bewaren voor de volgende start</translation>
+    </message>
+    <message>
+        <source>Clear the queue</source>
+        <translation>Wachtrij leegmaken</translation>
+    </message>
+    <message>
+        <source>When closing, with posts still queued</source>
+        <translation>Bij het sluiten, met posts nog in de wachtrij</translation>
+    </message>
+    <message>
+        <source>From the next time ngPost closes.</source>
+        <translation>Vanaf de volgende keer dat ngPost sluit.</translation>
+    </message>
+    <message>
+        <source>Preparation while posting</source>
+        <translation>Voorbereiding tijdens het verzenden</translation>
+    </message>
+    <message>
+        <source>Prepare ahead</source>
+        <translation>Vooruit voorbereiden</translation>
+    </message>
+    <message>
+        <source>The archives and the PAR2 files of the next posts, to go from one to the next without waiting. It takes room in the temporary folder. For the next preparations.</source>
+        <translation>De archieven en PAR2-bestanden van de volgende posts, om zonder wachten door te gaan. Dit neemt ruimte in de tijdelijke map in. Voor de volgende voorbereidingen.</translation>
+    </message>
+    <message>
+        <source> GiB</source>
+        <translation> GiB</translation>
+    </message>
+    <message>
+        <source>Space to keep free</source>
+        <translation>Vrij te houden ruimte</translation>
+    </message>
+    <message>
+        <source>Confirmations</source>
+        <translation>Bevestigingen</translation>
+    </message>
+    <message>
+        <source>Ask before &quot;Post now&quot; interrupts the post being sent</source>
+        <translation>Vragen voordat &quot;Nu posten&quot; de lopende post onderbreekt</translation>
+    </message>
+    <message>
+        <source>Applies at once.</source>
+        <translation>Geldt meteen.</translation>
+    </message>
+    <message>
+        <source>No</source>
+        <translation>Nee</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n post(s)</source>
+        <translation>
+            <numerusform>%n post</numerusform>
+            <numerusform>%n posts</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>A post that would take this room waits.</source>
+        <translation>Een post die deze ruimte zou innemen, wacht.</translation>
+    </message>
+    <message>
+        <source>Free now: %1 in %2.</source>
+        <translation>Nu vrij: %1 in %2.</translation>
+    </message>
+    <message>
+        <source>For the next preparations.</source>
+        <translation>Voor de volgende voorbereidingen.</translation>
+    </message>
+    <message>
+        <source>Yes</source>
+        <translation>Ja</translation>
+    </message>
+</context>
+<context>
+    <name>SignedListWidget</name>
+    <message numerus="yes">
+        <source>%1  (folder, %n file(s))</source>
+        <translation>
+            <numerusform>%1  (map, %n bestand)</numerusform>
+            <numerusform>%1  (map, %n bestanden)</numerusform>
+        </translation>
     </message>
 </context>
 </TS>

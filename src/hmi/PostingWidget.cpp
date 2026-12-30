@@ -26,6 +26,7 @@
 #include "MainWindow.h"
 #include "NgPost.h"
 #include "PostingJob.h"
+#include "hmi/UiTheme.h"
 #include "history/PostHistoryService.h"
 #include "nntp/NntpFile.h"
 #include "queue/PostQueue.h"
@@ -118,11 +119,14 @@ PostingWidget::PostingWidget(NgPost *ngPost, MainWindow *hmi, uint jobNumber)
     , _postInfoButton(nullptr)
 {
     _ui->setupUi(this);
-    _setupCopyActions();
-    _ui->postButton->setText(tr("Start Quick Post #%1").arg(displayNumber()));
+    _buildFilesArea();
+    _buildRecipe();
     connect(_ui->filesList->model(), &QAbstractItemModel::rowsInserted, this, &PostingWidget::submissionEligibilityChanged);
     connect(_ui->filesList->model(), &QAbstractItemModel::rowsRemoved, this, &PostingWidget::submissionEligibilityChanged);
     connect(_ui->filesList->model(), &QAbstractItemModel::modelReset, this, &PostingWidget::submissionEligibilityChanged);
+    // Its tab says its name: that of its NZB, or of its first file.
+    connect(_ui->nzbFileEdit, &QLineEdit::textChanged, this, &PostingWidget::nameChanged);
+    connect(this, &PostingWidget::submissionEligibilityChanged, this, &PostingWidget::nameChanged);
     // Emitted on every change of the post's state as well as of the list.
     connect(this,
             &PostingWidget::submissionEligibilityChanged,
@@ -134,7 +138,6 @@ PostingWidget::PostingWidget(NgPost *ngPost, MainWindow *hmi, uint jobNumber)
     connect(_ui->genPass,    &QAbstractButton::clicked, this, &PostingWidget::onGenNzbPassword);
     connect(_ui->par2CB,     &QAbstractButton::toggled, this, &PostingWidget::onPar2CB);
 
-    _ui->filesList->setSignature(QString("<pre>%1</pre>").arg(_ngPost->escapeXML(_ngPost->asciiArt())));
     connect(_ui->filesList, &SignedListWidget::rightClick, this, &PostingWidget::onSelectFilesClicked);
     _initQueueEdit();
 }
@@ -334,7 +337,16 @@ void PostingWidget::_refreshPostButton()
     // are taken: a post that ran to its end is not posted again from this tab.
     bool const usable = _isSubmitted() ? !(_postingJob && _postingJob->cancelRequested())
                                        : acceptsFiles();
-    _ui->postButton->setEnabled(usable && !_ngPost->_cancelingAll);
+    _ui->postButton->setEnabled(usable && !_ngPost->_cancelingAll
+                                && (_isSubmitted() || _ui->filesList->count() > 0));
+    const bool submitted = (_postingJob || _queuedPostId) && !_postingFinished;
+    const bool active = submitted && _postingJob && _ngPost->_activeJob == _postingJob;
+    const bool waits = _ngPost->hasPostingJobs() || _ngPost->isPaused();
+    _ui->postButton->setText(active          ? tr("Stop Posting")
+                                 : submitted ? tr("Cancel Posting")
+                                 : waits     ? tr("Add to the queue")
+                                             : tr("Post", "verb"));
+    uitheme::setLook(_ui->postButton, submitted ? "" : "primary");
 }
 
 void PostingWidget::takeNfoDefault()
@@ -346,6 +358,11 @@ bool PostingWidget::isBlank() const
 {
     return _state == STATE::IDLE && !_postingJob && !_queuedPostId && !_postingFinished
         && _ui->filesList->count() == 0;
+}
+
+QString PostingWidget::postName() const
+{
+    return QFileInfo(_ui->nzbFileEdit->text()).completeBaseName();
 }
 
 void PostingWidget::_armResubmission(const PostingJob *job)
@@ -477,7 +494,6 @@ PostingWidget::Submission PostingWidget::_submitFiles(bool updateMainParams)
             return { false, tr("posting canceled") };
         }
 
-        _ui->postButton->setText(hasStarted ? tr("Stop Posting") : tr("Cancel Posting"));
         _hmi->updateJobTab(this,
                            hasStarted ? _hmi->sPostingColor : _hmi->pendingColor(),
                            hasStarted ? QIcon(_hmi->sPostingIcon) : _hmi->pendingIcon(),
@@ -549,9 +565,12 @@ void PostingWidget::_fillJobOptions(PostingJobOptions &options,
     options.doCompress = _ui->compressCB->isChecked();
     options.doPar2 = _ui->par2CB->isChecked();
     options.rarName = _ui->compressNameEdit->text();
+    options.nameGenerated = !options.rarName.isEmpty() && options.rarName == _drawnName;
+    options.obfuscateArticles = _ui->hideSubjectsCB->isChecked();
+    options.obfuscateFileName = _ui->hideNamesCB->isChecked();
     options.rarPass = _archivePassword();
     options.passwordGenerated = !options.rarPass.isEmpty() && options.rarPass == _drawnPassword;
-    options.lengthName = static_cast<uint>(_ui->nameLengthSB->value());
+    options.lengthName = static_cast<uint>(_nameLengthSB->value());
     int const redundancy = _ui->redundancySB->value();
     options.par2Pct = redundancy < 0 ? _ngPost->_par2PctDefault : static_cast<uint>(redundancy);
     options.keepRar = _ui->keepRarCB->isChecked();
@@ -625,18 +644,21 @@ void PostingWidget::onNzbPassToggled(bool checked)
     QString const needs = compress ? tr("requires: %1").arg(_ui->nzbPassCB->text())
                                    : tr("requires: %1").arg(_ui->compressCB->text());
 
-    setDependentEnabled(_ui->nzbPassEdit, on,
-                        tr("password used in your archive that would also be added in the header of the nzb file"),
+    setDependentEnabled(_ui->nzbPassEdit,
+                        on,
+                        tr("The password of the archive, also written in the NZB file"),
                         needs);
-    setDependentEnabled(_ui->passLengthSB, on,
-                        tr("length of the password drawn by the dice button (config LENGTH_PASS)"), needs);
-    setDependentEnabled(_ui->genPass, on, tr("generate random password"), needs);
+    _passLengthSB->setEnabled(on);
+    setDependentEnabled(_ui->genPass,
+                        on,
+                        tr("Draw a random password\nRight click: its length"),
+                        needs);
     _enforceRecipeLock();
 }
 
 void PostingWidget::onGenNzbPassword()
 {
-    _drawnPassword = _ngPost->randomPass(static_cast<uint>(_ui->passLengthSB->value()));
+    _drawnPassword = _ngPost->randomPass(static_cast<uint>(_passLengthSB->value()));
     _ui->nzbPassEdit->setText(_drawnPassword);
 }
 
@@ -696,15 +718,9 @@ void PostingWidget::onClearFilesClicked()
     _ui->compressNameEdit->clear();
     // A new post: the stopped one stays resumable from the History tab.
     _stoppedAttempt = {};
-    if (_hmi->hasAutoCompress())
-    {
-        // Drawn again for it, as PACK asks: the defaults of a new post, as in
-        // init(), whatever the last post of this tab ticked.
-        PackingChoice const pack = packingChoice(true, _ngPost->_packAutoKeywords);
-        if (pack.genName)
-            onGenCompressName();
-        _renewArchivePassword(pack.genPass);
-    }
+    // Drawn again for it, as PACK asks: the defaults of a new post, as in
+    // init(), whatever the last post of this tab ticked.
+    _drawPacking();
 
     _hmi->clearJobTab(this);
 }
@@ -721,19 +737,44 @@ void PostingWidget::_renewArchivePassword(bool genPass)
 void PostingWidget::_restoreConfiguredOptions()
 {
     // What the last post changed goes back to the configuration, as when the
-    // tab opens. The packing switches come from the PACK keywords, as in
-    // init(); a default password goes with every compressed post.
-    loadObfuscationLengths(_ui->nameLengthSB, _ui->passLengthSB, _ngPost);
+    // tab opens.
     takeNfoDefault();
-    _ui->keepRarCB->setChecked(_ngPost->_keepRarDefault);
     _ui->redundancySB->setValue(-1);
+    _restorePacking();
+    _postInfoCB->setChecked(!_ngPost->postInfoTemplatePath().isEmpty());
+}
+
+void PostingWidget::_restorePacking()
+{
+    // The packing switches come from the PACK keywords, as in init(); a
+    // default password goes with every compressed post.
+    loadObfuscationLengths(_nameLengthSB, _passLengthSB, _ngPost);
+    _ui->keepRarCB->setChecked(_ngPost->_keepRarDefault);
     PackingChoice const pack = packingChoice(_hmi->hasAutoCompress(), _ngPost->_packAutoKeywords);
     _ui->compressCB->setChecked(pack.compress);
     _ui->par2CB->setChecked(pack.doPar2);
     _ui->nzbPassCB->setChecked(pack.genPass || _hmi->useFixedPassword());
+    _ui->hideSubjectsCB->setChecked(_ngPost->_obfuscateArticles);
+    _ui->hideNamesCB->setChecked(_ngPost->_obfuscateFileName);
     // The last post's password stays with it: the emptying draws a new one.
     _ui->nzbPassEdit->setText(_hmi->fixedArchivePassword());
-    _postInfoCB->setChecked(!_ngPost->postInfoTemplatePath().isEmpty());
+}
+
+void PostingWidget::takePackingDefaults()
+{
+    _restorePacking();
+    _ui->compressNameEdit->clear();
+    _drawPacking();
+}
+
+void PostingWidget::_drawPacking()
+{
+    if (!_hmi->hasAutoCompress())
+        return;
+    PackingChoice const pack = packingChoice(true, _ngPost->_packAutoKeywords);
+    if (pack.genName)
+        onGenCompressName();
+    _renewArchivePassword(pack.genPass);
 }
 
 void PostingWidget::resetForNextPost()
@@ -768,24 +809,28 @@ void PostingWidget::onCompressCB(bool checked)
     // (Request #102).
     QString const needsCompress = tr("requires: %1").arg(_ui->compressCB->text());
 
-    setDependentEnabled(_ui->compressNameEdit, checked,
-                        tr("archive name (file name obfuscation)"), needsCompress);
-    setDependentEnabled(_ui->nameLengthSB, checked,
-                        tr("length of the archive name drawn by the dice button (config LENGTH_NAME)"),
+    setDependentEnabled(_ui->compressNameEdit,
+                        checked,
+                        tr("The name of the archive, without its extension"),
                         needsCompress);
+    _nameLengthSB->setEnabled(checked);
     setDependentEnabled(_ui->genCompressName,
                         checked,
-                        tr("generate random archive name"),
+                        tr("Draw a random name\nRight click: its length"),
                         needsCompress);
     setDependentEnabled(_ui->nzbPassCB,
                         checked,
-                        tr("This should be the password of the archive you're posting"),
+                        tr("Protect the archive with a password"),
                         needsCompress);
 
     // The password field has a switch of its own on top of this one, so it
     // answers to both. Keep Archives answers to this box or to PAR2.
     onNzbPassToggled(_ui->nzbPassCB->isChecked());
     onPar2CB(_ui->par2CB->isChecked());
+    setDependentEnabled(_ui->hideNamesCB,
+                        checked,
+                        tr("The files are archived under random names"),
+                        needsCompress);
     _enforceRecipeLock();
 }
 
@@ -809,14 +854,15 @@ void PostingWidget::showKeepArchivesRule(QCheckBox *keepRar,
     // it unless kept.
     setDependentEnabled(keepRar,
                         compress->isChecked() || par2->isChecked(),
-                        tr("by default archives and par2 files are deleted uppon post success but "
-                           "you can choose to keep them"),
+                        tr("The archives and the PAR2 files stay on disk once they are posted, "
+                           "instead of being deleted"),
                         tr("requires: %1 or %2").arg(compress->text(), par2->text()));
 }
 
 void PostingWidget::onGenCompressName()
 {
-    _ui->compressNameEdit->setText(_ngPost->randomName(static_cast<uint>(_ui->nameLengthSB->value())));
+    _drawnName = _ngPost->randomName(static_cast<uint>(_nameLengthSB->value()));
+    _ui->compressNameEdit->setText(_drawnName);
 }
 
 void PostingWidget::onNzbFileClicked()
@@ -837,60 +883,39 @@ void PostingWidget::onNzbFileClicked()
 
 void PostingWidget::handleKeyEvent(QKeyEvent *keyEvent)
 {
-    qDebug() << "[PostingWidget::handleKeyEvent] key event: " << keyEvent->key();
     // Delete and paste are the only keys handled here.
     if (!acceptsFiles())
         return;
 
     if(keyEvent->key() == Qt::Key_Delete || keyEvent->key() == Qt::Key_Backspace)
     {
-        for (QListWidgetItem *item : _ui->filesList->selectedItems())
-        {
-            qDebug() << "[PostingWidget::handleKeyEvent] remove item: " << item->text();
+        for (QListWidgetItem *item : _ui->filesList->selectedItems()) {
             _ui->filesList->removeItemWidget2(item);
             delete item;
         }
     }
     else if (keyEvent->matches(QKeySequence::Paste))
-    {
-        const QClipboard *clipboard = QApplication::clipboard();
-        const QMimeData *mimeData = clipboard->mimeData();
-        if (mimeData->hasImage()) {
-            qDebug() << "[PostingWidget::handleKeyEvent] try to paste image...";
-        } else if (mimeData->hasHtml()) {
-            qDebug() << "[PostingWidget::handleKeyEvent] try to paste html: ";
-        } else if (mimeData->hasText()) {
-            QString txt = mimeData->text();
-            qDebug() << "[PostingWidget::handleKeyEvent] paste text: " << txt;
-            int currentNbFiles = _ui->filesList->count();
-            for (const QString &path : txt.split(QRegularExpression("\n|\r|\r\n")))
-            {
-                QFileInfo fileInfo(path);
-                if (!fileInfo.exists())
-                    qDebug() << "[PostingWidget::handleKeyEvent] NOT A FILE: " << path;
-                else
-                    addPath(path, currentNbFiles, fileInfo.isDir());
-//                        else if (fileInfo.isDir())
-//                        {
-//                            QDir dir(fileInfo.absoluteFilePath());
-//                            for (const QFileInfo &subFile : dir.entryInfoList(QDir::Files, QDir::Name))
-//                            {
-//                                if (subFile.isReadable())
-//                                    _addFile(subFile.absoluteFilePath(), currentNbFiles);
-//                            }
-//                        }
-            }
-
-        } else if (mimeData->hasUrls()) {
-            qDebug() << "[PostingWidget::handleKeyEvent] paste urls...";
-
-        } else {
-            qDebug() << "[PostingWidget::handleKeyEvent] unknown type...";
-        }
-    }
-
+        pasteFiles();
 }
 
+void PostingWidget::pasteFiles()
+{
+    if (takesFiles()) {
+        // Files copied in a file manager, or paths copied as text.
+        const QMimeData *copied = QApplication::clipboard()->mimeData();
+        QStringList paths;
+        for (const QUrl &url : copied->urls())
+            if (url.isLocalFile())
+                paths << url.toLocalFile();
+        if (paths.isEmpty())
+            paths = copied->text().split(QRegularExpression(QStringLiteral("[\r\n]+")),
+                                         Qt::SkipEmptyParts);
+        const int listed = _ui->filesList->count();
+        for (const QString &path : std::as_const(paths))
+            if (const QFileInfo file(path); file.exists())
+                addPath(path, listed, file.isDir());
+    }
+}
 
 void PostingWidget::handleDropEvent(QDropEvent *e)
 {
@@ -923,21 +948,20 @@ void PostingWidget::init()
 
     _ui->keepRarCB->setChecked(_ngPost->_keepRarDefault);
 
-    _ui->redundancySB->setRange(-1, 100);
     _ui->redundancySB->setValue(-1);
     refreshPar2Default();
-    connect(_ngPost, &NgPost::par2DefaultsChanged, this, &PostingWidget::refreshPar2Default, Qt::UniqueConnection);
-    // The suffix travels inside the spin box, so the number stops being an
-    // unlabelled one without costing a widget and its layout spacing.
-    _ui->redundancySB->setSuffix(QStringLiteral(" %"));
-
+    connect(_ngPost,
+            &NgPost::par2DefaultsChanged,
+            this,
+            &PostingWidget::refreshPar2Default,
+            Qt::UniqueConnection);
     if (!_ngPost->_rarPassFixed.isEmpty())
     {
         _ui->nzbPassCB->setChecked(true);
         _ui->nzbPassEdit->setText(_ngPost->_rarPassFixed);
     }
 
-    loadObfuscationLengths(_ui->nameLengthSB, _ui->passLengthSB, _ngPost);
+    loadObfuscationLengths(_nameLengthSB, _passLengthSB, _ngPost);
 
     takeNfoDefault();
 
@@ -945,6 +969,14 @@ void PostingWidget::init()
 
     connect(_ui->selectFilesButton, &QAbstractButton::clicked, this, &PostingWidget::onSelectFilesClicked);
     connect(_ui->selectFolderButton,&QAbstractButton::clicked, this, &PostingWidget::onSelectFolderClicked);
+    connect(_ui->dropFilesButton,
+            &QAbstractButton::clicked,
+            this,
+            &PostingWidget::onSelectFilesClicked);
+    connect(_ui->dropFolderButton,
+            &QAbstractButton::clicked,
+            this,
+            &PostingWidget::onSelectFolderClicked);
     connect(_ui->clearFilesButton,  &QAbstractButton::clicked, this, &PostingWidget::onClearFilesClicked);
     connect(_ui->filesList,         &SignedListWidget::empty,  this, &PostingWidget::onClearFilesClicked, Qt::QueuedConnection);
 
@@ -966,6 +998,9 @@ void PostingWidget::init()
         _ui->nzbPassCB->setChecked(true);
     _renewArchivePassword(pack.genPass);
     _ui->par2CB->setChecked(pack.doPar2);
+    _ui->hideSubjectsCB->setChecked(_ngPost->_obfuscateArticles);
+    _ui->hideNamesCB->setChecked(_ngPost->_obfuscateFileName);
+    _refreshRecipe();
 }
 
 void PostingWidget::applyAutoPacking()
@@ -974,9 +1009,12 @@ void PostingWidget::applyAutoPacking()
     _ui->compressCB->setChecked(packing.compress);
     _ui->par2CB->setChecked(packing.doPar2);
     _ui->keepRarCB->setChecked(packing.keepRar);
-    _ui->nameLengthSB->setValue(static_cast<int>(packing.lengthName));
-    _ui->passLengthSB->setValue(static_cast<int>(packing.lengthPass));
+    _nameLengthSB->setValue(static_cast<int>(packing.lengthName));
+    _passLengthSB->setValue(static_cast<int>(packing.lengthPass));
     setPar2PercentageOverride(packing.par2Pct);
+    const NgPost::Obfuscation hidden = _ngPost->_autoObfuscation();
+    _ui->hideSubjectsCB->setChecked(hidden.articles);
+    _ui->hideNamesCB->setChecked(hidden.fileName);
     _ui->compressNameEdit->clear();
     if (packing.compress && packing.genName)
         onGenCompressName();
@@ -995,6 +1033,8 @@ void PostingWidget::udatePostingParams()
     // other tabs and the Auto Posting.
     if (!_ui->nzbFileEdit->text().isEmpty())
         _ngPost->setNzbName(QFileInfo(_ui->nzbFileEdit->text()));
+    else if (_ui->filesList->count()) // never the name another tab left there
+        _ngPost->setNzbName(QFileInfo(_ui->filesList->item(0)->text()));
 
     // The packing of this post is not written here any more: it goes with its
     // job options (_fillJobOptions). Written into NgPost, it became what the
@@ -1016,20 +1056,11 @@ void PostingWidget::_buildPostInfoRow()
     connect(_postInfoCB, &QCheckBox::toggled, this, &PostingWidget::onPostInfoToggled);
     connect(_postInfoButton, &QAbstractButton::clicked, this, &PostingWidget::onEditPostInfo);
 
-    // The sheet is one of the things this post produces, like the nzb and the
-    // copied nfo, so it belongs on that line rather than on a row of its own
-    // under everything else.
-    QFrame *sep = new QFrame(this);
-    sep->setFrameShape(QFrame::VLine);
-    sep->setFrameShadow(QFrame::Sunken);
-    _ui->horizontalLayout_9->addWidget(sep);
-    _ui->horizontalLayout_9->addWidget(_postInfoCB);
-    _ui->horizontalLayout_9->addWidget(_postInfoButton);
-
-    // No trailing stretch: the spare width goes to the nzb path, which is the
-    // only field on the line long enough to need it. A stretch here would eat
-    // it instead and leave the path showing "...do.nzb".
-    _ui->horizontalLayout_9->setStretchFactor(_ui->nzbFileLayout, 1);
+    // The sheet is one of the things this post produces, as the copied .nfo.
+    uitheme::setLook(_postInfoButton, "link");
+    const int end = _ui->attachedField->count() - 1; // before the free space
+    _ui->attachedField->insertWidget(end, _postInfoCB);
+    _ui->attachedField->insertWidget(end + 1, _postInfoButton);
 
     retranslatePostInfoTexts();
 }
@@ -1038,10 +1069,10 @@ void PostingWidget::retranslatePostInfoTexts()
 {
     if (!_postInfoCB)
         return;
-    _postInfoCB->setText(tr("Create a post info file"));
+    _postInfoCB->setText(tr("Post info sheet"));
     _postInfoCB->setToolTip(tr("Write a small text file describing this post next to the nzb.\n"
                                "Some Usenet indexes ask for one."));
-    _postInfoButton->setText(tr("Post information\342\200\246"));
+    _postInfoButton->setText(tr("Edit the sheet\342\200\246"));
     _postInfoButton->setToolTip(tr("Choose the model and fill in your own fields, for this post."));
 }
 
@@ -1179,17 +1210,9 @@ void PostingWidget::retranslate()
     refreshPostingState();
     refreshPar2Default();
     retranslatePostInfoTexts();
-    _copyCompressNameAction->setText(tr("Copy archive name to clipboard"));
-    _copyPassAction->setText(tr("Copy password to clipboard"));
     onCompressCB(_ui->compressCB->isChecked());
     onPar2CB(_ui->par2CB->isChecked());
-    _ui->filesList->setToolTip(
-        QString("%1<ul><li>%2</li><li>%3</li><li>%4</li></ul>%5")
-            .arg(tr("You can add files or folder by:"),
-                 tr("Drag & Drop files/folders"),
-                 tr("Right Click to add Files"),
-                 tr("Click on Select Files/Folder buttons"),
-                 tr("Bare in mind you can select items in the list and press DEL to remove them")));
+    _retranslateRecipe();
 }
 
 void PostingWidget::setNzbPassword(const QString &pass)
@@ -1230,8 +1253,10 @@ void PostingWidget::addPath(const QString &path, int currentNbFiles, int isDir)
             _ngPost->setNzbName(fileInfo);
             _ui->nzbFileEdit->setText(QString("%1.nzb").arg(_ngPost->nzbPath()));
         }
-        if (_ui->compressNameEdit->text().isEmpty())
-            _ui->compressNameEdit->setText(_ngPost->_nzbName);
+        if (_ui->compressNameEdit->text().isEmpty()) {
+            _filesName = _ngPost->_nzbName;
+            _ui->compressNameEdit->setText(_filesName);
+        }
     }
 }
 
@@ -1261,16 +1286,13 @@ QColor PostingWidget::postingTextColor() const
         return dark ? QColor(Qt::yellow) : QColor(160, 110, 0);
     if (active && !stopping)
         return dark ? QColor(0x4c, 0xff, 0x4c) : QColor(Qt::darkGreen);
-    return dark ? QColor(Qt::white) : theme.color(QPalette::WindowText);
+    return theme.color(QPalette::WindowText);
 }
 
 void PostingWidget::refreshPostingState()
 {
     const bool submitted = (_postingJob || _queuedPostId) && !_postingFinished;
     const bool active = submitted && _postingJob && _ngPost->_activeJob == _postingJob;
-    _ui->postButton->setText(!submitted   ? tr("Start Quick Post #%1").arg(displayNumber())
-                                 : active ? tr("Stop Posting")
-                                          : tr("Cancel Posting"));
     _refreshPostButton();
     const QIcon icon = submitted && !_blockedWhy.isEmpty() ? QIcon(_hmi->sDoneKOIcon)
         : (submitted && !active)                           ? _hmi->pendingIcon()
@@ -1295,7 +1317,6 @@ void PostingWidget::showQueuedBlock(const QString &why)
 
 void PostingWidget::setIDLE()
 {
-    _ui->postButton->setText(tr("Start Quick Post #%1").arg(displayNumber()));
     _state = STATE::IDLE;
     emit submissionEligibilityChanged();
 }
@@ -1309,7 +1330,6 @@ void PostingWidget::_activatePosting()
 {
     const QString nzbName = _postingJob ? _postingJob->nzbName() : QString();
     _hmi->updateJobTab(this, _hmi->sPostingColor, QIcon(_hmi->sPostingIcon), nzbName);
-    _ui->postButton->setText(tr("Stop Posting"));
     _state = STATE::POSTING;
     _highlightFirstPendingFile();
     emit submissionEligibilityChanged();
@@ -1336,7 +1356,6 @@ PostingWidget::Submission PostingWidget::_submitToQueue(const PostingJobOptions 
     _postSent = false;
     _resubmittable = false;
     _state = STATE::POSTING;
-    _ui->postButton->setText(tr("Cancel Posting"));
     _hmi->updateJobTab(this,
                        _hmi->pendingColor(),
                        _hmi->pendingIcon(),
@@ -1377,7 +1396,6 @@ void PostingWidget::showQueuedPost(qint64 postId,
     _postingFinished = false;
     _state = STATE::POSTING;
     _ui->nzbFileEdit->setText(nzbPath);
-    _ui->postButton->setText(tr("Cancel Posting"));
     _hmi->updateJobTab(this,
                        _hmi->pendingColor(),
                        _hmi->pendingIcon(),
@@ -1400,7 +1418,6 @@ void PostingWidget::onQueueRuntimeKept()
 {
     _postingJob = nullptr; // gone with its run; the post stays this tab's
     _state = STATE::POSTING;
-    _ui->postButton->setText(tr("Cancel Posting"));
     _hmi->updateJobTab(this, _hmi->pendingColor(), _hmi->pendingIcon());
     emit submissionEligibilityChanged();
 }
@@ -1448,7 +1465,6 @@ void PostingWidget::_attachResumeJob(PostingJob *job, const QFileInfoList &files
     _state = STATE::POSTING;
     _ui->nzbFileEdit->setText(job->nzbFilePath());
 
-    _ui->postButton->setText(hasStarted ? tr("Stop Posting") : tr("Cancel Posting"));
     _hmi->updateJobTab(this,
                        hasStarted ? _hmi->sPostingColor : _hmi->pendingColor(),
                        hasStarted ? QIcon(_hmi->sPostingIcon) : _hmi->pendingIcon(),
@@ -1504,7 +1520,7 @@ void PostingWidget::loadObfuscationLengths(QSpinBox *nameLength,
 
 void PostingWidget::refreshPar2Default()
 {
-    showPar2Default(_ui->redundancySB, _ngPost->par2DefaultPercentage());
+    _refreshPar2General();
     // The tooltip of the redundancy names the arguments a post runs with.
     onPar2CB(_ui->par2CB->isChecked());
 }
@@ -1518,75 +1534,10 @@ bool PostingWidget::hasPar2PercentageOverride() const
     return _ui->redundancySB->value() >= 0;
 }
 
-static const char *sActionLineEditStyle =
-    "QLineEdit QToolButton { border: none; background: transparent; padding: 0px; margin: 0px; }"
-    "QLineEdit QToolButton:hover { border: none; background: rgba(128, 128, 128, 40); "
-    "border-radius: 3px; }"
-    "QLineEdit QToolButton:pressed { border: none; background: rgba(128, 128, 128, 80); "
-    "border-radius: 3px; }";
-
-void PostingWidget::_setupCopyActions()
-{
-    _ui->compressNameEdit->setStyleSheet(sActionLineEditStyle);
-    _ui->nzbPassEdit->setStyleSheet(sActionLineEditStyle);
-
-    const QIcon copyIcon(QStringLiteral(":/icons/copy.png"));
-
-    _copyCompressNameAction = _ui->compressNameEdit->addAction(copyIcon,
-                                                               QLineEdit::TrailingPosition);
-    _copyCompressNameAction->setText(tr("Copy archive name to clipboard"));
-
-    _copyPassAction = _ui->nzbPassEdit->addAction(copyIcon, QLineEdit::TrailingPosition);
-    _copyPassAction->setText(tr("Copy password to clipboard"));
-
-    for (auto *action : { _copyCompressNameAction, _copyPassAction }) {
-        auto *resetTimer = new QTimer(action);
-        resetTimer->setSingleShot(true);
-        connect(resetTimer, &QTimer::timeout, action, [action, copyIcon] {
-            action->setIcon(copyIcon);
-        });
-    }
-
-    for (auto *tb : _ui->compressNameEdit->findChildren<QToolButton *>()) {
-        tb->setCursor(Qt::PointingHandCursor);
-        tb->setAutoRaise(true);
-    }
-    for (auto *tb : _ui->nzbPassEdit->findChildren<QToolButton *>()) {
-        tb->setCursor(Qt::PointingHandCursor);
-        tb->setAutoRaise(true);
-    }
-
-    connect(_copyCompressNameAction, &QAction::triggered, this, [this]() {
-        _copyToClipboard(_copyCompressNameAction, _ui->compressNameEdit);
-    });
-    connect(_copyPassAction, &QAction::triggered, this, [this]() {
-        _copyToClipboard(_copyPassAction, _ui->nzbPassEdit);
-    });
-}
-
-void PostingWidget::_copyToClipboard(QAction *action, QLineEdit *edit)
-{
-    if (!edit || !action)
-        return;
-
-    const QString text = edit->text();
-    if (text.isEmpty()) {
-        QToolTip::showText(QCursor::pos(), tr("Nothing to copy"), edit, {}, 1500);
-        return;
-    }
-
-    QApplication::clipboard()->setText(text);
-
-    QToolTip::showText(QCursor::pos(), tr("Copied!"), edit, {}, 1500);
-
-    action->setIcon(QIcon(QStringLiteral(":/icons/ok.png")));
-    // Restart the action's feedback timer; repeated clicks always restore the copy icon.
-    action->findChild<QTimer *>()->start(1200);
-}
-
 void PostingWidget::_initQueueEdit()
 {
     _saveButton = new QPushButton(tr("Save"), this);
+    uitheme::setLook(_saveButton, "primary");
     _saveButton->setObjectName(QStringLiteral("saveQueuedPostButton"));
     _saveButton->setToolTip(tr("Save these changes to the queued post"));
     _saveButton->hide();
@@ -1597,11 +1548,13 @@ void PostingWidget::_initQueueEdit()
                                                                           _ui->par2CB,
                                                                           _ui->keepRarCB,
                                                                           _ui->nzbPassCB,
+                                                                          _ui->hideSubjectsCB,
+                                                                          _ui->hideNamesCB,
                                                                           _postInfoCB })
         connect(box, &QAbstractButton::toggled, this, &PostingWidget::_noteQueueEdit);
     for (QLineEdit *edit : { _ui->compressNameEdit, _ui->nzbPassEdit, _ui->nzbFileEdit })
         connect(edit, &QLineEdit::textChanged, this, &PostingWidget::_noteQueueEdit);
-    for (QSpinBox *spin : { _ui->nameLengthSB, _ui->redundancySB })
+    for (QSpinBox *spin : std::initializer_list<QSpinBox *>{ _nameLengthSB, _ui->redundancySB })
         connect(spin, &QSpinBox::valueChanged, this, &PostingWidget::_noteQueueEdit);
     QAbstractItemModel *files = _ui->filesList->model();
     connect(files, &QAbstractItemModel::rowsInserted, this, &PostingWidget::_noteQueueEdit);
@@ -1678,7 +1631,10 @@ void PostingWidget::_showRecipeOptions(const PostingJobOptions &job)
 {
     _ui->compressCB->setChecked(job.doCompress);
     _ui->compressNameEdit->setText(job.rarName);
-    _ui->nameLengthSB->setValue(static_cast<int>(job.lengthName));
+    _nameLengthSB->setValue(static_cast<int>(job.lengthName));
+    _drawnName = job.nameGenerated ? job.rarName : QString();
+    _ui->hideSubjectsCB->setChecked(job.obfuscateArticles);
+    _ui->hideNamesCB->setChecked(job.obfuscateFileName);
     _ui->nzbPassCB->setChecked(!job.rarPass.isEmpty());
     _ui->nzbPassEdit->setText(job.rarPass);
     _drawnPassword = job.passwordGenerated ? job.rarPass : QString();
@@ -1725,13 +1681,17 @@ void PostingWidget::_applyRecipeLock()
     if (lock == _recipeLock)
         return;
     _recipeLock = lock;
-    if (lock == RecipeLock::Locked || lock == RecipeLock::KeepRarOnly)
-        return _enforceRecipeLock();
+    if (lock == RecipeLock::Locked || lock == RecipeLock::KeepRarOnly) {
+        _enforceRecipeLock();
+        return _refreshRecipe(); // a link there changes nothing any more
+    }
     // What each switch lets through, as a draft has it.
     for (QWidget *control : std::initializer_list<QWidget *>{ _ui->nzbFileEdit,
                                                               _ui->nzbFileButton,
                                                               _ui->compressCB,
                                                               _ui->par2CB,
+                                                              _ui->hideSubjectsCB,
+                                                              _levels,
                                                               _postInfoCB })
         control->setEnabled(true);
     onCompressCB(_ui->compressCB->isChecked());
@@ -1751,12 +1711,16 @@ void PostingWidget::_enforceRecipeLock()
                                                               _postInfoCB,
                                                               _postInfoButton,
                                                               _ui->compressNameEdit,
-                                                              _ui->nameLengthSB,
+                                                              _nameLengthSB,
                                                               _ui->genCompressName,
                                                               _ui->nzbPassCB,
                                                               _ui->nzbPassEdit,
-                                                              _ui->passLengthSB,
+                                                              _passLengthSB,
                                                               _ui->genPass,
+                                                              _ui->hideSubjectsCB,
+                                                              _ui->hideNamesCB,
+                                                              _levels,
+                                                              _ui->par2GeneralButton,
                                                               _ui->redundancySB })
         control->setEnabled(false);
     _ui->keepRarCB->setEnabled(_recipeLock == RecipeLock::KeepRarOnly);

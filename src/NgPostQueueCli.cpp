@@ -548,7 +548,6 @@ bool NgPost::_restoreLeftQueues()
 
 bool NgPost::_retryLeftBlocks()
 {
-    using queue::Action;
     if (!_leftRun)
         return false;
     // Asked for by name, like "Try again" on each: a VPN that was down, room
@@ -560,13 +559,9 @@ bool NgPost::_retryLeftBlocks()
             || entry->lifecycle == queue::Lifecycle::Recovering)
             continue;
         const queue::QueueView seen = _postQueue->view(entry->domain);
-        queue::QueueCommandResult result;
-        if (_postQueue->capabilityOf(Action::RetryFinalization, id).allowed)
-            result = _postQueue->retryFinalization(id, seen);
-        else if (_postQueue->capabilityOf(Action::Revalidate, id).allowed)
-            result = _postQueue->revalidate(id, seen);
-        else
+        if (!_postQueue->capabilityOf(_postQueue->tryAgainAction(id), id).allowed)
             continue; // told as blocked when this run ends
+        const queue::QueueCommandResult result = _postQueue->tryAgain(id, seen);
         if (result.errorCode == QLatin1String("store_failed"))
             _error(tr("History database error: %1").arg(result.message), ERROR_CODE::ERR_HISTORY);
         // Refused by the scheduler's own write, it is said there.

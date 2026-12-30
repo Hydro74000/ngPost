@@ -21,16 +21,26 @@
 #ifndef AUTOPOSTWIDGET_H
 #define AUTOPOSTWIDGET_H
 
+#include "hmi/ProtectionPicker.h"
 #include "postinfo/PostInfoData.h"
 
 #include <QMap>
 #include <QWidget>
 
 class QCheckBox;
+class QComboBox;
+class QLabel;
+class QLineEdit;
+class QSpinBox;
+namespace queue
+{
+class PostQueue;
+}
 class QPushButton;
 class NgPost;
 class MainWindow;
 class QFileInfo;
+struct PostingJobOptions;
 
 
 namespace Ui {
@@ -51,8 +61,65 @@ private:
     QString _postInfoOutput;
     QMap<QString, MetaValue> _postInfoMeta;
 
-    void _buildPostInfoRow();
-    void retranslatePostInfoTexts();
+    //! The choices of the detail, in the order they are listed.
+    enum ArchiveMode {
+        kRandomName,
+        kFileName,
+        kNoArchive
+    };
+    enum Par2Mode {
+        kGeneralRate,
+        kOwnRate,
+        kNoPar2
+    };
+    ProtectionPicker *_levels = nullptr;
+    ChipsRow *_chips = nullptr;
+    QLabel *_archiveLabel = nullptr;
+    QComboBox *_archiveMode = nullptr;
+    QSpinBox *_nameLength = nullptr;
+    QLabel *_passLabel = nullptr;
+    QComboBox *_passMode = nullptr;
+    QSpinBox *_passLength = nullptr;
+    QLabel *_par2Label = nullptr;
+    QComboBox *_par2Mode = nullptr;
+    QSpinBox *_par2Rate = nullptr;
+    QLabel *_hideLabel = nullptr;
+    QCheckBox *_hideSubjects = nullptr;
+    QCheckBox *_hideNames = nullptr;
+    QCheckBox *_keepArchives = nullptr;
+    QLabel *_note = nullptr;
+
+    QLabel *_extensionsLabel = nullptr;
+    QLineEdit *_extensions = nullptr;
+    QCheckBox *_foldersToo = nullptr;
+    QCheckBox *_bundleNfo = nullptr;
+    QLabel *_delayLabel = nullptr;
+    QSpinBox *_delay = nullptr;
+    QCheckBox *_nzbFolders = nullptr;
+    QStringList _monitored; //!< the folders, as they are said
+
+    void _buildPage();
+    void _buildMonitorCard();
+    void _drawAdvanced();
+    void _retranslatePage();
+    //! What monitoring shows and freezes, and what it gives back.
+    void _showMode();
+    void _addMonitored(const QString &folder);
+    QString _nzbFolderOf(const QFileInfo &file) const;
+    void _refreshCount();
+
+    // The rules of the posts to come (AutoPostWidgetRules.cpp).
+    void _buildRules();
+    void _connectRules();
+    void _retranslateRules();
+    void _loadRules();
+    void _rulesChanged();
+    void _refreshRules();
+    void _refreshLevels();
+    void _showDetail(bool shown);
+    void _pickLevel(protection::Level level);
+    protection::Options _protection() const;
+
     MainWindow         *_hmi;
     NgPost             *_ngPost;
     bool                _isMonitoring;
@@ -98,9 +165,20 @@ public:
                            qint64 postId = 0);
 
     bool deleteFilesOncePosted() const;
+    //! The information sheet of this page, for a post its monitoring makes.
+    void fillPostInfo(PostingJobOptions &options) const;
 
     void retranslate();
 
+    //! Its words given way to the icons in a narrow window, or back.
+    void refreshCompact();
+    //! What became of each arrival in the queue.
+    void followQueue(const queue::PostQueue &queue);
+
+protected:
+    void showEvent(QShowEvent *event) override;
+
+public:
     //! Offers the default password only while one is configured.
     void refreshPasswordChoices();
 
@@ -117,9 +195,7 @@ private:
     //! Values the record sheet can already show for the whole run.
     PostInfoData _postInfoPreview() const;
 
-    //! Greys what compression and PAR2 command, and says what each one waits
-    //! for. Separate from the toggle handlers so it can be replayed without
-    //! replaying their coupling (compress off forces PAR2 on, and back).
+    //! Greys what the other rules command, and says what each one waits for.
     void updatePackingDependents();
 
     void _handleFinishedJob(const QString &path,
@@ -137,9 +213,6 @@ private slots:
     void onMonitoringClicked();
     void onDelFilesToggled(bool checked);
     void onAddMonitoringFolder();
-    void onCompressToggled(bool checked);
-    void onGenPar2Toggled(bool checked);
-    void onPassChoiceChanged();
 };
 
 #endif // AUTOPOSTWIDGET_H

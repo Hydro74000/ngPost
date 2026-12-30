@@ -116,6 +116,9 @@ struct PostingJobOptions
     QString rarPass;
     //! rarPass was drawn at random, rather than typed or the default password.
     bool passwordGenerated = false;
+    //! rarName was drawn at random, rather than typed or that of the files.
+    //! Only told by the window: a post of an older ngPost does not say.
+    bool nameGenerated = false;
     //! Length of the random names given to the files when they are obfuscated
     //! (NgPost::sDefaultLengthName unless the post says otherwise).
     uint lengthName = 17;

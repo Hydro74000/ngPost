@@ -107,8 +107,9 @@ class NgPost : public QObject, public CmdOrGuiApp
     friend class MainWindow; //!< so it can access all parameters
     friend class PostingWidget;
     friend class AutoPostWidget;
-    friend class CompressionSettingsDialog;
+    friend class PackingSettings;
     friend class Par2SettingsDialog;
+    friend class QueueSettings;
     friend class SettingsPage;
     friend class PostingJob;
     friend class UpdateChecker;
@@ -212,6 +213,7 @@ public:
         AUTO_LENGTH_PASS,
         AUTO_KEEP_RAR,
         AUTO_PAR2_PCT,
+        AUTO_OBFUSCATE,
         RAR_NO_ROOT_FOLDER,
         AUTO_CLOSE_TABS,
         KEEP_NFO_EXTENSION,
@@ -280,9 +282,16 @@ public:
         Default
     };
 
+    //! What a post hides from its readers (obfuscate, AUTO_OBFUSCATE).
+    struct Obfuscation
+    {
+        bool articles = false; //!< the subjects and the poster
+        bool fileName = false;
+    };
+
     //! What the GUI's Auto Posting tab does to every post it makes (AUTO_PACK,
-    //! AUTO_LENGTH_NAME, AUTO_LENGTH_PASS, AUTO_KEEP_RAR, AUTO_PAR2_PCT; its
-    //! password is AUTO_PASS). Edited by that tab only: PACK and the posting
+    //! AUTO_LENGTH_NAME, AUTO_LENGTH_PASS, AUTO_KEEP_RAR, AUTO_PAR2_PCT,
+    //! AUTO_OBFUSCATE; its password is AUTO_PASS). Edited by that tab only: PACK and the posting
     //! tabs never change it, and it never changes them.
     struct AutoPacking
     {
@@ -293,6 +302,7 @@ public:
         uint lengthPass = 13;
         bool keepRar = false;
         int par2Pct = -1; //!< below 0: the PAR2 settings of the configuration
+        std::optional<Obfuscation> obfuscation; //!< none: that of the posts (obfuscate)
     };
 
 private:
@@ -594,6 +604,10 @@ private:
     };
     QueueRestore _queueRestore = QueueRestore::Default;
     QueueRestore _effectiveQueueRestore(bool gui);
+    //! How many posts PREPARE_PACKING and QUEUE_PREPARED_MAX prepare ahead.
+    int _preparedAhead() const;
+    //! A queue under way takes what the settings say now.
+    void _updateQueueRoom();
     QString _queueRestoreLine() const;
     //! The barrier of a start (GUI, or a daemon): claimed, normalized,
     //! recovered and rebuilt before any History snapshot or folder scan.
@@ -778,6 +792,9 @@ private:
     //! disk was edited behind ngPost's back, and _mergeExternalConfigEdits()
     //! folds it back in. Means nothing until _configRead.
     QMap<QString, QString> _configBelief;
+    //! What ngPost itself held at that time, keys the file does not have
+    //! included: one that changed since was changed here, not in the file.
+    QMap<QString, QString> _configOwn;
     //! Whether the file saveConfig() writes was read or written, were it empty:
     //! never with a -c configuration, where nothing is ever written back.
     bool _configRead = false;
@@ -819,7 +836,7 @@ private:
     //! Fold the edits made in the file since ngPost read it into \a text, and
     //! into memory for the keys that can be applied while it runs. Returns what
     //! ngPost will believe once \a text is written. Sections are left alone.
-    QMap<QString, QString> _mergeExternalConfigEdits(QString &text);
+    QMap<QString, QString> _mergeExternalConfigEdits(QString &text, QMap<QString, QString> *own);
     //! Apply one top-level key to the running state, false when this key needs a
     //! restart (paths and engines are resolved once, at startup).
     bool _adoptConfigValue(QString const &key, QString const &value);
@@ -917,6 +934,10 @@ public:
     //! What closing the window does with a queue (QUEUE_KEEP_ON_CLOSE, lot
     //! C7a.4): "ask", "keep" it for the next start, or "clear" it.
     QString queueKeepOnClose() const { return _queueKeepOnClose; }
+    //! Where the next post without a folder of its own is prepared, TMP_RAM
+    //! first, and what is free there, -1 when that cannot be told.
+    QString temporaryRoot() const;
+    qint64 temporaryFreeBytes() const;
     //! The queue waits for the history: nothing it was asked can be written.
     bool queueTechnicallyPaused() const;
     //! A global cancel still under way: posts stopping, none refused yet.
@@ -1085,6 +1106,8 @@ public:
     AutoPass implicitAutoPass() const;
     //! Set in the GUI; empty for none.
     void setDefaultArchivePassword(const QString &pass);
+    //! HISTORY_STORE_PASSWORDS, for the posts recorded from now on.
+    void setHistoryStorePasswords(bool stored);
     //! The password of a new Auto Posting archive, AUTO_PASS applied in the GUI.
     QString autoArchivePassword() const;
     //! AUTO_PASS as a post applies it: a default password that no longer
@@ -1093,6 +1116,8 @@ public:
     //! The defaults of a new posting tab, PACK and its switch in the main
     //! window, as the Compression settings dialog sets them.
     void setPackingDefaults(bool enabled, const QStringList &keywords);
+    //! What PACK is on a new installation: every option it can hold.
+    static QStringList defaultPackKeywords();
     QString randomName(uint length = 13) const { return RandomToken::publicName(length); }
 
     inline QList<QString> languages() const;
@@ -1143,6 +1168,8 @@ public:
 
     //! No post under way or waiting deletes its files any more.
     void keepFilesOfCurrentPosts();
+    //! Called once the window is ready: what differs later was changed there.
+    void rememberOwnConfig();
     static bool isProxyWithoutKey(const QString &line);
     void addMonitoringFolder(const QString &dirPath);
 
@@ -1462,6 +1489,7 @@ private:
                std::optional<bool> delFiles = std::nullopt);
     //! The packing of a monitored post: the Auto Posting tab's in the GUI, the
     //! command line's otherwise.
+    void _setMonitorDelay(ushort seconds);
     void _packMonitoredPost(PostingJobOptions &options);
     void _finishPosting();
     void _discardUnstartedJob(PostingJob *job);
@@ -1522,6 +1550,7 @@ private:
     bool _confirmMasterSwitchWithoutVpnProfileIfNeeded();
 
     void _syntax(char *appName);
+    void _writeConfigKeys(QTextStream &stream); //!< all of it but its sections
     void _writeConfigGeneral(QTextStream &stream);
     void _writeConfigPostCommands(QTextStream &stream);
     void _writeConfigPostInfo(QTextStream &stream);
@@ -1592,6 +1621,15 @@ private:
                                  QString &err);
     //! Gives the Auto Posting tab what the configuration left unsaid: what it
     //! did before it had settings of its own, so an upgrade changes nothing.
+    //! The archive tool, as the user knows it.
+    QString archiverName() const
+    {
+        return _rarTool == QLatin1String("7zip") ? QStringLiteral("7-Zip") : QStringLiteral("RAR");
+    }
+    //! AUTO_OBFUSCATE, or what every post does while it is not set.
+    Obfuscation _autoObfuscation() const;
+    //! Before ngPost changes obfuscate: the Auto Posting keeps what it had.
+    void _keepAutoObfuscation() { _autoPacking.obfuscation = _autoObfuscation(); }
     void _settleAutoPacking(const ConfigParseState &state);
     bool _parseConfigPar2Key(const QString &opt,
                              const QString &val,
@@ -1622,8 +1660,9 @@ private:
     //! PathHelper::configFilePath() here would create the folder a read-only
     //! invocation must leave alone.
     QString _parseConfig(const QString &configPath, bool isDefaultConfig = false);
-    //! The value of the `obfuscate` config key for the current settings.
-    QString _obfuscationKinds() const;
+    //! @p hidden as `obfuscate` and AUTO_OBFUSCATE write it.
+    static QString _obfuscationKinds(const Obfuscation &hidden);
+    static Obfuscation _parseObfuscation(const QString &kinds);
 
     //! Tell the user about the config directory adopted at startup by
     //! PathHelper::migrateAppNamedConfigDirIfNeeded(). The GUI adoption happens
@@ -1638,7 +1677,6 @@ private:
     void _warnIfConfigWasAdoptedFrom(const QString &confPath);
     bool _configDirMigrationReported = false;
 
-    static QStringList defaultPackKeywords();
 
 #ifdef __DEBUG__
     void _dumpParams() const;

@@ -130,6 +130,10 @@ public:
     //! before an exit, and would take it along (review 227.3).
     void refuseRestores() { _refusesRestores = true; }
     QueueCommandResult retryFinalization(qint64 postId, const QueueView &seen);
+    //! What "Try again" is for a blocked post: its finalization alone when
+    //! everything of it is sent, else its cause looked at again.
+    Action tryAgainAction(qint64 postId) const;
+    QueueCommandResult tryAgain(qint64 postId, const QueueView &seen);
     QueueCommandResult abandonPlanning(qint64 postId, const QueueView &seen);
     void setPaused(bool paused);
 

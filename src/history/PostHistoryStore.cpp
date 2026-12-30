@@ -592,14 +592,15 @@ void PostHistoryStore::resetBusyTimeoutForTest()
 
 void PostHistoryStore::configure(const QString &dbPath, bool storePasswords)
 {
-    if (_configuredPath == dbPath && _storePasswords == storePasswords)
+    // Asked for at each write: the connection has nothing to do with it.
+    _storePasswords = storePasswords;
+    if (_configuredPath == dbPath)
         return;
     closeConnection();
     _initialized = false;
     _initializedDbPath.clear();
     _configuredPath = dbPath;
     _dbPath = dbPath; // until SQLite names its file (initialize())
-    _storePasswords = storePasswords;
 }
 
 void PostHistoryStore::closeConnection()
@@ -2318,7 +2319,9 @@ QList<PostHistoryStore::DayStats> PostHistoryStore::statsByDay(const QString &da
         "    / SUM(CASE WHEN p.finished_at IS NOT NULL AND p.started_at IS NOT NULL"
         "        THEN CAST(strftime('%s',p.finished_at) AS REAL)"
         "           - CAST(strftime('%s',p.started_at) AS REAL) ELSE 0 END)"
-        " ELSE 0 END AS avg_speed_bps"
+        " ELSE 0 END AS avg_speed_bps,"
+        " SUM(p.status IN ('partial','failed')) AS nb_incomplete,"
+        " SUM(p.status='success') AS nb_succeeded"
         " FROM posts p WHERE 1=1");
 
     if (!dateFrom.isEmpty())
@@ -2354,6 +2357,8 @@ QList<PostHistoryStore::DayStats> PostHistoryStore::statsByDay(const QString &da
         d.nbFailed    = q.value(2).toInt();
         d.totalBytes  = q.value(3).toLongLong();
         d.avgSpeedBps = q.value(4).toDouble();
+        d.nbIncomplete = q.value(5).toInt();
+        d.nbSucceeded = q.value(6).toInt();
         out << d;
     }
     if (q.lastError().isValid()) {

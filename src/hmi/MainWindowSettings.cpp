@@ -9,19 +9,22 @@
 #include "MainWindow.h"
 #include "ui_MainWindow.h"
 #include "AutoPostWidget.h"
-#include "CompressionSettingsDialog.h"
 #include "NgPost.h"
 #include "PostingWidget.h"
 #include "QueueIcons.h"
+#include "QueuePanel.h"
 #include "SettingsPage.h"
 #include "VpnSettingsDialog.h"
+#include "utils/PathHelper.h"
 #include "vpn/VpnManager.h"
 
+#include <QDesktopServices>
+#include <QDir>
 #include <QMessageBox>
 #include <QShortcut>
 #include <QStatusBar>
 #include <QTimer>
-#include <QToolButton>
+#include <QUrl>
 
 #include <utility>
 
@@ -31,29 +34,10 @@ namespace
 constexpr int kSaveDelayMs = 250;
 } // namespace
 
-void MainWindow::_initSettingsButton()
+void MainWindow::_initSettingsShortcut()
 {
-    _settingsBtn = new QToolButton(statusBar());
-    _settingsBtn->setObjectName(QStringLiteral("settingsButton"));
-    _settingsBtn->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
-    _settingsBtn->setIconSize(QSize(16, 16));
-    _settingsBtn->setCheckable(true);
-    _settingsBtn->setAutoRaise(true);
-    _settingsBtn->setCursor(Qt::PointingHandCursor);
-    statusBar()->addPermanentWidget(_settingsBtn);
-    connect(_settingsBtn, &QToolButton::clicked, this, &MainWindow::showSettings);
     auto *shortcut = new QShortcut(QKeySequence(Qt::CTRL | Qt::Key_Comma), this);
     connect(shortcut, &QShortcut::activated, this, [this] { showSettings(!settingsShown()); });
-    _refreshSettingsButton();
-}
-
-void MainWindow::_refreshSettingsButton()
-{
-    if (!_settingsBtn)
-        return;
-    _settingsBtn->setIcon(queueicons::inkIcon(queueicons::Glyph::Gear));
-    _settingsBtn->setText(tr("Settings"));
-    _settingsBtn->setToolTip(tr("Servers and every setting (Ctrl+,)"));
 }
 
 void MainWindow::_initSettings()
@@ -81,16 +65,18 @@ void MainWindow::_initSettings()
             _settings->showSaved(written);
     });
 
+    connect(_settings, &SettingsPage::asksPostNowPicked, this, [this](bool asks) {
+        if (_queuePanel)
+            _queuePanel->setAsksPostNow(asks);
+    });
     connect(_settings, &SettingsPage::closeRequested, this, [this] { showSettings(false); });
     connect(_settings, &SettingsPage::languagePicked, this, &MainWindow::onLangChanged);
-    connect(_settings,
-            &SettingsPage::packingDefaultsToggled,
-            this,
-            &MainWindow::onAutoCompressToggled);
-    connect(_settings,
-            &SettingsPage::compressionSettingsRequested,
-            this,
-            &MainWindow::onCompressionSettingsClicked);
+    connect(_settings, &SettingsPage::newPostsChanged, this, &MainWindow::_giveDefaults);
+    connect(_settings, &SettingsPage::autoPostingRequested, this, [this] {
+        showSettings(false);
+        _ui->postTabWidget->setCurrentWidget(_autoPostTab);
+    });
+    connect(_settings, &SettingsPage::configFileRequested, this, &MainWindow::_openConfigFile);
     connect(_settings, &SettingsPage::par2SettingsRequested, this, &MainWindow::onPar2Settings);
     connect(_settings,
             &SettingsPage::vpnSettingsRequested,
@@ -109,12 +95,38 @@ void MainWindow::_initSettings()
     _initUpdateChannel();
 }
 
+void MainWindow::setPackingDefaultsEnabled(bool enabled)
+{
+    _ngPost->enableAutoPacking(enabled);
+    if (_settings)
+        _settings->showPackingDefaults();
+    _giveDefaults();
+}
+
+void MainWindow::_giveDefaults()
+{
+    // A tab still empty is a new post; one that was begun keeps its choices.
+    for (auto *post : _postingWidgets())
+        if (post->isBlank())
+            post->takePackingDefaults();
+    if (_autoPostTab)
+        _autoPostTab->refreshPasswordChoices();
+}
+
+void MainWindow::_openConfigFile()
+{
+    takeSettings();
+    _ngPost->saveConfig(true); // the file as the settings are now
+    const QString file = PathHelper::configFilePath();
+    if (!QDesktopServices::openUrl(QUrl::fromLocalFile(file)))
+        _ngPost->error(tr("No application could open %1").arg(QDir::toNativeSeparators(file)));
+}
+
 void MainWindow::_retranslateSettings()
 {
     if (_settings)
         _settings->retranslate();
     _retranslateUpdateChannel();
-    _refreshSettingsButton();
     if (VpnManager *vpn = _ngPost->vpnManager())
         onVpnStateChanged(vpn->state());
 }
@@ -128,18 +140,20 @@ void MainWindow::showSettings(bool shown)
 {
     if (!_settings)
         return;
-    _settingsBtn->setChecked(shown);
     if (shown == settingsShown())
         return;
     if (shown) {
         _settings->load();
+        _settings->showAsksPostNow(!_queuePanel || _queuePanel->asksPostNow());
         _ui->mainPages->setCurrentWidget(_settings);
         _settings->setFocus();
+        _refreshPage();
         return;
     }
     // A field left as the page goes gives its value; what is not valid goes.
     _settings->commit();
-    _ui->mainPages->setCurrentWidget(_ui->postSplitter);
+    _ui->mainPages->setCurrentWidget(_ui->postsPage);
+    _refreshPage();
 }
 
 void MainWindow::takeSettings()
@@ -237,4 +251,5 @@ void MainWindow::onVpnStateChanged(VpnManager::State newState)
     case VpnManager::State::Failed: text = tr("VPN: failed"); break;
     }
     _settings->showVpnState(text);
+    _rail->setTexts(NavRail::Entry::Vpn, text, tr("The VPN and its settings"));
 }

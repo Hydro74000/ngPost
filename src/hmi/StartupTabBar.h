@@ -25,15 +25,11 @@
 
 class QToolButton;
 
-//! Tab bar that writes one title in bold: the tab the user picked to be
-//! opened at startup (tab context menu, "Open this tab on startup").
+//! Tab bar that writes the title of the current tab in bold without moving the
+//! others: every tab is measured in bold, which a style sheet cannot do.
 //!
-//! QTabBar has no per tab font -- there is a setTabTextColor(), there is no
-//! setTabFont() next to it -- and a QProxyStyle is no help either: the tab
-//! widget carries a style sheet, and QStyleSheetStyle paints a tab whose rule
-//! has a border of its own without ever asking the base style. What is left
-//! is to run the paint loop here: the style still draws each tab, we only
-//! choose the font it draws each one with.
+//! It also keeps which tab the user picked to be opened at startup (tab context
+//! menu, "Open this tab on startup").
 //!
 //! A Ctrl+click on one of the scroll arrows runs the bar to that end.
 //! A double click on the bar where no tab stands emits emptyAreaDoubleClicked().
@@ -44,11 +40,9 @@ class StartupTabBar : public QTabBar
 public:
     explicit StartupTabBar(QWidget *parent = nullptr);
 
-    //! Index of the tab written in bold, -1 when no tab is pinned.
-    int  startupTab() const { return _startupTab; }
-
-    //! Move the bold to \a index (-1 to remove it) and repaint.
-    void setStartupTab(int index);
+    //! Index of the tab opened at startup, -1 when no tab is pinned.
+    int startupTab() const { return _startupTab; }
+    void setStartupTab(int index) { _startupTab = index; }
 
     //! Scroll the bar to its first tab, or to its last one when \a toEnd;
     //! the current tab stays the same.
@@ -94,15 +88,30 @@ public:
 
     StartupTabBar *startupTabBar() const;
 
+    //! \a button stands after the last tab, and beside the corner widget once
+    //! the bar is full, which keeps a place for it.
+    void setTrailingButton(QWidget *button);
+    //! The tabs, the button and the corner widget: a page led to from elsewhere
+    //! has none of them.
+    void showStrip(bool shown);
+
 signals:
     void emptyStripDoubleClicked();
     //! A tab came into the bar or left it.
     void tabsChanged();
 
 protected:
+    bool event(QEvent *event) override;
+    bool eventFilter(QObject *watched, QEvent *event) override;
     void mouseDoubleClickEvent(QMouseEvent *event) override;
     void tabInserted(int index) override;
     void tabRemoved(int index) override;
+
+private:
+    void _placeTrailingButton();
+
+    QWidget *_trailing = nullptr;
+    bool _stripShown = true;
 };
 
 #endif // STARTUPTABBAR_H

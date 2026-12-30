@@ -174,6 +174,10 @@ QString configDirPath();
 //! locations returned, so nothing moves for a correctly named install.
 QString configDir();
 
+//! @p path as its user would write it: "~/..." under their home, with the
+//! separators of the system. For the screen only.
+QString homely(const QString &path);
+
 //! The config directory an ngPost identified as `appName` would have used
 //! before configDir() was pinned: "<generic config root>/<appName>". Returns
 //! an empty string for an empty name. Exposed for the migration and its tests.

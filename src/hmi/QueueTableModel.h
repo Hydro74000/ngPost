@@ -47,10 +47,10 @@ public:
     enum Column {
         RankColumn,
         PostColumn,
-        OriginColumn,
         StateColumn,
         ProgressColumn,
         SizeColumn,
+        OriginColumn,
         AddedColumn,
         ColumnCount
     };
@@ -152,6 +152,10 @@ public:
     //! The link that cancels a pending "post now", on its row, and its tooltip.
     static QString cancelLinkText() { return tr("Cancel"); }
     static QString cancelLinkTip();
+    //! The link that opens what unblocks a post, on its row.
+    static QString resolveLinkText(const queue::BlockReason &reason);
+    //! The first row is a post being sent: the others are ranked behind it.
+    bool isSending() const;
     QString detailText(const queue::QueueEntry &entry) const;
     //! What the target of a pending "post now" waits for (review 158 Q5).
     QString postNowText(const queue::QueueEntry &entry) const;

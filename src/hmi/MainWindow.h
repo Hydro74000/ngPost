@@ -23,7 +23,9 @@
 
 #include "utils/NativeFileIdentity.h"
 #include "vpn/VpnManager.h"
+#include "history/PostHistoryService.h"
 #include "history/PostHistoryStore.h"
+#include "hmi/NavRail.h"
 #include "utils/LogTimestamp.h"
 
 #include <QTextCharFormat>
@@ -34,6 +36,8 @@
 #include <QPointer>
 #include <QSet>
 #include <QUrl>
+
+#include <array>
 class NgPost;
 class UpdateChecker;
 class NntpFile;
@@ -53,7 +57,9 @@ class QLabel;
 class QLineEdit;
 class QMenu;
 class QPushButton;
+class QProgressBar;
 class QSlider;
+class QStatusBar;
 class QToolButton;
 class QueuePanel;
 namespace queue
@@ -67,7 +73,9 @@ class QFrame;
 class QResizeEvent;
 class QShowEvent;
 class QTableWidget;
+class QTabBar;
 class QTabWidget;
+class QStackedWidget;
 class QTimer;
 class StartupTabBar;
 #if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
@@ -98,16 +106,19 @@ private:
     QToolButton *_newQuickTabButton = nullptr;
     QPushButton *_postAllButton = nullptr;
     QPushButton *_stopAllButton = nullptr;
-    //! Takes Stop's place while no post is in progress.
-    QPushButton *_closeAllButton = nullptr;
+    //! What is seldom done with the tabs: closing them, all or the finished ones.
+    QPushButton *_draftsMenuButton = nullptr;
+    QPushButton *_postMenuButton = nullptr; //!< of a post still empty
+    QAction *_pasteFilesAction = nullptr;
+    QAction *_newPostsAction = nullptr;
+    QAction *_closeAllAction = nullptr;
+    QAction *_closeFinishedAction = nullptr;
     void _refreshPostingControls();
-    void _refreshStopOrCloseAll();
+    void _refreshDraftsMenu();
     bool _hasTabsToReset() const;
-    void _fitPostingControls();
     void _buildPostingControls();
     //! Text, tooltip and icon of the "+": language and palette changes.
     void _refreshNewQuickTab();
-    QPushButton *_addPostingControl(QHBoxLayout *layout, const char *name, const QIcon &icon);
     void _retranslate();
     //! Post All during a restoration pause: one question (arbitrage 79.6).
     enum class PostAllRestore {
@@ -152,7 +163,6 @@ private:
     bool _isPostingQueueRunning() const;
     uint _nextQuickJobNumber();
     uint _highestQuickJobNumber = 1;
-    int _progressJobNumber = 1;
     bool _submittingAll = false;
     //! Queue engine: the queue is being kept before the window closes.
     bool _keepingQueueForClose = false;
@@ -201,36 +211,80 @@ private:
 
     static const int  sHistoryPageSize    = 200;
 
-    // History tab widgets and state
-    QTabWidget   *_innerHistoryTabs   = nullptr;  //!< inner tabs (History/Stats/Resume)
-    QTableWidget *_historyTable       = nullptr;
-    QTableWidget *_resumeTable        = nullptr;
-    QLineEdit    *_historySearchEdit  = nullptr;
-    QComboBox    *_historyStatusFilter = nullptr;
-    QCheckBox    *_historyPassFilter  = nullptr;
-    QDateEdit    *_historyDateFrom    = nullptr;
-    QDateEdit    *_historyDateTo      = nullptr;
-    QLineEdit    *_historyGroupEdit   = nullptr;
-    QCheckBox    *_historyErrorsFilter = nullptr;
-    QLabel       *_historyDetailInfo  = nullptr;
-    QPushButton  *_histRegenNzbBtn    = nullptr;
-    QPushButton  *_histExportInfoBtn  = nullptr;
-    QPushButton  *_histCopyPassBtn    = nullptr;
-    QPushButton  *_histPurgePassBtn   = nullptr;
-    QPushButton  *_histDeleteBtn      = nullptr;
-    QPushButton  *_histOpenNzbBtn     = nullptr;
-    QPushButton  *_resumeResumeBtn    = nullptr;
-    QPushButton  *_resumeAbandonBtn   = nullptr;
-    QPushButton  *_resumePurgeBtn     = nullptr;
-    QPushButton  *_resumeIgnoreBtn    = nullptr;
-    QPushButton  *_resumeDeleteBtn    = nullptr;
-    QLabel       *_resumeDetailInfo   = nullptr;
-    QLabel       *_statsLabel         = nullptr;
-    QComboBox    *_statsPeriodFilter  = nullptr;
-    QComboBox    *_statsGroupFilter   = nullptr;
-    QChart       *_statsTimelineChart = nullptr;
-    QChart       *_statsGroupChart    = nullptr;
-    QTableWidget *_statsTopTable      = nullptr;
+    // The History page (MainWindowHistory.cpp)
+    QLabel *_historyTitle = nullptr;
+    QTabBar *_historyTabs = nullptr; //!< Posts, Stats, Resume
+    QStackedWidget *_historyPages = nullptr;
+    QLineEdit *_historySearchEdit = nullptr;
+    QPushButton *_histRefreshBtn = nullptr;
+    QPushButton *_histExportCsvBtn = nullptr;
+    QComboBox *_historyStatusFilter = nullptr;
+    QComboBox *_historyPeriodFilter = nullptr;
+    QWidget *_historyDates = nullptr;
+    QLabel *_histFromLabel = nullptr;
+    QLabel *_histToLabel = nullptr;
+    QDateEdit *_historyDateFrom = nullptr;
+    QDateEdit *_historyDateTo = nullptr;
+    QLineEdit *_historyGroupEdit = nullptr;
+    QPushButton *_historyPassFilter = nullptr;
+    QPushButton *_historyErrorsFilter = nullptr;
+    QPushButton *_histClearBtn = nullptr;
+    QTableWidget *_historyTable = nullptr;
+    QPushButton *_histPrevPageBtn = nullptr;
+    QPushButton *_histNextPageBtn = nullptr;
+    QLabel *_histPageLabel = nullptr;
+
+    QStackedWidget *_historyDetail = nullptr; //!< nothing selected, or the post
+    QLabel *_historyDetailNone = nullptr;
+    QLabel *_historyDetailName = nullptr;
+    QLabel *_historyDetailState = nullptr;
+    QLabel *_historyDetailMeta = nullptr;
+    QPushButton *_histRegenNzbBtn = nullptr;
+    QPushButton *_histExportInfoBtn = nullptr;
+    QPushButton *_histOpenNzbBtn = nullptr;
+    QPushButton *_histDeleteBtn = nullptr;
+    QLabel *_histPassLabel = nullptr;
+    QLineEdit *_historyPassword = nullptr;
+    QPushButton *_histShowPassBtn = nullptr;
+    QPushButton *_histCopyPassBtn = nullptr;
+    QPushButton *_histPurgePassBtn = nullptr;
+    QLabel *_histOriginLabel = nullptr;
+    QLabel *_historyPassInfo = nullptr;
+    QLabel *_histNzbLabel = nullptr;
+    QLabel *_historyNzbPath = nullptr;
+    QLabel *_histGroupLabel = nullptr;
+    QLabel *_historyGroups = nullptr;
+    QLabel *_histArchiveLabel = nullptr;
+    QLabel *_historyArchive = nullptr;
+    QLabel *_histContentLabel = nullptr;
+    QLabel *_historyContent = nullptr;
+    QLabel *_historyDetailInfo = nullptr; //!< its files
+
+    struct StatsFigure
+    {
+        QLabel *name = nullptr;
+        QLabel *value = nullptr;
+        QLabel *note = nullptr;
+    };
+    std::array<StatsFigure, 3> _statsFigures;
+    QComboBox *_statsPeriodFilter = nullptr;
+    QComboBox *_statsGroupFilter = nullptr;
+    QLabel *_statsTimelineTitle = nullptr;
+    QLabel *_statsTimelineLegend = nullptr;
+    QChart *_statsTimelineChart = nullptr;
+    QLabel *_statsGroupTitle = nullptr;
+    QChart *_statsGroupChart = nullptr;
+    QLabel *_statsTopTitle = nullptr;
+    QTableWidget *_statsTopTable = nullptr;
+
+    QTableWidget *_resumeTable = nullptr;
+    QLabel *_resumeDetailInfo = nullptr;
+    QPushButton *_resumeResumeBtn = nullptr;
+    QPushButton *_resumeAbandonBtn = nullptr;
+    QPushButton *_resumePurgeBtn = nullptr;
+    QPushButton *_resumeIgnoreBtn = nullptr;
+    QPushButton *_resumeDeleteBtn = nullptr;
+
     qint64        _selectedHistoryId  = 0;
     QSet<qint64>  _ignoredResumeIds;
     int           _historyPageOffset  = 0;
@@ -246,28 +300,6 @@ private:
     //! Debounces the write of the column widths: a drag fires one signal per
     //! pixel, the settings are written once it stops.
     QTimer       *_historyColumnsSaveTimer     = nullptr;
-
-    // Additional history tab widgets needed for retranslation
-    QLabel       *_bannerLabel        = nullptr;
-    QPushButton  *_bannerResumeBtn    = nullptr;
-    QLabel       *_histSearchLabel    = nullptr;
-    QLabel       *_histStatusLabel    = nullptr;
-    QPushButton  *_histRefreshBtn     = nullptr;
-    QPushButton  *_histExportCsvBtn   = nullptr;
-    QLabel       *_histFromLabel      = nullptr;
-    QLabel       *_histToLabel        = nullptr;
-    QLabel       *_histGroupLabel     = nullptr;
-    QPushButton  *_histClearBtn       = nullptr;
-    QPushButton  *_histPrevPageBtn    = nullptr;
-    QPushButton  *_histNextPageBtn    = nullptr;
-    QLabel       *_histPageLabel      = nullptr;
-    QLabel       *_statsPeriodLabel   = nullptr;
-    QLabel       *_statsGroupLabel    = nullptr;
-    QPushButton  *_statsRefreshBtn    = nullptr;
-    QTabWidget   *_statsInnerTabs     = nullptr;
-    QPushButton  *_resumeRefreshBtn   = nullptr;
-
-
 
 public:
     explicit MainWindow(QWidget *parent = nullptr);
@@ -287,7 +319,7 @@ public:
     int      logMaxBlockCharactersForTest() const;
     void     setLogBlockCapForTest(int blocks) { _logBlockCap = blocks; }
     void     fillTabContextMenuForTest(QMenu &menu, int tabIndex) { _fillTabContextMenu(menu, tabIndex); }
-    QToolButton *logToggleBtnForTest() const { return _logToggleBtn; }
+    QPushButton *logToggleBtnForTest() const { return _logToggleBtn; }
     bool isLogBoxCollapsedForTest() const { return _isLogBoxCollapsed(); }
     void toggleLogBoxForTest() { _onToggleLogBox(); }
     void setLogBoxCollapsedForTest(bool collapsed) { _setLogBoxCollapsed(collapsed, true); }
@@ -315,6 +347,12 @@ public:
     //! The settings in place of the posts, or the posts back.
     void showSettings(bool shown);
     bool settingsShown() const;
+    //! Too narrow for its texts: icons and short words.
+    bool isCompact() const { return _rail && _rail->isCompact(); }
+    //! The options behind the protection of a post are shown, in a new tab as
+    //! in the last one where that was chosen.
+    bool postDetailShown() const { return _postDetailShown; }
+    void setPostDetailShown(bool shown);
     SettingsPage *settingsPage() const { return _settings; }
 
     QString fixedArchivePassword() const;
@@ -333,6 +371,8 @@ public:
     void updateJobTab(QWidget *postWidget, const QColor &color, const QIcon &icon, const QString &tooltip = "");
 
     void refreshJobLabel();
+    //! The computer is asked to shut down once: nothing is left to do at the end.
+    void forgetShutdown();
 
     void log(const QString &aMsg, bool newline = true) const; //!< log function for QString
     void logError(const QString &error) const; //!< log function for QString
@@ -372,9 +412,7 @@ public:
     static const QString sDoneOKIcon;
     static const QColor  sDoneKOColor;
     static const QString sDoneKOIcon;
-    static const QColor  sArticlesFailedColor;
-    //! Shared with the Auto Posting tab, whose two modes are boxed the same way.
-    static const QString sGroupBoxStyle;
+    static const QColor sArticlesFailedColor;
 
     bool isDarkMode() const;
     QColor pendingColor() const;
@@ -386,6 +424,7 @@ public:
 protected:
     bool eventFilter(QObject *obj, QEvent *event) override;
     void dragEnterEvent(QDragEnterEvent *e) override;
+    void dragLeaveEvent(QDragLeaveEvent *e) override;
     void dropEvent(QDropEvent *e) override;
 
     void closeEvent(QCloseEvent *event) override;
@@ -406,10 +445,6 @@ private slots:
     //! unpin it when it already is the one.
     void onToggleStartupTab(int tabIndex);
 
-
-    void onRarPassUpdated(const QString &fixedPass);
-    void onCompressionSettingsClicked();
-    void onAutoCompressToggled(bool checked);
 
     void onDebugToggled(bool checked);
     void onDebugValue(int value);
@@ -479,21 +514,75 @@ private:
     //! Drop the oldest lines once the pane is a whole slice over its budget.
     void _trimLogPane() const;
 
+    // The rail, the bar at the bottom, what they show (MainWindowShell.cpp).
+    void _buildShell();
+    void _buildBottomBar();
+    void _buildAtEnd(QStatusBar *bar);
+    void _refreshAtEnd();
+    void _retranslateShell();
+    void _refreshStartupMark();
+    int _tabOf(NavRail::Entry entry) const;
+    void _onRailPicked(NavRail::Entry entry);
+    //! The rail, and what is above the post, follow the page shown.
+    void _refreshPage();
+    QString _tabTitle(const PostingWidget *post) const;
+    void _refreshTabTitle(PostingWidget *post);
+    QString _idleText() const;
+    void _refreshBottomBar();
+    qreal _uiScale() const;
+    //! Icons alone in a narrow window.
+    void _fitShell();
+    void _scaleShell(qreal scale);
+    NavRail *_rail = nullptr;
+    QPointer<PostingWidget> _lastPost; //!< the post shown last on its page
+    QWidget *_postHeader = nullptr;
+    QLabel *_postTitle = nullptr;
+    QLabel *_jobLabel = nullptr;
+    QLabel *_idleLabel = nullptr;
+    QProgressBar *_progressBar = nullptr;
+    QLabel *_uploadLbl = nullptr;
+    QPushButton *_pauseButton = nullptr;
+    QLabel *_atEndLabel = nullptr;
+    QComboBox *_atEnd = nullptr;
+    QPushButton *_atEndMenu = nullptr;
+
     // The settings (MainWindowSettings.cpp).
-    void _initSettingsButton();
-    void _refreshSettingsButton();
+    void _initSettingsShortcut();
     void _initSettings();
     void _retranslateSettings();
+    //! What a new post starts with, to the tabs that are still one.
+    void _giveDefaults();
+    void _openConfigFile();
     void _connectVpn();
-    void _buildHistoryFilters(QWidget *histTab, QVBoxLayout *histLayout);
-    void _buildHistoryTable(QSplitter *histSplitter);
-    void _buildHistoryDetail(QSplitter *histSplitter);
+    QWidget *_buildHistoryTab();
+    QLayout *_buildHistoryHeader(QWidget *root);
+    void _buildHistoryFilters(QWidget *page, QVBoxLayout *layout);
+    void _buildHistoryTable(QSplitter *splitter);
+    void _buildHistoryDetail(QSplitter *splitter);
+    QLayout *_buildHistoryActions(QWidget *card);
+    QLayout *_buildHistoryPassword(QWidget *card);
+    void _buildHistoryFooter(QWidget *page, QVBoxLayout *layout);
     void _buildHistoryStats();
+    QWidget *_buildStatsFigures(QWidget *page);
     void _buildHistoryResume();
     void _connectHistoryControls();
-    QWidget *_buildHistoryTab();
-    void     _retranslateHistoryTab();
+    void _connectHistoryActions();
+    void _retranslateHistoryTab();
+    void _retranslateHistoryDetail();
+    void _retranslateHistoryStats();
+    void _retranslateHistoryResume();
+    //! How many posts can be resumed, on their tab.
+    void _sayResumable(int posts);
+    PostHistoryStore::ListFilter _historyFilter() const;
     void _refreshHistoryViews(bool rewindEmptyPage = true);
+    void _showHistoryPosts(const PostHistoryService::HistorySnapshot &snapshot);
+    void _showResumePosts(const PostHistoryService::HistorySnapshot &snapshot);
+    void _showStatsFigures(const PostHistoryService::StatsSnapshot &snapshot);
+    void _showStatsCharts(const PostHistoryService::StatsSnapshot &snapshot);
+    void _showTopPosts(const PostHistoryService::StatsSnapshot &snapshot);
+    void _clearHistoryDetails(const QString &why);
+    void _selectHistoryPost(qint64 postId);
+    void _lockHistoryDetails(); //!< no command, no password: its post is not the selected one
     void _refreshHistoryIfStale();
     void _exportPostInfo(qint64 postId);
     //! Size the history columns to their content (\a toContents) and hand the
@@ -561,9 +650,9 @@ private:
     void _showZoomLevel(int percent);
     void _scheduleZoomSave();
     void _scaleWidgetChildren(QWidget *parent, qreal scale);
-    void _scaleTables(int rowHeight);
+    void _scaleTables(int rowHeight, int iconSide);
 
-    QToolButton *_logToggleBtn = nullptr;
+    QPushButton *_logToggleBtn = nullptr;
     int _lastLogBoxWidth = 250;
     bool _logBoxCollapsed = true;
     bool _logBoxStateRestored = false;
@@ -594,6 +683,8 @@ private:
     void _openQueuedPost(qint64 postId);
     //! The tab in front does something with files dropped on the window.
     bool _currentTabTakesDrops() const;
+    void _showDropTarget(bool over);
+    bool _postDetailShown = false;
     //! Files dropped on the queue or picked by "Add files…" (lot C7a.7b): one
     //! post, or one per item, as asked, each admitted with a new tab's
     //! defaults, without a tab; the log says what was added or refused.
@@ -617,7 +708,7 @@ private:
     void _settleTabOutOfBar(qint64 postId);
     void _keepTabOutOfBar(qint64 postId, PostingWidget *post);
     void _onQueueCounts(int total, int blocked);
-    void _buildQueueEtaLabels();
+    void _followQueueEta();
     void _onQueueEta(const QString &queueLeft);
     //! The time left of the transfer the counters show, beside them: written
     //! with them (@p withCounters), hidden as soon as it is no longer theirs.
@@ -625,8 +716,6 @@ private:
 
     QueuePanel *_queuePanel = nullptr;
     queue::QueuePreview *_queuePreview = nullptr;
-    QToolButton *_queueToggle = nullptr;
-    QToolButton *_queueBlockedBadge = nullptr;
     QLabel *_queueEtaLabel = nullptr;       //!< the queue's time left, by its button
     QLabel *_queueActiveEtaLabel = nullptr; //!< the transfer's, after its counters
     QPointer<PostingJob> _etaJob;           //!< the transfer they are about
@@ -634,22 +723,18 @@ private:
     QString _etaRunId;
 
     SettingsPage *_settings = nullptr;
-    QToolButton *_settingsBtn = nullptr;
     QTimer *_settingsSaveTimer = nullptr;
     bool _settingsUnsaved = false; //!< one of them changed since the file was written
     bool _takingSettings = false;
     QToolButton *_zoomBtn = nullptr;
     QToolButton *_themeBtn = nullptr;
     bool _repolishPending = false; //!< the style sheets polished again after the turn
+    bool _repolishing = false;     //!< the style sheets are being polished anew
     QFrame *_zoomPopup = nullptr;
     QSlider *_zoomSlider = nullptr;
     QLabel *_zoomValueLabel = nullptr;
     QTimer *_zoomSaveTimer = nullptr;
     QFont _baseFont;
-
-
-    static const QString sTabWidgetStyle;
-
 };
 
 AutoPostWidget *MainWindow::autoWidget() const { return _autoPostTab; }

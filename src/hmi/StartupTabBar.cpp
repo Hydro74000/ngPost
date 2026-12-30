@@ -22,10 +22,16 @@
 #include <QEvent>
 #include <QFontMetrics>
 #include <QKeySequence>
+#include <QLayout>
 #include <QMouseEvent>
 #include <QStyleOption>
 #include <QStylePainter>
 #include <QToolButton>
+
+namespace
+{
+constexpr int kKeptCharacters = 10;
+}
 
 StartupTabBar::StartupTabBar(QWidget *parent)
     : QTabBar(parent)
@@ -39,17 +45,6 @@ StartupTabBar::StartupTabBar(QWidget *parent)
         if (arrow)
             arrow->installEventFilter(this);
     _retranslate();
-}
-
-void StartupTabBar::setStartupTab(int index)
-{
-    if (_startupTab == index)
-        return;
-    _startupTab = index;
-    // tabSizeHint() already reserves the bold width on every tab, so nothing
-    // moves and nothing has to be laid out again: a repaint is the whole
-    // refresh.
-    update();
 }
 
 void StartupTabBar::scrollToEnd(bool toEnd)
@@ -111,14 +106,14 @@ void StartupTabBar::paintEvent(QPaintEvent *)
     const int     current = currentIndex();
 
     QFont normalFont = font(), boldFont = font();
-    boldFont.setBold(true);
+    boldFont.setWeight(QFont::DemiBold);
 
     auto paintTab = [&](int index) {
         if (!isTabVisible(index))
             return;
         QStyleOptionTab tab;
         initStyleOption(&tab, index);
-        painter.setFont(index == _startupTab ? boldFont : normalFont);
+        painter.setFont(index == current ? boldFont : normalFont);
         painter.drawControl(QStyle::CE_TabBarTab, tab);
     };
 
@@ -135,11 +130,11 @@ QSize StartupTabBar::tabSizeHint(int index) const
 {
     QSize size = QTabBar::tabSizeHint(index);
 
-    // Every tab is measured as if its title were bold. Pinning or unpinning a
-    // tab then leaves the whole bar where it was, and a bold title is never
+    // Every tab is measured as if its title were bold. Going from one to
+    // another then leaves the whole bar where it was, and a bold title is never
     // clipped by a width computed for a regular one.
     QFont bold = font();
-    bold.setBold(true);
+    bold.setWeight(QFont::DemiBold);
     QString const text = tabText(index);
     size.setWidth(size.width() + QFontMetrics(bold).horizontalAdvance(text)
                   - QFontMetrics(font()).horizontalAdvance(text));
@@ -151,15 +146,17 @@ QSize StartupTabBar::minimumTabSizeHint(int index) const
     QSize size = tabSizeHint(index);
     QString const text = tabText(index);
     qsizetype const number = text.lastIndexOf(QLatin1Char('#'));
-    if (number <= 0)
+    // A post by its name keeps enough of its end to be told from the others.
+    QString const kept = number > 0 ? text.mid(number) : text.right(kKeptCharacters);
+    if (kept.size() == text.size())
         return size;
 
     // What is left once elided from the left (see the ElideLeft MainWindow
     // gives the bar), measured bold like tabSizeHint() does.
     QFont bold = font();
-    bold.setBold(true);
+    bold.setWeight(QFont::DemiBold);
     QFontMetrics const metrics(bold);
-    QString const shortest = QChar(0x2026) + text.mid(number);
+    QString const shortest = QChar(0x2026) + kept;
     size.setWidth(size.width() - metrics.horizontalAdvance(text)
                   + metrics.horizontalAdvance(shortest));
     return size;
@@ -177,6 +174,58 @@ StartupTabWidget::StartupTabWidget(QWidget *parent) : QTabWidget(parent)
             &StartupTabBar::emptyAreaDoubleClicked,
             this,
             &StartupTabWidget::emptyStripDoubleClicked);
+}
+
+void StartupTabWidget::setTrailingButton(QWidget *button)
+{
+    _trailing = button;
+    tabBar()->installEventFilter(this); // moved with its last tab
+    _placeTrailingButton();
+}
+
+void StartupTabWidget::showStrip(bool shown)
+{
+    if (_stripShown == shown)
+        return;
+    _stripShown = shown;
+    tabBar()->setVisible(shown);
+    if (QWidget *corner = cornerWidget(Qt::TopRightCorner))
+        corner->setVisible(shown);
+    if (_trailing)
+        _trailing->setVisible(shown);
+    // QTabWidget places its page again only when told that something moved.
+    QEvent moved(QEvent::LayoutRequest);
+    event(&moved);
+}
+
+bool StartupTabWidget::event(QEvent *event)
+{
+    const bool done = QTabWidget::event(event);
+    if (event->type() == QEvent::LayoutRequest || event->type() == QEvent::Resize)
+        _placeTrailingButton();
+    return done;
+}
+
+bool StartupTabWidget::eventFilter(QObject *watched, QEvent *event)
+{
+    if (watched == tabBar() && (event->type() == QEvent::Resize || event->type() == QEvent::Move))
+        _placeTrailingButton();
+    return QTabWidget::eventFilter(watched, event);
+}
+
+void StartupTabWidget::_placeTrailingButton()
+{
+    if (!_trailing || !_stripShown)
+        return;
+    const QSize size = _trailing->sizeHint();
+    if (QWidget *corner = cornerWidget(Qt::TopRightCorner))
+        if (QLayout *layout = corner->layout();
+            layout && layout->contentsMargins().left() != size.width())
+            layout->setContentsMargins(size.width(), 0, 0, 0);
+    const QRect bar = tabBar()->geometry();
+    _trailing->setGeometry(
+        QRect(QPoint(bar.right() + 1, bar.center().y() - size.height() / 2 + 1), size));
+    _trailing->raise();
 }
 
 void StartupTabWidget::mouseDoubleClickEvent(QMouseEvent *event)

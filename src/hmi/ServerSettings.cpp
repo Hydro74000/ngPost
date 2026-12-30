@@ -7,6 +7,7 @@
 
 #include "hmi/ServerSettings.h"
 #include "hmi/QueueIcons.h"
+#include "hmi/UiTheme.h"
 #include "NgPost.h"
 #include "vpn/VpnManager.h"
 
@@ -143,6 +144,7 @@ ServerList::ServerList(NgPost *ngPost, QWidget *parent)
     setObjectName(QStringLiteral("serverList"));
     auto *layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
+    _cards->setSpacing(11);
     _empty->setObjectName(QStringLiteral("noServerLabel"));
     _empty->setWordWrap(true);
     layout->addWidget(_empty);
@@ -186,8 +188,6 @@ QString ServerList::_summary(const NntpServerParams &server)
     parts << tr("%n connection(s)", nullptr, server.nbCons);
     parts << (server.auth ? tr("user \"%1\"").arg(QString::fromStdString(server.user))
                           : tr("no username"));
-    if (server.useVpn && VpnManager::vpnPlatformSupported())
-        parts << tr("through the VPN");
     if (server.nzbCheck)
         parts << tr("checks NZB files");
     return parts.join(QStringLiteral(" \u00b7 "));
@@ -200,8 +200,10 @@ void ServerList::_addCard(const NntpServerParams &server, int row)
         return widget;
     };
     auto *card = named(new QFrame(this), "serverCard");
-    card->setFrameShape(QFrame::StyledPanel);
+    uitheme::setLook(card, "card");
     auto *line = new QHBoxLayout(card);
+    line->setContentsMargins(14, 10, 10, 10);
+    line->setSpacing(12);
 
     auto *enabled = named(new QCheckBox(card), "serverEnabledCB");
     enabled->setChecked(server.enabled);
@@ -210,28 +212,34 @@ void ServerList::_addCard(const NntpServerParams &server, int row)
     connect(enabled, &QCheckBox::toggled, this, [this, server](bool on) { _enable(server, on); });
 
     auto *texts = new QVBoxLayout;
+    texts->setSpacing(1);
     auto *host = named(new QLabel(server.host, card), "serverHostLabel");
     host->setTextFormat(Qt::PlainText);
-    QFont bold = host->font();
-    bold.setBold(true);
-    host->setFont(bold);
+    uitheme::setLook(host, "h2");
     auto *summary = named(new QLabel(_summary(server), card), "serverSummaryLabel");
     summary->setTextFormat(Qt::PlainText);
     summary->setWordWrap(true);
+    uitheme::setLook(summary, "small");
     texts->addWidget(host);
     texts->addWidget(summary);
 
-    auto *edit = named(new QPushButton(tr("Edit..."), card), "serverEditButton");
+    auto *edit = named(new QPushButton(tr("Edit"), card), "serverEditButton");
     edit->setAccessibleName(tr("Edit %1").arg(server.host));
     connect(edit, &QPushButton::clicked, this, [this, server] { _edit(server); });
     auto *remove = named(new QPushButton(queueicons::inkIcon(queueicons::Glyph::Trash), {}, card),
                          "serverDelButton");
+    uitheme::setLook(remove, "flat");
     remove->setToolTip(tr("Remove this server"));
     remove->setAccessibleName(tr("Remove %1").arg(server.host));
     connect(remove, &QPushButton::clicked, this, [this, server] { _remove(server); });
 
     line->addWidget(enabled);
     line->addLayout(texts, 1);
+    if (server.useVpn && VpnManager::vpnPlatformSupported()) {
+        auto *chip = named(new QLabel(tr("Through the VPN"), card), "serverVpnLabel");
+        uitheme::setLook(chip, "chip");
+        line->addWidget(chip, 0, Qt::AlignVCenter);
+    }
     line->addWidget(edit);
     line->addWidget(remove);
     _cards->addWidget(card);

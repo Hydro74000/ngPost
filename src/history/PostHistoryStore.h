@@ -255,7 +255,9 @@ public:
     {
         QString date; //!< "YYYY-MM-DD"
         int nbPosts = 0;
-        int nbFailed = 0;
+        int nbFailed = 0;     //!< articles
+        int nbIncomplete = 0; //!< posts that ended without all their articles
+        int nbSucceeded = 0;  //!< posts
         qint64 totalBytes = 0;
         double avgSpeedBps = 0.0;
     };

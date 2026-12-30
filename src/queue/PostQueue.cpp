@@ -948,6 +948,18 @@ QueueCommandResult PostQueue::restoreDeferred(const QList<qint64> &ids, const Qu
     return QueueCommandResult::done(ids);
 }
 
+Action PostQueue::tryAgainAction(qint64 postId) const
+{
+    return capabilityOf(Action::RetryFinalization, postId).allowed ? Action::RetryFinalization
+                                                                   : Action::Revalidate;
+}
+
+QueueCommandResult PostQueue::tryAgain(qint64 postId, const QueueView &seen)
+{
+    return tryAgainAction(postId) == Action::RetryFinalization ? retryFinalization(postId, seen)
+                                                               : revalidate(postId, seen);
+}
+
 QueueCommandResult PostQueue::retryFinalization(qint64 postId, const QueueView &seen)
 {
     QString error = checkView({ postId }, seen, false);

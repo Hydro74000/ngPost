@@ -33,6 +33,8 @@ class QPushButton;
 class QLineEdit;
 class QTableView;
 class QTimer;
+class QComboBox;
+class QMenu;
 class QToolButton;
 class QueueTableModel;
 class ForeignQueuesView;
@@ -61,13 +63,14 @@ public:
 
     QueuePanel(queue::PostQueue *queue, queue::QueueExecutor *executor, QWidget *parent = nullptr);
     ~QueuePanel() override;
+    //! Whether "Post now" asks before it interrupts the post being sent.
+    bool asksPostNow() const;
+    void setAsksPostNow(bool asks);
 
     //! Called around every dialog: keeps "shut down when done" from firing.
     void setDialogGuard(std::function<std::shared_ptr<void>()> guard) { _guard = std::move(guard); }
     QueueTableModel *model() const { return _model; }
     queue::PostQueue *queue() const { return _queue; }
-    //! In the queue tab (lot C7a.6): no enlarge, detach or fold.
-    void setTabbed();
     QTableView *table() const { return _table; }
     QAction *action(Command command) const { return _actions.value(command); }
     //! Commands not offered here (yet): hidden, never enabled.
@@ -139,10 +142,8 @@ signals:
     void editRequested(qint64 postId);
     //! seen: the queue as shown when it was asked, checked before and after its box.
     void resolveRequested(qint64 postId, const queue::QueueView &seen);
-    void expandToggled();
-    void detachRequested();
-    void collapseRequested();
     void countsChanged(int total, int blocked);
+    void asksPostNowSaved(bool written); //!< each time setAsksPostNow() wrote it, or not
     //! The session queue's time left as QueueEta::text() writes it, its
     //! footer's; empty when nothing is left to run (lot C7b.7).
     void etaChanged(const QString &queueLeft);
@@ -159,6 +160,7 @@ signals:
 protected:
     void showEvent(QShowEvent *event) override;
     void changeEvent(QEvent *event) override;
+    void resizeEvent(QResizeEvent *event) override;
     bool eventFilter(QObject *watched, QEvent *event) override;
 
 private:
@@ -166,6 +168,11 @@ private:
     void buildRestoreBanner();
     QString restoreBannerText(int restored, int blocked, bool intentDropped) const;
     void buildToolbar();
+    QToolButton *barButton(Command command, const char *look);
+    void buildMoveButton();
+    void buildDomains();
+    //! The commands keep their words as long as the page is wide enough.
+    void fitToolbar();
     void buildTable();
     //! What a command is called, in the language of the moment.
     QString commandText(Command command) const;
@@ -176,8 +183,8 @@ private:
     //! Every column sized by its edge and moved by its title, # first.
     void buildColumns();
     void defaultColumnWidths();
-    //! Until the user sizes or moves one, the post's name takes what the
-    //! others leave of the table's width.
+    //! Until the user sizes or moves one, the post's name and its progress
+    //! share what the others leave of the table's width.
     void fitColumns();
     void restoreColumns();
     void saveColumns();
@@ -207,11 +214,11 @@ private:
     QList<qint64> shownLot() const;
     void restoreLot();
     void abandonLot();
-    QToolButton *filterButton(const QString &name, QHBoxLayout *row);
     //! Rows shown or hidden, counters, drag and drop: after any change.
     void applyFilter();
     bool shows(const queue::QueueEntry &entry, const QString &needle) const;
     void updateFilterCounts();
+    void setOrigin(int origin);
     void dropHiddenFromSelection();
     void createActions();
     void updateActions();
@@ -257,8 +264,6 @@ private:
     //! otherwise.
     bool stillInView(qint64 postId);
     void postNow(const Targets &on);
-    bool asksPostNow() const;
-    void stopAskingPostNow();
     //! What its question says: the switch, promised only as far as the VPN
     //! lets it be, then the progress of the post set aside and what the VPN
     //! does (reviews 158, 165.3).
@@ -292,10 +297,10 @@ private:
     queue::PostQueue *_queue;
     QueueTableModel *_model = nullptr;
     QTableView *_table = nullptr;
-    QLabel *_headerIcon = nullptr;
     QLabel *_title = nullptr;
+    QLabel *_counts = nullptr; //!< posts, bytes and time left, by the title
     QLabel *_footer = nullptr;
-    QString _footerCounts; //!< the footer's counts, its time left after them
+    QString _countsText;   //!< those counts, the time left coming after them
     QString _etaText;      //!< the time left said last, empty for none
     QTimer *_etaTimer = nullptr;
     QLabel *_message = nullptr;
@@ -305,7 +310,6 @@ private:
     bool _dropAnswered = false; //!< dropped: the move asked for, answered
     int _dropHintRow = -1;
     QFrame *_restoreBanner = nullptr;
-    QList<QToolButton *> _drawerButtons; //!< enlarge, detach, fold
     QLabel *_restoreText = nullptr;
     QPushButton *_restoreCheck = nullptr;
     QPushButton *_restoreResume = nullptr;
@@ -324,17 +328,24 @@ private:
     QTimer *_columnsSave = nullptr; //!< a drag settles before it is written
     QSet<Command> _unavailable;
     std::function<std::shared_ptr<void>()> _guard;
-    QHash<int, QToolButton *> _originButtons; //!< by origin, -1 for all of them
+    QWidget *_toolbar = nullptr;
+    QList<QToolButton *> _barButtons;
+    QToolButton *_moveButton = nullptr;
+    QMenu *_moveMenu = nullptr;
+    std::shared_ptr<void> _moveHold; //!< while that menu is open
+    QPushButton *_addButton = nullptr;
+    QComboBox *_originCombo = nullptr; //!< its data: an origin, -1 for all of them
     int _origin = -1;
-    QToolButton *_blockedChip = nullptr;
-    QToolButton *_heldChip = nullptr;
+    QPushButton *_blockedChip = nullptr;
+    QPushButton *_heldChip = nullptr;
     QLineEdit *_search = nullptr;
     QLabel *_filterNote = nullptr;
-    QToolButton *_sessionButton = nullptr;
-    QToolButton *_deferredButton = nullptr;
+    QWidget *_domains = nullptr;
+    QPushButton *_sessionButton = nullptr;
+    QPushButton *_deferredButton = nullptr;
     QFrame *_lotBar = nullptr;
     QLabel *_lotText = nullptr;
-    QToolButton *_foreignButton = nullptr;
+    QPushButton *_foreignButton = nullptr;
     ForeignQueuesView *_foreign = nullptr; //!< over the table while shown
     bool _foreignShown = false;
     int _foreignGeneration = 0; //!< of the last request

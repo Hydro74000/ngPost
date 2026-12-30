@@ -80,6 +80,8 @@ public:
                    QObject *parent = nullptr);
 
     const Budget &budget() const { return _budget; }
+    //! For the next preparations: one under way, or done, stays.
+    void setRoom(int preparedMax, qint64 marginBytes);
     void setAdmission(std::function<Admission(const QueueEntry &)> admission);
     void setPreparationFailurePolicy(PreparationFailure policy) { _preparationFailure = policy; }
     //! Side-effect free VPN check of a "post now" switch; Blocked drops the intent.

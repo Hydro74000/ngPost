@@ -9,26 +9,6 @@
         <translation>Quand un fichier posté possède un .nfo voisin (même nom, extension différente), inclure ce .nfo dans le même post (le .nfo seul n&apos;est pas posté séparément)</translation>
     </message>
     <message>
-        <location line="+3"/>
-        <source>copy nfo alongside other files</source>
-        <translation>copier le nfo avec les autres fichiers</translation>
-    </message>
-    <message>
-        <location line="-115"/>
-        <source>Form</source>
-        <translation></translation>
-    </message>
-    <message>
-        <location line="+46"/>
-        <source>...</source>
-        <translation></translation>
-    </message>
-    <message>
-        <location line="-35"/>
-        <source>&lt;b&gt;Auto Dir&lt;/b&gt; path: </source>
-        <translation>&lt;b&gt;Dossier auto&lt;/b&gt;: </translation>
-    </message>
-    <message>
         <location line="+19"/>
         <source>Auto Dir path</source>
         <translation>chemin d&apos;accès complet du dossier auto</translation>
@@ -44,24 +24,9 @@
         <translation>ajouter un autre dossier à surveiller (on doit déjà être en mode surveillance)</translation>
     </message>
     <message>
-        <location line="+29"/>
-        <source>Extensions:</source>
-        <translation>Extensions :</translation>
-    </message>
-    <message>
-        <location line="+7"/>
-        <source>Add monitoring extension filter (coma separated, not dot, no space, ex: mkv,mp4,avi,iso,tar)</source>
-        <translation>pour le mode surveillance, filtrage des extensions des nouveaux fichiers (séparation avec une virgule, sans point ni espace, ex: mkv,mp4,avi,iso,tar)</translation>
-    </message>
-    <message>
         <location line="+7"/>
         <source>shall we post incoming folders</source>
         <translation>poster les nouveaux dossiers</translation>
-    </message>
-    <message>
-        <location line="+3"/>
-        <source>post Folders</source>
-        <translation>post dossiers</translation>
     </message>
     <message>
         <location line="+32"/>
@@ -69,35 +34,9 @@
         <translation>trier la liste avec les derniers fichiers en premiers (sinon par ordre alphabétique)</translation>
     </message>
     <message>
-        <location line="+3"/>
-        <source>latest files first</source>
-        <translation>trier par date</translation>
-    </message>
-    <message>
         <location line="+7"/>
         <source>Scan the Auto directory. Delete manually the files/folder you don&apos;t want to post (using DEL)</source>
         <translation>Scanner le dossier auto. Supprimer manuellement les fichiers/dossiers que vous ne voulez pas poster (en utilisant la touche SUPPR)</translation>
-    </message>
-    <message>
-        <location line="+3"/>
-        <source> Scan</source>
-        <translation> Scanner</translation>
-    </message>
-    <message>
-        <location line="+15"/>
-        <source>compress</source>
-        <translation>compress</translation>
-    </message>
-    <message>
-        <location line="+12"/>
-        <location filename="../hmi/AutoPostWidget.cpp" line="+314"/>
-        <source>generate a random name for the archive</source>
-        <translation>générer un nom d&apos;archive aléatoire</translation>
-    </message>
-    <message>
-        <location line="+3"/>
-        <source>generate random name</source>
-        <translation>générer nom aléatoire</translation>
     </message>
     <message>
         <location line="+7"/>
@@ -112,47 +51,14 @@
         <translation>longueur du mot de passe aléatoire</translation>
     </message>
     <message>
-        <location line="+35"/>
-        <location line="+3"/>
-        <source>generate par2</source>
-        <translation>créer par2</translation>
-    </message>
-    <message>
-        <location line="-29"/>
-        <location filename="../hmi/AutoPostWidget.cpp" line="+2"/>
-        <source>by default archives and par2 files are deleted uppon post success but you can choose to keep them</source>
-        <translation>par défaut les archives et par2 sont supprimés en fin de post réussi mais vous pouvez choisir de les garder</translation>
-    </message>
-    <message>
-        <location line="+3"/>
-        <source>keep archives</source>
-        <translation>garder archives</translation>
-    </message>
-    <message>
         <location line="+56"/>
         <source>delete files/folders once they have been successfully posted (careful with that it&apos;s irreversible!!!)</source>
         <translation>supprimer les fichiers une fois postés pour le monitoring. (Attention, la suppression est irréversible!!!)</translation>
     </message>
     <message>
-        <location line="+3"/>
-        <source>delete files once posted</source>
-        <translation>supprimer fichiers après post</translation>
-    </message>
-    <message>
-        <location line="+24"/>
-        <location filename="../hmi/AutoPostWidget.cpp" line="-111"/>
-        <source>Monitor Folder</source>
-        <translation>Surveiller Dossier</translation>
-    </message>
-    <message>
         <location line="+11"/>
         <source>start all posts when generating them</source>
         <translation>lancer tous les Posts en les générant (ils seront exécutés les uns à la suite des autres)</translation>
-    </message>
-    <message>
-        <location line="+3"/>
-        <source>start all Posts</source>
-        <translation>lancer tous les Posts</translation>
     </message>
     <message>
         <location line="+7"/>
@@ -162,42 +68,12 @@
     <message>
         <location line="+6"/>
         <source>Generate Posts</source>
-        <translation>Créer Posts</translation>
+        <translation>Générer les posts</translation>
     </message>
     <message>
         <location filename="../hmi/AutoPostWidget.cpp" line="-86"/>
         <source>Nothing to post...</source>
         <translation>Rien à poster...</translation>
-    </message>
-    <message>
-        <location line="+330"/>
-        <source>You can use the &lt;b&gt;Monitor Mode&lt;/b&gt;</source>
-        <translation>Vous pouvez &lt;b&gt;Surveiller un dossier&lt;/b&gt;</translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>or &lt;b&gt;Generate Posts&lt;/b&gt; by adding files:</source>
-        <translation>ou &lt;b&gt;Générer des Posts en ajoutant des fichiers:</translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>Drag &amp; Drop files/folders</source>
-        <translation>Glisser/Déposer de fichiers ou dossiers</translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>Right Click to add Files</source>
-        <translation>Click droit sur la zone pour ajouter des Fichiers</translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>Click on the Scan Button</source>
-        <translation>Cliquer sur le boutton de Scan</translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>Bare in mind you can select items in the list and press DEL to remove them</source>
-        <translation>Vous pouvez sélectionner dans la liste et appuyer sur SUPPR pour enlever fichiers/dossiers</translation>
     </message>
     <message>
         <location line="-334"/>
@@ -250,17 +126,6 @@ Are you sure you want to proceed?</source>
         <translation>Le dossier auto doit exister et être lisible...</translation>
     </message>
     <message>
-        <location line="+5"/>
-        <source>To be implemented...</source>
-        <translation>À implémenter...</translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>You can&apos;t monitor a folder without compression using the GUI...
-It&apos;s possible in command line if MONITOR_IGNORE_DIR is enabled in your configuration file.</source>
-        <translation>Il n&apos;est pas possible de monitorer un dossier sans compression via le GUI...\nC&apos;est possible en ligne de commande uniquement si MONITOR_IGNORE_DIR est activé dans le fichier de configuration.</translation>
-    </message>
-    <message>
         <location line="+3"/>
         <location line="+72"/>
         <source>Monitoring %1</source>
@@ -289,12 +154,6 @@ It will be irreversible...</source>
         <translation>Sélectionner un dossier à ajouter au mode de Surveillance</translation>
     </message>
     <message>
-        <location line="+18"/>
-        <location line="+18"/>
-        <source>requires: %1</source>
-        <translation>nécessite : %1</translation>
-    </message>
-    <message>
         <location line="-1"/>
         <source>Using the PAR2 arguments of the configuration: %1</source>
         <translation>Arguments PAR2 de la configuration utilisés : %1</translation>
@@ -305,19 +164,9 @@ It will be irreversible...</source>
         <translation>Sélectionnez un ou plusieurs fichiers</translation>
     </message>
     <message>
-        <location line="+176"/>
-        <source>Create a post info file</source>
-        <translation>Créer une fiche de post</translation>
-    </message>
-    <message>
         <location line="+2"/>
         <source>Applies to every post this auto posting launches.</source>
         <translation>S&apos;applique à tous les posts que ce post auto va lancer.</translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>Post information…</source>
-        <translation>Informations du post…</translation>
     </message>
     <message>
         <location line="+1"/>
@@ -335,254 +184,298 @@ It will be irreversible...</source>
         <translation>Réglages de fiche enregistrés par défaut : modèle %1, écrite dans %2</translation>
     </message>
     <message>
-        <source>no password</source>
-        <translation>pas de mot de passe</translation>
+        <source>Monitor this folder</source>
+        <translation>Surveiller ce dossier</translation>
     </message>
     <message>
-        <source>random password</source>
-        <translation>mot de passe aléatoire</translation>
+        <source>Folder</source>
+        <translation>Dossier</translation>
     </message>
     <message>
-        <source>default password</source>
-        <translation>mot de passe par défaut</translation>
+        <source>Browse…</source>
+        <translation>Parcourir…</translation>
     </message>
     <message>
-        <source>password of the archives: none, a random one, or the default password of the Compression Settings</source>
-        <translation>mot de passe des archives : aucun, un aléatoire, ou le mot de passe par défaut du Paramétrage Compression</translation>
+        <source>Scan</source>
+        <translation>Analyser</translation>
     </message>
     <message>
-        <source>Scan the folder</source>
-        <translation>Scanner le dossier</translation>
-    </message>
-    <message>
-        <source>Monitor the folder</source>
-        <translation>Surveiller le dossier</translation>
-    </message>
-    <message>
-        <source>Add folder</source>
+        <source>Add a folder</source>
         <translation>Ajouter un dossier</translation>
     </message>
     <message>
-        <source>&lt;b&gt;Compression&lt;/b&gt;:</source>
-        <translation>&lt;b&gt;Compression&lt;/b&gt; :</translation>
+        <source>Files</source>
+        <translation>Fichiers</translation>
     </message>
     <message>
-        <source>Folder and posts</source>
-        <translation>Dossier et posts</translation>
+        <source>or drop them here; Del takes them off</source>
+        <translation>ou déposez-les ici ; Suppr les retire</translation>
+    </message>
+    <message>
+        <source>Latest first</source>
+        <translation>Les plus récents d&apos;abord</translation>
+    </message>
+    <message>
+        <source>Start at once</source>
+        <translation>Démarrer aussitôt</translation>
+    </message>
+    <message>
+        <source>Protection</source>
+        <translation>Protection</translation>
+    </message>
+    <message>
+        <source>The protection is locked while a folder is monitored.</source>
+        <translation>La protection est verrouillée tant qu&apos;un dossier est surveillé.</translation>
+    </message>
+    <message>
+        <source>Delete the monitored files once posted</source>
+        <translation>Supprimer les fichiers surveillés une fois postés</translation>
+    </message>
+    <message>
+        <source>Advanced options: delay, NZB subfolders</source>
+        <translation>Options avancées : délai, sous-dossiers NZB</translation>
+    </message>
+    <message>
+        <source>Monitored extensions</source>
+        <translation>Extensions surveillées</translation>
+    </message>
+    <message>
+        <source>all of them</source>
+        <translation>toutes</translation>
+    </message>
+    <message>
+        <source>Only the files with these extensions are posted, separated by commas (ex: mkv, mp4, iso)</source>
+        <translation>Seuls les fichiers portant ces extensions sont postés, séparées par des virgules (ex : mkv, mp4, iso)</translation>
+    </message>
+    <message>
+        <source>Folders too</source>
+        <translation>Les dossiers aussi</translation>
+    </message>
+    <message>
+        <source>Add the .nfo of the same name</source>
+        <translation>Joindre le .nfo du même nom</translation>
+    </message>
+    <message>
+        <source>Post info sheet</source>
+        <translation>Fiche du post</translation>
+    </message>
+    <message>
+        <source>Edit the sheet…</source>
+        <translation>Modifier la fiche…</translation>
+    </message>
+    <message>
+        <source>Look at the folder every</source>
+        <translation>Regarder le dossier toutes les</translation>
+    </message>
+    <message>
+        <source> s</source>
+        <translation> s</translation>
+    </message>
+    <message>
+        <source>Put the NZB files in a subfolder named after the monitored folder</source>
+        <translation>Ranger les NZB dans un sous-dossier au nom du dossier surveillé</translation>
+    </message>
+    <message numerus="yes">
+        <source>Monitoring · %n folder(s)</source>
+        <translation>
+            <numerusform>Surveillance · %n dossier</numerusform>
+            <numerusform>Surveillance · %n dossiers</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Unticking it also spares the posts under way.</source>
+        <translation>La décocher épargne aussi les posts en cours.</translation>
+    </message>
+    <message>
+        <source>Only while a folder is monitored.</source>
+        <translation>Seulement pendant la surveillance d&apos;un dossier.</translation>
+    </message>
+    <message>
+        <source>Arrivals</source>
+        <translation>Arrivées</translation>
+    </message>
+    <message>
+        <source>State</source>
+        <translation>État</translation>
+    </message>
+    <message>
+        <source>NZB saved in</source>
+        <translation>NZB rangés dans</translation>
+    </message>
+    <message>
+        <source>To post</source>
+        <translation>À poster</translation>
+    </message>
+    <message>
+        <source>Size</source>
+        <translation>Taille</translation>
+    </message>
+    <message numerus="yes">
+        <source>Generate %n post(s)</source>
+        <translation>
+            <numerusform>Générer %n post</numerusform>
+            <numerusform>Générer %n posts</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>In the queue, place %1</source>
+        <translation>Dans la file, place %1</translation>
+    </message>
+    <message>
+        <source>Found</source>
+        <translation>Trouvé</translation>
+    </message>
+    <message>
+        <source>Posting</source>
+        <translation>Envoi</translation>
+    </message>
+    <message>
+        <source>Waiting</source>
+        <translation>En attente</translation>
+    </message>
+    <message>
+        <source>Blocked: %1</source>
+        <translation>Bloqué : %1</translation>
+    </message>
+    <message>
+        <source>Posted</source>
+        <translation>Posté</translation>
+    </message>
+    <message>
+        <source>Not posted</source>
+        <translation>Non posté</translation>
+    </message>
+    <message>
+        <source>%1 articles of %2 missing</source>
+        <translation>%1 articles sur %2 manquants</translation>
+    </message>
+    <message>
+        <source>Without an archive, a folder can neither be posted nor monitored.</source>
+        <translation>Sans archive, un dossier ne peut être ni posté ni surveillé.</translation>
+    </message>
+    <message>
+        <source>The extracted files lose their real name and their extension. The names inside a folder do not change.</source>
+        <translation>Les fichiers extraits perdent leur vrai nom et leur extension. Les noms à l&apos;intérieur d&apos;un dossier ne changent pas.</translation>
+    </message>
+    <message>
+        <source>Auto Post never sends files without an archive or repair files.</source>
+        <translation>Post auto n&apos;envoie jamais de fichiers sans archive ni fichiers de réparation.</translation>
+    </message>
+    <message>
+        <source>No archive tool was found on this computer (Settings, Preparation).</source>
+        <translation>Aucun outil d&apos;archive trouvé sur cet ordinateur (Réglages, Préparation).</translation>
+    </message>
+    <message>
+        <source>No PAR2 tool was found on this computer (Settings, Preparation).</source>
+        <translation>Aucun outil PAR2 trouvé sur cet ordinateur (Réglages, Préparation).</translation>
+    </message>
+    <message>
+        <source>Only with an archive</source>
+        <translation>Seulement avec une archive</translation>
+    </message>
+    <message>
+        <source>Only for a random name</source>
+        <translation>Seulement pour un nom aléatoire</translation>
+    </message>
+    <message>
+        <source>password of the archives: none, a random one, or the default password of the settings</source>
+        <translation>mot de passe des archives : aucun, aléatoire, ou le mot de passe par défaut des réglages</translation>
+    </message>
+    <message>
+        <source>Only for a random password</source>
+        <translation>Seulement pour un mot de passe aléatoire</translation>
+    </message>
+    <message>
+        <source>The files are renamed at random before they are packed</source>
+        <translation>Les fichiers sont renommés au hasard avant d&apos;être archivés</translation>
+    </message>
+    <message>
+        <source>Random subjects and a random poster: only the NZB file finds the post</source>
+        <translation>Sujets et expéditeur aléatoires : seul le fichier NZB retrouve le post</translation>
+    </message>
+    <message>
+        <source>The archives and the PAR2 files stay on disk once they are posted, instead of being deleted</source>
+        <translation>Les archives et les fichiers PAR2 restent sur le disque une fois postés, au lieu d&apos;être supprimés</translation>
+    </message>
+    <message>
+        <source>Hide the detail</source>
+        <translation>Masquer le détail</translation>
+    </message>
+    <message>
+        <source>Detail</source>
+        <translation>Détail</translation>
+    </message>
+    <message>
+        <source>Archive name</source>
+        <translation>Nom de l&apos;archive</translation>
+    </message>
+    <message>
+        <source>Password</source>
+        <translation>Mot de passe</translation>
+    </message>
+    <message>
+        <source>Obfuscation</source>
+        <translation>Obfuscation</translation>
+    </message>
+    <message>
+        <source>Random</source>
+        <translation>Aléatoire</translation>
+    </message>
+    <message>
+        <source>That of the file</source>
+        <translation>Celui du fichier</translation>
+    </message>
+    <message>
+        <source>No archive</source>
+        <translation>Pas d&apos;archive</translation>
+    </message>
+    <message>
+        <source>None</source>
+        <translation>Aucun</translation>
+    </message>
+    <message>
+        <source>Usual</source>
+        <translation>Habituel</translation>
+    </message>
+    <message>
+        <source>General rate (%1 %)</source>
+        <translation>Taux général (%1 %)</translation>
+    </message>
+    <message>
+        <source>Its own rate</source>
+        <translation>Son propre taux</translation>
+    </message>
+    <message>
+        <source> char.</source>
+        <translation> car.</translation>
+    </message>
+    <message>
+        <source>Subjects and poster</source>
+        <translation>Sujets et posteur</translation>
+    </message>
+    <message>
+        <source>Names of the files</source>
+        <translation>Noms des fichiers</translation>
+    </message>
+    <message>
+        <source>Keep the archives</source>
+        <translation>Garder les archives</translation>
+    </message>
+    <message>
+        <source>Length of the archive name</source>
+        <translation>Longueur du nom de l&apos;archive</translation>
+    </message>
+    <message>
+        <source>Length of the password</source>
+        <translation>Longueur du mot de passe</translation>
+    </message>
+    <message>
+        <source>PAR2 rate</source>
+        <translation>Taux PAR2</translation>
     </message>
 </context>
 <context>
     <name>CompressionSettingsDialog</name>
-    <message>
-        <location filename="../hmi/CompressionSettingsDialog.ui" line="+14"/>
-        <source>Compression settings</source>
-        <translation>Paramétrage de la compression</translation>
-    </message>
-    <message>
-        <location line="+6"/>
-        <source>Archives</source>
-        <translation>Archives</translation>
-    </message>
-    <message>
-        <location line="+6"/>
-        <source>Compress Path: </source>
-        <translation>Chemin de compression : </translation>
-    </message>
-    <message>
-        <location line="+9"/>
-        <source>temporary folder where the archives and par2 will be created (it will be cleaned once the post is done)</source>
-        <translation>dossier temporaire dans lequel les archives sont créées ainsi que les fichiers par2 (il sera nettoyé une fois le post fini)</translation>
-    </message>
-    <message>
-        <location line="+13"/>
-        <source>select the temporary folder where the archives and par2 will be created (it will be cleaned once the post is done)</source>
-        <translation>sélectionner le dossier temporaire dans lequel les archives seront créées ainsi que les fichiers par2 (il sera nettoyé une fois le post fini)</translation>
-    </message>
-    <message>
-        <location line="+3"/>
-        <source>...</source>
-        <translation></translation>
-    </message>
-    <message>
-        <location line="+24"/>
-        <source>to split the rar archive in several volumes (0 to don&apos;t split)</source>
-        <translation>pour découper l&apos;archive en plusieurs volumes de même tailles (0 pour ne faire qu&apos;un seul fichier)</translation>
-    </message>
-    <message>
-        <location line="+7"/>
-        <source>cap the number of volumes: ngPost raises the volume size rather than making more of them (config RAR_MAX)</source>
-        <translation>plafonner le nombre de volumes : ngPost augmente la taille des volumes plutôt que d&apos;en faire davantage (config RAR_MAX)</translation>
-    </message>
-    <message>
-        <location line="+32"/>
-        <source>Archives and par2 are deleted once the post succeeds.
-Ticked, they are left in the compression path folder instead.
-This is the default every new post starts with; each post can still decide otherwise (config KEEP_RAR).</source>
-        <translation>Les archives et les par2 sont supprimées une fois le post réussi.
-Cochée, elles sont laissées dans le dossier du chemin de compression.
-C&apos;est le défaut avec lequel démarre chaque nouveau post ; chaque post peut ensuite en décider autrement (config KEEP_RAR).</translation>
-    </message>
-    <message>
-        <location line="+5"/>
-        <source>Keep the archives on disk</source>
-        <translation>Garder les archives sur le disque</translation>
-    </message>
-    <message>
-        <location line="+16"/>
-        <source>Archive password</source>
-        <translation>Mot de passe de l&apos;archive</translation>
-    </message>
-    <message>
-        <location line="+6"/>
-        <source>use the same password for every post (config RAR_PASS)</source>
-        <translation>utiliser le même mot de passe pour tous les posts (config RAR_PASS)</translation>
-    </message>
-    <message>
-        <location line="+3"/>
-        <source>Enable the default archive password</source>
-        <translation>Activer le mot de passe d&apos;archive par défaut</translation>
-    </message>
-    <message>
-        <location line="+7"/>
-        <source>password used for all the archives (it is also written in the header of the nzb file)</source>
-        <translation>mot de passe utilisé pour toutes les archives (il est aussi écrit dans l&apos;entête du fichier nzb)</translation>
-    </message>
-    <message>
-        <location line="+13"/>
-        <source>length of the password drawn by the dice button (config LENGTH_PASS)</source>
-        <translation>longueur du mot de passe tiré par le bouton dé (config LENGTH_PASS)</translation>
-    </message>
-    <message>
-        <location line="+13"/>
-        <source>generate random password</source>
-        <translation>générer mot de passe</translation>
-    </message>
-    <message>
-        <location filename="../hmi/CompressionSettingsDialog.cpp" line="+207"/>
-        <source>Select a Folder</source>
-        <translation>Sélectionner un dossier</translation>
-    </message>
-    <message>
-        <location filename="../hmi/CompressionSettingsDialog.ui" line="-117"/>
-        <source>Volume size (MiB):</source>
-        <translation>Taille des volumes (Mio) :</translation>
-    </message>
-    <message>
-        <location line="+25"/>
-        <source>Limit the number of volumes to</source>
-        <translation>Limiter le nombre de volumes à</translation>
-    </message>
-    <message>
-        <location filename="../hmi/CompressionSettingsDialog.cpp" line="-75"/>
-        <source>Volume size</source>
-        <translation>Taille des volumes</translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>&quot;%1&quot; is not a valid volume size, so nothing was saved.
-
-Enter a whole number of MiB between 0 and 1000000 (0 disables splitting only when the volume limit is off).</source>
-        <translation>« %1 » n’est pas une taille de volume valide ; rien n’a été enregistré.
-
-Indiquez un nombre entier de Mio entre 0 et 1000000 (0 désactive le découpage uniquement lorsque la limite de volumes est désactivée).</translation>
-    </message>
-    <message>
-        <location line="+58"/>
-        <source>The volume size is calculated automatically from the source size and the volume limit.</source>
-        <translation>La taille des volumes est calculée automatiquement d’après la taille des sources et le nombre maximal de volumes.</translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>The archive is not split into volumes.</source>
-        <translation>L’archive n’est pas découpée en volumes.</translation>
-    </message>
-    <message>
-        <location line="+2"/>
-        <source>If necessary, ngPost increases the volume size to meet this limit. The volume limit then takes priority over the size entered.</source>
-        <translation>Si nécessaire, ngPost augmente la taille des volumes pour respecter cette limite. Celle-ci prend alors le dessus sur la taille saisie.</translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>The requested volume size is kept; the last volume may be smaller.</source>
-        <translation>La taille demandée est conservée ; le dernier volume peut être plus petit.</translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>1 MiB = 1,048,576 bytes. The calculation uses the source size, with rounding.</source>
-        <translation>1 Mio = 1 048 576 octets. Le calcul utilise la taille des sources, avec arrondi.</translation>
-    </message>
-    <message>
-        <location line="-96"/>
-        <source>Save</source>
-        <translation>Enregistrer</translation>
-    </message>
-    <message>
-        <location line="-58"/>
-        <source>Tool:</source>
-        <translation>Outil :</translation>
-    </message>
-    <message>
-        <location line="+6"/>
-        <source>Path:</source>
-        <translation>Chemin :</translation>
-    </message>
-    <message>
-        <location line="+54"/>
-        <source>Cancel</source>
-        <translation>Annuler</translation>
-    </message>
-    <message>
-        <source>Same switch as the box of the main window. Unticked, a new post starts with nothing ticked (config PACK).</source>
-        <translation>Même interrupteur que la case de la fenêtre principale. Décoché, un nouveau post démarre sans rien de coché (config PACK).</translation>
-    </message>
-    <message>
-        <source>Enable compression by default on posts</source>
-        <translation>Activer la compression par défaut sur les posts</translation>
-    </message>
-    <message>
-        <source>Every new Quick Post, and every Quick Post you empty, starts with the options ticked here. Each post can still change them in its own tab. The Auto Posting tab keeps its own options, set in that tab.</source>
-        <translation>Chaque nouveau Post Rapide, et chaque Post Rapide que vous videz, démarre avec les options cochées ici. Chaque post peut encore les changer dans son propre onglet. L&apos;onglet Post Auto garde ses propres options, réglées dans cet onglet.</translation>
-    </message>
-    <message>
-        <source>Compress the files into an archive</source>
-        <translation>Compresser les fichiers dans une archive</translation>
-    </message>
-    <message>
-        <source>hides the name of the files: the archive gets random letters instead of the name of the first file</source>
-        <translation>cache le nom des fichiers : l&apos;archive reçoit des lettres aléatoires au lieu du nom du premier fichier</translation>
-    </message>
-    <message>
-        <source>Give the archive a random name</source>
-        <translation>Donner un nom aléatoire à l&apos;archive</translation>
-    </message>
-    <message>
-        <source>Length:</source>
-        <translation>Longueur :</translation>
-    </message>
-    <message>
-        <source>length of the random archive names, also drawn by the dice button of a post (config LENGTH_NAME)</source>
-        <translation>longueur des noms d&apos;archive aléatoires, aussi tirés par le bouton dé d&apos;un post (config LENGTH_NAME)</translation>
-    </message>
-    <message>
-        <source>Protect the archive with a random password</source>
-        <translation>Protéger l&apos;archive par un mot de passe aléatoire</translation>
-    </message>
-    <message>
-        <source>length of the random archive passwords, the same as the one of the default password above (config LENGTH_PASS)</source>
-        <translation>longueur des mots de passe d&apos;archive aléatoires, la même que celle du mot de passe par défaut ci-dessus (config LENGTH_PASS)</translation>
-    </message>
-    <message>
-        <source>repair files that let a download be fixed when part of it is missing (their amount comes from the PAR2 settings)</source>
-        <translation>fichiers de réparation qui permettent de réparer un téléchargement incomplet (leur quantité vient des réglages PAR2)</translation>
-    </message>
-    <message>
-        <source>Add PAR2 repair files</source>
-        <translation>Ajouter des fichiers de réparation PAR2</translation>
-    </message>
-    <message>
-        <source>Not used while the default archive password is enabled: every post gets that one.</source>
-        <translation>Inutilisé tant que le mot de passe d&apos;archive par défaut est activé : chaque post reçoit celui-là.</translation>
-    </message>
 </context>
 <context>
     <name>ExternalToolPathWidget</name>
@@ -683,24 +576,9 @@ Indiquez un nombre entier de Mio entre 0 et 1000000 (0 désactive le découpage 
         <translation>VPN : désactivé</translation>
     </message>
     <message>
-        <location line="+54"/>
-        <source>Shutdown Computer</source>
-        <translation>Éteindre l&apos;ordinateur</translation>
-    </message>
-    <message>
         <location line="+74"/>
         <source>Show Debug Info</source>
         <translation>Afficher les infos de débogage</translation>
-    </message>
-    <message>
-        <location line="+45"/>
-        <source>Job 1</source>
-        <translation></translation>
-    </message>
-    <message>
-        <location line="+9"/>
-        <source>Add</source>
-        <translation></translation>
     </message>
     <message>
         <location line="+20"/>
@@ -725,16 +603,11 @@ Indiquez un nombre entier de Mio entre 0 et 1000000 (0 désactive le découpage 
         <translation>Tout effacer</translation>
     </message>
     <message>
-        <location line="+48"/>
-        <source>TextLabel</source>
-        <translation></translation>
-    </message>
-    <message>
         <location line="+1"/>
         <location line="+1116"/>
         <location line="+213"/>
         <source>Password</source>
-        <translation>Mot de Passe</translation>
+        <translation>Mot de passe</translation>
     </message>
     <message>
         <location line="-1212"/>
@@ -754,12 +627,6 @@ Indiquez un nombre entier de Mio entre 0 et 1000000 (0 désactive le découpage 
         <location line="+419"/>
         <source>New</source>
         <translation>Nouveau</translation>
-    </message>
-    <message>
-        <location line="-362"/>
-        <location line="+7"/>
-        <source>avg speed</source>
-        <translation>débit moyen</translation>
     </message>
     <message>
         <location line="+17"/>
@@ -811,11 +678,6 @@ Fermez cet autre ngPost pour utiliser le VPN ici. Si aucun ne tourne, vous pouve
         <location line="+8"/>
         <source>VPN</source>
         <translation>VPN</translation>
-    </message>
-    <message>
-        <location line="+292"/>
-        <source>Immediate speed (avg on %1 sec) - (nb Articles uploaded / total number of Articles) - avg speed</source>
-        <translation>Vitesse réelle (moyenne sur les dernières %1 sec) - (nb articles postés / nb total d&apos;articles) - vitesse moyenne</translation>
     </message>
     <message>
         <location line="+2"/>
@@ -939,28 +801,10 @@ Le job reste dans la file d&apos;attente.</translation>
         <translation>La reprise du VPN n&apos;a pas pu être relancée.</translation>
     </message>
     <message>
-        <location line="+202"/>
-        <location line="+117"/>
-        <source>Open Resume →</source>
-        <translation>Ouvrir la reprise →</translation>
-    </message>
-    <message>
         <location line="-111"/>
         <location line="+183"/>
         <source>Export CSV…</source>
         <translation>Exporter en CSV…</translation>
-    </message>
-    <message>
-        <location line="-181"/>
-        <location line="+169"/>
-        <source>Search name, NZB, archive…</source>
-        <translation>Chercher un nom, un NZB, une archive…</translation>
-    </message>
-    <message>
-        <location line="-156"/>
-        <location line="+197"/>
-        <source>Group filter…</source>
-        <translation>Filtre par groupe…</translation>
     </message>
     <message>
         <location line="-191"/>
@@ -973,28 +817,6 @@ Le job reste dans la file d&apos;attente.</translation>
         <location line="+118"/>
         <source>Next</source>
         <translation>Suivant</translation>
-    </message>
-    <message>
-        <location line="-111"/>
-        <location line="+39"/>
-        <location line="+7"/>
-        <location line="+167"/>
-        <location line="+149"/>
-        <location line="+26"/>
-        <location line="+1022"/>
-        <source>Name</source>
-        <translation>Nom</translation>
-    </message>
-    <message>
-        <location line="-1410"/>
-        <location line="+39"/>
-        <location line="+7"/>
-        <location line="+167"/>
-        <location line="+149"/>
-        <location line="+26"/>
-        <location line="+1022"/>
-        <source>Status</source>
-        <translation>Statut</translation>
     </message>
     <message>
         <location line="-1410"/>
@@ -1038,12 +860,6 @@ Le job reste dans la file d&apos;attente.</translation>
         <location line="+1688"/>
         <source>Export info file…</source>
         <translation>Exporter la fiche…</translation>
-    </message>
-    <message>
-        <location line="-1961"/>
-        <location line="+311"/>
-        <source>Period:</source>
-        <translation>Période :</translation>
     </message>
     <message>
         <location line="+195"/>
@@ -1104,85 +920,6 @@ Seuls les articles manquants ou échoués seront renvoyés.</translation>
         <location line="+1"/>
         <source>Are you sure you want to switch off the computer?</source>
         <translation>Souhaitez vous vraiment éteindre l&apos;ordinateur?</translation>
-    </message>
-    <message>
-        <location line="+89"/>
-        <source>&lt;i&gt;Could not load details: %1&lt;/i&gt;</source>
-        <translation>&lt;i&gt;Impossible de charger le détail : %1&lt;/i&gt;</translation>
-    </message>
-    <message>
-        <location line="+23"/>
-        <source>Name:</source>
-        <translation>Nom :</translation>
-    </message>
-    <message>
-        <location line="+4"/>
-        <source>Created:</source>
-        <translation>Créé :</translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>Finished:</source>
-        <translation>Terminé :</translation>
-    </message>
-    <message>
-        <location line="+0"/>
-        <location line="+2"/>
-        <location line="+4"/>
-        <location line="+1"/>
-        <source>—</source>
-        <translation>—</translation>
-    </message>
-    <message>
-        <location line="-6"/>
-        <source>Size:</source>
-        <translation>Taille :</translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>Speed:</source>
-        <translation>Vitesse :</translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <location line="+21"/>
-        <source>Files:</source>
-        <translation>Fichiers :</translation>
-    </message>
-    <message>
-        <location line="-20"/>
-        <source>Articles:</source>
-        <translation>Articles :</translation>
-    </message>
-    <message>
-        <location line="+2"/>
-        <source>Groups:</source>
-        <translation>Groupes :</translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>Archive:</source>
-        <translation>Archive :</translation>
-    </message>
-    <message>
-        <location line="+4"/>
-        <source>NZB path:</source>
-        <translation>Chemin du NZB :</translation>
-    </message>
-    <message>
-        <location line="+4"/>
-        <source>stored (%1 — hidden)</source>
-        <translation>enregistré (%1 — masqué)</translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>present but not stored (%1)</source>
-        <translation>présent mais non enregistré (%1)</translation>
-    </message>
-    <message>
-        <location line="+2"/>
-        <source>Password:</source>
-        <translation>Mot de passe :</translation>
     </message>
     <message>
         <location line="+43"/>
@@ -1402,21 +1139,6 @@ Cela supprime aussi tous les enregistrements de fichiers et d&apos;articles asso
         <translation>Posts</translation>
     </message>
     <message>
-        <location line="+76"/>
-        <source>&lt;span style=&apos;color:darkgreen&apos;&gt;Resumable&lt;/span&gt;</source>
-        <translation>&lt;span style=&apos;color:darkgreen&apos;&gt;Reprenable&lt;/span&gt;</translation>
-    </message>
-    <message>
-        <location line="+2"/>
-        <source>&lt;span style=&apos;color:#FFA200&apos;&gt;Partially resumable&lt;/span&gt;</source>
-        <translation>&lt;span style=&apos;color:#FFA200&apos;&gt;Partiellement reprenable&lt;/span&gt;</translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>&lt;span style=&apos;color:darkred&apos;&gt;Not resumable&lt;/span&gt;</source>
-        <translation>&lt;span style=&apos;color:darkred&apos;&gt;Non reprenable&lt;/span&gt;</translation>
-    </message>
-    <message>
         <location line="+19"/>
         <source>Resume post(s)</source>
         <translation>Reprendre le(s) post(s)</translation>
@@ -1577,18 +1299,6 @@ Are you sure you want to quit?</source>
         <translation>Le Post est encore en cours...\n Merci de l&apos;arrêter avant de fermer l&apos;onglet.</translation>
     </message>
     <message>
-        <location line="-1271"/>
-        <location line="+168"/>
-        <source>All statuses</source>
-        <translation>Tous les statuts</translation>
-    </message>
-    <message>
-        <location line="-165"/>
-        <location line="+173"/>
-        <source>Has password</source>
-        <translation>Avec mot de passe</translation>
-    </message>
-    <message>
         <location line="-182"/>
         <location line="+46"/>
         <location line="+51"/>
@@ -1597,33 +1307,6 @@ Are you sure you want to quit?</source>
         <location line="+78"/>
         <source>Refresh</source>
         <translation>Actualiser</translation>
-    </message>
-    <message>
-        <location line="-434"/>
-        <location line="+187"/>
-        <source>Search:</source>
-        <translation>Recherche :</translation>
-    </message>
-    <message>
-        <location line="-186"/>
-        <location line="+189"/>
-        <location line="+1224"/>
-        <source>Status:</source>
-        <translation>Statut :</translation>
-    </message>
-    <message>
-        <location line="-1388"/>
-        <location line="+1"/>
-        <location line="+176"/>
-        <location line="+7"/>
-        <source>Any date</source>
-        <translation>Toute date</translation>
-    </message>
-    <message>
-        <location line="-191"/>
-        <location line="+199"/>
-        <source>Has errors</source>
-        <translation>Avec erreurs</translation>
     </message>
     <message>
         <location line="-196"/>
@@ -1642,14 +1325,6 @@ Are you sure you want to quit?</source>
         <location line="+209"/>
         <source>To:</source>
         <translation>Au :</translation>
-    </message>
-    <message>
-        <location line="-208"/>
-        <location line="+31"/>
-        <location line="+178"/>
-        <location line="+133"/>
-        <source>Group:</source>
-        <translation>Groupe :</translation>
     </message>
     <message>
         <location line="-326"/>
@@ -1672,14 +1347,6 @@ Are you sure you want to quit?</source>
         <translation>Chemin NZB</translation>
     </message>
     <message>
-        <location line="-209"/>
-        <location line="+269"/>
-        <location line="+339"/>
-        <location line="+724"/>
-        <source>&lt;i&gt;Select a post to see its details.&lt;/i&gt;</source>
-        <translation>&lt;i&gt;Sélectionnez un post pour voir ses détails.&lt;/i&gt;</translation>
-    </message>
-    <message>
         <location line="-1329"/>
         <location line="+280"/>
         <location line="+1695"/>
@@ -1698,14 +1365,6 @@ Are you sure you want to quit?</source>
         <location line="+280"/>
         <source>Open NZB location</source>
         <translation>Ouvrir l&apos;emplacement NZB</translation>
-    </message>
-    <message>
-        <location line="-279"/>
-        <location line="+53"/>
-        <location line="+227"/>
-        <location line="+110"/>
-        <source>Delete entry</source>
-        <translation>Supprimer l&apos;entrée</translation>
     </message>
     <message>
         <location line="-1408"/>
@@ -1759,18 +1418,6 @@ Are you sure you want to quit?</source>
         <translation>Volume et échecs par jour</translation>
     </message>
     <message>
-        <location line="-314"/>
-        <location line="+318"/>
-        <source>Timeline</source>
-        <translation>Chronologie</translation>
-    </message>
-    <message>
-        <location line="-317"/>
-        <location line="+325"/>
-        <source>By group</source>
-        <translation>Par groupe</translation>
-    </message>
-    <message>
         <location line="-324"/>
         <location line="+335"/>
         <source>Top posts</source>
@@ -1787,14 +1434,6 @@ Are you sure you want to quit?</source>
         <location line="+414"/>
         <source>Stats</source>
         <translation>Statistiques</translation>
-    </message>
-    <message>
-        <location line="-327"/>
-        <location line="+337"/>
-        <location line="+235"/>
-        <location line="+1187"/>
-        <source>&lt;i&gt;Select a post to see resume details.&lt;/i&gt;</source>
-        <translation>&lt;i&gt;Sélectionnez un post pour voir les détails de reprise.&lt;/i&gt;</translation>
     </message>
     <message>
         <location line="-1756"/>
@@ -1879,39 +1518,9 @@ Are you sure you want to quit?</source>
         <translation>Supprimer définitivement le(s) post(s) sélectionné(s) de la base de données</translation>
     </message>
     <message>
-        <location line="+170"/>
-        <source>%1 post(s) can be resumed.</source>
-        <translation>%1 post(s) peuvent être repris.</translation>
-    </message>
-    <message>
-        <location line="+129"/>
-        <source>Reset column widths</source>
-        <translation>Réinitialiser la largeur des colonnes</translation>
-    </message>
-    <message>
-        <location line="+1742"/>
-        <source>Post all tabs</source>
-        <translation>Poster tous les onglets</translation>
-    </message>
-    <message>
         <location line="+1"/>
         <source>Submit %1 prepared posts in tab order. Empty, finished, queued and active posts are skipped. Requires at least two posting tabs.</source>
         <translation>Soumettre %1 posts préparés dans l’ordre des onglets. Les posts vides, terminés, en file ou actifs sont ignorés. Nécessite au moins deux onglets de post.</translation>
-    </message>
-    <message>
-        <location line="+150"/>
-        <source>Pause all tabs</source>
-        <translation>Mettre tous les onglets en pause</translation>
-    </message>
-    <message>
-        <location line="+0"/>
-        <source>Resume all tabs</source>
-        <translation>Reprendre tous les onglets</translation>
-    </message>
-    <message>
-        <location line="+4"/>
-        <source>Stop all tabs</source>
-        <translation>Arrêter tous les onglets</translation>
     </message>
     <message>
         <location line="+1"/>
@@ -1921,10 +1530,6 @@ Are you sure you want to quit?</source>
     <message>
         <source>Close all tabs</source>
         <translation>Fermer tous les onglets</translation>
-    </message>
-    <message>
-        <source>Close every Quick Post tab and empty Quick Post #1</source>
-        <translation>Fermer tous les onglets de Post Rapide et vider le Post Rapide #1</translation>
     </message>
     <message>
         <source>Are you sure? All tabs will be lost.</source>
@@ -1971,10 +1576,6 @@ Write their NZB file to %2 instead of their current folder?</source>
 The log tells why; resuming the posts tries again.</source>
         <translation>La file n&apos;a pas pu être enregistrée : ngPost reste ouvert.
 Le journal en donne la raison ; reprendre les envois réessaie.</translation>
-    </message>
-    <message>
-        <source>&lt;span style=&apos;color:darkblue&apos;&gt;Finalization only&lt;/span&gt;</source>
-        <translation>&lt;span style=&apos;color:darkblue&apos;&gt;Finalisation seule&lt;/span&gt;</translation>
     </message>
     <message>
         <source>Blocked post</source>
@@ -2109,10 +1710,6 @@ Le journal en donne la raison ; reprendre les posts réessaie.</translation>
     <message>
         <source>The queue: every post sent, and in which order</source>
         <translation>La file : chaque post envoyé, et dans quel ordre</translation>
-    </message>
-    <message>
-        <source>Show the queue (Ctrl+Shift+Q)</source>
-        <translation>Afficher la file (Ctrl+Maj+Q)</translation>
     </message>
     <message>
         <source>%1 is no longer the post being sent: nothing was stopped.</source>
@@ -2289,6 +1886,385 @@ Vous gardez votre version actuelle, avec votre historique. La prochaine version 
     <message>
         <source>Servers and every setting (Ctrl+,)</source>
         <translation>Les serveurs et tous les réglages (Ctrl+,)</translation>
+    </message>
+    <message>
+        <source>No application could open %1</source>
+        <translation>Aucune application n&apos;a pu ouvrir %1</translation>
+    </message>
+    <message>
+        <source>Queue them all (%1)</source>
+        <translation>Tout mettre en file (%1)</translation>
+    </message>
+    <message>
+        <source>Post them all (%1)</source>
+        <translation>Tout poster (%1)</translation>
+    </message>
+    <message>
+        <source>Resume the posts</source>
+        <translation>Reprendre les posts</translation>
+    </message>
+    <message>
+        <source>Pause the posts</source>
+        <translation>Mettre les posts en pause</translation>
+    </message>
+    <message>
+        <source>Stop the posts</source>
+        <translation>Arrêter les posts</translation>
+    </message>
+    <message>
+        <source>Close the tabs</source>
+        <translation>Fermer les onglets</translation>
+    </message>
+    <message>
+        <source>Log</source>
+        <translation>Journal</translation>
+    </message>
+    <message>
+        <source>%1 %</source>
+        <translation>%1 %</translation>
+    </message>
+    <message>
+        <source>Incomplete</source>
+        <translation>Incomplet</translation>
+    </message>
+    <message>
+        <source>Cancelled</source>
+        <translation>Annulé</translation>
+    </message>
+    <message>
+        <source>To resume</source>
+        <translation>À reprendre</translation>
+    </message>
+    <message>
+        <source>Posting</source>
+        <translation>Envoi</translation>
+    </message>
+    <message>
+        <source>Partly resumable</source>
+        <translation>Reprise partielle</translation>
+    </message>
+    <message>
+        <source>NZB to write</source>
+        <translation>NZB à écrire</translation>
+    </message>
+    <message>
+        <source>Search  (Ctrl+F)</source>
+        <translation>Rechercher  (Ctrl+F)</translation>
+    </message>
+    <message>
+        <source>In the names, the NZB files and the archives</source>
+        <translation>Dans les noms, les fichiers NZB et les archives</translation>
+    </message>
+    <message>
+        <source>All the states</source>
+        <translation>Tous les états</translation>
+    </message>
+    <message>
+        <source>State</source>
+        <translation>État</translation>
+    </message>
+    <message>
+        <source>Dates</source>
+        <translation>Dates</translation>
+    </message>
+    <message>
+        <source>All the dates</source>
+        <translation>Toutes les dates</translation>
+    </message>
+    <message>
+        <source>Between two dates…</source>
+        <translation>Entre deux dates…</translation>
+    </message>
+    <message>
+        <source>Group</source>
+        <translation>Groupe</translation>
+    </message>
+    <message>
+        <source>With a password</source>
+        <translation>Avec mot de passe</translation>
+    </message>
+    <message>
+        <source>With errors</source>
+        <translation>Avec erreurs</translation>
+    </message>
+    <message>
+        <source>Reset</source>
+        <translation>Réinitialiser</translation>
+    </message>
+    <message>
+        <source>Post</source>
+        <translation>Post</translation>
+    </message>
+    <message>
+        <source>Errors</source>
+        <translation>Erreurs</translation>
+    </message>
+    <message>
+        <source>Open the folder</source>
+        <translation>Ouvrir le dossier</translation>
+    </message>
+    <message>
+        <source>Delete</source>
+        <translation>Supprimer</translation>
+    </message>
+    <message>
+        <source>Remove the selected posts from the history</source>
+        <translation>Retirer de l&apos;historique les posts sélectionnés</translation>
+    </message>
+    <message>
+        <source>Show the password</source>
+        <translation>Afficher le mot de passe</translation>
+    </message>
+    <message>
+        <source>NZB</source>
+        <translation>NZB</translation>
+    </message>
+    <message>
+        <source>Archive</source>
+        <translation>Archive</translation>
+    </message>
+    <message>
+        <source>Content</source>
+        <translation>Contenu</translation>
+    </message>
+    <message>
+        <source>Select a post to see its details.</source>
+        <translation>Sélectionnez un post pour afficher son détail.</translation>
+    </message>
+    <message>
+        <source>Period</source>
+        <translation>Période</translation>
+    </message>
+    <message>
+        <source>Volume posted</source>
+        <translation>Volume envoyé</translation>
+    </message>
+    <message>
+        <source>Average speed</source>
+        <translation>Débit moyen</translation>
+    </message>
+    <message>
+        <source>Success rate</source>
+        <translation>Taux de réussite</translation>
+    </message>
+    <message>
+        <source>Resume the post</source>
+        <translation>Reprendre</translation>
+    </message>
+    <message>
+        <source>Resume (%1)</source>
+        <translation>Reprises (%1)</translation>
+    </message>
+    <message>
+        <source>No post here yet, or none like this.</source>
+        <translation>Aucun post ici pour l&apos;instant, ou aucun de ce genre.</translation>
+    </message>
+    <message>
+        <source>Its password is kept</source>
+        <translation>Son mot de passe est conservé</translation>
+    </message>
+    <message>
+        <source>Its password was not kept</source>
+        <translation>Son mot de passe n&apos;a pas été conservé</translation>
+    </message>
+    <message>
+        <source>Reset the columns</source>
+        <translation>Réinitialiser les colonnes</translation>
+    </message>
+    <message>
+        <source>Could not load details: %1</source>
+        <translation>Impossible de lire le détail : %1</translation>
+    </message>
+    <message>
+        <source>finished %1</source>
+        <translation>terminé %1</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n file(s)</source>
+        <translation>
+            <numerusform>%n fichier</numerusform>
+            <numerusform>%n fichiers</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n article(s)</source>
+        <translation>
+            <numerusform>%n article</numerusform>
+            <numerusform>%n articles</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n failed</source>
+        <translation>
+            <numerusform>%n en échec</numerusform>
+            <numerusform>%n en échec</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>None</source>
+        <translation>Aucun</translation>
+    </message>
+    <message>
+        <source>Not kept</source>
+        <translation>Non conservé</translation>
+    </message>
+    <message>
+        <source>Its origin</source>
+        <translation>Son origine</translation>
+    </message>
+    <message>
+        <source>%1/s</source>
+        <translation>%1/s</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n post(s)</source>
+        <translation>
+            <numerusform>%n post</numerusform>
+            <numerusform>%n posts</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>best day: %1</source>
+        <translation>meilleur jour : %1</translation>
+    </message>
+    <message>
+        <source>Failed articles</source>
+        <translation>Articles en échec</translation>
+    </message>
+    <message>
+        <source>These posts were interrupted: only their missing articles are sent again. Select one to see what is left.</source>
+        <translation>Ces posts ont été interrompus : seuls leurs articles manquants sont renvoyés. Sélectionnez-en un pour voir ce qu&apos;il reste.</translation>
+    </message>
+    <message>
+        <source>Nothing to resume. A post interrupted before its end comes here, with what is left to send.</source>
+        <translation>Rien à reprendre. Un post interrompu avant sa fin arrive ici, avec ce qu&apos;il reste à envoyer.</translation>
+    </message>
+    <message>
+        <source>Resumable</source>
+        <translation>Peut reprendre</translation>
+    </message>
+    <message>
+        <source>Partially resumable</source>
+        <translation>Reprise partielle</translation>
+    </message>
+    <message>
+        <source>Finalization only</source>
+        <translation>Reste le NZB à écrire</translation>
+    </message>
+    <message>
+        <source>Not resumable</source>
+        <translation>Ne peut pas reprendre</translation>
+    </message>
+    <message>
+        <source>Posted: %1 · To send: %2 · Failed: %3 · Unknown: %4</source>
+        <translation>Postés : %1 · À envoyer : %2 · En échec : %3 · Inconnus : %4</translation>
+    </message>
+    <message>
+        <source>queue %1</source>
+        <translation>file %1</translation>
+    </message>
+    <message>
+        <source>The VPN and its settings</source>
+        <translation>Le VPN et ses réglages</translation>
+    </message>
+    <message>
+        <source>Shut down</source>
+        <translation>Éteindre</translation>
+    </message>
+    <message>
+        <source>At the end</source>
+        <translation>À la fin</translation>
+    </message>
+    <message>
+        <source>Queue</source>
+        <translation>File d&apos;attente</translation>
+    </message>
+    <message>
+        <source>Post</source>
+        <comment>verb</comment>
+        <translation>Poster</translation>
+    </message>
+    <message>
+        <source>Prepare the posts</source>
+        <translation>Préparer les posts</translation>
+    </message>
+    <message>
+        <source>New post</source>
+        <translation>Nouveau post</translation>
+    </message>
+    <message>
+        <source>More</source>
+        <translation>Plus</translation>
+    </message>
+    <message>
+        <source>Paste files</source>
+        <translation>Coller des fichiers</translation>
+    </message>
+    <message>
+        <source>Defaults of the new posts…</source>
+        <translation>Réglages par défaut des nouveaux posts…</translation>
+    </message>
+    <message>
+        <source>At the end:</source>
+        <translation>À la fin :</translation>
+    </message>
+    <message>
+        <source>Do nothing</source>
+        <translation>Ne rien faire</translation>
+    </message>
+    <message>
+        <source>Shut down the computer</source>
+        <translation>Éteindre l&apos;ordinateur</translation>
+    </message>
+    <message>
+        <source>ngPost opens on this page</source>
+        <translation>ngPost s&apos;ouvre sur cette page</translation>
+    </message>
+    <message>
+        <source>The queue is paused</source>
+        <translation>La file est en pause</translation>
+    </message>
+    <message>
+        <source>Preparing the next post</source>
+        <translation>Préparation du prochain post</translation>
+    </message>
+    <message>
+        <source>No active server: add one in the settings</source>
+        <translation>Aucun serveur actif : ajoutez-en un dans les réglages</translation>
+    </message>
+    <message>
+        <source>Ready · %1, %2</source>
+        <translation>Prêt · %1, %2</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n active server(s)</source>
+        <translation>
+            <numerusform>%n serveur actif</numerusform>
+            <numerusform>%n serveurs actifs</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>%1 % · %2</source>
+        <translation>%1 % · %2</translation>
+    </message>
+    <message>
+        <source>Articles sent: %1 of %2. Average speed: %3</source>
+        <translation>Articles envoyés : %1 sur %2. Débit moyen : %3</translation>
+    </message>
+    <message>
+        <source>Post #%1</source>
+        <translation>Post #%1</translation>
+    </message>
+    <message>
+        <source>Auto post</source>
+        <translation>Post auto</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n connection(s)</source>
+        <translation>
+            <numerusform>%n connexion</numerusform>
+            <numerusform>%n connexions</numerusform>
+        </translation>
     </message>
 </context>
 <context>
@@ -4715,7 +4691,7 @@ Votre fichier de configuration actif est :
     <message>
         <location line="-6203"/>
         <source>Auto Posting</source>
-        <translation>Post Auto</translation>
+        <translation>Post auto</translation>
     </message>
     <message>
         <location line="+1"/>
@@ -5193,6 +5169,10 @@ Lesquels voulez-vous garder ?</translation>
     <message>
         <source>## where the updates come from: stable, unstable or preview (default: where this ngPost came from)</source>
         <translation>## d&apos;où viennent les mises à jour : stable, unstable ou preview (par défaut : d&apos;où vient ce ngPost)</translation>
+    </message>
+    <message>
+        <source>## what its posts hide: none, article, filename or both (not set: obfuscate above)</source>
+        <translation>## ce que ses posts masquent : none, article, filename ou both (absent : obfuscate ci-dessus)</translation>
     </message>
 </context>
 <context>
@@ -7607,188 +7587,6 @@ Définissez PAR2_SOURCE = custom et corrigez PAR2_PATH dans la configuration (Pa
 <context>
     <name>PostingWidget</name>
     <message>
-        <location filename="../hmi/PostingWidget.ui" line="+14"/>
-        <source>Form</source>
-        <translation>Formulaire</translation>
-    </message>
-    <message>
-        <location line="+94"/>
-        <source>Select the files to post (they may be compressed if needed) you can also right click on the files area just above</source>
-        <translation>sélectionner les fichiers à poster (ils peuvent être compressés si besoin). Vous pouvez aussi faire un clic droit sur la zone des fichiers ci-dessus</translation>
-    </message>
-    <message>
-        <location line="+3"/>
-        <source>Select Files</source>
-        <translation>Choisir Fichiers</translation>
-    </message>
-    <message>
-        <location line="+11"/>
-        <source>remove all files</source>
-        <translation>Supprimer tous les fichiers</translation>
-    </message>
-    <message>
-        <location line="+3"/>
-        <source>Remove All</source>
-        <translation>Supprimer tout</translation>
-    </message>
-    <message>
-        <location line="+11"/>
-        <source>select a folder (only if you use compression)</source>
-        <translation>sélectionner un dossier (uniquement pour l&apos;option compression)</translation>
-    </message>
-    <message>
-        <location line="+3"/>
-        <source>Select Folder</source>
-        <translation>Choisir Dossier</translation>
-    </message>
-    <message>
-        <location line="-115"/>
-        <source>NZB file:</source>
-        <translation>Fichier NZB :</translation>
-    </message>
-    <message>
-        <location line="+272"/>
-        <source>Gen PAR2</source>
-        <translation>Générer PAR2</translation>
-    </message>
-    <message>
-        <location line="-218"/>
-        <source>If a .nfo file is present in the original files (before rar/renames), copy it next to the generated nzb (with the same base name)</source>
-        <translation>Si un fichier .nfo est présent dans les fichiers d&apos;origine (avant rar/renommage), le copier à côté du nzb généré (avec le même nom de base)</translation>
-    </message>
-    <message>
-        <location line="+115"/>
-        <location filename="../hmi/PostingWidget.cpp" line="+395"/>
-        <source>length of the archive name drawn by the dice button (config LENGTH_NAME)</source>
-        <translation>longueur du nom d&apos;archive tiré par le bouton dé (config LENGTH_NAME)</translation>
-    </message>
-    <message>
-        <location line="+63"/>
-        <location filename="../hmi/PostingWidget.cpp" line="-88"/>
-        <source>length of the password drawn by the dice button (config LENGTH_PASS)</source>
-        <translation>longueur du mot de passe tiré par le bouton dé (config LENGTH_PASS)</translation>
-    </message>
-    <message>
-        <location line="-175"/>
-        <source>Copy NFO alongside the nzb file (if available)</source>
-        <translation>Copier le NFO à côté du fichier nzb (si disponible)</translation>
-    </message>
-    <message>
-        <location line="-38"/>
-        <source>full path of the nzb file that would be created (check the nzbPath keyword in the config file to set the default directory)</source>
-        <translation>chemin d&apos;accès complet du fichier nzb qui sera créé (cf le mot clef nzbPath du fichier conf pour définir le dossier de destination par défaut)</translation>
-    </message>
-    <message>
-        <location line="+13"/>
-        <source>select the nzb file absolute file name</source>
-        <translation>définir le chemin d&apos;accès complet du fichier nzb</translation>
-    </message>
-    <message>
-        <location line="+3"/>
-        <source> ... </source>
-        <translation></translation>
-    </message>
-    <message>
-        <location line="+114"/>
-        <source>Compress this post:</source>
-        <translation>Compresser ce post :</translation>
-    </message>
-    <message>
-        <location line="+57"/>
-        <location filename="../hmi/PostingWidget.cpp" line="+96"/>
-        <source>This should be the password of the archive you&apos;re posting</source>
-        <translation>mot de passe de l&apos;archive que vous postez (ou de celle qui sera créée)</translation>
-    </message>
-    <message>
-        <location line="+13"/>
-        <location filename="../hmi/PostingWidget.cpp" line="-99"/>
-        <source>password used in your archive that would also be added in the header of the nzb file</source>
-        <translation>mot de passe de l&apos;archive (il sera ajouté dans l&apos;entête du fichier nzb)</translation>
-    </message>
-    <message>
-        <location line="+26"/>
-        <location filename="../hmi/PostingWidget.cpp" line="+4"/>
-        <source>generate random password</source>
-        <translation>générer un mot de passe aléatoire</translation>
-    </message>
-    <message>
-        <location line="-99"/>
-        <source>compress the selected files using rar before posting</source>
-        <translation>compresser les fichiers sélectionnés avant de poster</translation>
-    </message>
-    <message>
-        <location line="+10"/>
-        <location filename="../hmi/PostingWidget.cpp" line="+85"/>
-        <source>archive name (file name obfuscation)</source>
-        <translation>nom de l&apos;archive (obfuscation)</translation>
-    </message>
-    <message>
-        <location line="+26"/>
-        <location filename="../hmi/PostingWidget.cpp" line="+5"/>
-        <source>generate random archive name</source>
-        <translation>générer un nom d&apos;archive aléatoire</translation>
-    </message>
-    <message>
-        <location line="+27"/>
-        <source>Archive password</source>
-        <translation>Mot de passe de l&apos;archive</translation>
-    </message>
-    <message>
-        <location line="+93"/>
-        <source>Keep Archives</source>
-        <translation>Garder les archives</translation>
-    </message>
-    <message>
-        <location line="-33"/>
-        <location filename="../hmi/PostingWidget.cpp" line="+7"/>
-        <source>generate the par2 of this post, with or without compression</source>
-        <translation>générer les fichiers par2 de ce post, avec ou sans compression</translation>
-    </message>
-    <message>
-        <location line="+30"/>
-        <location filename="../hmi/PostingWidget.cpp" line="-5"/>
-        <source>by default archives and par2 files are deleted uppon post success but you can choose to keep them</source>
-        <translation>par défaut les archives et par2 sont supprimés en fin de post réussi mais vous pouvez choisir de les garder</translation>
-    </message>
-    <message>
-        <location line="+27"/>
-        <source>Let&apos;s Post!</source>
-        <translation>Poster les fichiers!</translation>
-    </message>
-    <message>
-        <location line="+3"/>
-        <location filename="../hmi/PostingWidget.cpp" line="-332"/>
-        <location line="+836"/>
-        <location line="+10"/>
-        <source>Start Quick Post #%1</source>
-        <translation>Démarrer le Post Rapide #%1</translation>
-    </message>
-    <message>
-        <location filename="../hmi/PostingWidget.cpp" line="-106"/>
-        <source>You can add files or folder by:</source>
-        <translation>Vous pouvez ajoutez fichiers ou dossiers:</translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>Drag &amp; Drop files/folders</source>
-        <translation>Glisser/Déposer de fichiers ou dossiers</translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>Right Click to add Files</source>
-        <translation>Click droit sur la zone pour ajouter des Fichiers</translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>Click on Select Files/Folder buttons</source>
-        <translation>Click sur les boutons Choisir Fichiers ou Choisir Dossier</translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>Bare in mind you can select items in the list and press DEL to remove them</source>
-        <translation>Vous pouvez sélectionner dans la liste et appuyer sur SUPPR pour enlever fichiers/dossiers</translation>
-    </message>
-    <message>
         <location line="-615"/>
         <source>There are no selected files to post...</source>
         <translation>Il n&apos;y a aucun fichier séléctionné à poster...</translation>
@@ -7859,21 +7657,11 @@ Would you like to overwrite it ?</source>
         <translation>Créer fichier nzb</translation>
     </message>
     <message>
-        <location line="+233"/>
-        <source>Create a post info file</source>
-        <translation>Créer une fiche de post</translation>
-    </message>
-    <message>
         <location line="+1"/>
         <source>Write a small text file describing this post next to the nzb.
 Some Usenet indexes ask for one.</source>
         <translation>Écrire à côté du nzb un petit fichier texte décrivant ce post.
 Certains index Usenet en demandent un.</translation>
-    </message>
-    <message>
-        <location line="+2"/>
-        <source>Post information…</source>
-        <translation>Informations du post…</translation>
     </message>
     <message>
         <location line="+1"/>
@@ -7889,18 +7677,6 @@ Certains index Usenet en demandent un.</translation>
         <location line="+23"/>
         <source>Post info defaults saved: model %1, written to %2</source>
         <translation>Réglages de fiche enregistrés par défaut : modèle %1, écrite dans %2</translation>
-    </message>
-    <message>
-        <location line="+72"/>
-        <location line="+182"/>
-        <source>Copy archive name to clipboard</source>
-        <translation>Copier le nom de l&apos;archive dans le presse-papiers</translation>
-    </message>
-    <message>
-        <location line="-181"/>
-        <location line="+184"/>
-        <source>Copy password to clipboard</source>
-        <translation>Copier le mot de passe dans le presse-papiers</translation>
     </message>
     <message>
         <location line="-35"/>
@@ -8000,6 +7776,278 @@ Certains index Usenet en demandent un.</translation>
     <message>
         <source>Added to the queue, which stays paused: resume the queue to send it.</source>
         <translation>Ajouté à la file, qui reste en pause : reprenez la file pour l’envoyer.</translation>
+    </message>
+    <message>
+        <source>Drop files or a folder</source>
+        <translation>Déposez des fichiers ou un dossier</translation>
+    </message>
+    <message>
+        <source>Choose files</source>
+        <translation>Choisir des fichiers</translation>
+    </message>
+    <message>
+        <source>Choose a folder</source>
+        <translation>Choisir un dossier</translation>
+    </message>
+    <message>
+        <source>Choose files to add</source>
+        <translation>Choisir des fichiers à ajouter</translation>
+    </message>
+    <message>
+        <source>Files</source>
+        <translation>Fichiers</translation>
+    </message>
+    <message>
+        <source>Choose a folder to add</source>
+        <translation>Choisir un dossier à ajouter</translation>
+    </message>
+    <message>
+        <source>Folder</source>
+        <translation>Dossier</translation>
+    </message>
+    <message>
+        <source>Empty the list, to start another post</source>
+        <translation>Vider la liste, pour commencer un autre post</translation>
+    </message>
+    <message>
+        <source>Remove all</source>
+        <translation>Tout retirer</translation>
+    </message>
+    <message>
+        <source>Protection</source>
+        <translation>Protection</translation>
+    </message>
+    <message>
+        <source>Pack the files in an archive before posting them</source>
+        <translation>Mettre les fichiers dans une archive avant de les poster</translation>
+    </message>
+    <message>
+        <source>Compress, archive name</source>
+        <translation>Compresser, nom d&apos;archive</translation>
+    </message>
+    <message>
+        <source>Keep the archives</source>
+        <translation>Garder les archives</translation>
+    </message>
+    <message>
+        <source>Password</source>
+        <translation>Mot de passe</translation>
+    </message>
+    <message>
+        <source>Make the files that repair a damaged download</source>
+        <translation>Créer les fichiers qui réparent un téléchargement abîmé</translation>
+    </message>
+    <message>
+        <source>PAR2 repair files</source>
+        <translation>Fichiers de réparation PAR2</translation>
+    </message>
+    <message>
+        <source>Obfuscation</source>
+        <translation>Obfuscation</translation>
+    </message>
+    <message>
+        <source>Random subjects and a random poster: only the NZB file finds the post</source>
+        <translation>Sujets et expéditeur aléatoires : seul le fichier NZB retrouve le post</translation>
+    </message>
+    <message>
+        <source>Subjects and poster</source>
+        <translation>Sujets et posteur</translation>
+    </message>
+    <message>
+        <source>File names</source>
+        <translation>Noms des fichiers</translation>
+    </message>
+    <message>
+        <source>Attached files</source>
+        <translation>Pièces jointes</translation>
+    </message>
+    <message>
+        <source>Copy the .nfo of the post, if it has one, next to its NZB file</source>
+        <translation>Copier le .nfo du post, s&apos;il en a un, à côté de son fichier NZB</translation>
+    </message>
+    <message>
+        <source>Copy the .nfo next to the NZB</source>
+        <translation>Copier le .nfo à côté du NZB</translation>
+    </message>
+    <message>
+        <source>Choose where the NZB file goes, and its name</source>
+        <translation>Choisir où va le fichier NZB, et son nom</translation>
+    </message>
+    <message>
+        <source>Browse…</source>
+        <translation>Parcourir…</translation>
+    </message>
+    <message>
+        <source>Add to the queue</source>
+        <translation>Ajouter à la file</translation>
+    </message>
+    <message>
+        <source>The password of the archive, also written in the NZB file</source>
+        <translation>Le mot de passe de l&apos;archive, écrit aussi dans le fichier NZB</translation>
+    </message>
+    <message>
+        <source>Draw a random password
+Right click: its length</source>
+        <translation>Tirer un mot de passe au hasard
+Clic droit : sa longueur</translation>
+    </message>
+    <message>
+        <source>The name of the archive, without its extension</source>
+        <translation>Le nom de l&apos;archive, sans son extension</translation>
+    </message>
+    <message>
+        <source>Draw a random name
+Right click: its length</source>
+        <translation>Tirer un nom au hasard
+Clic droit : sa longueur</translation>
+    </message>
+    <message>
+        <source>Protect the archive with a password</source>
+        <translation>Protéger l&apos;archive par un mot de passe</translation>
+    </message>
+    <message>
+        <source>The files are archived under random names</source>
+        <translation>Les fichiers sont archivés sous des noms aléatoires</translation>
+    </message>
+    <message>
+        <source>The archives and the PAR2 files stay on disk once they are posted, instead of being deleted</source>
+        <translation>Les archives et les fichiers PAR2 restent sur le disque une fois postés, au lieu d&apos;être supprimés</translation>
+    </message>
+    <message>
+        <source>Post info sheet</source>
+        <translation>Fiche du post</translation>
+    </message>
+    <message>
+        <source>Edit the sheet…</source>
+        <translation>Modifier la fiche…</translation>
+    </message>
+    <message>
+        <source>File</source>
+        <translation>Fichier</translation>
+    </message>
+    <message>
+        <source>Size</source>
+        <translation>Taille</translation>
+    </message>
+    <message>
+        <source>Copy to the clipboard</source>
+        <translation>Copier dans le presse-papiers</translation>
+    </message>
+    <message>
+        <source>Draw a random name</source>
+        <translation>Tirer un nom au hasard</translation>
+    </message>
+    <message>
+        <source>Draw a random password</source>
+        <translation>Tirer un mot de passe au hasard</translation>
+    </message>
+    <message>
+        <source>Show the password</source>
+        <translation>Afficher le mot de passe</translation>
+    </message>
+    <message>
+        <source>Follow the general setting again</source>
+        <translation>Suivre de nouveau le réglage général</translation>
+    </message>
+    <message>
+        <source>Length:</source>
+        <translation>Longueur :</translation>
+    </message>
+    <message>
+        <source>Hide the detail</source>
+        <translation>Masquer le détail</translation>
+    </message>
+    <message>
+        <source>Detail</source>
+        <translation>Détail</translation>
+    </message>
+    <message>
+        <source>No archive tool was found on this computer (Settings, Preparation).</source>
+        <translation>Aucun outil d&apos;archive trouvé sur cet ordinateur (Réglages, Préparation).</translation>
+    </message>
+    <message>
+        <source>No PAR2 tool was found on this computer (Settings, Preparation).</source>
+        <translation>Aucun outil PAR2 trouvé sur cet ordinateur (Réglages, Préparation).</translation>
+    </message>
+    <message>
+        <source>The extracted files lose their real name and their extension.</source>
+        <translation>Les fichiers extraits perdent leur vrai nom et leur extension.</translation>
+    </message>
+    <message>
+        <source>The names inside the folder do not change.</source>
+        <translation>Les noms à l&apos;intérieur du dossier ne changent pas.</translation>
+    </message>
+    <message>
+        <source>The real names can still be read in the PAR2 files and in the NZB file.</source>
+        <translation>Les vrais noms se lisent encore dans les fichiers PAR2 et dans le fichier NZB.</translation>
+    </message>
+    <message>
+        <source>The real names can still be read in the NZB file.</source>
+        <translation>Les vrais noms se lisent encore dans le fichier NZB.</translation>
+    </message>
+    <message>
+        <source>Anyone can read what the archive holds.</source>
+        <translation>N&apos;importe qui peut lire ce que contient l&apos;archive.</translation>
+    </message>
+    <message>
+        <source>The name of the archive can be read in the PAR2 files and in the NZB file.</source>
+        <translation>Le nom de l&apos;archive se lit dans les fichiers PAR2 et dans le fichier NZB.</translation>
+    </message>
+    <message>
+        <source>The name of the archive can be read in the NZB file.</source>
+        <translation>Le nom de l&apos;archive se lit dans le fichier NZB.</translation>
+    </message>
+    <message>
+        <source>Anyone can read the .nfo.</source>
+        <translation>N&apos;importe qui peut lire le .nfo.</translation>
+    </message>
+    <message>
+        <source>Keep the NZB file: it holds the password, and it alone finds the post.</source>
+        <translation>Gardez le fichier NZB : il contient le mot de passe, et lui seul retrouve le post.</translation>
+    </message>
+    <message>
+        <source>A folder is only posted in an archive: choose &quot;Protected&quot;, or compress this post.</source>
+        <translation>Un dossier n&apos;est posté que dans une archive : choisissez « Protégé », ou compressez ce post.</translation>
+    </message>
+    <message>
+        <source>PAR2 at 0 %: no repair file is made.</source>
+        <translation>PAR2 à 0 % : aucun fichier de réparation n&apos;est créé.</translation>
+    </message>
+    <message>
+        <source>With an archive name of your own, this post is neither &quot;Protected&quot; nor &quot;Secret&quot;.</source>
+        <translation>Avec un nom d&apos;archive choisi par vous, ce post n&apos;est ni « Protégé » ni « Secret ».</translation>
+    </message>
+    <message>
+        <source>Random name</source>
+        <translation>Nom aléatoire</translation>
+    </message>
+    <message>
+        <source>General setting: %1 %</source>
+        <translation>Réglage général : %1 %</translation>
+    </message>
+    <message>
+        <source>general setting</source>
+        <translation>réglage général</translation>
+    </message>
+    <message>
+        <source>Named after the first file</source>
+        <translation>Nommé d&apos;après le premier fichier</translation>
+    </message>
+    <message>
+        <source>Named after the first file, in %1</source>
+        <translation>Nommé d&apos;après le premier fichier, dans %1</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n item(s)</source>
+        <translation>
+            <numerusform>%n élément</numerusform>
+            <numerusform>%n éléments</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Post</source>
+        <comment>verb</comment>
+        <translation>Poster</translation>
     </message>
 </context>
 <context>
@@ -9320,28 +9368,12 @@ Son fichier de configuration sous &lt;configDir&gt;/vpn/ et ses identifiants dan
 <context>
     <name>QueuePanel</name>
     <message>
-        <source>Posts: %1 (%2 held, %3 blocked) · %4 left · temporary files: %5</source>
-        <translation>Posts : %1 (%2 suspendus, %3 bloqués) · %4 restants · fichiers temporaires : %5</translation>
-    </message>
-    <message>
-        <source>time left: %1</source>
-        <translation>temps restant : %1</translation>
-    </message>
-    <message>
         <source>Reset columns</source>
         <translation>Réinitialiser les colonnes</translation>
     </message>
     <message>
-        <source>Add files…</source>
-        <translation>Ajouter des fichiers…</translation>
-    </message>
-    <message>
         <source>Another post is already waiting to be posted now.</source>
         <translation>Un autre post attend déjà d&apos;être posté maintenant.</translation>
-    </message>
-    <message>
-        <source>Detach into a window</source>
-        <translation>Détacher dans une fenêtre</translation>
     </message>
     <message>
         <source>Don&apos;t ask again</source>
@@ -9350,14 +9382,6 @@ Son fichier de configuration sous &lt;configDir&gt;/vpn/ et ses identifiants dan
     <message>
         <source>Duplicate</source>
         <translation>Dupliquer</translation>
-    </message>
-    <message>
-        <source>Enlarge or reduce the queue</source>
-        <translation>Agrandir ou réduire la file</translation>
-    </message>
-    <message>
-        <source>Fold the queue</source>
-        <translation>Replier la file</translation>
     </message>
     <message>
         <source>Hold</source>
@@ -9402,10 +9426,6 @@ Son fichier de configuration sous &lt;configDir&gt;/vpn/ et ses identifiants dan
     <message>
         <source>Post now?</source>
         <translation>Poster maintenant ?</translation>
-    </message>
-    <message>
-        <source>Queue (%1)</source>
-        <translation>File (%1)</translation>
     </message>
     <message>
         <source>Release</source>
@@ -9510,38 +9530,6 @@ Son fichier de configuration sous &lt;configDir&gt;/vpn/ et ses identifiants dan
     <message>
         <source>%1 of %2 shown</source>
         <translation>%1 sur %2 affichés</translation>
-    </message>
-    <message>
-        <source>All</source>
-        <translation>Tout</translation>
-    </message>
-    <message>
-        <source>Tabs</source>
-        <translation>Onglets</translation>
-    </message>
-    <message>
-        <source>Auto</source>
-        <translation>Auto</translation>
-    </message>
-    <message>
-        <source>CLI</source>
-        <translation>CLI</translation>
-    </message>
-    <message>
-        <source>Resume</source>
-        <translation>Reprise</translation>
-    </message>
-    <message>
-        <source>Drop</source>
-        <translation>Dépôt</translation>
-    </message>
-    <message>
-        <source>Blocked (%1)</source>
-        <translation>Bloqués (%1)</translation>
-    </message>
-    <message>
-        <source>Held (%1)</source>
-        <translation>Suspendus (%1)</translation>
     </message>
     <message>
         <source>Search (Ctrl+F)</source>
@@ -9839,6 +9827,74 @@ Son fichier de configuration sous &lt;configDir&gt;/vpn/ et ses identifiants dan
         <source>The rows moved under the pointer: nothing was moved.</source>
         <translation>Les lignes ont bougé sous le pointeur : rien n&apos;a été déplacé.</translation>
     </message>
+    <message>
+        <source>Add files</source>
+        <translation>Ajouter des fichiers</translation>
+    </message>
+    <message>
+        <source>Queue</source>
+        <translation>File d&apos;attente</translation>
+    </message>
+    <message>
+        <source>Search the queue</source>
+        <translation>Rechercher dans la file</translation>
+    </message>
+    <message>
+        <source>Posts shown</source>
+        <translation>Posts affichés</translation>
+    </message>
+    <message>
+        <source>All the posts (%1)</source>
+        <translation>Tous les posts (%1)</translation>
+    </message>
+    <message>
+        <source>By hand (%1)</source>
+        <translation>À la main (%1)</translation>
+    </message>
+    <message>
+        <source>Auto Post (%1)</source>
+        <translation>Post auto (%1)</translation>
+    </message>
+    <message>
+        <source>Command line (%1)</source>
+        <translation>Ligne de commande (%1)</translation>
+    </message>
+    <message>
+        <source>Resumed (%1)</source>
+        <translation>Repris (%1)</translation>
+    </message>
+    <message>
+        <source>Drops (%1)</source>
+        <translation>Dépôts (%1)</translation>
+    </message>
+    <message>
+        <source>%1 blocked</source>
+        <translation>%1 bloqué(s)</translation>
+    </message>
+    <message>
+        <source>%1 held</source>
+        <translation>%1 retenu(s)</translation>
+    </message>
+    <message>
+        <source>Held · ready</source>
+        <translation>Suspendu · prêt</translation>
+    </message>
+    <message>
+        <source>No post</source>
+        <translation>Aucun post</translation>
+    </message>
+    <message>
+        <source>%1 posts · %2</source>
+        <translation>%1 posts · %2</translation>
+    </message>
+    <message>
+        <source>%1 of temporary files</source>
+        <translation>%1 de fichiers temporaires</translation>
+    </message>
+    <message>
+        <source>%1 left</source>
+        <translation>reste %1</translation>
+    </message>
 </context>
 <context>
     <name>QueueTableModel</name>
@@ -9935,10 +9991,6 @@ Son fichier de configuration sous &lt;configDir&gt;/vpn/ et ses identifiants dan
         <translation>Préparation</translation>
     </message>
     <message>
-        <source>Progress / details</source>
-        <translation>Progression / détails</translation>
-    </message>
-    <message>
         <source>Queued</source>
         <translation>En attente</translation>
     </message>
@@ -9993,10 +10045,6 @@ Son fichier de configuration sous &lt;configDir&gt;/vpn/ et ses identifiants dan
     <message>
         <source>Stopping…</source>
         <translation>Arrêt en cours…</translation>
-    </message>
-    <message>
-        <source>Tab #%1</source>
-        <translation>Onglet #%1</translation>
     </message>
     <message>
         <source>The NZB could not be written</source>
@@ -10077,6 +10125,22 @@ Son fichier de configuration sous &lt;configDir&gt;/vpn/ et ses identifiants dan
     <message>
         <source>Cancel “Post now”: the post being sent keeps its place</source>
         <translation>Annuler « Poster maintenant » : le post en cours d&apos;envoi garde sa place</translation>
+    </message>
+    <message>
+        <source>Post #%1</source>
+        <translation>Post #%1</translation>
+    </message>
+    <message>
+        <source>Locate…</source>
+        <translation>Localiser…</translation>
+    </message>
+    <message>
+        <source>Resolve…</source>
+        <translation>Résoudre…</translation>
+    </message>
+    <message>
+        <source>Progress</source>
+        <translation>Progression</translation>
     </message>
 </context>
 <context>
@@ -10342,10 +10406,6 @@ Son fichier de configuration sous &lt;configDir&gt;/vpn/ et ses identifiants dan
         <translation>sans nom d’utilisateur</translation>
     </message>
     <message>
-        <source>through the VPN</source>
-        <translation>par le VPN</translation>
-    </message>
-    <message>
         <source>checks NZB files</source>
         <translation>vérifie les NZB</translation>
     </message>
@@ -10356,10 +10416,6 @@ Son fichier de configuration sous &lt;configDir&gt;/vpn/ et ses identifiants dan
     <message>
         <source>Post with %1</source>
         <translation>Poster avec %1</translation>
-    </message>
-    <message>
-        <source>Edit...</source>
-        <translation>Modifier...</translation>
     </message>
     <message>
         <source>Edit %1</source>
@@ -10380,6 +10436,14 @@ Son fichier de configuration sous &lt;configDir&gt;/vpn/ et ses identifiants dan
     <message>
         <source>Remove %1 and its username and password from ngPost?</source>
         <translation>Retirer %1 de ngPost, avec son nom d’utilisateur et son mot de passe ?</translation>
+    </message>
+    <message>
+        <source>Edit</source>
+        <translation>Modifier</translation>
+    </message>
+    <message>
+        <source>Through the VPN</source>
+        <translation>Passer par le VPN</translation>
     </message>
 </context>
 <context>
@@ -10413,24 +10477,8 @@ Son fichier de configuration sous &lt;configDir&gt;/vpn/ et ses identifiants dan
         <translation>S’applique tout de suite.</translation>
     </message>
     <message>
-        <source>Applies to the next post: one being sent keeps its servers and its attempts.</source>
-        <translation>S’applique au prochain post : celui en cours d’envoi garde ses serveurs et ses essais.</translation>
-    </message>
-    <message>
-        <source>Applies to the posts not submitted yet, and to the command line, which reads the same file.</source>
-        <translation>S’applique aux posts pas encore lancés, et à la ligne de commande, qui lit le même fichier.</translation>
-    </message>
-    <message>
-        <source>Applies to the next Quick Posts, and to the command line, which reads the same file.</source>
-        <translation>S’applique aux prochains Posts Rapides, et à la ligne de commande, qui lit le même fichier.</translation>
-    </message>
-    <message>
         <source>Applies to the next connection.</source>
         <translation>S’applique à la prochaine connexion.</translation>
-    </message>
-    <message>
-        <source>Back to the posts</source>
-        <translation>Retour aux posts</translation>
     </message>
     <message>
         <source>Settings</source>
@@ -10487,10 +10535,6 @@ Son fichier de configuration sous &lt;configDir&gt;/vpn/ et ses identifiants dan
     <message>
         <source>Add Server</source>
         <translation>Ajouter un Serveur</translation>
-    </message>
-    <message>
-        <source>Transfer</source>
-        <translation>Transfert</translation>
     </message>
     <message>
         <source>Attempts for each article</source>
@@ -10569,70 +10613,6 @@ Son fichier de configuration sous &lt;configDir&gt;/vpn/ et ses identifiants dan
         <translation>Où poster, séparés par des virgules, des espaces ou des retours à la ligne.</translation>
     </message>
     <message>
-        <source>New posts</source>
-        <translation>Nouveaux posts</translation>
-    </message>
-    <message>
-        <source>Enable compression by default on posts</source>
-        <translation>Activer la compression par défaut sur les posts</translation>
-    </message>
-    <message>
-        <source>Every new Quick Post starts with the options ticked in the Compression Settings: archive, random name, random password, PAR2 repair files. The Auto Posting tab keeps its own options.</source>
-        <translation>Chaque nouveau Post Rapide démarre avec les options cochées dans le Paramétrage Compression : archive, nom aléatoire, mot de passe aléatoire, fichiers de réparation PAR2. L’onglet Auto garde ses propres options.</translation>
-    </message>
-    <message>
-        <source>Compression Settings</source>
-        <translation>Paramétrage Compression</translation>
-    </message>
-    <message>
-        <source>Archives</source>
-        <translation>Archives</translation>
-    </message>
-    <message>
-        <source>The tool, the folder and the size of the volumes, the default password, and the options of the new posts.</source>
-        <translation>L’outil, le dossier et la taille des volumes, le mot de passe par défaut, et les options des nouveaux posts.</translation>
-    </message>
-    <message>
-        <source>PAR2 Settings…</source>
-        <translation>Réglages PAR2…</translation>
-    </message>
-    <message>
-        <source>PAR2 repair files</source>
-        <translation>Fichiers de réparation PAR2</translation>
-    </message>
-    <message>
-        <source>How much can be repaired, and the tool that makes them.</source>
-        <translation>Quelle part peut être réparée, et l’outil qui les crée.</translation>
-    </message>
-    <message>
-        <source>Obfuscation</source>
-        <translation>Obfuscation</translation>
-    </message>
-    <message>
-        <source>Subjects and poster</source>
-        <translation>Sujets et posteur</translation>
-    </message>
-    <message>
-        <source>Each article gets a random subject and a random poster: keep the NZB file, nothing else finds the post.</source>
-        <translation>Chaque article reçoit un sujet et un posteur aléatoires : gardez le fichier NZB, rien d’autre ne permet de retrouver le post.</translation>
-    </message>
-    <message>
-        <source>File names</source>
-        <translation>Noms des fichiers</translation>
-    </message>
-    <message>
-        <source>With an archive only: the files are renamed before they go in it. Once extracted, they no longer have their real name nor their extension.</source>
-        <translation>Avec une archive seulement : les fichiers sont renommés avant d’y entrer. Une fois extraits, ils n’ont plus ni leur vrai nom ni leur extension.</translation>
-    </message>
-    <message>
-        <source>Keep the .nfo readable</source>
-        <translation>Garder le .nfo lisible</translation>
-    </message>
-    <message>
-        <source>The .nfo stays in the archive and is also posted next to it, under the name of the archive: anyone can read it.</source>
-        <translation>Le .nfo reste dans l’archive et est aussi posté à côté, sous le nom de l’archive : tout le monde peut le lire.</translation>
-    </message>
-    <message>
         <source>NZB files</source>
         <translation>Fichiers NZB</translation>
     </message>
@@ -10673,8 +10653,647 @@ Son fichier de configuration sous &lt;configDir&gt;/vpn/ et ses identifiants dan
         <translation>Enregistré.</translation>
     </message>
     <message>
+        <source>Not saved: whether to ask before &quot;Post now&quot; could not be written. Change it again to try again.</source>
+        <translation>Non enregistré : la demande avant « Poster maintenant » n’a pas pu être écrite. Changez-la de nouveau pour réessayer.</translation>
+    </message>
+    <message>
         <source>Not saved: the configuration file could not be written. It is tried again at the next change, and when ngPost closes. The log says why.</source>
         <translation>Non enregistré : le fichier de configuration n’a pas pu être écrit. Nouvel essai au prochain changement, et à la fermeture de ngPost. Le journal dit pourquoi.</translation>
+    </message>
+    <message>
+        <source>Open ngPost.conf</source>
+        <translation>Ouvrir ngPost.conf</translation>
+    </message>
+    <message>
+        <source>Connection</source>
+        <translation>Connexion</translation>
+    </message>
+    <message>
+        <source>Resume automatically</source>
+        <translation>Reprendre automatiquement</translation>
+    </message>
+    <message>
+        <source>Stop the post</source>
+        <translation>Arrêter le post</translation>
+    </message>
+    <message>
+        <source>When the network is lost</source>
+        <translation>En cas de coupure du réseau</translation>
+    </message>
+    <message>
+        <source>The articles already confirmed are never sent again: a post that stopped is resumed from the History.</source>
+        <translation>Les articles déjà confirmés ne sont jamais renvoyés : un post arrêté se reprend depuis l&apos;Historique.</translation>
+    </message>
+    <message>
+        <source>Advanced options: attempts, threads, article size</source>
+        <translation>Options avancées : tentatives, threads, taille d&apos;article</translation>
+    </message>
+    <message>
+        <source>Queue</source>
+        <translation>File d&apos;attente</translation>
+    </message>
+    <message>
+        <source>Applies to the next post.</source>
+        <translation>S&apos;applique au prochain envoi.</translation>
+    </message>
+    <message>
+        <source>Applies to the next drafts and to the command line.</source>
+        <translation>S&apos;applique aux prochains brouillons et à la ligne de commande.</translation>
+    </message>
+    <message>
+        <source>Each line says when it takes effect.</source>
+        <translation>Chaque ligne dit quand elle prend effet.</translation>
+    </message>
+    <message>
+        <source>Search a setting</source>
+        <translation>Rechercher un réglage</translation>
+    </message>
+    <message>
+        <source>Recommended values for this page</source>
+        <translation>Valeurs conseillées pour cette page</translation>
+    </message>
+    <message>
+        <source>Try another word, or a key of ngPost.conf (PAR2, SSL, VPN...).</source>
+        <translation>Essayez un autre mot, ou une clé de ngPost.conf (PAR2, SSL, VPN...).</translation>
+    </message>
+    <message>
+        <source>Clear the search</source>
+        <translation>Effacer la recherche</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n setting(s) for &quot;%1&quot;</source>
+        <translation>
+            <numerusform>%n réglage pour « %1 »</numerusform>
+            <numerusform>%n réglages pour « %1 »</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>No setting for &quot;%1&quot;</source>
+        <translation>Aucun réglage pour « %1 »</translation>
+    </message>
+    <message>
+        <source>Each setting applies as its page says.</source>
+        <translation>Chaque réglage s&apos;applique comme le dit sa page.</translation>
+    </message>
+    <message>
+        <source>Auto Post</source>
+        <translation>Post auto</translation>
+    </message>
+    <message>
+        <source>Folder</source>
+        <translation>Dossier</translation>
+    </message>
+    <message>
+        <source>Protection</source>
+        <translation>Protection</translation>
+    </message>
+    <message>
+        <source>Archive name</source>
+        <translation>Nom de l&apos;archive</translation>
+    </message>
+    <message>
+        <source>Archive password</source>
+        <translation>Mot de passe de l&apos;archive</translation>
+    </message>
+    <message>
+        <source>PAR2 repair files</source>
+        <translation>Fichiers de réparation PAR2</translation>
+    </message>
+    <message>
+        <source>Obfuscation</source>
+        <translation>Obfuscation</translation>
+    </message>
+    <message>
+        <source>Keep the archives on disk</source>
+        <translation>Garder les archives sur le disque</translation>
+    </message>
+    <message>
+        <source>Add the .nfo of the same name</source>
+        <translation>Joindre le .nfo du même nom</translation>
+    </message>
+    <message>
+        <source>Monitored extensions</source>
+        <translation>Extensions surveillées</translation>
+    </message>
+    <message>
+        <source>Monitored folders</source>
+        <translation>Dossiers surveillés</translation>
+    </message>
+    <message>
+        <source>Monitoring delay</source>
+        <translation>Délai de surveillance</translation>
+    </message>
+    <message>
+        <source>NZB subfolders</source>
+        <translation>Sous-dossiers NZB</translation>
+    </message>
+    <message>
+        <source>Open Auto Post…</source>
+        <translation>Ouvrir Post auto…</translation>
+    </message>
+    <message>
+        <source>History</source>
+        <translation>Historique</translation>
+    </message>
+    <message>
+        <source>Keep the passwords in the history</source>
+        <translation>Garder les mots de passe dans l&apos;historique</translation>
+    </message>
+    <message>
+        <source>On this computer, to find the one of an old post again. Those already kept stay until they are removed from the History page.</source>
+        <translation>Sur cet ordinateur, pour retrouver celui d&apos;un ancien post. Ceux déjà gardés restent jusqu&apos;à ce qu&apos;on les retire dans la page Historique.</translation>
+    </message>
+    <message>
+        <source>Advanced options: password given to the commands</source>
+        <translation>Options avancées : mot de passe transmis aux commandes</translation>
+    </message>
+    <message>
+        <source>Give the password to the commands</source>
+        <translation>Transmettre le mot de passe aux commandes</translation>
+    </message>
+    <message>
+        <source>In the environment and the JSON of the commands run after a post. __rarPass__ in their arguments works either way.</source>
+        <translation>Dans l&apos;environnement et le JSON des commandes lancées après un post. __rarPass__ dans leurs arguments fonctionne dans tous les cas.</translation>
+    </message>
+    <message>
+        <source>Yes</source>
+        <translation>Oui</translation>
+    </message>
+    <message>
+        <source>Recommended values</source>
+        <translation>Valeurs conseillées</translation>
+    </message>
+    <message>
+        <source>This page already has the recommended values.</source>
+        <translation>Cette page a déjà les valeurs conseillées.</translation>
+    </message>
+    <message>
+        <source>Change these settings?</source>
+        <translation>Changer ces réglages ?</translation>
+    </message>
+</context>
+<context>
+    <name>PackingSettings</name>
+    <message>
+        <source>%1 (with a random password)</source>
+        <translation>%1 (avec un mot de passe aléatoire)</translation>
+    </message>
+    <message>
+        <source>Advanced options: lengths, number of volumes, archives kept, path of the tool, PAR2</source>
+        <translation>Options avancées : longueurs, nombre de volumes, garder les archives, chemin de l&apos;outil, PAR2</translation>
+    </message>
+    <message>
+        <source>Protection of the new posts</source>
+        <translation>Protection des nouveaux posts</translation>
+    </message>
+    <message>
+        <source>Archive name</source>
+        <translation>Nom de l&apos;archive</translation>
+    </message>
+    <message>
+        <source>Archive password</source>
+        <translation>Mot de passe de l&apos;archive</translation>
+    </message>
+    <message>
+        <source>Draw a random password</source>
+        <translation>Tirer un mot de passe au hasard</translation>
+    </message>
+    <message>
+        <source>Password of every archive</source>
+        <translation>Mot de passe de toutes les archives</translation>
+    </message>
+    <message>
+        <source>Like any other, it is also written in the NZB file.</source>
+        <translation>Comme tout autre, il est aussi écrit dans le fichier NZB.</translation>
+    </message>
+    <message>
+        <source>None</source>
+        <translation>Aucun</translation>
+    </message>
+    <message>
+        <source>PAR2 repair files</source>
+        <translation>Fichiers de réparation PAR2</translation>
+    </message>
+    <message>
+        <source>Subjects and poster</source>
+        <translation>Sujets et posteur</translation>
+    </message>
+    <message>
+        <source>File names</source>
+        <translation>Noms des fichiers</translation>
+    </message>
+    <message>
+        <source>Obfuscation</source>
+        <translation>Obfuscation</translation>
+    </message>
+    <message>
+        <source>Hiding the file names makes them lose their real name and their extension once extracted. It needs an archive.</source>
+        <translation>Masquer les noms des fichiers fait perdre leur vrai nom et leur extension après extraction. Il faut une archive.</translation>
+    </message>
+    <message>
+        <source>Change…</source>
+        <translation>Modifier…</translation>
+    </message>
+    <message>
+        <source>Auto Posting</source>
+        <translation>Post auto</translation>
+    </message>
+    <message>
+        <source>Archives</source>
+        <translation>Archives</translation>
+    </message>
+    <message>
+        <source>Tool</source>
+        <translation>Outil</translation>
+    </message>
+    <message>
+        <source> MiB</source>
+        <translation> Mio</translation>
+    </message>
+    <message>
+        <source>Volume size</source>
+        <translation>Taille des volumes</translation>
+    </message>
+    <message>
+        <source>Temporary folder</source>
+        <translation>Dossier temporaire</translation>
+    </message>
+    <message>
+        <source>Select a Folder</source>
+        <translation>Sélectionner un dossier</translation>
+    </message>
+    <message>
+        <source>Length of the random names</source>
+        <translation>Longueur des noms aléatoires</translation>
+    </message>
+    <message>
+        <source>Length of the random passwords</source>
+        <translation>Longueur des mots de passe aléatoires</translation>
+    </message>
+    <message>
+        <source>At most</source>
+        <translation>Au plus</translation>
+    </message>
+    <message>
+        <source>Number of volumes</source>
+        <translation>Nombre de volumes</translation>
+    </message>
+    <message>
+        <source>Keep the archives on disk</source>
+        <translation>Garder les archives sur le disque</translation>
+    </message>
+    <message>
+        <source>They stay in the temporary folder once the post is done. Each post can still change it.</source>
+        <translation>Elles restent dans le dossier temporaire une fois le post terminé. Chaque post peut encore le changer.</translation>
+    </message>
+    <message>
+        <source>Keep the .nfo readable</source>
+        <translation>Garder le .nfo lisible</translation>
+    </message>
+    <message>
+        <source>The .nfo stays in the archive and is also posted next to it, under the name of the archive: anyone can read it.</source>
+        <translation>Le .nfo reste dans l’archive et est aussi posté à côté, sous le nom de l’archive : tout le monde peut le lire.</translation>
+    </message>
+    <message>
+        <source>Path of the archive tool</source>
+        <translation>Chemin de l&apos;outil d&apos;archive</translation>
+    </message>
+    <message>
+        <source>PAR2 Settings…</source>
+        <translation>Réglages PAR2…</translation>
+    </message>
+    <message>
+        <source>PAR2 tool</source>
+        <translation>Outil PAR2</translation>
+    </message>
+    <message>
+        <source>Its path, the blocks and the recovery volumes, the threads, the GPU.</source>
+        <translation>Son chemin, les blocs et les volumes de réparation, les threads, le GPU.</translation>
+    </message>
+    <message>
+        <source>This folder does not exist, or nothing can be written in it. The one used is still %1.</source>
+        <translation>Ce dossier n&apos;existe pas, ou rien ne peut y être écrit. Celui utilisé reste %1.</translation>
+    </message>
+    <message>
+        <source>No archive</source>
+        <translation>Pas d&apos;archive</translation>
+    </message>
+    <message>
+        <source>The name of the posted files</source>
+        <translation>Le nom des fichiers postés</translation>
+    </message>
+    <message numerus="yes">
+        <source>Random, %n character(s)</source>
+        <translation>
+            <numerusform>Aléatoire, %n caractère</numerusform>
+            <numerusform>Aléatoire, %n caractères</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>No password</source>
+        <translation>Aucun mot de passe</translation>
+    </message>
+    <message>
+        <source>Always the same</source>
+        <translation>Toujours le même</translation>
+    </message>
+    <message>
+        <source>Needs an archive.</source>
+        <translation>Demande une archive.</translation>
+    </message>
+    <message>
+        <source>No PAR2 tool was found on this computer (advanced options).</source>
+        <translation>Aucun outil PAR2 n&apos;a été trouvé sur cet ordinateur (options avancées).</translation>
+    </message>
+    <message>
+        <source>No archive tool was found on this computer (advanced options).</source>
+        <translation>Aucun outil d&apos;archive n&apos;a été trouvé sur cet ordinateur (options avancées).</translation>
+    </message>
+    <message>
+        <source>Not found on this computer</source>
+        <translation>Introuvable sur cet ordinateur</translation>
+    </message>
+    <message>
+        <source>Included with ngPost</source>
+        <translation>Fourni avec ngPost</translation>
+    </message>
+    <message>
+        <source>At the path you gave</source>
+        <translation>Au chemin que vous avez donné</translation>
+    </message>
+    <message>
+        <source>Found on this computer</source>
+        <translation>Trouvé sur cet ordinateur</translation>
+    </message>
+    <message>
+        <source>Automatic</source>
+        <translation>Automatique</translation>
+    </message>
+    <message>
+        <source>Not split</source>
+        <translation>Pas de découpage</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n volume(s) at most</source>
+        <translation>
+            <numerusform>%n volume au plus</numerusform>
+            <numerusform>%n volumes au plus</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>The volume size is calculated automatically from the source size and the volume limit.</source>
+        <translation>La taille des volumes est calculée automatiquement d’après la taille des sources et le nombre maximal de volumes.</translation>
+    </message>
+    <message>
+        <source>The archive is not split into volumes.</source>
+        <translation>L’archive n’est pas découpée en volumes.</translation>
+    </message>
+    <message>
+        <source>If necessary, ngPost increases the volume size to meet this limit. The volume limit then takes priority over the size entered.</source>
+        <translation>Si nécessaire, ngPost augmente la taille des volumes pour respecter cette limite. Celle-ci prend alors le dessus sur la taille saisie.</translation>
+    </message>
+    <message>
+        <source>The requested volume size is kept; the last volume may be smaller.</source>
+        <translation>La taille demandée est conservée ; le dernier volume peut être plus petit.</translation>
+    </message>
+    <message>
+        <source>1 MiB = 1,048,576 bytes. The calculation uses the source size, with rounding.</source>
+        <translation>1 Mio = 1 048 576 octets. Le calcul utilise la taille des sources, avec arrondi.</translation>
+    </message>
+    <message>
+        <source>It has its own archive, password and PAR2 options, which do not follow these.</source>
+        <translation>Il a ses propres options d&apos;archive, de mot de passe et de PAR2, qui ne suivent pas celles-ci.</translation>
+    </message>
+    <message>
+        <source>Prepare the next post while one is being sent</source>
+        <translation>Préparer le prochain post pendant un envoi</translation>
+    </message>
+    <message>
+        <source>No</source>
+        <translation>Non</translation>
+    </message>
+</context>
+<context>
+    <name>ProtectionPicker</name>
+    <message>
+        <source>Direct</source>
+        <translation>Direct</translation>
+    </message>
+    <message>
+        <source>Repairable</source>
+        <translation>Réparable</translation>
+    </message>
+    <message>
+        <source>Protected</source>
+        <translation>Protégé</translation>
+    </message>
+    <message>
+        <source>Secret</source>
+        <translation>Secret</translation>
+    </message>
+    <message>
+        <source>Custom</source>
+        <translation>Personnalisé</translation>
+    </message>
+    <message>
+        <source>The files are posted as they are: no archive, no repair files.</source>
+        <translation>Les fichiers sont postés tels quels : pas d&apos;archive, pas de fichiers de réparation.</translation>
+    </message>
+    <message>
+        <source>The files are posted as they are, with PAR2 repair files.</source>
+        <translation>Les fichiers sont postés tels quels, avec des fichiers de réparation PAR2.</translation>
+    </message>
+    <message>
+        <source>An archive with a random name, protected by a password, with PAR2 repair files. The password is written in the NZB file and in the history.</source>
+        <translation>Archive au nom aléatoire, protégée par un mot de passe, avec réparation PAR2. Le mot de passe est écrit dans le NZB et dans l&apos;historique.</translation>
+    </message>
+    <message>
+        <source>An archive with a random name, protected by a password, with PAR2 repair files. The password is written in the NZB file.</source>
+        <translation>Archive au nom aléatoire, protégée par un mot de passe, avec réparation PAR2. Le mot de passe est écrit dans le NZB.</translation>
+    </message>
+    <message>
+        <source>Like &quot;Protected&quot;, with random subjects and a random poster. Keep the NZB file: it holds the password, and nothing else finds the post.</source>
+        <translation>Comme « Protégé », avec des sujets et un expéditeur aléatoires. Gardez le NZB : il contient le mot de passe et permet seul de retrouver le post.</translation>
+    </message>
+    <message>
+        <source>Your own choice of the options.</source>
+        <translation>Vos propres choix parmi les options.</translation>
+    </message>
+    <message>
+        <source>Files as they are</source>
+        <translation>Fichiers tels quels</translation>
+    </message>
+    <message>
+        <source>%1, random name</source>
+        <translation>%1, nom aléatoire</translation>
+    </message>
+    <message>
+        <source>%1, chosen name</source>
+        <translation>%1, nom choisi</translation>
+    </message>
+    <message>
+        <source>%1 archive</source>
+        <translation>Archive %1</translation>
+    </message>
+    <message>
+        <source>No password</source>
+        <translation>Sans mot de passe</translation>
+    </message>
+    <message>
+        <source>Password</source>
+        <translation>Mot de passe</translation>
+    </message>
+    <message>
+        <source>Random password</source>
+        <translation>Mot de passe aléatoire</translation>
+    </message>
+    <message>
+        <source>Usual password</source>
+        <translation>Mot de passe habituel</translation>
+    </message>
+    <message>
+        <source>Chosen password</source>
+        <translation>Mot de passe choisi</translation>
+    </message>
+    <message>
+        <source>No repair files</source>
+        <translation>Sans réparation</translation>
+    </message>
+    <message>
+        <source>PAR2 %1 %</source>
+        <translation>PAR2 %1 %</translation>
+    </message>
+    <message>
+        <source>Hidden subjects</source>
+        <translation>Sujets masqués</translation>
+    </message>
+    <message>
+        <source>Readable subjects</source>
+        <translation>Sujets lisibles</translation>
+    </message>
+    <message>
+        <source>Hidden names</source>
+        <translation>Noms masqués</translation>
+    </message>
+</context>
+<context>
+    <name>QueueSettings</name>
+    <message>
+        <source>Starting and closing</source>
+        <translation>Démarrage et fermeture</translation>
+    </message>
+    <message>
+        <source>Ask me whether to resume them</source>
+        <translation>Me demander s&apos;il faut les reprendre</translation>
+    </message>
+    <message>
+        <source>Bring them back paused, without asking</source>
+        <translation>Les ramener en pause, sans demander</translation>
+    </message>
+    <message>
+        <source>Resume them at once</source>
+        <translation>Les reprendre aussitôt</translation>
+    </message>
+    <message>
+        <source>Keep them apart, without running them</source>
+        <translation>Les garder à part, sans les lancer</translation>
+    </message>
+    <message>
+        <source>At startup, with posts still queued</source>
+        <translation>Au démarrage, s&apos;il reste des posts en file</translation>
+    </message>
+    <message>
+        <source>To ask, they come back paused and a banner offers to resume them, to review them or to set them aside. From the next start on.</source>
+        <translation>Si vous choisissez de demander, ils reviennent en pause et un bandeau propose de les reprendre, de les revoir ou de les mettre de côté. Dès le prochain démarrage.</translation>
+    </message>
+    <message>
+        <source>Ask me</source>
+        <translation>Me demander</translation>
+    </message>
+    <message>
+        <source>Keep them for the next start</source>
+        <translation>Les garder pour le prochain démarrage</translation>
+    </message>
+    <message>
+        <source>Clear the queue</source>
+        <translation>Vider la file</translation>
+    </message>
+    <message>
+        <source>When closing, with posts still queued</source>
+        <translation>À la fermeture, s&apos;il reste des posts en file</translation>
+    </message>
+    <message>
+        <source>From the next time ngPost closes.</source>
+        <translation>Dès la prochaine fermeture de ngPost.</translation>
+    </message>
+    <message>
+        <source>Preparation while posting</source>
+        <translation>Préparation pendant l&apos;envoi</translation>
+    </message>
+    <message>
+        <source>Prepare ahead</source>
+        <translation>Préparer d&apos;avance</translation>
+    </message>
+    <message>
+        <source>The archives and the PAR2 files of the next posts, to go from one to the next without waiting. It takes room in the temporary folder. For the next preparations.</source>
+        <translation>Les archives et les fichiers PAR2 des posts suivants, pour enchaîner sans attendre. Cela prend de la place dans le dossier temporaire. Dès les prochaines préparations.</translation>
+    </message>
+    <message>
+        <source> GiB</source>
+        <translation> Gio</translation>
+    </message>
+    <message>
+        <source>Space to keep free</source>
+        <translation>Espace à garder libre</translation>
+    </message>
+    <message>
+        <source>Confirmations</source>
+        <translation>Confirmations</translation>
+    </message>
+    <message>
+        <source>Ask before &quot;Post now&quot; interrupts the post being sent</source>
+        <translation>Demander avant que « Poster maintenant » interrompe le post en cours d&apos;envoi</translation>
+    </message>
+    <message>
+        <source>Applies at once.</source>
+        <translation>S’applique tout de suite.</translation>
+    </message>
+    <message>
+        <source>No</source>
+        <translation>Non</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n post(s)</source>
+        <translation>
+            <numerusform>%n post</numerusform>
+            <numerusform>%n posts</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>A post that would take this room waits.</source>
+        <translation>Un post qui prendrait cette place attend.</translation>
+    </message>
+    <message>
+        <source>Free now: %1 in %2.</source>
+        <translation>Libre actuellement : %1 dans %2.</translation>
+    </message>
+    <message>
+        <source>For the next preparations.</source>
+        <translation>Dès les prochaines préparations.</translation>
+    </message>
+    <message>
+        <source>Yes</source>
+        <translation>Oui</translation>
+    </message>
+</context>
+<context>
+    <name>SignedListWidget</name>
+    <message numerus="yes">
+        <source>%1  (folder, %n file(s))</source>
+        <translation>
+            <numerusform>%1  (dossier, %n fichier)</numerusform>
+            <numerusform>%1  (dossier, %n fichiers)</numerusform>
+        </translation>
     </message>
 </context>
 </TS>

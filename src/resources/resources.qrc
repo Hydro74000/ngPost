@@ -1,6 +1,17 @@
 <RCC>
     <qresource prefix="/">
         <file>icons/clear.png</file>
+        <file>icons/ui/check.png</file>
+        <file>icons/ui/cross-dark.png</file>
+        <file>icons/ui/cross-light.png</file>
+        <file>icons/ui/down-dark.png</file>
+        <file>icons/ui/down-light.png</file>
+        <file>icons/ui/left-dark.png</file>
+        <file>icons/ui/left-light.png</file>
+        <file>icons/ui/right-dark.png</file>
+        <file>icons/ui/right-light.png</file>
+        <file>icons/ui/up-dark.png</file>
+        <file>icons/ui/up-light.png</file>
         <file>icons/ngPost.png</file>
         <file>icons/genKey.png</file>
         <file>icons/save.png</file>
