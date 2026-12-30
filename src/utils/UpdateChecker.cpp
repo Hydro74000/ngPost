@@ -243,8 +243,10 @@ UpdateChecker::Channel UpdateChecker::channelOf(const QString &tag)
     splitTag(stripVersionPrefix(tag), &numbers, &suffix);
     if (suffix.isEmpty())
         return Channel::Stable;
-    return suffix.section(QLatin1Char('.'), 0, 0) == QLatin1String("preview") ? Channel::Preview
-                                                                              : Channel::Unstable;
+    // "preview_": the builds older than the channels, which offer any
+    // pre-release of a higher number, do not read a tag with an underscore.
+    static const QRegularExpression preview(QStringLiteral("^preview(?:[._]|$)"));
+    return preview.match(suffix).hasMatch() ? Channel::Preview : Channel::Unstable;
 }
 
 QString UpdateChecker::channelName(Channel channel)
@@ -304,7 +306,7 @@ QStringList UpdateChecker::offeredTags(const QStringList &published,
                                        Channel channel)
 {
     static const QRegularExpression validTag(
-        QStringLiteral("^[vV]?[0-9]+(?:[.][0-9]+)+(?:-[A-Za-z0-9.-]+)?$"));
+        QStringLiteral("^[vV]?[0-9]+(?:[.][0-9]+)+(?:-[A-Za-z0-9._-]+)?$"));
     QStringList tags;
     for (const QString &tag : published) {
         const Channel from = channelOf(tag);

@@ -4,7 +4,7 @@
 | --- | --- | --- | --- |
 | stable | `master` | `vX.Y` | versions terminées |
 | unstable | `devel` | `vX.Y-unstable.DATE.RUN.SHA` | la prochaine version, en préparation |
-| preview | `devel-preview` | `vX.Y-preview.DATE.RUN.SHA` | ce qui est en avance sur `devel` |
+| preview | `devel-preview` | `vX.Y-preview_DATE.RUN.SHA` | ce qui est en avance sur `devel` |
 
 Chaque envoi sur une de ces branches passe par « Build and Release »
 (`release.yml`), qui publie si tous les tests passent.
@@ -13,12 +13,16 @@ Chaque envoi sur une de ces branches passe par « Build and Release »
 
 1. `devel-preview` contient toujours `devel` : on y fusionne `devel`, jamais
    l'inverse tant que son contenu n'est pas destiné à l'unstable.
-2. Les deux branches portent la même `VERSION`, en avance sur la dernière
-   stable (la CI refuse de publier sinon). Les unstable d'avant ce choix de
-   canal proposent toute préversion d'un numéro supérieur : une `VERSION` plus
-   haute sur `devel-preview` leur ferait installer une preview.
+2. Chaque branche porte sa `VERSION`, en avance sur la dernière stable (la CI
+   refuse de publier sinon). Celle de `devel-preview` peut être plus haute.
 3. Le mot après le numéro, `preview`, fait le canal. Toute autre préversion
-   est une unstable.
+   est une unstable. Il est suivi d'un « `_` », pas d'un point : les unstable
+   d'avant ce choix de canal proposent toute préversion d'un numéro supérieur,
+   mais ne lisent pas un tag qui en contient un. Garder ce « `_` » tant qu'il
+   en reste en service.
+   Elles ne lisent aussi que les dix dernières releases : ne pas laisser dix
+   previews d'affilée sans une unstable ou une stable plus récente, ou supprimer
+   les plus anciennes, sinon elles ne voient plus rien.
 4. Les notes de chaque release portent une ligne `- History format: N`, le
    `kSchemaVersion` de l'historique. Elle est écrite par la CI et relue par
    ngPost : ne pas la retirer.

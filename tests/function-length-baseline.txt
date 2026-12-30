@@ -2904,7 +2904,7 @@
 32	src/utils/UpdateChecker.cpp	UpdateChecker::cancelDownload()
 8	src/utils/UpdateChecker.cpp	UpdateChecker::channelFromName( const QString & name)
 9	src/utils/UpdateChecker.cpp	UpdateChecker::channelName( Channel channel)
-9	src/utils/UpdateChecker.cpp	UpdateChecker::channelOf( const QString & tag)
+11	src/utils/UpdateChecker.cpp	UpdateChecker::channelOf( const QString & tag)
 19	src/utils/UpdateChecker.cpp	UpdateChecker::checkLatestRelease()
 13	src/utils/UpdateChecker.cpp	UpdateChecker::chooseChannel( std :: optional<Channel> chosen)
 43	src/utils/UpdateChecker.cpp	UpdateChecker::downloadFile( const QUrl & url , const QString & name , qint64 cap , const std :: function<void()> & done)

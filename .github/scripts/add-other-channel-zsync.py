@@ -20,7 +20,7 @@ OTHER = {'unstable': 'preview', 'preview': 'unstable'}
 
 def last_build(releases, channel):
     """The first release of channel in GitHub's order, newest first."""
-    tag = re.compile(r'v[0-9]+(?:\.[0-9]+)+-' + re.escape(channel) + r'\.[A-Za-z0-9.-]+')
+    tag = re.compile(r'v[0-9]+(?:\.[0-9]+)+-' + re.escape(channel) + r'[._][A-Za-z0-9._-]+')
     return next((r['tagName'] for r in releases
                  if r.get('isPrerelease') and not r.get('isDraft') and tag.fullmatch(r['tagName'])),
                 None)

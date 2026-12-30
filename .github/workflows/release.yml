@@ -104,6 +104,12 @@ jobs:
               # and offers it to everyone -- and it also burns the tag the real
               # stable release needs. Refuse rather than publish that.
               case "${RELEASE_INPUT#v}" in
+                *-preview | *-preview[!_]*)
+                  # Offered by the unstable builds older than the channels
+                  # (docs/update-channels.md).
+                  echo "A preview tag is vX.Y-preview_..., with an underscore. Got \"$RELEASE_INPUT\"." >&2
+                  exit 1
+                  ;;
                 *-*) ;;
                 *)
                   echo "A pre-release tag must carry a suffix, e.g. ${RELEASE_INPUT}-unstable.1" >&2
@@ -153,6 +159,11 @@ jobs:
               channel="preview"
               label="Preview"
             fi
+            # An underscore after "preview": VERSION is higher there, and the
+            # unstable builds older than the channels would offer it to their
+            # users. They do not read such a tag (docs/update-channels.md).
+            mark="${channel}."
+            [ "$channel" != preview ] || mark="preview_"
 
             # Such a tag sorts below the stable release of its own number
             # (v5.7 supersedes v5.7-unstable.*): with VERSION already reached by
@@ -171,14 +182,14 @@ jobs:
 
             date_id="$(date -u +%Y%m%d)"
             short_sha="$(git rev-parse --short=7 HEAD)"
-            tag="v${base_version}-${channel}.${date_id}.${GITHUB_RUN_NUMBER}.${short_sha}"
+            tag="v${base_version}-${mark}${date_id}.${GITHUB_RUN_NUMBER}.${short_sha}"
             package_version="$tag"
             release_name="$label $tag"
             prerelease="true"
             # The latest pre-release, whichever channel it is from: each one
             # also carries the .zsync of the other (add-other-channel-zsync.py).
             appimage_update_tag="latest-pre"
-            appimage_update_glob="ngPost-v*-${channel}.*-x86_64.AppImage.zsync"
+            appimage_update_glob="ngPost-v*-${mark}*-x86_64.AppImage.zsync"
           fi
 
           {
@@ -1297,7 +1308,7 @@ jobs:
 
           last_build_of() {
             gh release list --limit 100 --json tagName,isPrerelease \
-              --jq "[.[] | select(.isPrerelease and (.tagName | test(\"-$1\\\\.\")))][0].tagName // \"\""
+              --jq "[.[] | select(.isPrerelease and (.tagName | test(\"-$1[._]\")))][0].tagName // \"\""
           }
 
           previous_tag=""
