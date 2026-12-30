@@ -182,7 +182,7 @@ class OtherChannelZsyncTests(unittest.TestCase):
     def test_the_last_build_of_a_channel_is_the_first_listed_one(self):
         releases = [{'tagName': t, 'isPrerelease': p, 'isDraft': d} for t, p, d in (
             ('v5.8-unstable.20261231.301.aaaaaaa', True, True),
-            ('v5.8-preview.20261231.300.bbbbbbb', True, False),
+            ('v6.0-preview_20261231.300.bbbbbbb', True, False),
             ('v5.8-unstable.20261230.299.ccccccc', True, False),
             ('v5.8-unstable.20261229.298.ddddddd', True, False),
             ('v5.7', False, False))]
@@ -192,7 +192,7 @@ class OtherChannelZsyncTests(unittest.TestCase):
         self.assertIsNone(zsync.last_build([dict(releases[1], tagName='v5.8-preview.1/../x')], 'preview'))
 
     def test_the_copy_names_its_appimage_by_its_full_address(self):
-        tag = 'v5.8-preview.20261231.300.bbbbbbb'
+        tag = 'v6.0-preview_20261231.300.bbbbbbb'
         appimage = f'ngPost-{tag}-x86_64.AppImage'
         # The checksums may hold anything, a line that looks like a header included.
         checksums = b'\x00\xff\n\nURL: x\n\x01'
@@ -210,7 +210,7 @@ class OtherChannelZsyncTests(unittest.TestCase):
 class ReleaseIdentityTests(unittest.TestCase):
     """The tag a push publishes under: what the in-app update check reads."""
 
-    def identity(self, ref):
+    def identity(self, ref, **inputs):
         workflow = (Path(__file__).resolve().parents[2] / '.github/workflows/release.yml').read_text(encoding='utf-8')
         script = workflow.split('id: metadata', 1)[1].split('run: |\n', 1)[1].split('\n  build-linux:', 1)[0]
         with tempfile.TemporaryDirectory() as temporary:
@@ -224,15 +224,26 @@ class ReleaseIdentityTests(unittest.TestCase):
                        PUBLISH_REQUESTED='false', RELEASE_INPUT='', PRERELEASE_INPUT='false',
                        GITHUB_REF=ref, GITHUB_EVENT_NAME='push', GITHUB_RUN_NUMBER='300',
                        GITHUB_OUTPUT=str(root / 'output'))
+            env.update(inputs)
             subprocess.run(['bash', '-c', script], cwd=root, env=env, check=True, capture_output=True)
             return dict(line.split('=', 1) for line in (root / 'output').read_text().splitlines())
 
     def test_each_branch_publishes_its_own_channel(self):
-        for branch, channel in (('devel', 'unstable'), ('devel-preview', 'preview')):
+        for branch, channel, mark in (('devel', 'unstable', '.'), ('devel-preview', 'preview', '_')):
             out = self.identity('refs/heads/' + branch)
-            self.assertRegex(out['release_tag'], rf'^v9\.9-{channel}\.[0-9]{{8}}\.300\.abcdef0$')
+            self.assertRegex(out['release_tag'], rf'^v9\.9-{channel}[{mark}][0-9]{{8}}\.300\.abcdef0$')
             self.assertEqual(out['channel'], channel)
             self.assertEqual(out['prerelease'], 'true')
-            self.assertEqual(out['appimage_update_glob'], f'ngPost-v*-{channel}.*-x86_64.AppImage.zsync')
+            self.assertEqual(out['appimage_update_glob'], f'ngPost-v*-{channel}{mark}*-x86_64.AppImage.zsync')
         out = self.identity('refs/heads/master')
         self.assertEqual((out['release_tag'], out['channel'], out['prerelease']), ('v9.9', 'stable', 'false'))
+
+    def test_a_preview_asked_by_hand_stays_out_of_older_unstable_builds(self):
+        def asked(tag):
+            return self.identity('refs/heads/devel-preview', RELEASE_INPUT=tag, PRERELEASE_INPUT='true')
+
+        for tag in ('v9.9-preview_1', 'v9.9-rc.1'):
+            self.assertEqual(asked(tag)['release_tag'], tag)
+        for tag in ('v9.9-preview.1', 'v9.9-preview', 'v9.9'):
+            with self.assertRaises(subprocess.CalledProcessError):
+                asked(tag)

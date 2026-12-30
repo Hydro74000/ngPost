@@ -7,6 +7,7 @@
 
 #include "utils/UpdateChecker.h"
 
+#include <QRegularExpression>
 #include <QtTest>
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
@@ -85,7 +86,7 @@ private slots:
         QTest::addColumn<QString>("channel");
         QTest::addColumn<QString>("expected");
         const QString unstable("v5.8-unstable.20261221.208.a495395");
-        const QString preview("v5.8-preview.20261230.300.abcdef0");
+        const QString preview("v6.0-preview_20261230.300.abcdef0");
         // The channel of the build itself: forward only.
         QTest::newRow("stable-to-stable") << QString("v5.6") << "stable" << "v5.7";
         QTest::newRow("stable-current") << QString("v5.7") << "stable" << QString();
@@ -96,7 +97,7 @@ private slots:
         QTest::newRow("unstable-never-back")
             << QString("v5.8-unstable.20270101.400.a") << "unstable" << QString();
         QTest::newRow("preview-to-preview")
-            << QString("v5.8-preview.20261229.299.a") << "preview" << preview;
+            << QString("v6.0-preview_20261229.299.a") << "preview" << preview;
         QTest::newRow("preview-current") << preview << "preview" << QString();
         QTest::newRow("unstable-to-its-stable")
             << QString("v5.6-unstable.1.1.a") << "stable" << QString("v5.7");
@@ -106,7 +107,7 @@ private slots:
             << QString("v5.8-unstable.20270101.400.a") << "preview" << preview;
         QTest::newRow("preview-to-unstable") << preview << "unstable" << unstable;
         QTest::newRow("next-preview-to-unstable")
-            << QString("v5.9-preview.20270101.400.a") << "unstable" << unstable;
+            << QString("v6.1-preview_20270101.400.a") << "unstable" << unstable;
         QTest::newRow("unstable-to-stable") << unstable << "stable" << QString("v5.7");
         QTest::newRow("stable-to-unstable") << QString("v5.7") << "unstable" << unstable;
         QTest::newRow("stable-to-preview") << QString("v5.7") << "preview" << preview;
@@ -118,8 +119,8 @@ private slots:
         QFETCH(QString, expected);
         // As GitHub lists tags: in no order worth anything, with others in between.
         const QStringList published{ "v5.7",
-                                     "v5.8-preview.20261230.300.abcdef0",
-                                     "v5.8-preview.20261229.299.a",
+                                     "v6.0-preview_20261230.300.abcdef0",
+                                     "v6.0-preview_20261229.299.a",
                                      "v5.7-unstable.20261220.207.ccb37ca",
                                      "v5.8-unstable.20261221.208.a495395",
                                      "v5.8-unstable.20261220.99.a",
@@ -154,6 +155,14 @@ private slots:
         QCOMPARE(UpdateChecker::offerFor("v5.8", published[1], Channel::Preview),
                  UpdateChecker::Offer::Update);
     }
+    //! What an unstable build older than the channels reads of a tag: a preview,
+    //! of a higher number, must stay out of its sight.
+    void the_builds_older_than_the_channels_never_see_a_preview()
+    {
+        const QRegularExpression readThen("^[vV]?[0-9]+(?:[.][0-9]+)+(?:-[A-Za-z0-9.-]+)?$");
+        QVERIFY(readThen.match("v5.8-unstable.20261221.208.a495395").hasMatch());
+        QVERIFY(!readThen.match("v6.0-preview_20261230.300.abcdef0").hasMatch());
+    }
     void channels_have_stable_names()
     {
         using Channel = UpdateChecker::Channel;
@@ -165,6 +174,7 @@ private slots:
         QVERIFY(!UpdateChecker::channelFromName("beta").has_value());
         QCOMPARE(UpdateChecker::channelOf("v5.8"), Channel::Stable);
         QCOMPARE(UpdateChecker::channelOf("v5.8-preview.1.2.a"), Channel::Preview);
+        QCOMPARE(UpdateChecker::channelOf("v6.0-preview_1.2.a"), Channel::Preview);
         QCOMPARE(UpdateChecker::channelOf("v5.8-previews.1"), Channel::Unstable);
         QCOMPARE(UpdateChecker::channelOf("v5.8-rc.1"), Channel::Unstable);
     }

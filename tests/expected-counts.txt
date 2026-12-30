@@ -77,7 +77,7 @@ tst_ExternalToolProcess       18  Linux
 tst_NgPostQueue               118  Linux
 tst_RandomToken                3  Linux
 tst_SecretMasker              25  Linux
-tst_UpdateChecker             66  Linux
+tst_UpdateChecker             67  Linux
 tst_VpnDnsResolver             8  Linux
 tst_VpnE2E_WireGuard           7  Linux
 tst_VpnProfile                63  Linux
@@ -127,7 +127,7 @@ tst_ExternalToolProcess       17  Darwin
 tst_NgPostQueue               118  Darwin
 tst_RandomToken                3  Darwin
 tst_SecretMasker              25  Darwin
-tst_UpdateChecker             66  Darwin
+tst_UpdateChecker             67  Darwin
 tst_VpnDnsResolver             8  Darwin
 tst_VpnProfile                61  Darwin
 tst_VpnSocketBinder            8  Darwin
@@ -175,7 +175,7 @@ tst_ExternalToolProcess       17  Windows
 tst_NgPostQueue               110  Windows
 tst_RandomToken                3  Windows
 tst_SecretMasker              25  Windows
-tst_UpdateChecker             66  Windows
+tst_UpdateChecker             67  Windows
 tst_VpnDnsResolver             8  Windows
 tst_VpnProfile                63  Windows
 tst_VpnSocketBinder            8  Windows
