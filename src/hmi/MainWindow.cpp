@@ -2128,6 +2128,7 @@ void MainWindow::_updateLogToggleBtn()
     _logToggleBtn->setText(_rail->isCompact() ? QString() : tr("Log"));
     _logToggleBtn->setToolTip(collapsed ? tr("Open Posting Log") : tr("Close Posting Log"));
     _logToggleBtn->setAccessibleName(_logToggleBtn->toolTip());
+    _ui->debugSB->setAccessibleName(_ui->debugBox->text());
 }
 
 void MainWindow::_setLogBoxCollapsed(bool collapsed, bool saveSetting)

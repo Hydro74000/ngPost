@@ -177,6 +177,11 @@ void PostingWidget::_retranslateRecipe()
         button->setToolTip(copy);
         button->setAccessibleName(copy);
     }
+    _ui->filesList->setAccessibleName(tr("Files"));
+    _ui->compressNameEdit->setAccessibleName(_ui->compressCB->text());
+    _ui->nzbPassEdit->setAccessibleName(_ui->nzbPassCB->text());
+    _ui->redundancySB->setAccessibleName(_ui->par2CB->text());
+    _ui->nzbFileEdit->setAccessibleName(_ui->nzbFileLbl->text());
     _ui->genCompressName->setAccessibleName(tr("Draw a random name"));
     _ui->genPass->setAccessibleName(tr("Draw a random password"));
     _ui->showPassButton->setToolTip(tr("Show the password"));

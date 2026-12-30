@@ -445,6 +445,8 @@ void PackingSettings::_buildTools(QVBoxLayout *page)
                  nullptr,
                  _toolPath,
                  "RAR_PATH, RAR_SOURCE");
+    _form.say(QT_TR_NOOP("Path of the archive tool"),
+              [this](const QString &text) { _toolPath->editor()->setAccessibleName(text); });
     _ownOptions = _form.addHelp(QT_TR_NOOP("It is also given the options written in ngPost.conf "
                                            "(RAR_EXTRA)."));
     connect(_toolPath,

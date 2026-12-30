@@ -139,7 +139,7 @@ Tem certeza que deseja continuar?</translation>
     <message>
         <location line="-70"/>
         <source>Stop Monitoring</source>
-        <translation>Parar Monitoramento</translation>
+        <translation>Parar a monitorização</translation>
     </message>
     <message>
         <location line="+52"/>

@@ -575,6 +575,7 @@ void Par2SettingsDialog::_buildToolControls(QFormLayout *form)
                                            QStringLiteral("par2"),
                                            this);
     _path = _toolPath->editor();
+    _path->setAccessibleName(tr("Path:"));
     form->addRow(tr("Path:"), _toolPath);
     _toolStatus = new QLabel(this);
     _toolStatus->setWordWrap(true);

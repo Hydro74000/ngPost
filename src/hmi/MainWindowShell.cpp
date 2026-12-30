@@ -439,7 +439,8 @@ void MainWindow::refreshJobLabel()
 
 qreal MainWindow::_uiScale() const
 {
-    return _ngPost ? _ngPost->uiZoom() / 100.0 : 1.0;
+    // The font of the system may be a large one already.
+    return qMax(_ngPost ? _ngPost->uiZoom() / 100.0 : 1.0, uitheme::scaleOf(font()));
 }
 
 void MainWindow::_fitShell()

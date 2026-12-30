@@ -139,7 +139,7 @@ Sind Sie sicher, dass Sie fortfahren wollen?</translation>
     <message>
         <location line="-70"/>
         <source>Stop Monitoring</source>
-        <translation>Monitoring stoppen</translation>
+        <translation>Überwachung beenden</translation>
     </message>
     <message>
         <location line="+52"/>
@@ -204,7 +204,7 @@ Es wird nicht mehr rückgängig zu machen sein...</translation>
     </message>
     <message>
         <source>Scan</source>
-        <translation>Durchsuchen</translation>
+        <translation>Einlesen</translation>
     </message>
     <message>
         <source>Add a folder</source>

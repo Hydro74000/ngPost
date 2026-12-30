@@ -134,7 +134,7 @@ Are you sure you want to proceed?</source>
     <message>
         <location line="-70"/>
         <source>Stop Monitoring</source>
-        <translation>Stop Surveillance</translation>
+        <translation>Arrêter la surveillance</translation>
     </message>
     <message>
         <location line="+52"/>

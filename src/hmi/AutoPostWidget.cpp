@@ -173,6 +173,8 @@ void AutoPostWidget::_drawAdvanced()
 void AutoPostWidget::_retranslatePage()
 {
     _ui->pageTitle->setText(_ngPost->folderMonitoringName());
+    _ui->autoDirEdit->setAccessibleName(tr("Folder"));
+    _ui->filesList->setAccessibleName(tr("Files"));
     _extensionsLabel->setText(tr("Monitored extensions"));
     _extensions->setPlaceholderText(tr("all of them"));
     _extensions->setToolTip(tr("Only the files with these extensions are posted, separated by "

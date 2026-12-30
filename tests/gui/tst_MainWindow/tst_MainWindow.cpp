@@ -24,6 +24,9 @@
 #include <QTextBlock>
 #include <QTextBrowser>
 #include <QTextList>
+#include <QAccessible>
+#include <QAbstractItemView>
+#include <QAbstractSpinBox>
 #include <QApplication>
 #include <QClipboard>
 #include <QCheckBox>
@@ -98,6 +101,7 @@
 #include "hmi/ServerSettings.h"
 #include "hmi/PackingSettings.h"
 #include "hmi/SettingsPage.h"
+#include "hmi/WelcomeDialog.h"
 #include "hmi/UiTheme.h"
 #include "hmi/StartupTabBar.h"
 #include "hmi/AutoPostWidget.h"
@@ -726,6 +730,9 @@ private slots:
     void the_first_start_asks_for_a_server_and_the_protection();
     void the_welcome_put_off_keeps_what_was_prepared();
     void a_computer_that_has_ngpost_is_not_welcomed();
+    void both_themes_can_be_read();
+    void whatever_takes_the_keyboard_has_a_name();
+    void every_page_fits_a_small_window_in_every_language();
 
     //! Phase 4 follow-up: a click-driven "delete row" test belongs here but
     //! requires the row's QPushButton to receive a real mouse event;
@@ -15435,4 +15442,130 @@ void TestMainWindow::a_computer_that_has_ngpost_is_not_welcomed()
     QVERIFY(bootWindow(ngPost, "# nothing\n", &error));
     QVERIFY(!ngPost.isFirstStart());
     QCOMPARE(savedConfiguration(), QString("# nothing\n"));
+}
+
+namespace
+{
+//! How much two colours differ, from 1 to 21 (WCAG 2).
+double contrast(const QColor &one, const QColor &other)
+{
+    const auto light = [](const QColor &color) {
+        const auto part = [](double value) {
+            return value <= 0.03928 ? value / 12.92 : std::pow((value + 0.055) / 1.055, 2.4);
+        };
+        return 0.2126 * part(color.redF()) + 0.7152 * part(color.greenF())
+            + 0.0722 * part(color.blueF());
+    };
+    const double a = light(one), b = light(other);
+    return (qMax(a, b) + 0.05) / (qMin(a, b) + 0.05);
+}
+} // namespace
+
+//! WCAG 2, level AA: 4.5 for a text on all it is drawn on, at rest, under the
+//! pointer or pressed; 3 for the outline of a field.
+void TestMainWindow::both_themes_can_be_read()
+{
+    for (const bool dark : { false, true }) {
+        const uitheme::Colors &c = uitheme::colors(dark);
+        const auto check = [dark](const QColor &ink, const QList<QColor> &papers, double least) {
+            for (const QColor &paper : papers)
+                QVERIFY2(contrast(ink, paper) >= least,
+                         qPrintable(QString("%1 on %2, %3: %4")
+                                        .arg(ink.name(), paper.name(), dark ? "dark" : "light")
+                                        .arg(contrast(ink, paper))));
+        };
+        const double text = 4.5, outline = 3;
+        check(c.text,
+              { c.window,
+                c.base,
+                c.rail,
+                c.soft,
+                c.softHover,
+                c.hover,
+                c.press,
+                c.baseHover,
+                c.basePress,
+                c.match },
+              text);
+        check(c.mute, { c.window, c.base, c.rail, c.hover, c.press }, text);
+        check(c.link, { c.window, c.base, c.rail, c.soft, c.softHover }, text);
+        check(c.ok, { c.window, c.base, c.okSoft }, text);
+        check(c.warn, { c.window, c.base, c.warnSoft, c.warnHover }, text);
+        check(c.bad, { c.window, c.base, c.badSoft, c.badPress }, text);
+        check(Qt::white, { c.accent, c.accentHover, c.accentPress }, text);
+        check(c.control, { c.window, c.base, c.rail }, outline);
+        check(c.controlHover, { c.window, c.base, c.rail }, outline);
+        check(c.accent, { c.window, c.base, c.rail }, outline);
+    }
+}
+
+//! A screen reader says what a field or a button is by its name.
+void TestMainWindow::whatever_takes_the_keyboard_has_a_name()
+{
+    HomeSandbox sandbox;
+    int argc = 1;
+    QByteArray arg0("tst_MainWindow");
+    char *argv[] = { arg0.data(), nullptr };
+    NgPost ngPost(argc, argv);
+    QString error;
+    auto *window = bootWindow(ngPost,
+                              "GROUPS = alt.binaries.test\n[server]\nhost = news.example.net\n",
+                              &error);
+    QVERIFY2(window, qPrintable(error));
+    QStringList nameless;
+    const auto look = [&nameless](const QWidget *top) {
+        for (QWidget *widget : top->findChildren<QWidget *>()) {
+            const bool field = qobject_cast<QAbstractButton *>(widget)
+                || qobject_cast<QLineEdit *>(widget) || qobject_cast<QComboBox *>(widget)
+                || qobject_cast<QAbstractSpinBox *>(widget)
+                || qobject_cast<QPlainTextEdit *>(widget)
+                || qobject_cast<QAbstractItemView *>(widget);
+            // The parts of a spin box, a list or a table are named by it.
+            if (!field || widget->focusPolicy() == Qt::NoFocus || widget->objectName().isEmpty()
+                || widget->objectName().startsWith("qt_"))
+                continue;
+            QAccessibleInterface *said = QAccessible::queryAccessibleInterface(widget);
+            if (said && said->text(QAccessible::Name).trimmed().isEmpty())
+                nameless << widget->objectName();
+        }
+    };
+    look(window);
+    WelcomeDialog welcome(&ngPost, protection::Level::Direct, window);
+    look(&welcome);
+    nameless.removeDuplicates();
+    QVERIFY2(nameless.isEmpty(), qPrintable(nameless.join(", ")));
+}
+
+//! 853 x 480: 1280 x 720 seen at 150 %, where the entries of the rail are
+//! icons; 960: the narrowest window where they have their names.
+void TestMainWindow::every_page_fits_a_small_window_in_every_language()
+{
+    HomeSandbox sandbox;
+    int argc = 1;
+    QByteArray arg0("tst_MainWindow");
+    char *argv[] = { arg0.data(), nullptr };
+    NgPost ngPost(argc, argv);
+    QString error;
+    auto *window = bootWindow(ngPost, "GROUPS = alt.binaries.test\n", &error);
+    QVERIFY2(window, qPrintable(error));
+    const auto usual = qScopeGuard([&ngPost] { ngPost.changeLanguage("en"); });
+    window->show();
+    QVERIFY(QTest::qWaitForWindowExposed(window));
+    auto *tabs = window->findChild<QTabWidget *>("postTabWidget");
+    QStringList tooWide;
+    for (const int width : { 853, 960 }) {
+        for (const char *language : { "de", "en", "es", "fr", "nl", "pt", "zh" }) {
+            ngPost.changeLanguage(language);
+            for (int at = 0; at < tabs->count(); ++at) {
+                window->resize(width, 480);
+                tabs->setCurrentIndex(at);
+                QCoreApplication::processEvents();
+                const int needed = window->minimumSizeHint().width();
+                if (needed > width)
+                    tooWide
+                        << QString("%1 %2: %3 > %4").arg(language).arg(at).arg(needed).arg(width);
+            }
+        }
+    }
+    QVERIFY2(tooWide.isEmpty(), qPrintable(tooWide.join(", ")));
 }

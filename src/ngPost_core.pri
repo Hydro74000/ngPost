@@ -320,6 +320,7 @@ HEADERS += \
     $$PWD/hmi/DependentControl.h \
     $$PWD/hmi/PostInfoDialog.h \
     $$PWD/hmi/FoldingArea.h \
+    $$PWD/hmi/ElidedLabel.h \
     $$PWD/hmi/FlowLayout.h \
     $$PWD/hmi/PostingWidget.h \
     $$PWD/hmi/ProtectionPicker.h \

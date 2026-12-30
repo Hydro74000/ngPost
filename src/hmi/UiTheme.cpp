@@ -432,7 +432,7 @@ QString designSheet(const QFont &font)
         { QStringLiteral("up"), QStringLiteral(":/icons/ui/up-%1.png").arg(theme) },
         { QStringLiteral("check"), QStringLiteral(":/icons/ui/check.png") },
     };
-    const qreal scale = QFontInfo(font).pixelSize() / kDesignFont;
+    const qreal scale = scaleOf(font);
     const QString design = QString::fromLatin1(kDesign);
     QString sheet;
     qsizetype from = 0;
@@ -549,22 +549,27 @@ const Colors &colors(bool dark)
     // states: controlHover, off, offText, hover, press, baseHover, basePress,
     // accentPress, softHover, warnHover, badSoft, badPress, match.
     static const Colors light{
-        QRgb(0xF5F6F8), QRgb(0xFFFFFF), QRgb(0xECEEF2), QRgb(0xD9DDE4), QRgb(0x858EA0),
+        QRgb(0xF5F6F8), QRgb(0xFFFFFF), QRgb(0xECEEF2), QRgb(0xD9DDE4), QRgb(0x7F889B),
         QRgb(0x111827), QRgb(0x4B5563), QRgb(0x1D5FD6), QRgb(0x174EB3), QRgb(0x1D5FD6),
         QRgb(0xE3ECFB), QRgb(0x157347), QRgb(0xE8F5EE), QRgb(0x8A5200), QRgb(0xFEF3C7),
         QRgb(0xC42B1C), QRgb(0x647085), QRgb(0xECEEF2), QRgb(0x8C95A6), QRgb(0xE4E8EF),
-        QRgb(0xD8DEE8), QRgb(0xF3F5F8), QRgb(0xE7EBF2), QRgb(0x123F91), QRgb(0xD4E2FA),
-        QRgb(0xFDE68A), QRgb(0xFDECEC), QRgb(0xFAD4D4), QRgb(0xFEF08A),
+        QRgb(0xD8DEE8), QRgb(0xF3F5F8), QRgb(0xE7EBF2), QRgb(0x123F91), QRgb(0xDBE7FB),
+        QRgb(0xFDE68A), QRgb(0xFDECEC), QRgb(0xFCE0E0), QRgb(0xFEF08A),
     };
     static const Colors night{
         QRgb(0x181A1F), QRgb(0x21242B), QRgb(0x131519), QRgb(0x343944), QRgb(0x6F788C),
-        QRgb(0xF1F3F7), QRgb(0x9CA3B4), QRgb(0x2563EB), QRgb(0x3B76F0), QRgb(0x60A5FA),
+        QRgb(0xF1F3F7), QRgb(0x9CA3B4), QRgb(0x2563EB), QRgb(0x346FEB), QRgb(0x60A5FA),
         QRgb(0x1F3257), QRgb(0x4ADE80), QRgb(0x143324), QRgb(0xFBBF24), QRgb(0x382A11),
         QRgb(0xF87171), QRgb(0x8A94A8), QRgb(0x1C1F26), QRgb(0x5F6778), QRgb(0x262A33),
-        QRgb(0x313642), QRgb(0x2A2E37), QRgb(0x323845), QRgb(0x1D4ED8), QRgb(0x273F6E),
+        QRgb(0x313642), QRgb(0x2A2E37), QRgb(0x323845), QRgb(0x1D4ED8), QRgb(0x233863),
         QRgb(0x4B3817), QRgb(0x3B1C1E), QRgb(0x4F2326), QRgb(0x5A4510),
     };
     return dark ? night : light;
+}
+
+qreal scaleOf(const QFont &font)
+{
+    return QFontInfo(font).pixelSize() / kDesignFont;
 }
 
 const Colors &colors()

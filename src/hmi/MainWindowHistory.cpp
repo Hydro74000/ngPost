@@ -861,6 +861,7 @@ void MainWindow::_retranslateHistoryTab()
     _historyTabs->setTabText(1, tr("Stats"));
     _sayResumable(_resumeTable->rowCount());
     _historySearchEdit->setPlaceholderText(tr("Search  (Ctrl+F)"));
+    _historySearchEdit->setAccessibleName(_historySearchEdit->placeholderText());
     _historySearchEdit->setToolTip(tr("In the names, the NZB files and the archives"));
     _histRefreshBtn->setText(tr("Refresh"));
     _histExportCsvBtn->setText(tr("Export CSV\u2026"));
@@ -881,6 +882,8 @@ void MainWindow::_retranslateHistoryTab()
     _historyDateFrom->setAccessibleName(_histFromLabel->text());
     _historyDateTo->setAccessibleName(_histToLabel->text());
     _historyGroupEdit->setPlaceholderText(tr("Group"));
+    _historyGroupEdit->setAccessibleName(tr("Group"));
+    _historyTable->setAccessibleName(tr("Posts"));
     _historyPassFilter->setText(tr("With a password"));
     _historyErrorsFilter->setText(tr("With errors"));
     _histClearBtn->setText(tr("Reset"));

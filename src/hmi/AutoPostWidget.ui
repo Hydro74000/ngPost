@@ -134,7 +134,7 @@
        </widget>
       </item>
       <item>
-       <widget class="QLabel" name="dropHint">
+       <widget class="ElidedLabel" name="dropHint">
         <property name="text">
          <string>or drop them here; Del takes them off</string>
         </property>
@@ -290,7 +290,7 @@
          </widget>
         </item>
         <item>
-         <widget class="QLabel" name="delNote"/>
+         <widget class="ElidedLabel" name="delNote"/>
         </item>
         <item>
          <spacer name="space4">
@@ -326,6 +326,11 @@
   </layout>
  </widget>
  <customwidgets>
+  <customwidget>
+   <class>ElidedLabel</class>
+   <extends>QLabel</extends>
+   <header>hmi/ElidedLabel.h</header>
+  </customwidget>
   <customwidget>
    <class>SignedListWidget</class>
    <extends>QListWidget</extends>

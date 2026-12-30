@@ -1549,7 +1549,7 @@
 7	src/hmi/AutoPostWidget.cpp	AutoPostWidget::_nzbFolderOf( const QFileInfo & file) const
 13	src/hmi/AutoPostWidget.cpp	AutoPostWidget::_postInfoPreview() const
 16	src/hmi/AutoPostWidget.cpp	AutoPostWidget::_refreshCount()
-22	src/hmi/AutoPostWidget.cpp	AutoPostWidget::_retranslatePage()
+24	src/hmi/AutoPostWidget.cpp	AutoPostWidget::_retranslatePage()
 17	src/hmi/AutoPostWidget.cpp	AutoPostWidget::_rowOf( const QString & srcPath , qint64 postId , int from) const
 25	src/hmi/AutoPostWidget.cpp	AutoPostWidget::_showMode()
 7	src/hmi/AutoPostWidget.cpp	AutoPostWidget::_takeChoices()
@@ -1606,6 +1606,9 @@
 1	src/hmi/CheckBoxCenterWidget.cpp	CheckBoxCenterWidget::isChecked() const
 1	src/hmi/CheckBoxCenterWidget.cpp	CheckBoxCenterWidget::setChecked( bool checked)
 13	src/hmi/DependentControl.h	setDependentEnabled( QWidget * widget , bool enabled , QString const & help , QString const & requirement)
+8	src/hmi/ElidedLabel.h	ElidedLabel::event( QEvent * event)
+1	src/hmi/ElidedLabel.h	ElidedLabel::minimumSizeHint() const
+12	src/hmi/ElidedLabel.h	ElidedLabel::paintEvent( QPaintEvent *)
 57	src/hmi/ExternalToolPathWidget.cpp	ExternalToolPathWidget::ExternalToolPathWidget( const QString & tool , externaltool :: PathMode mode , const QString & path , const QString & prefix , QWidget * parent)
 8	src/hmi/ExternalToolPathWidget.cpp	ExternalToolPathWidget::_say()
 6	src/hmi/ExternalToolPathWidget.cpp	ExternalToolPathWidget::changeEvent( QEvent * event)
@@ -1732,7 +1735,7 @@
 37	src/hmi/MainWindow.cpp	MainWindow::_submitPreparedTabs( const PreparedTabs & posts , PostAllRestore restore , quint64 generation)
 12	src/hmi/MainWindow.cpp	MainWindow::_toggleZoomPopup()
 33	src/hmi/MainWindow.cpp	MainWindow::_trimLogPane() const
-10	src/hmi/MainWindow.cpp	MainWindow::_updateLogToggleBtn()
+11	src/hmi/MainWindow.cpp	MainWindow::_updateLogToggleBtn()
 15	src/hmi/MainWindow.cpp	MainWindow::addNewQuickTab( const QFileInfoList & files)
 14	src/hmi/MainWindow.cpp	MainWindow::applyUiTheme( const QString & theme , bool userInteractive)
 17	src/hmi/MainWindow.cpp	MainWindow::applyUiZoom( int percent , bool userInteractive)
@@ -1866,7 +1869,7 @@
 28	src/hmi/MainWindowHistory.cpp	MainWindow::_retranslateHistoryDetail()
 18	src/hmi/MainWindowHistory.cpp	MainWindow::_retranslateHistoryResume()
 20	src/hmi/MainWindowHistory.cpp	MainWindow::_retranslateHistoryStats()
-51	src/hmi/MainWindowHistory.cpp	MainWindow::_retranslateHistoryTab()
+54	src/hmi/MainWindowHistory.cpp	MainWindow::_retranslateHistoryTab()
 9	src/hmi/MainWindowHistory.cpp	MainWindow::_saveHistoryColumns()
 4	src/hmi/MainWindowHistory.cpp	MainWindow::_sayResumable( int posts)
 8	src/hmi/MainWindowHistory.cpp	MainWindow::_selectHistoryPost( qint64 postId)
@@ -1948,7 +1951,7 @@
 20	src/hmi/MainWindowShell.cpp	MainWindow::_scaleShell( qreal scale)
 12	src/hmi/MainWindowShell.cpp	MainWindow::_tabOf( Entry entry) const
 8	src/hmi/MainWindowShell.cpp	MainWindow::_tabTitle( const PostingWidget * post) const
-4	src/hmi/MainWindowShell.cpp	MainWindow::_uiScale() const
+5	src/hmi/MainWindowShell.cpp	MainWindow::_uiScale() const
 6	src/hmi/MainWindowShell.cpp	MainWindow::forgetShutdown()
 4	src/hmi/MainWindowShell.cpp	MainWindow::onSetProgressBarRange( int nbArticles)
 19	src/hmi/MainWindowShell.cpp	MainWindow::onShutdownToggled( bool checked)
@@ -1988,7 +1991,7 @@
 11	src/hmi/PackingSettings.cpp	PackingSettings::_buildLevels( QVBoxLayout * page)
 63	src/hmi/PackingSettings.cpp	PackingSettings::_buildMemory( QVBoxLayout * page)
 77	src/hmi/PackingSettings.cpp	PackingSettings::_buildProtection( QVBoxLayout * page)
-32	src/hmi/PackingSettings.cpp	PackingSettings::_buildTools( QVBoxLayout * page)
+34	src/hmi/PackingSettings.cpp	PackingSettings::_buildTools( QVBoxLayout * page)
 5	src/hmi/PackingSettings.cpp	PackingSettings::_drawPassword()
 9	src/hmi/PackingSettings.cpp	PackingSettings::_loadArchiver()
 26	src/hmi/PackingSettings.cpp	PackingSettings::_loadProtection()
@@ -2033,7 +2036,7 @@
 9	src/hmi/Par2SettingsDialog.cpp	Par2SettingsDialog::_allowToolChoices( par2 :: Tool tool , par2 :: Volumes volumes)
 46	src/hmi/Par2SettingsDialog.cpp	Par2SettingsDialog::_buildAdvancedControls( QFormLayout * details)
 50	src/hmi/Par2SettingsDialog.cpp	Par2SettingsDialog::_buildRecoveryControls( QFormLayout * form)
-37	src/hmi/Par2SettingsDialog.cpp	Par2SettingsDialog::_buildToolControls( QFormLayout * form)
+38	src/hmi/Par2SettingsDialog.cpp	Par2SettingsDialog::_buildToolControls( QFormLayout * form)
 53	src/hmi/Par2SettingsDialog.cpp	Par2SettingsDialog::_connectControls()
 23	src/hmi/Par2SettingsDialog.cpp	Par2SettingsDialog::_controlsError( const par2 :: Settings & s , bool manual , par2 :: Tool tool) const
 11	src/hmi/Par2SettingsDialog.cpp	Par2SettingsDialog::_estimateText( const par2 :: Estimate & e) const
@@ -2238,7 +2241,7 @@
 11	src/hmi/PostingWidgetRecipe.cpp	PostingWidget::_refreshPar2General()
 8	src/hmi/PostingWidgetRecipe.cpp	PostingWidget::_refreshRecipe()
 27	src/hmi/PostingWidgetRecipe.cpp	PostingWidget::_refreshRecipeNotes()
-20	src/hmi/PostingWidgetRecipe.cpp	PostingWidget::_retranslateRecipe()
+25	src/hmi/PostingWidgetRecipe.cpp	PostingWidget::_retranslateRecipe()
 8	src/hmi/PostingWidgetRecipe.cpp	PostingWidget::_showDetail( bool shown)
 8	src/hmi/PostingWidgetRecipe.cpp	PostingWidget::changeEvent( QEvent * event)
 6	src/hmi/PostingWidgetRecipe.cpp	PostingWidget::refreshCompact()
@@ -2756,6 +2759,7 @@
 9	src/hmi/UiTheme.cpp	uitheme::parse( const QString & text , Mode & mode)
 6	src/hmi/UiTheme.cpp	uitheme::polishAgain( QWidget * widget)
 17	src/hmi/UiTheme.cpp	uitheme::repolishStyleSheets()
+4	src/hmi/UiTheme.cpp	uitheme::scaleOf( const QFont & font)
 13	src/hmi/UiTheme.cpp	uitheme::setApplicationLook( bool dark)
 7	src/hmi/UiTheme.cpp	uitheme::setLook( QWidget * widget , const char * look)
 4	src/hmi/UiTheme.cpp	uitheme::setMono( QWidget * widget)

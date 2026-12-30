@@ -139,7 +139,7 @@ Weet je zeker dat je verder wilt gaan?</translation>
     <message>
         <location line="-70"/>
         <source>Stop Monitoring</source>
-        <translation>Stop Monitoring</translation>
+        <translation>Bewaking stoppen</translation>
     </message>
     <message>
         <location line="+52"/>

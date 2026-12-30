@@ -58,6 +58,8 @@ bool isDark();
 //! Gives @p page, and the dialogs it opens, the style sheet of the new design,
 //! sized after @p font; repolishStyleSheets() keeps it up with the theme.
 void dress(QWidget *page, const QFont &font);
+//! How much larger than in the design a page in @p font is drawn.
+qreal scaleOf(const QFont &font);
 //! What @p widget is in that style sheet, by one of its names there ("h1",
 //! "card", "primary", "flat", "link"...); "" for the plain one. Any time.
 void setLook(QWidget *widget, const char *look);
