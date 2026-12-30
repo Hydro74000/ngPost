@@ -107,6 +107,10 @@ public:
     QueueCommandResult postNow(qint64 postId, const QueueView &seen, bool replaceExisting = false);
     QueueCommandResult cancelPostNow(const QString &intentId);
     QueueCommandResult setHeld(const QList<qint64> &ids, bool held, const QueueView &seen);
+    //! No post of the queue deletes its sources once posted any more, at any
+    //! stage. False when the history refused it: kept here, and written with
+    //! the next change of each post.
+    bool keepSources(QString *error = nullptr);
     QueueCommandResult edit(qint64 postId,
                             const PersistedQueueOptions &options,
                             const QueueView &seen);

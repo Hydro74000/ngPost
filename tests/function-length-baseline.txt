@@ -186,7 +186,7 @@
 7	src/NgPost.cpp	NgPost::isPaused() const
 6	src/NgPost.cpp	NgPost::isProxyWithoutKey( const QString & line)
 13	src/NgPost.cpp	NgPost::isSecretSetting( QString const & key)
-9	src/NgPost.cpp	NgPost::keepFilesOfCurrentPosts()
+14	src/NgPost.cpp	NgPost::keepFilesOfCurrentPosts()
 101	src/NgPost.cpp	NgPost::maybeFinishApplication()
 7	src/NgPost.cpp	NgPost::monitoredPostOptionsForTest( const QFileInfo & file)
 4	src/NgPost.cpp	NgPost::nbMissingArticles() const
@@ -388,8 +388,8 @@
 116	src/NgPostQueue.cpp	NgPost::_connectQueueEvents()
 30	src/NgPostQueue.cpp	NgPost::_connectQueueExecutor()
 47	src/NgPostQueue.cpp	NgPost::_connectQueueVpn()
-37	src/NgPostQueue.cpp	NgPost::_createQueueRuntime( const QueueEntry & entry , const JobExecutionContext & context)
-26	src/NgPostQueue.cpp	NgPost::_createRepairRuntime( const QueueEntry & entry , const JobExecutionContext & context , QString * error)
+38	src/NgPostQueue.cpp	NgPost::_createQueueRuntime( const QueueEntry & entry , const JobExecutionContext & context)
+27	src/NgPostQueue.cpp	NgPost::_createRepairRuntime( const QueueEntry & entry , const JobExecutionContext & context , QString * error)
 14	src/NgPostQueue.cpp	NgPost::_effectiveQueueRestore( bool gui)
 28	src/NgPostQueue.cpp	NgPost::_ensureQueueEngine()
 31	src/NgPostQueue.cpp	NgPost::_finalizeIfNothingLeft( const QueueEntry & entry)
@@ -1258,7 +1258,7 @@
 9	src/history/PostHistoryStoreCompat.cpp	leftToNewer( const Attachment & a , const QString & row)
 6	src/history/PostHistoryStoreCompat.cpp	schemaNumber( const QVariant & value)
 5	src/history/PostHistoryStoreCompat.cpp	setError( QString * error , const QSqlQuery & q)
-24	src/history/PostHistoryStorePaths.cpp	PostHistoryStore::_captureSourceInventory( QSqlDatabase & db , qint64 postId , const PersistedQueueOptions & options , QString * error)
+21	src/history/PostHistoryStorePaths.cpp	PostHistoryStore::_captureSourceInventory( QSqlDatabase & db , qint64 postId , const PersistedQueueOptions & options , QString * error)
 73	src/history/PostHistoryStorePaths.cpp	PostHistoryStore::_chooseDestination( QSqlDatabase & db , PostingJobOptions & job , const QList<PathRef> & ownSources , QList<PathRef> * refs , QString * error)
 23	src/history/PostHistoryStorePaths.cpp	PostHistoryStore::_destinationRefs( const PostingJobOptions & job , QList<PathRef> * refs , QString * error)
 33	src/history/PostHistoryStorePaths.cpp	PostHistoryStore::_immediateTransaction( const std :: function<bool(QSqlDatabase&,QString*,bool*)> & work , QString * error , bool * busy)
@@ -1267,7 +1267,7 @@
 14	src/history/PostHistoryStorePaths.cpp	PostHistoryStore::_releaseSources( QSqlDatabase & db , qint64 postId , QString * error)
 52	src/history/PostHistoryStorePaths.cpp	PostHistoryStore::_representedBy( QSqlDatabase & db , const PersistedQueueOptions & options , qint64 * byPost , QString * error)
 63	src/history/PostHistoryStorePaths.cpp	PostHistoryStore::_reservePathsIn( QSqlDatabase & db , qint64 postId , const QString & runId , const QList<PathRef> & refs , QString * error , bool * contention)
-72	src/history/PostHistoryStorePaths.cpp	PostHistoryStore::_settleDestination( QSqlDatabase & db , queue :: QueueEntry & entry , QList<PathRef> * refs , bool * chosen , QString * error)
+93	src/history/PostHistoryStorePaths.cpp	PostHistoryStore::_settleDestination( QSqlDatabase & db , queue :: QueueEntry & entry , QList<PathRef> * refs , bool * chosen , QString * error)
 40	src/history/PostHistoryStorePaths.cpp	PostHistoryStore::_sourceRefs( const PersistedQueueOptions & options , QList<PathRef> * refs , QString * error)
 17	src/history/PostHistoryStorePaths.cpp	PostHistoryStore::_sourcesAsAdmitted( const PersistedQueueOptions & options , QString * error)
 31	src/history/PostHistoryStorePaths.cpp	PostHistoryStore::_writeNzbPublication( qint64 postId , const NzbPublication & publication , QString * error)
@@ -1294,6 +1294,7 @@
 34	src/history/PostHistoryStorePaths.cpp	listEntry( QSqlDatabase & db , qint64 postId , const QString & path , int parent , int * sequence , QString * error)
 25	src/history/PostHistoryStorePaths.cpp	merged( const QList<PostHistoryStore::PathRef> & refs , QList<PostHistoryStore::PathRef> * wanted , QString * error)
 20	src/history/PostHistoryStorePaths.cpp	readLive( QSqlDatabase & db , QList<LiveRef> * live , QString * error , bool * contention)
+6	src/history/PostHistoryStorePaths.cpp	readsFolder( const PersistedQueueOptions & options)
 19	src/history/PostHistoryStorePaths.cpp	replay( QSqlDatabase & db , const LiveRef & recorded , const PostHistoryStore :: PathRef & again , QString * error , bool * contention)
 5	src/history/PostHistoryStorePaths.cpp	resourceIdentity( const QString & path)
 6	src/history/PostHistoryStorePaths.cpp	sameFile( const QString & a , const QString & b)
@@ -2661,7 +2662,8 @@
 27	src/queue/PostQueue.cpp	queue::PostQueue::holdOrRelease( const QList<qint64> & ids , bool held)
 11	src/queue/PostQueue.cpp	queue::PostQueue::intentTargetValid() const
 7	src/queue/PostQueue.cpp	queue::PostQueue::intentTouches( const QList<qint64> & ids) const
-36	src/queue/PostQueue.cpp	queue::PostQueue::load( QString * error)
+18	src/queue/PostQueue.cpp	queue::PostQueue::keepSources( QString * error)
+39	src/queue/PostQueue.cpp	queue::PostQueue::load( QString * error)
 9	src/queue/PostQueue.cpp	queue::PostQueue::move( const QList<qint64> & ids , int targetIndex , const QueueView & seen)
 12	src/queue/PostQueue.cpp	queue::PostQueue::moveToEdge( const QList<qint64> & ids , Edge edge , const QueueView & seen)
 16	src/queue/PostQueue.cpp	queue::PostQueue::newEntry( const PersistedQueueOptions & options , Origin origin , int tabNumber) const

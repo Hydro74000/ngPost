@@ -7426,6 +7426,11 @@ void NgPost::keepFilesOfCurrentPosts()
         _activeJob->setDelFilesAfterPosted(false);
     for (PostingJob *job : _pendingJobs)
         job->setDelFilesAfterPosted(false);
+    // Those the queue made already, then the ones it still holds.
+    emit sourcesKept();
+    QString err;
+    if (_postQueue && !_postQueue->keepSources(&err))
+        _error(tr("History database error: %1").arg(err), ERROR_CODE::ERR_HISTORY);
 }
 
 void NgPost::addMonitoringFolder(const QString &dirPath)

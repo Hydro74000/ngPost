@@ -1328,6 +1328,7 @@ PostingJob *NgPost::_createRepairRuntime(const QueueEntry &entry,
     PostingWidget *view = nullptr;
 #endif
     auto *job = new PostingJob(this, options, context, view);
+    connect(this, &NgPost::sourcesKept, job, [job] { job->setDelFilesAfterPosted(false); });
     // Its NZB announces its own password, or none: one this session does not
     // know is read, at each F2 that publishes, from what it proves its own.
     job->enterFinalizationRepair(entry.options.passwordOrigin != PasswordOrigin::Absent
@@ -1418,6 +1419,7 @@ PostingJob *NgPost::_createQueueRuntime(const QueueEntry &entry, const JobExecut
         }
     }
     auto *job = new PostingJob(this, options, context, view);
+    connect(this, &NgPost::sourcesKept, job, [job] { job->setDelFilesAfterPosted(false); });
     // The Auto Posting tab follows its own posts, opened in a tab or not.
     job->setReportsToAutoTab(entry.origin == Origin::Auto);
     return job;
