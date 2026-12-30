@@ -1606,6 +1606,11 @@
 1	src/hmi/CheckBoxCenterWidget.cpp	CheckBoxCenterWidget::isChecked() const
 1	src/hmi/CheckBoxCenterWidget.cpp	CheckBoxCenterWidget::setChecked( bool checked)
 13	src/hmi/DependentControl.h	setDependentEnabled( QWidget * widget , bool enabled , QString const & help , QString const & requirement)
+6	src/hmi/ElidedLabel.h	ElidedButton::ElidedButton( QWidget * parent = nullptr)
+6	src/hmi/ElidedLabel.h	ElidedButton::_shownText() const
+7	src/hmi/ElidedLabel.h	ElidedButton::event( QEvent * event)
+7	src/hmi/ElidedLabel.h	ElidedButton::minimumSizeHint() const
+8	src/hmi/ElidedLabel.h	ElidedButton::paintEvent( QPaintEvent *)
 8	src/hmi/ElidedLabel.h	ElidedLabel::event( QEvent * event)
 1	src/hmi/ElidedLabel.h	ElidedLabel::minimumSizeHint() const
 12	src/hmi/ElidedLabel.h	ElidedLabel::paintEvent( QPaintEvent *)

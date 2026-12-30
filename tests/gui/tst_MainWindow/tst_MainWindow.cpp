@@ -15560,6 +15560,8 @@ void TestMainWindow::every_page_fits_a_small_window_in_every_language()
                 window->resize(width, 480);
                 tabs->setCurrentIndex(at);
                 QCoreApplication::processEvents();
+                // Of this page in this language, not the last one measured.
+                window->centralWidget()->layout()->activate();
                 const int needed = window->minimumSizeHint().width();
                 if (needed > width)
                     tooWide

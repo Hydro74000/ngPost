@@ -309,7 +309,7 @@
          </spacer>
         </item>
         <item>
-         <widget class="QPushButton" name="advancedButton">
+         <widget class="ElidedButton" name="advancedButton">
           <property name="text">
            <string>Advanced options: delay, NZB subfolders</string>
           </property>
@@ -326,6 +326,11 @@
   </layout>
  </widget>
  <customwidgets>
+  <customwidget>
+   <class>ElidedButton</class>
+   <extends>QPushButton</extends>
+   <header>hmi/ElidedLabel.h</header>
+  </customwidget>
   <customwidget>
    <class>ElidedLabel</class>
    <extends>QLabel</extends>

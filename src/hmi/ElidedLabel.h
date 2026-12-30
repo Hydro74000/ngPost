@@ -6,7 +6,9 @@
 #include <QHelpEvent>
 #include <QLabel>
 #include <QPaintEvent>
+#include <QPushButton>
 #include <QStyle>
+#include <QStyleOptionButton>
 #include <QStylePainter>
 #include <QToolTip>
 
@@ -40,6 +42,53 @@ protected:
             return QLabel::event(event);
         QToolTip::showText(static_cast<QHelpEvent *>(event)->globalPos(), text(), this);
         return true;
+    }
+};
+
+//! The same for a button of one line: it keeps room for its first words.
+class ElidedButton : public QPushButton
+{
+public:
+    explicit ElidedButton(QWidget *parent = nullptr)
+        : QPushButton(parent)
+    {
+        // A button is never narrower than its words otherwise.
+        setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Fixed);
+    }
+
+    QSize minimumSizeHint() const override
+    {
+        const QSize whole = QPushButton::sizeHint();
+        const int words = fontMetrics().horizontalAdvance(text());
+        const int kept = qMin(words, fontMetrics().averageCharWidth() * 16);
+        return { whole.width() - words + kept, whole.height() };
+    }
+
+protected:
+    void paintEvent(QPaintEvent *) override
+    {
+        QStylePainter painter(this);
+        QStyleOptionButton option;
+        initStyleOption(&option);
+        option.text = _shownText();
+        painter.drawControl(QStyle::CE_PushButton, option);
+    }
+
+    bool event(QEvent *event) override
+    {
+        if (event->type() != QEvent::ToolTip || !toolTip().isEmpty() || _shownText() == text())
+            return QPushButton::event(event);
+        QToolTip::showText(static_cast<QHelpEvent *>(event)->globalPos(), text(), this);
+        return true;
+    }
+
+private:
+    //! What the whole size has around the words (icon, padding) is kept.
+    QString _shownText() const
+    {
+        const int words = fontMetrics().horizontalAdvance(text());
+        const int room = width() - (QPushButton::sizeHint().width() - words);
+        return room >= words ? text() : fontMetrics().elidedText(text(), Qt::ElideRight, room);
     }
 };
 
