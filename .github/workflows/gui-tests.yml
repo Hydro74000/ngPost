@@ -151,6 +151,16 @@ jobs:
           qmake gui.pro -spec win32-msvc CONFIG+=release CONFIG+=ngpost_werror
           nmake
 
+      # The offscreen platform reads its fonts from a folder and finds none here:
+      # every text would be measured as a row of boxes, unlike on a real Windows.
+      - name: Give the offscreen platform the fonts of Windows
+        shell: pwsh
+        run: |
+          $fonts = New-Item -ItemType Directory -Force -Path "$env:RUNNER_TEMP\fonts"
+          Get-ChildItem "$env:windir\Fonts\*" -Include segoeui*.ttf, consola*.ttf, msyh*.ttc |
+            Copy-Item -Destination $fonts
+          "QT_QPA_FONTDIR=$fonts" | Out-File -FilePath $env:GITHUB_ENV -Append
+
       - name: Run GUI tests under offscreen QPA
         env:
           NGPOST_BIN: ${{ github.workspace }}\src\release\ngPost.exe
