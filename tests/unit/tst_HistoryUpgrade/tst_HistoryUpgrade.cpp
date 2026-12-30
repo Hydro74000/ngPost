@@ -106,7 +106,8 @@ private slots:
         const QByteArray before = bytesOf(_path);
         const Facts facts = _facts();
         QVERIFY(facts.needed);
-        QCOMPARE(facts.file, _path);
+        // SQLite tells it with the separators of the system.
+        QCOMPARE(QDir::fromNativeSeparators(facts.file), _path);
         QCOMPARE(facts.schema, schema);
         QCOMPARE(facts.posts, 3);
         QCOMPARE(facts.orphans, schema < 5 ? 4 : 0);
