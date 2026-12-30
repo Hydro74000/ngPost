@@ -1,6 +1,6 @@
 <img align="left" width="80" height="80" src="https://raw.githubusercontent.com/Hydro74000/ngPost/master/src/resources/icons/ngPost.png" alt="ngPost">
 
-# ngPost v5.8
+# ngPost v6.0
 
 [Voici une invitation pour le serveur Discord de ngPost](https://discord.gg/qPcJ9KcYka), n'hésitez pas à le rejoindre si vous avez des questions ou si vous voulez tester les nouveautés des versions unstable avant leur sortie ;)<br/>
 <br/>
