@@ -66,6 +66,7 @@
 10	src/NgPost.cpp	NgPost::_historyNzbPath( const PostHistoryStore :: PostDetails & details) const
 63	src/NgPost.cpp	NgPost::_initVpnManager()
 17	src/NgPost.cpp	NgPost::_isHistoryCommand( QCommandLineParser & parser) const
+7	src/NgPost.cpp	NgPost::_isOfTheHistory( const QFileInfo & fileInfo)
 13	src/NgPost.cpp	NgPost::_isVpnOverrideOption( QCommandLineOption const & option)
 45	src/NgPost.cpp	NgPost::_loadCliConfig( const QCommandLineParser & parser)
 33	src/NgPost.cpp	NgPost::_loadTanslators()
@@ -80,9 +81,9 @@
 33	src/NgPost.cpp	NgPost::_parseCliArticleOptions( const QCommandLineParser & parser)
 36	src/NgPost.cpp	NgPost::_parseCliArticleSizeOptions( const QCommandLineParser & parser)
 36	src/NgPost.cpp	NgPost::_parseCliDisplayOptions( const QCommandLineParser & parser)
-35	src/NgPost.cpp	NgPost::_parseCliInputMode( const QCommandLineParser & parser , bool hasHistoryCommand)
+33	src/NgPost.cpp	NgPost::_parseCliInputMode( const QCommandLineParser & parser , bool hasHistoryCommand)
 47	src/NgPost.cpp	NgPost::_parseCliMetadataOptions( const QCommandLineParser & parser)
-38	src/NgPost.cpp	NgPost::_parseCliMonitorOptions( const QCommandLineParser & parser , bool & isMonitoring)
+33	src/NgPost.cpp	NgPost::_parseCliMonitorOptions( const QCommandLineParser & parser , bool & isMonitoring)
 46	src/NgPost.cpp	NgPost::_parseCliPackingOptions( const QCommandLineParser & parser)
 52	src/NgPost.cpp	NgPost::_parseCliPar2Options( const QCommandLineParser & parser)
 72	src/NgPost.cpp	NgPost::_parseCliPostCommandOptions( const QCommandLineParser & parser)
@@ -108,7 +109,7 @@
 54	src/NgPost.cpp	NgPost::_parseServerKey( const QString & opt , QString val , ConfigParseState & state)
 20	src/NgPost.cpp	NgPost::_parseVpnProfileKey( const QString & opt , QString val , ConfigParseState & state)
 7	src/NgPost.cpp	NgPost::_placeFreeOfNewer( const QString & path , QString * error)
-94	src/NgPost.cpp	NgPost::_post( const QFileInfo & fileInfo , const QString & monitorFolder , quint64 arrival , const std :: optional<PathIdentity> & arrived , std :: optional<bool> delFiles)
+96	src/NgPost.cpp	NgPost::_post( const QFileInfo & fileInfo , const QString & monitorFolder , quint64 arrival , const std :: optional<PathIdentity> & arrived , std :: optional<bool> delFiles)
 37	src/NgPost.cpp	NgPost::_prepareCliOutput( const QCommandLineParser & parser)
 10	src/NgPost.cpp	NgPost::_prepareNextPacking()
 34	src/NgPost.cpp	NgPost::_printHistory( bool jsonOutput)
@@ -172,7 +173,7 @@
 21	src/NgPost.cpp	NgPost::hasMonitoringPostingJobs() const
 5	src/NgPost.cpp	NgPost::ignoreMonitorPath( const QString & absolutePath)
 6	src/NgPost.cpp	NgPost::implicitAutoPass() const
-12	src/NgPost.cpp	NgPost::isKnownSetting( QString const & key)
+13	src/NgPost.cpp	NgPost::isKnownSetting( QString const & key)
 7	src/NgPost.cpp	NgPost::isPaused() const
 6	src/NgPost.cpp	NgPost::isProxyWithoutKey( const QString & line)
 13	src/NgPost.cpp	NgPost::isSecretSetting( QString const & key)
@@ -189,7 +190,7 @@
 6	src/NgPost.cpp	NgPost::onErrorConnecting( const QString & err)
 4	src/NgPost.cpp	NgPost::onLog( const QString & msg , bool newline)
 21	src/NgPost.cpp	NgPost::onNetworkAccessibleChanged( QNetworkAccessManager :: NetworkAccessibility accessible)
-58	src/NgPost.cpp	NgPost::onNewFileArrived( const QFileInfo & fileInfo , const PathIdentity & identity)
+60	src/NgPost.cpp	NgPost::onNewFileArrived( const QFileInfo & fileInfo , const PathIdentity & identity)
 4	src/NgPost.cpp	NgPost::onNewFileToProcess( const QFileInfo & fileInfo)
 35	src/NgPost.cpp	NgPost::onPackingDone()
 46	src/NgPost.cpp	NgPost::onPostingJobFinished()
@@ -199,7 +200,7 @@
 13	src/NgPost.cpp	NgPost::onShutdownProcFinished( int exitCode , QProcess :: ExitStatus exitStatus)
 6	src/NgPost.cpp	NgPost::onShutdownProcReadyReadStandardError()
 6	src/NgPost.cpp	NgPost::onShutdownProcReadyReadStandardOutput()
-160	src/NgPost.cpp	NgPost::parseCommandLine( int argc , char * argv [ ])
+168	src/NgPost.cpp	NgPost::parseCommandLine( int argc , char * argv [ ])
 127	src/NgPost.cpp	NgPost::parseDefaultConfig()
 13	src/NgPost.cpp	NgPost::pause()
 14	src/NgPost.cpp	NgPost::postInfoTemplatePath() const
@@ -219,7 +220,7 @@
 21	src/NgPost.cpp	NgPost::setPackingDefaults( bool enabled , const QStringList & keywords)
 5	src/NgPost.cpp	NgPost::setShutdownWhenDone( bool enabled)
 19	src/NgPost.cpp	NgPost::splitMetaPair( const QString & keyValue , QString * key , QString * value)
-57	src/NgPost.cpp	NgPost::startHMI()
+62	src/NgPost.cpp	NgPost::startHMI()
 69	src/NgPost.cpp	NgPost::startPostingJob( PostingJob * job)
 5	src/NgPost.cpp	NgPost::stopActivePostingForResume()
 5	src/NgPost.cpp	NgPost::stopIgnoringMonitorPath( const QString & absolutePath)
@@ -240,6 +241,7 @@
 4	src/NgPost.h	NgPost::articleSize()
 4	src/NgPost.h	NgPost::asciiArt()
 4	src/NgPost.h	NgPost::asciiArtWithVersion()
+1	src/NgPost.h	NgPost::askHistoryUpgradeForTest()
 4	src/NgPost.h	NgPost::aticleSignature()
 1	src/NgPost.h	NgPost::cancelingAllForTest() const
 5	src/NgPost.h	NgPost::createQueueRuntimeForTest( const queue :: QueueEntry & entry , const JobExecutionContext & context)
@@ -273,6 +275,7 @@
 1	src/NgPost.h	NgPost::isCancelingAll() const
 1	src/NgPost.h	NgPost::isClosingQueue() const
 1	src/NgPost.h	NgPost::isExiting() const
+1	src/NgPost.h	NgPost::isMonitoringForTest() const
 4	src/NgPost.h	NgPost::isPosting() const
 4	src/NgPost.h	NgPost::languages() const
 4	src/NgPost.h	NgPost::lastPostingStartCanceled() const
@@ -338,6 +341,7 @@
 4	src/NgPost.h	NgPost::setSessionPostInfoTemplates( const QStringList & paths)
 1	src/NgPost.h	NgPost::setUiTheme( const QString & theme)
 1	src/NgPost.h	NgPost::setUiZoom( uint zoom)
+4	src/NgPost.h	NgPost::setUpgradeAnswerForTest( std :: optional<QString> answer)
 1	src/NgPost.h	NgPost::shutdownInProgressForTest() const
 1	src/NgPost.h	NgPost::shutdownRecheckCountForTest() const
 1	src/NgPost.h	NgPost::shutdownStartCountForTest() const
@@ -352,6 +356,15 @@
 4	src/NgPost.h	NgPost::useTmpRam() const
 1	src/NgPost.h	NgPost::vpnManager() const
 4	src/NgPost.h	NgPost::waitDurationBeforeAutoResume() const
+21	src/NgPostHistoryUpgrade.cpp	NgPost::_askHistoryUpgrade()
+30	src/NgPostHistoryUpgrade.cpp	NgPost::_askHistoryUpgradeOnTerminal( const Facts & facts , const Room & room)
+10	src/NgPostHistoryUpgrade.cpp	NgPost::_parseUpgradeOption( const QCommandLineParser & parser)
+60	src/NgPostHistoryUpgrade.cpp	NgPost::_settleHistoryUpgrade( const QCommandLineParser & parser)
+10	src/NgPostHistoryUpgrade.cpp	NgPost::_tellHistoryUpgraded( const Report & report)
+19	src/NgPostHistoryUpgrade.cpp	NgPost::historyUpgradeFailure( const Report & report)
+8	src/NgPostHistoryUpgrade.cpp	isTerminal()
+5	src/NgPostHistoryUpgrade.cpp	told( qint64 bytes)
+22	src/NgPostHistoryUpgrade.cpp	typedLine()
 10	src/NgPostQueue.cpp	NgPost::_abandonFinalizationsForCancel()
 38	src/NgPostQueue.cpp	NgPost::_checkQueueClosed()
 22	src/NgPostQueue.cpp	NgPost::_claimAtStart( Domain into , orphanclaims :: Result * claimed)
@@ -933,6 +946,9 @@
 5	src/history/HistoryQueueStore.cpp	HistoryQueueStore::loadSnapshot( const QString & queueId , QString * error) const
 4	src/history/HistoryQueueStore.h	HistoryQueueStore::HistoryQueueStore( PostHistoryStore * store)
 4	src/history/HistoryQueueStore.h	ServiceQueueStore::ServiceQueueStore( PostHistoryService * service)
+4	src/history/HistoryUpgrade.h	historyupgrade::Room::enoughForBackup() const
+4	src/history/HistoryUpgrade.h	historyupgrade::Room::enoughToConvert() const
+1	src/history/HistoryUpgrade.h	historyupgrade::Room::neededWithBackup() const
 4	src/history/NzbHistoryRegenerator.cpp	NzbHistoryRegenerator::NzbHistoryRegenerator( PostHistoryStore * store)
 23	src/history/NzbHistoryRegenerator.cpp	NzbHistoryRegenerator::_checkFileHistory( const PostHistoryStore :: PostDetails & details , const PostHistoryStore :: FileSummary & file , const QList<PostHistoryStore::ArticleSummary> & articles , QStringList * warnings , QString * error)
 47	src/history/NzbHistoryRegenerator.cpp	NzbHistoryRegenerator::_writeFile( const PostHistoryStore :: PostDetails & details , const PostHistoryStore :: FileSummary & file , QTextStream & stream , int padding , qint64 postFullArticleBytesHint , bool hasExactArticleSize , bool useBodyBytes , int & repairedArticleBytes , QStringList * warnings , QString * error)
@@ -1112,7 +1128,7 @@
 69	src/history/PostHistoryStore.cpp	PostHistoryStore::_createPost( const PostRecord & record , const PostInfo * info , const QMap<QString,MetaValue> & meta , QString * error)
 4	src/history/PostHistoryStore.cpp	PostHistoryStore::_database( QString * error)
 12	src/history/PostHistoryStore.cpp	PostHistoryStore::_exec( const QString & sql , QString * error)
-43	src/history/PostHistoryStore.cpp	PostHistoryStore::_execSchema( QString * error)
+54	src/history/PostHistoryStore.cpp	PostHistoryStore::_execSchema( QString * error)
 5	src/history/PostHistoryStore.cpp	PostHistoryStore::_existingDatabaseFile( const QString & configured , QString * error)
 173	src/history/PostHistoryStore.cpp	PostHistoryStore::_migrateSchema( QSqlDatabase & db , QString * error)
 4	src/history/PostHistoryStore.cpp	PostHistoryStore::_now()
@@ -1204,6 +1220,7 @@
 6	src/history/PostHistoryStore.h	PostHistoryStore::ArtifactRecord::operator ==( const ArtifactRecord & o) const
 8	src/history/PostHistoryStore.h	PostHistoryStore::NzbPublication::ownIdentities() const
 4	src/history/PostHistoryStore.h	PostHistoryStore::PathRef::operator ==( const PathRef & o) const
+1	src/history/PostHistoryStore.h	PostHistoryStore::agreeToUpgradeForTest()
 1	src/history/PostHistoryStore.h	PostHistoryStore::openExistingOnly()
 1	src/history/PostHistoryStore.h	PostHistoryStore::ownerId() const
 1	src/history/PostHistoryStore.h	PostHistoryStore::setOwnerId( const QString & ownerId)
@@ -1211,6 +1228,7 @@
 26	src/history/PostHistoryStoreCompat.cpp	PostHistoryStore::_checkCurrentShape( QSqlDatabase & db , QString * error)
 49	src/history/PostHistoryStoreCompat.cpp	PostHistoryStore::_readSchemaStamp( QSqlDatabase & db , SchemaStamp * stamp , QString * error)
 12	src/history/PostHistoryStoreCompat.cpp	PostHistoryStore::_refuseFutureSchema( const SchemaStamp & stamp , QString * error)
+26	src/history/PostHistoryStoreCompat.cpp	PostHistoryStore::_upgradeAsks( QSqlDatabase & db , const SchemaStamp & stamp , QString * error)
 11	src/history/PostHistoryStoreCompat.cpp	PostHistoryStore::foreignPostSql( const QString & alias)
 6	src/history/PostHistoryStoreCompat.cpp	PostHistoryStore::hasForeignMarker( QSqlDatabase & db)
 20	src/history/PostHistoryStoreCompat.cpp	PostHistoryStore::installForeignGuards( QSqlDatabase & db , QString * error)
@@ -1385,6 +1403,29 @@
 18	src/history/PostHistoryStoreQueueEdits.cpp	PostHistoryStore::queueOwners( const QList<qint64> & posts , QString * error)
 64	src/history/PostHistoryStoreQueueEdits.cpp	PostHistoryStore::takeLeftQueues( const QStringList & gone , const QStringList & alive , const QString & toQueueId , LeftQueuesTaken * taken , QString * error)
 13	src/history/PostHistoryStoreQueueEdits.cpp	holds( QSqlDatabase & db , const QString & sql , qint64 postId , QString * error)
+75	src/history/PostHistoryStoreUpgrade.cpp	PostHistoryStore::_backUp( QSqlDatabase & db , const Request & request , const historyupgrade :: StepFunction & onStep , QString * error)
+32	src/history/PostHistoryStoreUpgrade.cpp	PostHistoryStore::_readUpgradeFacts( QSqlDatabase & db , Facts * facts , QString * error)
+67	src/history/PostHistoryStoreUpgrade.cpp	PostHistoryStore::upgrade( const Request & request , const historyupgrade :: StepFunction & onStep)
+26	src/history/PostHistoryStoreUpgrade.cpp	PostHistoryStore::upgradeFacts( const QString & configured , QString * error)
+6	src/history/PostHistoryStoreUpgrade.cpp	backupName( const QString & folder , const QString & history , int schema , int number)
+25	src/history/PostHistoryStoreUpgrade.cpp	censusOf( QSqlDatabase & db , QString * error)
+15	src/history/PostHistoryStoreUpgrade.cpp	createPrivateFile( const QString & path , QString * error)
+11	src/history/PostHistoryStoreUpgrade.cpp	dropLeftovers( const QString & first)
+9	src/history/PostHistoryStoreUpgrade.cpp	freeBytes( const QString & folder)
+5	src/history/PostHistoryStoreUpgrade.cpp	freeBytesForTest()
+23	src/history/PostHistoryStoreUpgrade.cpp	historyupgrade::belongsTo( const QString & file , const QString & history)
+17	src/history/PostHistoryStoreUpgrade.cpp	historyupgrade::room( const Facts & facts , const QString & backupFolder)
+4	src/history/PostHistoryStoreUpgrade.cpp	historyupgrade::setFreeBytesForTest( std :: function<qint64(const QString&)> freeBytes)
+5	src/history/PostHistoryStoreUpgrade.cpp	isBusy( const QSqlError & error)
+11	src/history/PostHistoryStoreUpgrade.cpp	isCurrent( const QString & file , QSqlDatabase & own)
+5	src/history/PostHistoryStoreUpgrade.cpp	isFileTold( const QString & file , const Facts & facts)
+5	src/history/PostHistoryStoreUpgrade.cpp	numberOf( QSqlDatabase & db , const QString & sql , QString * error)
+23	src/history/PostHistoryStoreUpgrade.cpp	orphanArticles( QSqlDatabase & db , QString * error)
+20	src/history/PostHistoryStoreUpgrade.cpp	publishBackup( const QString & written , const QString & folder , const Facts & facts)
+19	src/history/PostHistoryStoreUpgrade.cpp	readOnly( const QString & file , QString * error , Work work)
+11	src/history/PostHistoryStoreUpgrade.cpp	rowsOf( QSqlDatabase & db , const QString & table , QString * error)
+7	src/history/PostHistoryStoreUpgrade.cpp	sameVolume( const QString & a , const QString & b)
+10	src/history/PostHistoryStoreUpgrade.cpp	valueOf( QSqlDatabase & db , const QString & sql , QString * error)
 4	src/history/QueueReconstruction.cpp	queuerestore::direct( PostHistoryStore & store)
 28	src/history/QueueReconstruction.cpp	queuerestore::diskChecks( PostHistoryStore & store , const QueueEntry & entry , const RestoreFacts & facts , RestoreChecks & checks , QString * error)
 9	src/history/QueueReconstruction.cpp	queuerestore::entrySecret( const QueueEntry & entry)
@@ -1431,7 +1472,7 @@
 60	src/hmi/AutoPostWidget.cpp	AutoPostWidget::onMonitoringClicked()
 7	src/hmi/AutoPostWidget.cpp	AutoPostWidget::onPassChoiceChanged()
 1	src/hmi/AutoPostWidget.cpp	AutoPostWidget::onPostInfoToggled( bool checked)
-15	src/hmi/AutoPostWidget.cpp	AutoPostWidget::onScanAutoDirClicked()
+16	src/hmi/AutoPostWidget.cpp	AutoPostWidget::onScanAutoDirClicked()
 11	src/hmi/AutoPostWidget.cpp	AutoPostWidget::onSelectAutoDirClicked()
 14	src/hmi/AutoPostWidget.cpp	AutoPostWidget::onSelectFilesClicked()
 6	src/hmi/AutoPostWidget.cpp	AutoPostWidget::refreshPar2Default()
@@ -1485,6 +1526,26 @@
 8	src/hmi/ForeignQueuesView.cpp	ForeignQueuesView::showRead( const QList<ForeignQueue> & queues , const QDateTime & readAt)
 22	src/hmi/ForeignQueuesView.cpp	ForeignQueuesView::updateText()
 8	src/hmi/ForeignQueuesView.cpp	ForeignQueuesView::when( const QDateTime & at)
+62	src/hmi/HistoryUpgradeDialog.cpp	HistoryUpgradeDialog::HistoryUpgradeDialog( const historyupgrade :: Facts & facts , QWidget * parent)
+9	src/hmi/HistoryUpgradeDialog.cpp	HistoryUpgradeDialog::_addHeading( QVBoxLayout * box , const QString & text , const char * name)
+17	src/hmi/HistoryUpgradeDialog.cpp	HistoryUpgradeDialog::_addPoint( QVBoxLayout * box , int icon , const QString & text , const char * name)
+8	src/hmi/HistoryUpgradeDialog.cpp	HistoryUpgradeDialog::_browse()
+31	src/hmi/HistoryUpgradeDialog.cpp	HistoryUpgradeDialog::_buildBackup( QVBoxLayout * box)
+17	src/hmi/HistoryUpgradeDialog.cpp	HistoryUpgradeDialog::_buildButtons( QVBoxLayout * box)
+20	src/hmi/HistoryUpgradeDialog.cpp	HistoryUpgradeDialog::_finished()
+4	src/hmi/HistoryUpgradeDialog.cpp	HistoryUpgradeDialog::_folder() const
+23	src/hmi/HistoryUpgradeDialog.cpp	HistoryUpgradeDialog::_progress( Step step , const QString & file)
+33	src/hmi/HistoryUpgradeDialog.cpp	HistoryUpgradeDialog::_refresh()
+16	src/hmi/HistoryUpgradeDialog.cpp	HistoryUpgradeDialog::_setWorking( bool working)
+20	src/hmi/HistoryUpgradeDialog.cpp	HistoryUpgradeDialog::_start()
+7	src/hmi/HistoryUpgradeDialog.cpp	HistoryUpgradeDialog::_text( const QString & text , const char * name)
+7	src/hmi/HistoryUpgradeDialog.cpp	HistoryUpgradeDialog::event( QEvent * event)
+5	src/hmi/HistoryUpgradeDialog.cpp	HistoryUpgradeDialog::reject()
+7	src/hmi/HistoryUpgradeDialog.cpp	HistoryUpgradeDialog::~HistoryUpgradeDialog()
+11	src/hmi/HistoryUpgradeDialog.cpp	existingFolder( const QString & folder)
+4	src/hmi/HistoryUpgradeDialog.cpp	told( qint64 bytes)
+1	src/hmi/HistoryUpgradeDialog.h	HistoryUpgradeDialog::askAgain() const
+1	src/hmi/HistoryUpgradeDialog.h	HistoryUpgradeDialog::report() const
 70	src/hmi/MainWindow.cpp	MainWindow::MainWindow( QWidget * parent)
 11	src/hmi/MainWindow.cpp	MainWindow::_addPostingControl( QHBoxLayout * layout , const char * name , const QIcon & icon)
 68	src/hmi/MainWindow.cpp	MainWindow::_addReleaseNotes( QDialog * dialog , const QString & notes)

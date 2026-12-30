@@ -182,6 +182,7 @@ private slots:
         QSqlDatabase::removeDatabase(QStringLiteral("v5"));
         PostHistoryStore store(path, true);
         QString error;
+        store.agreeToUpgradeForTest();
         QVERIFY2(store.initialize(&error), qPrintable(error));
         HistoryQueueStore adapter(&store);
         QString read;
@@ -5733,8 +5734,8 @@ private slots:
                 "created_at TEXT NOT NULL, started_at TEXT, finished_at TEXT,"
                 "nzb_name TEXT NOT NULL, nzb_path TEXT, status TEXT NOT NULL,"
                 "rar_pass TEXT, password_stored INTEGER DEFAULT 0, nb_files INTEGER DEFAULT 0)")));
-            QVERIFY(q.exec(QStringLiteral("INSERT INTO posts(created_at, nzb_name, status) "
-                                          "VALUES('2026-01-01', 'old', 'done')")));
+            // No post in it: one that has some is converted with the user's word
+            // only, by one ngPost alone (tst_HistoryUpgrade).
         }
         QSqlDatabase::removeDatabase(QStringLiteral("v5-race"));
         std::vector<std::unique_ptr<QProcess>> starts;
@@ -5762,7 +5763,7 @@ private slots:
             QCOMPARE(q.value(0).toString(), QStringLiteral("6"));
             QVERIFY(q.exec(QStringLiteral("SELECT COUNT(*) FROM posts")));
             QVERIFY(q.next());
-            QCOMPARE(q.value(0).toInt(), 1);
+            QCOMPARE(q.value(0).toInt(), 0);
         }
         QSqlDatabase::removeDatabase(name);
     }

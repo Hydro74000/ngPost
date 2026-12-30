@@ -5381,6 +5381,98 @@ Eén ding verandert wel voor zo&apos;n script: het oude configuratiebestand heef
         <translation>## Thema van de interface: auto (volgt het systeem, standaard), light of dark</translation>
     </message>
     <message>
+        <source>Another ngPost, or another program, is using this history. Close it, then try again. Nothing was changed.</source>
+        <translation>Een andere ngPost of een ander programma gebruikt deze geschiedenis. Sluit het en probeer het opnieuw. Er is niets veranderd.</translation>
+    </message>
+    <message>
+        <source>There is not enough room on the disk any more. Nothing was changed.</source>
+        <translation>Er is niet genoeg ruimte meer op de schijf. Er is niets veranderd.</translation>
+    </message>
+    <message>
+        <source>The backup could not be made, so the history was not changed: %1</source>
+        <translation>De back-up kon niet worden gemaakt, dus de geschiedenis is niet gewijzigd: %1</translation>
+    </message>
+    <message>
+        <source>The upgrade failed, the history is as it was: %1</source>
+        <translation>Het bijwerken is mislukt, de geschiedenis is ongewijzigd: %1</translation>
+    </message>
+    <message>
+        <source>The history changed in the meantime: ngPost did not upgrade it.</source>
+        <translation>De geschiedenis is intussen veranderd: ngPost heeft hem niet bijgewerkt.</translation>
+    </message>
+    <message>
+        <source>The history was upgraded.</source>
+        <translation>De geschiedenis is bijgewerkt.</translation>
+    </message>
+    <message>
+        <source>Its backup is %1. To go back to ngPost 5.7: close ngPost, put it back in place of %2 and remove the -wal and -shm files next to it. Delete it once you are sure to stay with this version.</source>
+        <translation>De back-up is %1. Terug naar ngPost 5.7: sluit ngPost, zet de back-up op de plaats van %2 en verwijder de bestanden -wal en -shm ernaast. Verwijder de back-up zodra u zeker bij deze versie blijft.</translation>
+    </message>
+    <message>
+        <source>--upgrade_history must be backup or no_backup.</source>
+        <translation>--upgrade_history moet backup of no_backup zijn.</translation>
+    </message>
+    <message>
+        <source>The history %1 (%2 posts) was written by an older ngPost and has to be upgraded. Your posts, their passwords and what can be resumed are kept, but ngPost 5.7 and older versions will not be able to open it any more.</source>
+        <translation>De geschiedenis %1 (%2 posts) is van een oudere ngPost en moet worden bijgewerkt. Uw posts, hun wachtwoorden en wat hervat kan worden blijven behouden, maar ngPost 5.7 en oudere versies kunnen haar dan niet meer openen.</translation>
+    </message>
+    <message>
+        <source>Article records that belong to no file any more (%1) are not kept: nothing can read them.</source>
+        <translation>Artikelgegevens die bij geen enkel bestand meer horen (%1) worden niet behouden: niets kan ze lezen.</translation>
+    </message>
+    <message>
+        <source>Not enough room: %1 are needed and %2 are free. Nothing was changed.</source>
+        <translation>Niet genoeg ruimte: %1 is nodig en %2 is vrij. Er is niets veranderd.</translation>
+    </message>
+    <message>
+        <source>Free some room, or add --upgrade_history no_backup to upgrade it without a backup.</source>
+        <translation>Maak ruimte vrij of voeg --upgrade_history no_backup toe om zonder back-up bij te werken.</translation>
+    </message>
+    <message>
+        <source>yes</source>
+        <translation>ja</translation>
+    </message>
+    <message>
+        <source>Back it up (about %1) and upgrade it now? [%2/%3] </source>
+        <translation>Nu een back-up maken (ongeveer %1) en bijwerken? [%2/%3] </translation>
+    </message>
+    <message>
+        <source>no</source>
+        <translation>nee</translation>
+    </message>
+    <message>
+        <source>The history was not changed, and nothing was posted.</source>
+        <translation>De geschiedenis is niet gewijzigd en er is niets gepost.</translation>
+    </message>
+    <message>
+        <source>The history %1 cannot be read: %2</source>
+        <translation>De geschiedenis %1 kan niet worden gelezen: %2</translation>
+    </message>
+    <message>
+        <source>%1 is the history or holds it: it is not posted.</source>
+        <translation>%1 is de geschiedenis of bevat deze en wordt niet gepost.</translation>
+    </message>
+    <message>
+        <source>Nothing to upgrade: the history %1 is up to date, or does not exist yet.</source>
+        <translation>Niets bij te werken: de geschiedenis %1 is actueel of bestaat nog niet.</translation>
+    </message>
+    <message>
+        <source>Nobody can be asked here: the history was not changed, and nothing was posted. Add --upgrade_history backup to back it up (%1 needed, %2 free) and upgrade it, or --upgrade_history no_backup to upgrade it without a backup.</source>
+        <translation>Hier kan niemand antwoorden: de geschiedenis is niet gewijzigd en er is niets gepost. Voeg --upgrade_history backup toe om een back-up te maken (%1 nodig, %2 vrij) en bij te werken, of --upgrade_history no_backup om zonder back-up bij te werken.</translation>
+    </message>
+    <message>
+        <source>Backup in progress...</source>
+        <translation>Back-up bezig...</translation>
+    </message>
+    <message>
+        <source>Upgrading the history...</source>
+        <translation>Geschiedenis wordt bijgewerkt...</translation>
+    </message>
+    <message>
+        <source>agree beforehand to upgrade a history an older ngPost wrote, which ngPost 5.7 and older then cannot open: backup (keep a backup next to it) or no_backup (keep none, article records of no file are lost)</source>
+        <translation>vooraf instemmen met het bijwerken van een geschiedenis van een oudere ngPost, die ngPost 5.7 en ouder dan niet meer kunnen openen: backup (een back-up ernaast bewaren) of no_backup (geen back-up, artikelgegevens zonder bestand gaan verloren)</translation>
+    </message>
+    <message>
         <source>UPDATE_CHANNEL must be stable, unstable or preview.</source>
         <translation>UPDATE_CHANNEL moet stable, unstable of preview zijn.</translation>
     </message>
@@ -10355,6 +10447,109 @@ Zijn configuratiebestand onder &lt;configDir&gt;/vpn/ en zijn inloggegevens in d
     <message>
         <source>%1 · %2 posts since %3</source>
         <translation>%1 · %2 posts sinds %3</translation>
+    </message>
+</context>
+<context>
+    <name>HistoryUpgradeDialog</name>
+    <message>
+        <source>ngPost: history upgrade</source>
+        <translation>ngPost: geschiedenis bijwerken</translation>
+    </message>
+    <message>
+        <source>Your history needs an upgrade</source>
+        <translation>Uw geschiedenis moet worden bijgewerkt</translation>
+    </message>
+    <message>
+        <source>This version of ngPost keeps the queue and the posts to resume in the history. It has to be upgraded for that first.</source>
+        <translation>Deze versie van ngPost bewaart de wachtrij en de te hervatten posts in de geschiedenis. Daarvoor moet die eerst worden bijgewerkt.</translation>
+    </message>
+    <message>
+        <source>What changes for you</source>
+        <translation>Wat er voor u verandert</translation>
+    </message>
+    <message>
+        <source>&lt;b&gt;You keep everything&lt;/b&gt;: your posts (%1), their passwords, the statistics and what can be resumed.</source>
+        <translation>&lt;b&gt;U behoudt alles&lt;/b&gt;: uw posts (%1), hun wachtwoorden, de statistieken en wat hervat kan worden.</translation>
+    </message>
+    <message>
+        <source>&lt;b&gt;ngPost 5.7 and older versions will not be able to open this history any more.&lt;/b&gt; The backup below lets you go back to them; it will not hold the posts made after the upgrade.</source>
+        <translation>&lt;b&gt;ngPost 5.7 en oudere versies kunnen deze geschiedenis dan niet meer openen.&lt;/b&gt; Met de back-up hieronder kunt u ernaar terug; de posts van na het bijwerken staan er niet in.</translation>
+    </message>
+    <message>
+        <source>Article records that belong to no file any more (%1) are not kept: nothing can read them. They stay in the backup.</source>
+        <translation>Artikelgegevens die bij geen enkel bestand meer horen (%1) worden niet behouden: niets kan ze lezen. Ze blijven in de back-up.</translation>
+    </message>
+    <message>
+        <source>Backup of the current history</source>
+        <translation>Back-up van de huidige geschiedenis</translation>
+    </message>
+    <message>
+        <source>&amp;Folder</source>
+        <translation>&amp;Map</translation>
+    </message>
+    <message>
+        <source>Change...</source>
+        <translation>Wijzigen...</translation>
+    </message>
+    <message>
+        <source>Go on without a backup: I will not be able to go back to ngPost 5.7</source>
+        <translation>Doorgaan zonder back-up: ik kan niet terug naar ngPost 5.7</translation>
+    </message>
+    <message>
+        <source>If you close ngPost, nothing is changed: you will be asked again next time.</source>
+        <translation>Als u ngPost sluit, verandert er niets: de volgende keer wordt het opnieuw gevraagd.</translation>
+    </message>
+    <message>
+        <source>Close ngPost</source>
+        <translation>ngPost sluiten</translation>
+    </message>
+    <message>
+        <source>Upgrade the history</source>
+        <translation>Geschiedenis bijwerken</translation>
+    </message>
+    <message>
+        <source>Where to keep the backup</source>
+        <translation>Waar de back-up komt</translation>
+    </message>
+    <message>
+        <source>Not enough room to upgrade the history: %1 are needed on its disk and %2 are free. Free some room, then start ngPost again.</source>
+        <translation>Niet genoeg ruimte om de geschiedenis bij te werken: er is %1 nodig op de schijf en %2 is vrij. Maak ruimte vrij en start ngPost opnieuw.</translation>
+    </message>
+    <message>
+        <source>Give the full path of a folder.</source>
+        <translation>Geef het volledige pad van een map op.</translation>
+    </message>
+    <message>
+        <source>Not enough room here: %1 are needed and %2 are free. Choose another folder or free some room.</source>
+        <translation>Hier is niet genoeg ruimte: %1 is nodig en %2 is vrij. Kies een andere map of maak ruimte vrij.</translation>
+    </message>
+    <message>
+        <source>The backup will take about %1. How much room this disk has cannot be told.</source>
+        <translation>De back-up neemt ongeveer %1 in. Hoeveel ruimte deze schijf heeft, is niet te bepalen.</translation>
+    </message>
+    <message>
+        <source>The backup will take about %1; %2 are free on this disk.</source>
+        <translation>De back-up neemt ongeveer %1 in; op deze schijf is %2 vrij.</translation>
+    </message>
+    <message>
+        <source>Please wait: ngPost starts right after.</source>
+        <translation>Even geduld: ngPost start meteen daarna.</translation>
+    </message>
+    <message>
+        <source>Backup in progress: %p%</source>
+        <translation>Back-up bezig: %p%</translation>
+    </message>
+    <message>
+        <source>Checking the backup...</source>
+        <translation>Back-up wordt gecontroleerd...</translation>
+    </message>
+    <message>
+        <source>Upgrading the history...</source>
+        <translation>Geschiedenis wordt bijgewerkt...</translation>
+    </message>
+    <message>
+        <source>Backup in progress...</source>
+        <translation>Back-up bezig...</translation>
     </message>
 </context>
 </TS>

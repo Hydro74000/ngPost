@@ -38,6 +38,9 @@
 #include <QStatusBar>
 #include <QDesktopServices>
 
+#include "OldHistory.h"
+#include "history/HistoryUpgrade.h"
+#include "hmi/HistoryUpgradeDialog.h"
 #include "hmi/CheckBoxCenterWidget.h"
 #include "hmi/PostInfoDialog.h"
 #include "tools/ToolSupervisor.h"
@@ -681,6 +684,9 @@ private slots:
     //! The extensions and folders let through are those the tab shows.
     void a_new_file_meets_the_filters_the_tab_shows();
     void only_tabs_that_close_have_a_close_button();
+    void an_older_history_is_upgraded_only_when_agreed_data();
+    void an_older_history_is_upgraded_only_when_agreed();
+    void without_room_the_history_upgrade_offers_to_go_on_without_a_backup();
 
     //! Phase 4 follow-up: a click-driven "delete row" test belongs here but
     //! requires the row's QPushButton to receive a real mouse event;
@@ -13421,4 +13427,149 @@ void TestMainWindow::only_tabs_that_close_have_a_close_button()
     };
     for (int index = 0; index < tabs->count(); ++index)
         QVERIFY2(closes(index) == (index > quickAt()), qPrintable(tabs->tabText(index)));
+}
+
+namespace
+{
+
+//! An ngPost whose configuration names a history ngPost 5.7 left, nothing of
+//! it opened yet.
+bool configureOnOlderHistory(NgPost &ngPost, const QString &history)
+{
+    if (!oldhistory::write(history, 5, 3))
+        return false;
+    QFile conf(PathHelper::configFilePath());
+    if (!QDir().mkpath(QFileInfo(conf.fileName()).path())
+        || !conf.open(QIODevice::WriteOnly | QIODevice::Text)
+        || conf.write(QStringLiteral("POST_DB = %1\n").arg(history).toUtf8()) <= 0)
+        return false;
+    conf.close();
+    return ngPost.parseDefaultConfig().isEmpty();
+}
+
+QString schemaOf(const QString &history)
+{
+    return oldhistory::value(history,
+                             QStringLiteral("SELECT value FROM schema_meta WHERE key='version'"))
+        .toString();
+}
+
+//! Runs @p work on the question once it is shown.
+void onHistoryQuestion(QObject *context, std::function<void(QDialog *)> work)
+{
+    auto *timer = new QTimer(context);
+    QObject::connect(timer, &QTimer::timeout, context, [timer, work] {
+        auto *dialog = qobject_cast<HistoryUpgradeDialog *>(QApplication::activeModalWidget());
+        if (!dialog)
+            return;
+        timer->stop();
+        timer->deleteLater();
+        work(dialog);
+    });
+    timer->start(20);
+}
+
+} // namespace
+
+void TestMainWindow::an_older_history_is_upgraded_only_when_agreed_data()
+{
+    QTest::addColumn<QString>("way");
+    for (const char *way : { "upgrade", "close", "escape", "window" })
+        QTest::newRow(way) << way;
+}
+
+void TestMainWindow::an_older_history_is_upgraded_only_when_agreed()
+{
+    QFETCH(QString, way);
+    HomeSandbox sandbox;
+    int argc = 1;
+    QByteArray arg0("tst_MainWindow");
+    char *argv[] = { arg0.data(), nullptr };
+    NgPost ngPost(argc, argv);
+    const QString history = QFileInfo(sandbox.rootPath()).canonicalFilePath() + "/old.sqlite";
+    QVERIFY(configureOnOlderHistory(ngPost, history));
+    const auto bytes = [&history] {
+        QFile file(history);
+        return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
+    };
+    const QByteArray before = bytes();
+    bool shown = false;
+    onHistoryQuestion(this, [&](QDialog *dialog) {
+        shown = dialog->findChild<QLabel *>("historyUpgradeKept")->text().contains('3')
+            && dialog->findChild<QLabel *>("historyUpgradeImpact")->text().contains("5.7")
+            && !dialog->findChild<QCheckBox *>("historyUpgradeNoBackup")->isVisible()
+            && dialog->findChild<QLineEdit *>("historyUpgradeFolder")->text()
+                == QDir::toNativeSeparators(QFileInfo(history).path());
+        const QString shots = qEnvironmentVariable("NGPOST_TEST_SHOTS");
+        if (!shots.isEmpty())
+            dialog->grab().save(shots + "/history-upgrade.png");
+        if (way == "upgrade")
+            dialog->findChild<QPushButton *>("historyUpgradeStart")->click();
+        else if (way == "close")
+            dialog->findChild<QPushButton *>("historyUpgradeClose")->click();
+        else if (way == "escape")
+            QTest::keyClick(dialog, Qt::Key_Escape);
+        else
+            dialog->close();
+    });
+    const bool upgrade = way == "upgrade";
+    QCOMPARE(ngPost.askHistoryUpgradeForTest(), upgrade);
+    QVERIFY(shown);
+    QCOMPARE(QFileInfo::exists(history + ".v5-backup"), upgrade);
+    QCOMPARE(schemaOf(history), upgrade ? QStringLiteral("6") : QStringLiteral("5"));
+    if (!upgrade)
+        QCOMPARE(bytes(), before);
+    else
+        QVERIFY(ngPost.askHistoryUpgradeForTest()); // nothing to ask any more
+}
+
+void TestMainWindow::without_room_the_history_upgrade_offers_to_go_on_without_a_backup()
+{
+    HomeSandbox sandbox;
+    int argc = 1;
+    QByteArray arg0("tst_MainWindow");
+    char *argv[] = { arg0.data(), nullptr };
+    NgPost ngPost(argc, argv);
+    const QString root = QFileInfo(sandbox.rootPath()).canonicalFilePath();
+    const QString history = root + "/old.sqlite";
+    QVERIFY(configureOnOlderHistory(ngPost, history));
+    // Room for the upgrade, not for a backup beside it.
+    historyupgrade::setFreeBytesForTest([](const QString &) { return 20LL * 1024 * 1024; });
+    const auto real = qScopeGuard([] { historyupgrade::setFreeBytesForTest(nullptr); });
+    QSqlDatabase other = QSqlDatabase::addDatabase("QSQLITE", "another-ngpost");
+    other.setDatabaseName(history);
+    QVERIFY(other.open());
+    QVERIFY(QSqlQuery(other).exec("SELECT COUNT(*) FROM posts"));
+    QStringList seen;
+    onHistoryQuestion(this, [&](QDialog *dialog) {
+        auto *start = dialog->findChild<QPushButton *>("historyUpgradeStart");
+        auto *without = dialog->findChild<QCheckBox *>("historyUpgradeNoBackup");
+        auto *failure = dialog->findChild<QLabel *>("historyUpgradeFailure");
+        if (!start->isEnabled() && without->isVisible() && !without->isChecked())
+            seen << "asked";
+        const QString shots = qEnvironmentVariable("NGPOST_TEST_SHOTS");
+        if (!shots.isEmpty())
+            dialog->grab().save(shots + "/history-upgrade-no-room.png");
+        without->setChecked(true);
+        if (start->isEnabled())
+            seen << "agreed";
+        start->click();
+        // Another ngPost has it open: said, and tried again once it is closed.
+        if (QTest::qWaitFor([failure] { return failure->isVisible(); }, 10000))
+            seen << "in use";
+        if (!shots.isEmpty())
+            dialog->grab().save(shots + "/history-upgrade-in-use.png");
+        other.close();
+        if (without->isChecked() && start->isEnabled())
+            start->click();
+        else
+            dialog->reject();
+    });
+    const bool goOn = ngPost.askHistoryUpgradeForTest();
+    other = QSqlDatabase();
+    QSqlDatabase::removeDatabase("another-ngpost");
+    QCOMPARE(seen, QStringList({ "asked", "agreed", "in use" }));
+    QVERIFY(goOn);
+    QCOMPARE(schemaOf(history), QStringLiteral("6"));
+    QCOMPARE(QDir(root).entryList({ "*backup*" }).size(), 0);
 }

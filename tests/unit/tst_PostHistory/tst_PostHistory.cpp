@@ -1301,6 +1301,7 @@ void TestPostHistory::schema_migrates_v1_database_without_losing_posts()
     {
         PostHistoryStore store(dbPath, true);
         QString error;
+        store.agreeToUpgradeForTest();
         QVERIFY2(store.initialize(&error), qPrintable(error));
 
         // the tables are back, the version is recorded, and the post survived
@@ -1405,6 +1406,7 @@ void TestPostHistory::schema_migrates_v2_and_derives_article_size_safely()
 
     PostHistoryStore store(dbPath, true);
     QString error;
+    store.agreeToUpgradeForTest();
     QVERIFY2(store.initialize(&error), qPrintable(error));
     QCOMPARE(rawSql(dbPath, QStringLiteral("SELECT value FROM schema_meta WHERE key='version'"))
                  .toInt(),
@@ -1493,6 +1495,7 @@ void TestPostHistory::schema_migrates_v4_articles_to_without_rowid()
     {
         PostHistoryStore store(dbPath, true);
         QString err;
+        store.agreeToUpgradeForTest();
         QVERIFY2(store.initialize(&err), qPrintable(err));
     }
 

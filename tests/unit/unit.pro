@@ -28,6 +28,7 @@ SUBDIRS = \
     tst_QueueEta \
     tst_QueueScheduler \
     tst_QueueStoreSqlite \
+    tst_HistoryUpgrade \
     tst_PostingJobExecutor \
     tst_PreparationWorkspace \
     tst_SourceMoves \

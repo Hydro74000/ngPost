@@ -72,11 +72,33 @@ archives du moteur historique, export CSV.
 5. **Migrer sans aucune autre instance de ngPost sur l'historique**, même pour une
    migration additive.
 6. **Un changement incompatible relève `compat`.** Avant de le faire :
-   - copier l'historique à côté de lui (`VACUUM INTO`) ;
-   - vérifier qu'aucune autre connexion n'est ouverte ;
+   - relever `PostHistoryStore::kOldestReader` au même schéma : la conversion demande
+     alors l'accord de l'utilisateur (voir « Conversion avec accord » plus bas) ;
+   - y ajouter ce que la conversion prend de place (`historyupgrade::room()`) ;
    - annoncer dans les notes de version que les versions plus anciennes refuseront
      l'historique.
 7. **Tester contre le code plus ancien.** Garder une copie figée du code d'historique
    de la plus ancienne version que `compat` admet. Rejouer sur l'historique migré son
    démarrage, ses actions de l'Historique et ses réclamations. `tst_QueueStoreSqlite`
    porte le côté v6 de ces vérifications.
+
+## Conversion avec accord
+
+Un historique que l'ancienne version ne saurait plus ouvrir n'est jamais converti sans
+l'accord de l'utilisateur. C'est le cas du passage de la v5 (ngPost 5.7) à la v6. Un
+historique sans aucun post ni article est converti sans question.
+
+- `PostHistoryStore::initialize()` refuse un tel historique (`history_upgrade_required`).
+  Aucun chemin ne peut donc le convertir sans passer par la question.
+- `upgradeFacts()` dit ce qu'il contient, en lecture seule : le fichier ne change pas.
+- La question vient avant toute ouverture : une fenêtre au démarrage, une question dans
+  un terminal, ou `--upgrade_history backup|no_backup` là où personne ne peut répondre.
+  Sans accord, ngPost se ferme et rien n'est posté.
+- `upgrade()` fait tout sur une seule connexion, qui réserve l'historique
+  (`locking_mode=EXCLUSIVE`) : refus si un autre programme l'a ouvert, sauvegarde par
+  `VACUUM INTO`, contrôle de la sauvegarde (`quick_check`, lignes de chaque table),
+  puis conversion en une transaction. Un fichier mis à la place de celui dont on a parlé
+  à l'utilisateur n'est pas converti.
+- La sauvegarde s'appelle `<historique>.v<schéma>-backup`. Elle n'en remplace jamais une
+  autre, et ngPost ne la supprime jamais. Ni elle, ni l'historique, ni un dossier qui le contient
+  ne sont pris par un scan ou une surveillance : ils portent les mots de passe.

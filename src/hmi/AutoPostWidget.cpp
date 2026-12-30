@@ -257,7 +257,8 @@ void AutoPostWidget::onScanAutoDirClicked()
         _ui->filesList->clear2();
         QDir::SortFlags sort = _ui->latestFilesFirstCB->isChecked() ? QDir::Time : QDir::Name;
         for (const QFileInfo &file : autoDir.entryInfoList(QDir::Files|QDir::Dirs|QDir::NoDotAndDotDot, sort))
-            _ui->filesList->addPathIfNotInList(file.absoluteFilePath(), 0, file.isDir());
+            if (!_ngPost->_isOfTheHistory(file))
+                _ui->filesList->addPathIfNotInList(file.absoluteFilePath(), 0, file.isDir());
     }
     else
         QMessageBox::warning(nullptr,

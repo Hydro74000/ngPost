@@ -9,6 +9,7 @@
 //
 //========================================================================
 
+#include "OldHistory.h"
 #include "FakeTools.h"
 #include "MockNntpServer.h"
 #include "NgPost.h"
@@ -99,6 +100,19 @@ struct Env
     {
         ngPost.reset();
         return boot(error, extraConfig);
+    }
+
+    //! A new ngPost, nothing of it opened yet, on the history ngPost 5.7 left.
+    bool bootOnOlderHistory(int posts)
+    {
+        ngPost.reset();
+        for (const char *suffix : { "", "-wal", "-shm" })
+            QFile::remove(dbPath() + QLatin1String(suffix));
+        if (!oldhistory::write(dbPath(), 5, posts))
+            return false;
+        qputenv("NGPOST_QUEUE_ENGINE", queueEngine ? "1" : "0");
+        ngPost = std::make_unique<NgPost>(argc, argv);
+        return ngPost->parseDefaultConfig().isEmpty();
     }
 
     bool boot(QString *error, const QString &extraConfig)
@@ -1941,6 +1955,161 @@ private slots:
         QCOMPARE(replaced, changed);
         QCOMPARE(env.ngPost->errCode(), code);
         QVERIFY(!QFileInfo::exists(nzb));
+    }
+
+    void anOlderHistoryIsUpgradedOnTheCommandLineWithTheUsersWordOnly_data()
+    {
+        QTest::addColumn<QStringList>("options");
+        QTest::addColumn<QString>("typed"); // null: nobody to ask
+        QTest::addColumn<bool>("upgraded");
+        QTest::addColumn<int>("backups");
+        const int refused = 18; // ERR_HISTORY
+        QTest::addColumn<int>("code");
+        const QStringList post{ QStringLiteral("--input"), QStringLiteral("@file") };
+        const QStringList backup{ QStringLiteral("--upgrade_history"), QStringLiteral("backup") };
+        QTest::newRow("nobody to ask") << post << QString() << false << 0 << refused;
+        QTest::newRow("history, nobody to ask")
+            << QStringList{ QStringLiteral("--history") } << QString() << false << 0 << refused;
+        QTest::newRow("typed no") << post << QStringLiteral("no") << false << 0 << refused;
+        QTest::newRow("nothing typed") << post << QStringLiteral("") << false << 0 << refused;
+        QTest::newRow("typed yes")
+            << QStringList{ QStringLiteral("--history") } << QStringLiteral("y") << true << 1 << 0;
+        QTest::newRow("agreed beforehand") << post + backup << QString() << true << 1 << 0;
+        QTest::newRow("upgrade alone") << backup << QString() << true << 1 << 0;
+        QTest::newRow("without a backup")
+            << QStringList{ QStringLiteral("--upgrade-history"), QStringLiteral("no_backup") }
+            << QString() << true << 0 << 0;
+        QTest::newRow("not a choice")
+            << post + QStringList{ QStringLiteral("--upgrade_history"), QStringLiteral("maybe") }
+            << QStringLiteral("y") << false << 0 << 3; // ERR_WRONG_ARG
+    }
+    void anOlderHistoryIsUpgradedOnTheCommandLineWithTheUsersWordOnly()
+    {
+        QFETCH(QStringList, options);
+        QFETCH(QString, typed);
+        QFETCH(bool, upgraded);
+        QFETCH(int, backups);
+        QFETCH(int, code);
+        Env env;
+        QString error;
+        QVERIFY2(env.start(&error), qPrintable(error));
+        const QString history = env.dbPath();
+        QVERIFY(env.bootOnOlderHistory(3));
+        const QFileInfo file = env.source(QStringLiteral("old-history"));
+        options.replaceInStrings(QStringLiteral("@file"), file.absoluteFilePath());
+        const bool posts = options.contains(QStringLiteral("--input"));
+        if (posts)
+            options << QStringLiteral("--output") << env.root + QStringLiteral("/old-history.nzb");
+        env.ngPost->setUpgradeAnswerForTest(typed.isNull() ? std::nullopt
+                                                           : std::optional<QString>(typed));
+        const bool runs = env.ngPost->parseCommandLineForTest(
+            QStringList{ QStringLiteral("tst_NgPostQueue") } + options);
+        QCOMPARE(runs, posts && upgraded);
+        QCOMPARE(env.ngPost->errCode(), code);
+        const QFileInfo place(history);
+        QCOMPARE(place.dir().entryList({ place.fileName() + QStringLiteral(".v5-backup*") }).size(),
+                 backups);
+        if (runs)
+            QTRY_VERIFY_WITH_TIMEOUT(env.mock.receivedArticles().size() > 0, 20000);
+        env.ngPost.reset();
+        const auto value = [&history](const char *sql) {
+            return oldhistory::value(history, QLatin1String(sql)).toString();
+        };
+        QCOMPARE(value("SELECT value FROM schema_meta WHERE key='version'"),
+                 upgraded ? QString::number(PostHistoryStore::kSchemaVersion)
+                          : QStringLiteral("5"));
+        QCOMPARE(value("SELECT COUNT(*) FROM posts WHERE rar_pass='secret-' || id"),
+                 QStringLiteral("3"));
+        if (!upgraded)
+            QCOMPARE(env.mock.receivedArticles().size(), 0);
+    }
+
+    void anUnreadableHistoryIsNoSuccessOfItsUpgrade()
+    {
+        Env env;
+        QString error;
+        QVERIFY2(env.start(&error), qPrintable(error));
+        QVERIFY(env.bootOnOlderHistory(1));
+        const QString broken = env.root + QStringLiteral("/broken.db");
+        QFile file(broken);
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        file.write(QByteArray(4096, 'x'));
+        file.close();
+        QVERIFY(!env.ngPost->parseCommandLineForTest({ QStringLiteral("tst_NgPostQueue"),
+                                                       QStringLiteral("--upgrade_history"),
+                                                       QStringLiteral("backup"),
+                                                       QStringLiteral("--post_db"),
+                                                       broken }));
+        QCOMPARE(env.ngPost->errCode(), 18); // ERR_HISTORY
+    }
+
+    //! In the folder of --auto --rm_posted, they were posted, then deleted.
+    void theHistoryAndItsBackupAreNeverPicked()
+    {
+        for (const bool engine : { true, false }) {
+            Env env;
+            env.queueEngine = engine;
+            QString error;
+            QVERIFY2(env.start(&error), qPrintable(error));
+            QVERIFY(env.bootOnOlderHistory(2));
+            const QString folder = env.root + QStringLiteral("/auto");
+            QVERIFY(QDir().mkpath(folder));
+            const QString history = folder + QStringLiteral("/h.db");
+            QVERIFY(oldhistory::write(history, 5, 2));
+            env.ngPost->parseCommandLineForTest({ QStringLiteral("tst_NgPostQueue"),
+                                                  QStringLiteral("--post_db"),
+                                                  history,
+                                                  QStringLiteral("--upgrade_history"),
+                                                  QStringLiteral("backup"),
+                                                  QStringLiteral("--auto"),
+                                                  folder,
+                                                  QStringLiteral("--compress"),
+                                                  QStringLiteral("--rm_posted") });
+            QVERIFY(QFile::exists(history + QStringLiteral(".v5-backup")));
+            QVERIFY(!env.ngPost->hasPostingJobs());
+        }
+    }
+
+    //! The historical engine watched its folders before the question.
+    void nothingIsWatchedBeforeTheHistoryIsAgreedUpon()
+    {
+        for (const bool engine : { true, false }) {
+            Env env;
+            env.queueEngine = engine;
+            QString error;
+            QVERIFY2(env.start(&error), qPrintable(error));
+            QVERIFY(env.bootOnOlderHistory(2));
+            const QString folder = env.root + QStringLiteral("/watched");
+            QVERIFY(QDir().mkpath(folder));
+            env.ngPost->setUpgradeAnswerForTest(QStringLiteral("no"));
+            QVERIFY(!env.ngPost->parseCommandLineForTest({ QStringLiteral("tst_NgPostQueue"),
+                                                           QStringLiteral("--monitor"),
+                                                           folder,
+                                                           QStringLiteral("--compress") }));
+            QCOMPARE(env.ngPost->errCode(), 18); // ERR_HISTORY
+            QVERIFY(!env.ngPost->isMonitoringForTest());
+        }
+    }
+
+    //! Whatever asks for the history without the question before it: refused.
+    void noWayRoundTheQuestionConvertsAnOlderHistory()
+    {
+        for (const bool engine : { true, false }) {
+            Env env;
+            env.queueEngine = engine;
+            QString error;
+            QVERIFY2(env.start(&error), qPrintable(error));
+            QVERIFY(env.bootOnOlderHistory(2));
+            QVERIFY(!env.ngPost->ensureHistoryStoreForTest());
+            env.ngPost->restorePersistedQueueForTest(false);
+            const QString history = env.dbPath();
+            env.ngPost.reset();
+            QCOMPARE(oldhistory::value(history,
+                                       QStringLiteral("SELECT value FROM schema_meta WHERE "
+                                                      "key='version'"))
+                         .toString(),
+                     QStringLiteral("5"));
+        }
     }
 
     void aConfiguredPar2WrapperRunsWithItsEngineArguments_data()

@@ -727,6 +727,17 @@ bool PostHistoryStore::_execSchema(QString *error)
         db.rollback();
         return false;
     }
+    // One the ngPost that wrote it could not open any more afterwards: only
+    // upgrade(), which the user agreed to, converts it.
+    const std::optional<bool> asks = _upgradeAgreed ? false : _upgradeAsks(db, stamp, error);
+    if (!asks || *asks) {
+        if (asks && error)
+            *error = QStringLiteral("%1: an older ngPost wrote this history (schema v%2)")
+                         .arg(QLatin1String(historyupgrade::kUpgradeRequired))
+                         .arg(stamp.version);
+        db.rollback();
+        return false;
+    }
     // One only opened as it is: whole already, or refused.
     const bool shaped = _existingOnly || (stamp.hasVersion && stamp.version > kSchemaVersion)
         ? _checkCurrentShape(db, error)

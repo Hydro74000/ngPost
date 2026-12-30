@@ -5377,6 +5377,98 @@ Your active configuration file is:
         <translation>## 界面主题：auto（跟随系统，默认）、light 或 dark</translation>
     </message>
     <message>
+        <source>Another ngPost, or another program, is using this history. Close it, then try again. Nothing was changed.</source>
+        <translation>另一个 ngPost 或其他程序正在使用此历史记录。请将其关闭后重试。未更改任何内容。</translation>
+    </message>
+    <message>
+        <source>There is not enough room on the disk any more. Nothing was changed.</source>
+        <translation>磁盘空间已不足。未更改任何内容。</translation>
+    </message>
+    <message>
+        <source>The backup could not be made, so the history was not changed: %1</source>
+        <translation>无法创建备份，因此历史记录未更改：%1</translation>
+    </message>
+    <message>
+        <source>The upgrade failed, the history is as it was: %1</source>
+        <translation>升级失败，历史记录保持原样：%1</translation>
+    </message>
+    <message>
+        <source>The history changed in the meantime: ngPost did not upgrade it.</source>
+        <translation>历史记录在此期间已更改：ngPost 未对其升级。</translation>
+    </message>
+    <message>
+        <source>The history was upgraded.</source>
+        <translation>历史记录已升级。</translation>
+    </message>
+    <message>
+        <source>Its backup is %1. To go back to ngPost 5.7: close ngPost, put it back in place of %2 and remove the -wal and -shm files next to it. Delete it once you are sure to stay with this version.</source>
+        <translation>其备份为 %1。要退回 ngPost 5.7：关闭 ngPost，用备份替换 %2，并删除旁边的 -wal 和 -shm 文件。确定继续使用此版本后即可删除备份。</translation>
+    </message>
+    <message>
+        <source>--upgrade_history must be backup or no_backup.</source>
+        <translation>--upgrade_history 必须为 backup 或 no_backup。</translation>
+    </message>
+    <message>
+        <source>The history %1 (%2 posts) was written by an older ngPost and has to be upgraded. Your posts, their passwords and what can be resumed are kept, but ngPost 5.7 and older versions will not be able to open it any more.</source>
+        <translation>历史记录 %1（%2 个帖子）由旧版 ngPost 写入，需要升级。您的帖子、密码和可恢复的内容都会保留，但 ngPost 5.7 及更早版本将无法再打开它。</translation>
+    </message>
+    <message>
+        <source>Article records that belong to no file any more (%1) are not kept: nothing can read them.</source>
+        <translation>不再属于任何文件的文章记录（%1）不会保留：没有任何功能可以读取它们。</translation>
+    </message>
+    <message>
+        <source>Not enough room: %1 are needed and %2 are free. Nothing was changed.</source>
+        <translation>空间不足：需要 %1，可用 %2。未更改任何内容。</translation>
+    </message>
+    <message>
+        <source>Free some room, or add --upgrade_history no_backup to upgrade it without a backup.</source>
+        <translation>请释放空间，或添加 --upgrade_history no_backup 以在不备份的情况下升级。</translation>
+    </message>
+    <message>
+        <source>yes</source>
+        <translation>yes</translation>
+    </message>
+    <message>
+        <source>Back it up (about %1) and upgrade it now? [%2/%3] </source>
+        <translation>现在备份（约 %1）并升级吗？[%2/%3] </translation>
+    </message>
+    <message>
+        <source>no</source>
+        <translation>no</translation>
+    </message>
+    <message>
+        <source>The history was not changed, and nothing was posted.</source>
+        <translation>历史记录未更改，也未发布任何内容。</translation>
+    </message>
+    <message>
+        <source>The history %1 cannot be read: %2</source>
+        <translation>无法读取历史记录 %1：%2</translation>
+    </message>
+    <message>
+        <source>%1 is the history or holds it: it is not posted.</source>
+        <translation>%1 是历史记录或包含它：不会发布。</translation>
+    </message>
+    <message>
+        <source>Nothing to upgrade: the history %1 is up to date, or does not exist yet.</source>
+        <translation>无需升级：历史记录 %1 已是最新，或尚不存在。</translation>
+    </message>
+    <message>
+        <source>Nobody can be asked here: the history was not changed, and nothing was posted. Add --upgrade_history backup to back it up (%1 needed, %2 free) and upgrade it, or --upgrade_history no_backup to upgrade it without a backup.</source>
+        <translation>此处无法询问用户：历史记录未更改，也未发布任何内容。添加 --upgrade_history backup 以备份（需要 %1，可用 %2）并升级，或添加 --upgrade_history no_backup 以在不备份的情况下升级。</translation>
+    </message>
+    <message>
+        <source>Backup in progress...</source>
+        <translation>正在备份...</translation>
+    </message>
+    <message>
+        <source>Upgrading the history...</source>
+        <translation>正在升级历史记录...</translation>
+    </message>
+    <message>
+        <source>agree beforehand to upgrade a history an older ngPost wrote, which ngPost 5.7 and older then cannot open: backup (keep a backup next to it) or no_backup (keep none, article records of no file are lost)</source>
+        <translation>预先同意升级旧版 ngPost 写入的历史记录（升级后 ngPost 5.7 及更早版本无法打开）：backup（在旁边保留备份）或 no_backup（不保留备份，不属于任何文件的文章记录将丢失）</translation>
+    </message>
+    <message>
         <source>UPDATE_CHANNEL must be stable, unstable or preview.</source>
         <translation>UPDATE_CHANNEL 必须为 stable、unstable 或 preview。</translation>
     </message>
@@ -10351,6 +10443,109 @@ Its config file under &lt;configDir&gt;/vpn/ and its credentials in the keychain
     <message>
         <source>%1 · %2 posts since %3</source>
         <translation>%1 · 自 %3 起 %2 个发布</translation>
+    </message>
+</context>
+<context>
+    <name>HistoryUpgradeDialog</name>
+    <message>
+        <source>ngPost: history upgrade</source>
+        <translation>ngPost：升级历史记录</translation>
+    </message>
+    <message>
+        <source>Your history needs an upgrade</source>
+        <translation>您的历史记录需要升级</translation>
+    </message>
+    <message>
+        <source>This version of ngPost keeps the queue and the posts to resume in the history. It has to be upgraded for that first.</source>
+        <translation>此版本的 ngPost 将队列和可恢复的帖子保存在历史记录中，因此需要先升级历史记录。</translation>
+    </message>
+    <message>
+        <source>What changes for you</source>
+        <translation>对您的影响</translation>
+    </message>
+    <message>
+        <source>&lt;b&gt;You keep everything&lt;/b&gt;: your posts (%1), their passwords, the statistics and what can be resumed.</source>
+        <translation>&lt;b&gt;所有内容都会保留&lt;/b&gt;：您的帖子（%1）、密码、统计信息以及可恢复的内容。</translation>
+    </message>
+    <message>
+        <source>&lt;b&gt;ngPost 5.7 and older versions will not be able to open this history any more.&lt;/b&gt; The backup below lets you go back to them; it will not hold the posts made after the upgrade.</source>
+        <translation>&lt;b&gt;ngPost 5.7 及更早版本将无法再打开此历史记录。&lt;/b&gt;下面的备份可让您退回旧版本；它不包含升级之后发布的帖子。</translation>
+    </message>
+    <message>
+        <source>Article records that belong to no file any more (%1) are not kept: nothing can read them. They stay in the backup.</source>
+        <translation>不再属于任何文件的文章记录（%1）不会保留：没有任何功能可以读取它们。它们仍保留在备份中。</translation>
+    </message>
+    <message>
+        <source>Backup of the current history</source>
+        <translation>备份当前历史记录</translation>
+    </message>
+    <message>
+        <source>&amp;Folder</source>
+        <translation>文件夹(&amp;F)</translation>
+    </message>
+    <message>
+        <source>Change...</source>
+        <translation>更改...</translation>
+    </message>
+    <message>
+        <source>Go on without a backup: I will not be able to go back to ngPost 5.7</source>
+        <translation>不备份并继续：我将无法退回 ngPost 5.7</translation>
+    </message>
+    <message>
+        <source>If you close ngPost, nothing is changed: you will be asked again next time.</source>
+        <translation>如果关闭 ngPost，则不会更改任何内容：下次启动时会再次询问。</translation>
+    </message>
+    <message>
+        <source>Close ngPost</source>
+        <translation>关闭 ngPost</translation>
+    </message>
+    <message>
+        <source>Upgrade the history</source>
+        <translation>升级历史记录</translation>
+    </message>
+    <message>
+        <source>Where to keep the backup</source>
+        <translation>备份的保存位置</translation>
+    </message>
+    <message>
+        <source>Not enough room to upgrade the history: %1 are needed on its disk and %2 are free. Free some room, then start ngPost again.</source>
+        <translation>空间不足，无法升级历史记录：其所在磁盘需要 %1，可用 %2。请释放空间，然后重新启动 ngPost。</translation>
+    </message>
+    <message>
+        <source>Give the full path of a folder.</source>
+        <translation>请输入文件夹的完整路径。</translation>
+    </message>
+    <message>
+        <source>Not enough room here: %1 are needed and %2 are free. Choose another folder or free some room.</source>
+        <translation>此处空间不足：需要 %1，可用 %2。请选择其他文件夹或释放空间。</translation>
+    </message>
+    <message>
+        <source>The backup will take about %1. How much room this disk has cannot be told.</source>
+        <translation>备份将占用约 %1。无法得知此磁盘的可用空间。</translation>
+    </message>
+    <message>
+        <source>The backup will take about %1; %2 are free on this disk.</source>
+        <translation>备份将占用约 %1；此磁盘可用 %2。</translation>
+    </message>
+    <message>
+        <source>Please wait: ngPost starts right after.</source>
+        <translation>请稍候：完成后 ngPost 会立即启动。</translation>
+    </message>
+    <message>
+        <source>Backup in progress: %p%</source>
+        <translation>正在备份：%p%</translation>
+    </message>
+    <message>
+        <source>Checking the backup...</source>
+        <translation>正在检查备份...</translation>
+    </message>
+    <message>
+        <source>Upgrading the history...</source>
+        <translation>正在升级历史记录...</translation>
+    </message>
+    <message>
+        <source>Backup in progress...</source>
+        <translation>正在备份...</translation>
     </message>
 </context>
 </TS>

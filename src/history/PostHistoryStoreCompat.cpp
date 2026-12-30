@@ -281,6 +281,33 @@ bool PostHistoryStore::_refuseFutureSchema(const SchemaStamp &stamp, QString *er
     return false;
 }
 
+std::optional<bool> PostHistoryStore::_upgradeAsks(QSqlDatabase &db,
+                                                   const SchemaStamp &stamp,
+                                                   QString *error)
+{
+    if (stamp.hasVersion && stamp.version >= kOldestReader)
+        return false;
+    for (const QString &table : { QStringLiteral("posts"), QStringLiteral("post_articles") }) {
+        QSqlQuery q(db);
+        q.prepare(QStringLiteral("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?"));
+        q.addBindValue(table);
+        if (!q.exec()) {
+            setError(error, q);
+            return std::nullopt;
+        }
+        if (!q.next())
+            continue;
+        q.finish();
+        if (!q.exec(QStringLiteral("SELECT 1 FROM %1 LIMIT 1").arg(table))) {
+            setError(error, q);
+            return std::nullopt;
+        }
+        if (q.next())
+            return true;
+    }
+    return false;
+}
+
 bool PostHistoryStore::_checkCurrentShape(QSqlDatabase &db, QString *error)
 {
     // The reference: a history of this version, made the way a new one is.

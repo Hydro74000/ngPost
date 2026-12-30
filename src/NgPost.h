@@ -264,7 +264,8 @@ public:
         JSON,
         QUEUE_LIST, //!< CLI-only, lot C8 (QUEUE_RESTORE is both a key and a command)
         QUEUE_DROP,
-        QUEUE_MOVE
+        QUEUE_MOVE,
+        UPGRADE_HISTORY //!< CLI-only: the user's word for a history to upgrade
     };
 
     //! The password of the archives the GUI's Auto Posting builds (AUTO_PASS).
@@ -687,6 +688,8 @@ private:
     //! The arguments parseCommandLine() reads: the process's own.
     QStringList _commandLineArguments() const;
 #ifdef NGPOST_TESTING
+    //! What is typed when asked to upgrade the history; none: nobody to ask.
+    std::optional<QString> _upgradeAnswerForTest;
     QStringList _argumentsForTest; //!< parseCommandLineForTest()'s, while it parses
     bool _queueEngineUnavailableForTest = false;
     bool _failQueueLoadForTest = false;
@@ -902,6 +905,8 @@ public:
 #ifdef __USE_HMI__
     int startHMI() override;
 #endif
+    //! Why the history was not upgraded, for the user.
+    static QString historyUpgradeFailure(const historyupgrade::Report &report);
 
     inline int errCode() const;
 
@@ -929,6 +934,14 @@ public:
         _argumentsForTest.clear();
         return parsed;
     }
+    void setUpgradeAnswerForTest(std::optional<QString> answer)
+    {
+        _upgradeAnswerForTest = std::move(answer);
+    }
+#ifdef __USE_HMI__
+    bool askHistoryUpgradeForTest() { return _askHistoryUpgrade(); }
+#endif
+    bool isMonitoringForTest() const { return _folderMonitor != nullptr; }
     bool ensureHistoryStoreForTest() { return _ensureHistoryStore(); }
     void restorePersistedQueueForTest(bool gui) { _restorePersistedQueue(gui); }
     bool queueRestorePausedForTest() const { return _queueRestorePaused; }
@@ -1447,6 +1460,8 @@ private:
     //!< true when fileInfo is a .nfo that has a non-nfo sibling sharing its base name
     //!< (such a .nfo must not be posted on its own: it is bundled with its sibling)
     bool _autoIsBundledNfo(const QFileInfo &fileInfo) const;
+    //! The history, its files and backups: never picked up from a folder.
+    bool _isOfTheHistory(const QFileInfo &fileInfo);
 
     void _prepareNextPacking();
 
@@ -1587,6 +1602,18 @@ private:
     //! after the restoration of what an earlier session left.
     bool _historyCommandQueuesPosts(const QCommandLineParser &parser) const;
     bool _handleHistoryCommand(QCommandLineParser &parser, bool *startEventLoop = nullptr);
+    //! The upgrade of a history an older ngPost wrote (NgPostHistoryUpgrade.cpp).
+    bool _parseUpgradeOption(const QCommandLineParser &parser);
+    //! Whether the user agrees; false when nobody can be asked either.
+    bool _askHistoryUpgradeOnTerminal(const historyupgrade::Facts &facts,
+                                      const historyupgrade::Room &room);
+    //! False when it is still to be upgraded: nothing may go on.
+    bool _settleHistoryUpgrade(const QCommandLineParser &parser);
+#ifdef __USE_HMI__
+    //! The same with a dialog; false when the user closes ngPost.
+    bool _askHistoryUpgrade();
+#endif
+    void _tellHistoryUpgraded(const historyupgrade::Report &report);
     //! A queue command of the command line (plan_queue.md §7, lot C8).
     struct QueueCommand
     {

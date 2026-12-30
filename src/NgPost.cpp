@@ -260,6 +260,7 @@ const QMap<NgPost::Opt, QString> NgPost::sOptionNames =
     {Opt::QUEUE_LIST,              "queue_list"},
     {Opt::QUEUE_DROP,              "queue_drop"},
     {Opt::QUEUE_MOVE,              "queue_move"},
+    {Opt::UPGRADE_HISTORY,         "upgrade_history"},
 };
 // clang-format on
 
@@ -301,6 +302,7 @@ const QList<QCommandLineOption> NgPost::sCmdOptions = {
     { QStringList{sOptionNames[Opt::QUEUE_DROP], "queue-drop"}, tr("remove posts from the queues ended sessions left: post ids separated by commas, or all; needs --yes"), QStringLiteral("ids|all")},
     { QStringList{sOptionNames[Opt::QUEUE_MOVE], "queue-move"}, tr("move a post of a queue an ended session left to a position of its list: --queue_move <id> <position>"), QStringLiteral("id")},
     { sOptionNames[Opt::POST_DB],            tr("structured SQLite history database path"), sOptionNames[Opt::POST_DB]},
+    { QStringList{sOptionNames[Opt::UPGRADE_HISTORY], "upgrade-history"}, tr("agree beforehand to upgrade a history an older ngPost wrote, which ngPost 5.7 and older then cannot open: backup (keep a backup next to it) or no_backup (keep none, article records of no file are lost)"), QStringLiteral("backup|no_backup")},
 
 // automated posting (scanning and/or monitoring)
     { sOptionNames[Opt::AUTO_DIR],            tr("parse directory and post every file/folder separately. You must use --compress, should add --gen_par2, --gen_name and --gen_pass"), sOptionNames[Opt::AUTO_DIR]},
@@ -1677,6 +1679,11 @@ int NgPost::startHMI()
         _error(err, ERROR_CODE::ERR_CONF_FILE);
         return static_cast<int>(ERROR_CODE::ERR_CONF_FILE);
     }
+    // Before anything opens the history: one an older ngPost wrote is only
+    // upgraded with the user's word, and ngPost closes without it.
+    changeLanguage(_lang);
+    if (!_askHistoryUpgrade())
+        return 0;
     // The history service is constructed before ngPost.conf is parsed. Apply
     // POST_DB now, then queue crash cleanup before MainWindow queues its first
     // snapshot. Both operations run in FIFO order on the history worker, so a
@@ -1858,6 +1865,8 @@ void NgPost::onNewFileArrived(const QFileInfo &fileInfo, const PathIdentity &ide
     }
 #endif
 
+    if (_isOfTheHistory(fileInfo))
+        return;
     // AUTO_INCLUDE_NFO: a .nfo bundled with a sibling must not be listed/posted on its own
     if (_autoIsBundledNfo(fileInfo))
     {
@@ -2286,6 +2295,8 @@ void NgPost::_post(const QFileInfo &fileInfo,
     });
     // What arrived: another file put at this path since is not it.
     const PathIdentity seen = arrived ? *arrived : PathIdentity::of(fileInfo.absoluteFilePath());
+    if (_isOfTheHistory(fileInfo))
+        return;
     // AUTO_INCLUDE_NFO: a .nfo that belongs to a sibling file is not posted on its
     // own, it is bundled with that sibling (see the QFileInfoList built below).
     if (_autoIsBundledNfo(fileInfo))
@@ -2581,6 +2592,14 @@ PostingJobOptions NgPost::_baseJobOptions() const
     return opt;
 }
 
+bool NgPost::_isOfTheHistory(const QFileInfo &fileInfo)
+{
+    if (!historyupgrade::belongsTo(fileInfo.absoluteFilePath(), _historyDbPath()))
+        return false;
+    _log(tr("%1 is the history or holds it: it is not posted.").arg(fileInfo.absoluteFilePath()));
+    return true;
+}
+
 QFileInfo NgPost::_autoSiblingNfo(const QFileInfo &fileInfo) const
 {
     // only when enabled, and never for the .nfo itself
@@ -2594,7 +2613,7 @@ QFileInfo NgPost::_autoSiblingNfo(const QFileInfo &fileInfo) const
     for (const QString &ext : {QStringLiteral("nfo"), QStringLiteral("NFO")})
     {
         QFileInfo nfo(dir.absoluteFilePath(QStringLiteral("%1.%2").arg(base, ext)));
-        if (nfo.isFile())
+        if (nfo.isFile() && !historyupgrade::belongsTo(nfo.absoluteFilePath(), _historyDbPath()))
             return nfo;
     }
     return QFileInfo();
@@ -3245,7 +3264,7 @@ bool NgPost::parseCommandLine(int argc, char *argv[])
     _prepareCliOutput(parser);
 
     // Checked whole before anything else is done, --help included (lot C8a).
-    if (!_parseQueueCommand(parser, args, &_queueCommand))
+    if (!_parseQueueCommand(parser, args, &_queueCommand) || !_parseUpgradeOption(parser))
         return false;
     // --queue_restore posts: with the whole configuration, further down.
     if (_queueCommand.kind != QueueCommand::Kind::None
@@ -3334,6 +3353,14 @@ bool NgPost::parseCommandLine(int argc, char *argv[])
 
     if (!_parseCliSingleServer(parser))
         return false;
+
+    // Every option read, nothing opened nor posted yet.
+    if (!_settleHistoryUpgrade(parser))
+        return false;
+    if (parser.isSet(sOptionNames[Opt::UPGRADE_HISTORY]) && !hasHistoryCommand
+        && !parser.isSet(sOptionNames[Opt::INPUT]) && !parser.isSet(sOptionNames[Opt::AUTO_DIR])
+        && !parser.isSet(sOptionNames[Opt::MONITOR_DIR]))
+        return false; // that alone was asked for
 
     // A history command that queues nothing answers first: an inspection
     // changes nothing, not even what an earlier session left (review 66a.2).
@@ -3601,11 +3628,9 @@ bool NgPost::_startCliNzbCheck(const QCommandLineParser &parser)
 
 bool NgPost::_parseCliInputMode(const QCommandLineParser &parser, bool hasHistoryCommand)
 {
-    if (!hasHistoryCommand
-        && !parser.isSet(sOptionNames[Opt::INPUT])
-        && !parser.isSet(sOptionNames[Opt::AUTO_DIR])
-        && !parser.isSet(sOptionNames[Opt::MONITOR_DIR]))
-    {
+    if (!hasHistoryCommand && !parser.isSet(sOptionNames[Opt::UPGRADE_HISTORY])
+        && !parser.isSet(sOptionNames[Opt::INPUT]) && !parser.isSet(sOptionNames[Opt::AUTO_DIR])
+        && !parser.isSet(sOptionNames[Opt::MONITOR_DIR])) {
         _error(tr("Error syntax: you should provide at least one input file or directory using the option -i, --auto or --monitor"),
                ERROR_CODE::ERR_NO_INPUT);
         return false;
@@ -3744,14 +3769,9 @@ bool NgPost::_parseCliMonitorOptions(const QCommandLineParser &parser, bool &isM
                 _cout << "[FolderMonitor] " << tr("start monitoring: ") << fi.absoluteFilePath()
                       << " (delay: " << FoldersMonitorForNewFiles::sMSleep << "ms)\n" << MB_FLUSH;
                 isMonitoring = true;
-                // Queue engine: watched only once the start-up restoration is
-                // done, and the options all valid (lot C6.6b).
-                if (_queueEngine)
-                    _monitorFoldersAfterRestore << fi.absoluteFilePath();
-                else if (_folderMonitor)
-                    _folderMonitor->addFolder(fi.absoluteFilePath());
-                else
-                    _startMonitoring(fi.absoluteFilePath());
+                // Watched only once the options are all valid, the history is
+                // agreed upon and the start-up restoration done (lot C6.6b).
+                _monitorFoldersAfterRestore << fi.absoluteFilePath();
             }
         }
     }
@@ -4435,11 +4455,12 @@ QString NgPost::_queueRestoreLine() const
 
 bool NgPost::isKnownSetting(QString const &key)
 {
-    // The queue commands are the command line's only (lot C8): a line of the
+    // These commands are the command line's only (lot C8): a line of the
     // file under one of their names is the user's, kept as any other.
     static QSet<QString> const names = [] {
         QSet<QString> all(sOptionNames.cbegin(), sOptionNames.cend());
-        for (const Opt command : { Opt::QUEUE_LIST, Opt::QUEUE_DROP, Opt::QUEUE_MOVE })
+        for (const Opt command :
+             { Opt::QUEUE_LIST, Opt::QUEUE_DROP, Opt::QUEUE_MOVE, Opt::UPGRADE_HISTORY })
             all.remove(sOptionNames[command]);
         return all;
     }();

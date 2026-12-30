@@ -139,6 +139,7 @@ SOURCES += \
         $$PWD/history/PostHistoryStorePreparation.cpp \
         $$PWD/history/PostHistoryStorePaths.cpp \
         $$PWD/history/PostHistoryStoreCompat.cpp \
+        $$PWD/history/PostHistoryStoreUpgrade.cpp \
         $$PWD/tools/PreparationWorkspace.cpp \
         $$PWD/tools/ExternalToolProcess.cpp \
         $$PWD/tools/ToolSupervisor.cpp \
@@ -155,6 +156,7 @@ SOURCES += \
         $$PWD/NgPost.cpp \
         $$PWD/NgPostQueue.cpp \
         $$PWD/NgPostQueueCli.cpp \
+        $$PWD/NgPostHistoryUpgrade.cpp \
         $$PWD/NntpCheckCon.cpp \
         $$PWD/NntpConnection.cpp \
         $$PWD/NzbCheck.cpp \
@@ -200,6 +202,7 @@ HEADERS += \
     $$PWD/history/QueueReconstruction.h \
     $$PWD/history/HistoryQueueStore.h \
     $$PWD/history/PostHistoryStore.h \
+    $$PWD/history/HistoryUpgrade.h \
     $$PWD/history/PostHistorySql.h \
     $$PWD/tools/PreparationWorkspace.h \
     $$PWD/tools/ExternalToolProcess.h \
@@ -281,6 +284,7 @@ SOURCES += \
     $$PWD/hmi/MainWindow.cpp \
     $$PWD/hmi/ForeignQueuesView.cpp \
     $$PWD/hmi/MainWindowUpdate.cpp \
+    $$PWD/hmi/HistoryUpgradeDialog.cpp \
     $$PWD/hmi/MainWindowQueue.cpp \
     $$PWD/hmi/QueueIcons.cpp \
     $$PWD/hmi/QueueItemDelegate.cpp \
@@ -303,6 +307,7 @@ HEADERS += \
     $$PWD/hmi/StartupTabBar.h \
     $$PWD/hmi/UiTheme.h \
     $$PWD/hmi/ForeignQueuesView.h \
+    $$PWD/hmi/HistoryUpgradeDialog.h \
     $$PWD/hmi/MainWindow.h \
     $$PWD/hmi/QueueIcons.h \
     $$PWD/hmi/QueueItemDelegate.h \

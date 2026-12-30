@@ -8,6 +8,7 @@
 #ifndef POSTHISTORYSTORE_H
 #define POSTHISTORYSTORE_H
 
+#include "history/HistoryUpgrade.h"
 #include "postinfo/PostInfoData.h"
 #include "queue/ForeignQueues.h"
 #include "queue/QueueTypes.h"
@@ -462,6 +463,24 @@ public:
     //! older ngPost keeps working on a newer history that follows it.
     static constexpr int kSchemaVersion = 6;
     static constexpr int kQueueSchemaVersion = 6; //!< the first one with a queue
+    //! The oldest ngPost, by its schema, that still opens a history this one
+    //! wrote. One an older ngPost wrote is converted with the user's word only.
+    static constexpr int kOldestReader = 6;
+
+    // --- upgrade of an older history (history/HistoryUpgrade.h),
+    // implemented in PostHistoryStoreUpgrade.cpp ---
+    //! What converting the history at @p configured would take, read only:
+    //! not a byte of it changes. Nothing, and an error, when unreadable.
+    static std::optional<historyupgrade::Facts> upgradeFacts(const QString &configured,
+                                                             QString *error = nullptr);
+    //! Backs it up and converts it, as the user agreed to. May take a while:
+    //! to be run off the GUI thread. No other connection may be open on it.
+    static historyupgrade::Report upgrade(const historyupgrade::Request &request,
+                                          const historyupgrade::StepFunction &onStep = {});
+#ifdef NGPOST_TESTING
+    //! initialize() converts without asking, as the tests of a schema need it.
+    void agreeToUpgradeForTest() { _upgradeAgreed = true; }
+#endif
 
     // --- forward compatibility, implemented in PostHistoryStoreCompat.cpp ---
     //! SQL condition on the posts row @p alias: a newer ngPost marked it as
@@ -1011,6 +1030,7 @@ private:
 
     // Queues left behind (PostHistoryStoreQueueEdits.cpp).
     bool _existingOnly = false;
+    bool _upgradeAgreed = false; //!< converts what an older ngPost wrote
     struct LeftEntry;
     struct LeftQueue;
     static bool _readLeftQueues(QSqlDatabase &db,
@@ -1061,6 +1081,17 @@ private:
     //! A newer history this version may write: every table, column and index
     //! a v6 history has must be there, nothing is created or changed.
     bool _checkCurrentShape(QSqlDatabase &db, QString *error);
+    //! Whether the user has to agree before this history is converted; an
+    //! empty one is converted, nothing asked. Nothing and an error on failure.
+    static std::optional<bool> _upgradeAsks(QSqlDatabase &db,
+                                            const SchemaStamp &stamp,
+                                            QString *error);
+    static bool _readUpgradeFacts(QSqlDatabase &db, historyupgrade::Facts *facts, QString *error);
+    //! The backup, checked and named, or empty with @p error and nothing left.
+    QString _backUp(QSqlDatabase &db,
+                    const historyupgrade::Request &request,
+                    const historyupgrade::StepFunction &onStep,
+                    QString *error);
     static const QStringList &_baseStatements();
     bool _createAndMigrate(QSqlDatabase &db, QString *error);
 
