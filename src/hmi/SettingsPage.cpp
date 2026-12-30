@@ -8,6 +8,7 @@
 
 #include "hmi/SettingsPage.h"
 #include "NgPost.h"
+#include "hmi/AfterPostingSettings.h"
 #include "hmi/PackingSettings.h"
 #include "hmi/QueueIcons.h"
 #include "hmi/QueueSettings.h"
@@ -74,6 +75,7 @@ SettingsPage::SettingsPage(NgPost *ngPost, QWidget *parent)
     : QWidget(parent)
     , _ngPost(ngPost)
     , _form("SettingsPage", this)
+    , _texts([this] { showUnsaved(); })
 {
     setObjectName(QStringLiteral("settingsPage"));
     _buildFrame();
@@ -91,17 +93,11 @@ SettingsPage::SettingsPage(NgPost *ngPost, QWidget *parent)
     _nav->item(static_cast<int>(Page::Vpn))->setHidden(!VpnManager::vpnPlatformSupported());
     _nav->item(static_cast<int>(Page::Queue))->setHidden(!_ngPost->queueEngineEnabled());
     // Being typed is not saved.
-    for (const QWidget *box : { static_cast<QWidget *>(_from),
-                                static_cast<QWidget *>(_nzbPath),
-                                static_cast<QWidget *>(_retries),
-                                static_cast<QWidget *>(_threads),
-                                static_cast<QWidget *>(_articleSize) }) {
-        const auto *line = qobject_cast<const QLineEdit *>(box);
-        connect(line ? line : box->findChild<QLineEdit *>(),
-                &QLineEdit::textEdited,
-                this,
-                &SettingsPage::showUnsaved);
-    }
+    QList<QLineEdit *> lines = { _from, _nzbPath };
+    for (const QSpinBox *box : _numbers())
+        lines << box->findChild<QLineEdit *>();
+    for (const QLineEdit *line : std::as_const(lines))
+        connect(line, &QLineEdit::textEdited, this, &SettingsPage::showUnsaved);
     applyScale(1.0);
     load();
     showPage(Page::General);
@@ -189,7 +185,6 @@ QWidget *SettingsPage::_buildArea()
     _area = new QScrollArea(this);
     _area->setFrameShape(QFrame::NoFrame);
     _area->setWidgetResizable(true);
-    _area->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     auto *content = new QWidget(_area);
     content->setObjectName(QStringLiteral("settingsPages"));
     content->setMaximumWidth(kMaxPageWidth);
@@ -339,7 +334,7 @@ void SettingsPage::_showCurrent()
 
 QList<SettingsForm *> SettingsPage::_forms()
 {
-    return { &_form, &_packing->form(), &_queue->form() };
+    return { &_form, &_packing->form(), &_queue->form(), &_after->form() };
 }
 
 void SettingsPage::_find()
@@ -469,6 +464,8 @@ void SettingsPage::retranslate()
     _servers->retranslate();
     _packing->retranslate();
     _queue->retranslate();
+    _after->retranslate();
+    _texts.retranslate();
     if (_query.isEmpty())
         _showCurrent();
     else

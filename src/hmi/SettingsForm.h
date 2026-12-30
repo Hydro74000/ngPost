@@ -13,6 +13,7 @@
 #include <QHash>
 #include <QList>
 #include <QString>
+#include <QStringList>
 
 #include <functional>
 #include <initializer_list>
@@ -72,7 +73,7 @@ public:
     QLabel *note(const char *name);
     //! Says why what was typed is not taken; hidden until it has to.
     QLabel *addError(const char *name);
-    QPushButton *button(const char *name, const char *text);
+    QPushButton *button(const char *name, const char *text, QPushButton *button = nullptr);
     //! @p box, or a plain one.
     QSpinBox *spinBox(const char *name, QSpinBox *box = nullptr);
     QComboBox *choices(const char *name, std::initializer_list<const char *> texts);
@@ -163,6 +164,46 @@ struct Advice
 };
 //! A folder where files can be written.
 bool isWritableFolder(const QString &path);
+//! @p others have nothing to say while @p address is empty.
+void needs(const QLineEdit *address, const QList<QLineEdit *> &others);
+
+//! Lines of text, taken once valid. What was typed and is not valid stays, with
+//! the reason under it, until it is corrected or the settings are opened again.
+class TextFields
+{
+public:
+    using Values = QStringList;
+    //! One setting, typed in one field or in several: @p held is what NgPost
+    //! has, @p take gives it what was typed, or says why it does not.
+    struct Field
+    {
+        QList<QLineEdit *> lines;
+        QLabel *error = nullptr;
+        std::function<Values()> held;
+        std::function<QString(const Values &)> take;
+    };
+
+    //! @p edited is told when a line is typed in.
+    explicit TextFields(std::function<void()> edited)
+        : _edited(std::move(edited))
+    {
+    }
+    void add(Field field);
+    void load();    //!< every field, as NgPost holds it
+    void refresh(); //!< but for those being typed in
+    void commit();
+    bool typing() const;
+    //! The reasons said again, in today's language.
+    void retranslate();
+
+private:
+    static void _show(const Field &field);
+    static bool _typed(const Field &field);
+    static void _take(const Field &field);
+
+    std::function<void()> _edited;
+    std::vector<Field> _fields;
+};
 } // namespace settingsform
 
 #endif // SETTINGSFORM_H

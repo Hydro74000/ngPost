@@ -5183,6 +5183,10 @@ Welche möchten Sie behalten?</translation>
         <source>## what its posts hide: none, article, filename or both (not set: obfuscate above)</source>
         <translation>## was seine Posts verbergen: none, article, filename oder both (nicht gesetzt: obfuscate oben)</translation>
     </message>
+    <message>
+        <source>ngPost stops logging in %1</source>
+        <translation>ngPost beendet das Protokoll in %1</translation>
+    </message>
 </context>
 <context>
     <name>NntpCheckCon</name>
@@ -10694,10 +10698,6 @@ Seine Konfigurationsdatei unter &lt;configDir&gt;/vpn/ und seine Zugangsdaten im
         <translation>Bereits bestätigte Artikel werden nie erneut gesendet: Ein beendeter Post wird im Verlauf fortgesetzt.</translation>
     </message>
     <message>
-        <source>Advanced options: attempts, threads, article size</source>
-        <translation>Erweiterte Optionen: Versuche, Threads, Artikelgröße</translation>
-    </message>
-    <message>
         <source>Queue</source>
         <translation>Warteschlange</translation>
     </message>
@@ -10813,18 +10813,6 @@ Seine Konfigurationsdatei unter &lt;configDir&gt;/vpn/ und seine Zugangsdaten im
         <translation>Auf diesem Computer, um das eines alten Posts wiederzufinden. Bereits gespeicherte bleiben, bis sie auf der Seite Verlauf entfernt werden.</translation>
     </message>
     <message>
-        <source>Advanced options: password given to the commands</source>
-        <translation>Erweiterte Optionen: an die Befehle übergebenes Passwort</translation>
-    </message>
-    <message>
-        <source>Give the password to the commands</source>
-        <translation>Passwort an die Befehle übergeben</translation>
-    </message>
-    <message>
-        <source>In the environment and the JSON of the commands run after a post. __rarPass__ in their arguments works either way.</source>
-        <translation>In der Umgebung und im JSON der nach einem Post ausgeführten Befehle. __rarPass__ in ihren Argumenten funktioniert in jedem Fall.</translation>
-    </message>
-    <message>
         <source>Yes</source>
         <translation>Ja</translation>
     </message>
@@ -10839,6 +10827,190 @@ Seine Konfigurationsdatei unter &lt;configDir&gt;/vpn/ und seine Zugangsdaten im
     <message>
         <source>Change these settings?</source>
         <translation>Diese Einstellungen ändern?</translation>
+    </message>
+    <message>
+        <source>Advanced options: log file, command that switches the computer off</source>
+        <translation>Erweiterte Optionen: Protokolldatei, Befehl zum Ausschalten</translation>
+    </message>
+    <message>
+        <source>Window</source>
+        <translation>Fenster</translation>
+    </message>
+    <message>
+        <source>Auto (follows the system)</source>
+        <translation>Automatisch (folgt dem System)</translation>
+    </message>
+    <message>
+        <source>Light</source>
+        <translation>Hell</translation>
+    </message>
+    <message>
+        <source>Dark</source>
+        <translation>Dunkel</translation>
+    </message>
+    <message>
+        <source>Colors</source>
+        <translation>Farben</translation>
+    </message>
+    <message>
+        <source>Zoom</source>
+        <translation>Zoom</translation>
+    </message>
+    <message>
+        <source>The size of the texts and of the buttons, from 80 to 150 %.</source>
+        <translation>Die Größe der Texte und Schaltflächen, von 80 bis 150 %.</translation>
+    </message>
+    <message>
+        <source>Page shown at startup</source>
+        <translation>Seite beim Start</translation>
+    </message>
+    <message>
+        <source>A right click on a page of the list on the left picks it too.</source>
+        <translation>Ein Rechtsklick auf eine Seite in der linken Liste wählt sie ebenfalls.</translation>
+    </message>
+    <message>
+        <source>Write the log in a file</source>
+        <translation>Protokoll in eine Datei schreiben</translation>
+    </message>
+    <message>
+        <source>Command that switches the computer off</source>
+        <translation>Befehl, der den Computer ausschaltet</translation>
+    </message>
+    <message>
+        <source>Run once everything is posted, when &quot;At the end&quot; says so in the bottom bar. Any other command can take its place.</source>
+        <translation>Wird ausgeführt, sobald alles gepostet ist, wenn „Am Ende“ in der unteren Leiste es verlangt. Jeder andere Befehl kann an seine Stelle treten.</translation>
+    </message>
+    <message>
+        <source>A command is needed: the computer would stay on.</source>
+        <translation>Ein Befehl ist nötig: Der Computer bliebe sonst an.</translation>
+    </message>
+    <message>
+        <source>Advanced options: attempts, waiting times, threads, article size</source>
+        <translation>Erweiterte Optionen: Versuche, Wartezeiten, Threads, Artikelgröße</translation>
+    </message>
+    <message>
+        <source>Wait before trying again</source>
+        <translation>Wartezeit vor einem neuen Versuch</translation>
+    </message>
+    <message>
+        <source>When no server answers any more, before each new attempt.</source>
+        <translation>Wenn kein Server mehr antwortet, vor jedem neuen Versuch.</translation>
+    </message>
+    <message>
+        <source>Silence that ends a connection</source>
+        <translation>Stille, die eine Verbindung beendet</translation>
+    </message>
+    <message>
+        <source>A connection where nothing happens for that long is opened again.</source>
+        <translation>Eine Verbindung, auf der so lange nichts geschieht, wird neu geöffnet.</translation>
+    </message>
+    <message>
+        <source> s</source>
+        <translation> s</translation>
+    </message>
+    <message>
+        <source>In all of them</source>
+        <translation>In allen</translation>
+    </message>
+    <message>
+        <source>In one of them, drawn for each post</source>
+        <translation>In einer davon, für jeden Post ausgelost</translation>
+    </message>
+    <message>
+        <source>In one of them, drawn for each file</source>
+        <translation>In einer davon, für jede Datei ausgelost</translation>
+    </message>
+    <message>
+        <source>With several newsgroups, post</source>
+        <translation>Bei mehreren Newsgroups posten</translation>
+    </message>
+    <message>
+        <source>For each file, only when the subjects are obfuscated.</source>
+        <translation>Für jede Datei nur, wenn die Betreffs verschleiert sind.</translation>
+    </message>
+    <message>
+        <source>Advanced options: message identifiers</source>
+        <translation>Erweiterte Optionen: Nachrichtenkennungen</translation>
+    </message>
+    <message>
+        <source>End of the message identifiers</source>
+        <translation>Ende der Nachrichtenkennungen</translation>
+    </message>
+    <message>
+        <source>What follows the @ of each article, visible to everyone. A post being sent keeps the one it started with.</source>
+        <translation>Was nach dem @ jedes Artikels steht, für alle sichtbar. Ein laufender Post behält das bisherige.</translation>
+    </message>
+    <message>
+        <source>Only letters, digits, dots and hyphens.</source>
+        <translation>Nur Buchstaben, Ziffern, Punkte und Bindestriche.</translation>
+    </message>
+    <message>
+        <source>Advanced options: attempts, waiting time</source>
+        <translation>Erweiterte Optionen: Versuche, Wartezeit</translation>
+    </message>
+    <message>
+        <source>No limit</source>
+        <translation>Unbegrenzt</translation>
+    </message>
+    <message>
+        <source>Attempts to bring a lost VPN back</source>
+        <translation>Versuche, ein verlorenes VPN wiederherzustellen</translation>
+    </message>
+    <message>
+        <source>The posts wait meanwhile, then are kept to be resumed.</source>
+        <translation>Die Posts warten solange und werden danach zum Fortsetzen aufbewahrt.</translation>
+    </message>
+    <message>
+        <source> min</source>
+        <translation> Min.</translation>
+    </message>
+    <message>
+        <source>Do not wait</source>
+        <translation>Nicht warten</translation>
+    </message>
+    <message>
+        <source>Wait for a VPN another ngPost is using</source>
+        <translation>Warten auf ein VPN, das ein anderer ngPost nutzt</translation>
+    </message>
+    <message>
+        <source>On the command line only: the window asks.</source>
+        <translation>Nur auf der Kommandozeile: Das Fenster fragt nach.</translation>
+    </message>
+    <message>
+        <source>Proxy</source>
+        <translation>Proxy</translation>
+    </message>
+    <message>
+        <source>SOCKS5 proxy</source>
+        <translation>SOCKS5-Proxy</translation>
+    </message>
+    <message>
+        <source>Proxy user</source>
+        <translation>Proxy-Benutzer</translation>
+    </message>
+    <message>
+        <source>Proxy password</source>
+        <translation>Proxy-Passwort</translation>
+    </message>
+    <message>
+        <source>An address and a port are needed, as in 192.168.1.1:1080.</source>
+        <translation>Adresse und Port sind nötig, wie 192.168.1.1:1080.</translation>
+    </message>
+    <message>
+        <source>A user goes with a password.</source>
+        <translation>Zu einem Benutzer gehört ein Passwort.</translation>
+    </message>
+    <message>
+        <source>ngPost.conf cannot hold a user with a &quot;:&quot;, nor a password with an &quot;@&quot;.</source>
+        <translation>ngPost.conf kann weder einen Benutzer mit „:“ noch ein Passwort mit „@“ enthalten.</translation>
+    </message>
+    <message>
+        <source>In %1. Each start of ngPost begins it again: keep it before that, after a crash.</source>
+        <translation>In %1. Jeder Start von ngPost beginnt es neu: Sichern Sie es nach einem Absturz vorher.</translation>
+    </message>
+    <message>
+        <source>Its address and its port. Empty: no proxy. A post being sent keeps the one it started with.</source>
+        <translation>Seine Adresse und sein Port. Leer: kein Proxy. Ein laufender Post behält den bisherigen.</translation>
     </message>
 </context>
 <context>
@@ -11081,6 +11253,38 @@ Seine Konfigurationsdatei unter &lt;configDir&gt;/vpn/ und seine Zugangsdaten im
         <source>No</source>
         <translation>Nein</translation>
     </message>
+    <message>
+        <source>Temporary folder in memory</source>
+        <translation>Temporärer Ordner im Arbeitsspeicher</translation>
+    </message>
+    <message>
+        <source>A folder kept in memory (tmpfs), used before the other one by the posts that fit in it. Empty: none.</source>
+        <translation>Ein Ordner im Arbeitsspeicher (tmpfs), den passende Posts vor dem anderen nutzen. Leer: keiner.</translation>
+    </message>
+    <message>
+        <source>This folder does not exist, or nothing can be written in it.</source>
+        <translation>Dieser Ordner existiert nicht, oder es kann nichts hineingeschrieben werden.</translation>
+    </message>
+    <message>
+        <source>Room a post takes there</source>
+        <translation>Platz, den ein Post dort braucht</translation>
+    </message>
+    <message>
+        <source>Compared with the size of its files: the archives and the PAR2 files are counted.</source>
+        <translation>Im Verhältnis zur Größe seiner Dateien: Archive und PAR2-Dateien sind eingerechnet.</translation>
+    </message>
+    <message>
+        <source>Archive a folder without its own name</source>
+        <translation>Einen Ordner ohne seinen Namen archivieren</translation>
+    </message>
+    <message>
+        <source>With RAR, for a post made of one folder: its files are at the top of the archive.</source>
+        <translation>Mit RAR, bei einem Post aus einem einzigen Ordner: Seine Dateien liegen auf oberster Ebene des Archivs.</translation>
+    </message>
+    <message>
+        <source>It is also given the options written in ngPost.conf (RAR_EXTRA).</source>
+        <translation>Es erhält auch die Optionen aus ngPost.conf (RAR_EXTRA).</translation>
+    </message>
 </context>
 <context>
     <name>ProtectionPicker</name>
@@ -11303,6 +11507,169 @@ Seine Konfigurationsdatei unter &lt;configDir&gt;/vpn/ und seine Zugangsdaten im
             <numerusform>%1  (Ordner, %n Datei)</numerusform>
             <numerusform>%1  (Ordner, %n Dateien)</numerusform>
         </translation>
+    </message>
+</context>
+<context>
+    <name>AfterPostingSettings</name>
+    <message>
+        <source>Advanced options: commands, upload of the NZB, files of the history</source>
+        <translation>Erweiterte Optionen: Befehle, Hochladen der NZB, Dateien des Verlaufs</translation>
+    </message>
+    <message>
+        <source>Select a file</source>
+        <translation>Datei auswählen</translation>
+    </message>
+    <message>
+        <source>Record sheet</source>
+        <translation>Datenblatt</translation>
+    </message>
+    <message>
+        <source>Model of the sheet</source>
+        <translation>Vorlage des Datenblatts</translation>
+    </message>
+    <message>
+        <source>A text file whose blanks ngPost fills in after each post. Empty: no sheet. Each post can still pick another one.</source>
+        <translation>Eine Textdatei, deren Lücken ngPost nach jedem Post ausfüllt. Leer: kein Datenblatt. Jeder Post kann noch eine andere wählen.</translation>
+    </message>
+    <message>
+        <source>Where the sheet goes</source>
+        <translation>Wohin das Datenblatt kommt</translation>
+    </message>
+    <message>
+        <source>The variables of the commands work here too: __nzbDir__, __nzbName__...</source>
+        <translation>Die Variablen der Befehle gelten auch hier: __nzbDir__, __nzbName__...</translation>
+    </message>
+    <message>
+        <source>Only for a complete post</source>
+        <translation>Nur für einen vollständigen Post</translation>
+    </message>
+    <message>
+        <source>No sheet for a failed or a partial one.</source>
+        <translation>Kein Datenblatt für einen fehlgeschlagenen oder unvollständigen Post.</translation>
+    </message>
+    <message>
+        <source>Commands run after each post</source>
+        <translation>Befehle nach jedem Post</translation>
+    </message>
+    <message>
+        <source>One per line, run in that order with the rights of ngPost. A path with spaces goes between quotes.</source>
+        <translation>Einer pro Zeile, in dieser Reihenfolge mit den Rechten von ngPost ausgeführt. Ein Pfad mit Leerzeichen steht in Anführungszeichen.</translation>
+    </message>
+    <message>
+        <source>Add a variable</source>
+        <translation>Variable einfügen</translation>
+    </message>
+    <message>
+        <source> s</source>
+        <translation> s</translation>
+    </message>
+    <message>
+        <source>No limit</source>
+        <translation>Unbegrenzt</translation>
+    </message>
+    <message>
+        <source>Time limit of a command</source>
+        <translation>Zeitlimit eines Befehls</translation>
+    </message>
+    <message>
+        <source>One still running then is stopped. ngPost waits for its commands before it closes.</source>
+        <translation>Ein dann noch laufender Befehl wird beendet. ngPost wartet vor dem Schließen auf seine Befehle.</translation>
+    </message>
+    <message>
+        <source>A command that fails is an error</source>
+        <translation>Ein fehlgeschlagener Befehl ist ein Fehler</translation>
+    </message>
+    <message>
+        <source>For scripts: ngPost then ends with an error code. The log says it either way.</source>
+        <translation>Für Skripte: ngPost endet dann mit einem Fehlercode. Im Protokoll steht es in jedem Fall.</translation>
+    </message>
+    <message>
+        <source>Give the password to the commands</source>
+        <translation>Passwort an die Befehle übergeben</translation>
+    </message>
+    <message>
+        <source>In the environment and the JSON of the commands run after a post. __rarPass__ in their arguments works either way.</source>
+        <translation>In der Umgebung und im JSON der nach einem Post ausgeführten Befehle. __rarPass__ in ihren Argumenten funktioniert in jedem Fall.</translation>
+    </message>
+    <message>
+        <source>Upload of the NZB files</source>
+        <translation>Hochladen der NZB-Dateien</translation>
+    </message>
+    <message>
+        <source>Address</source>
+        <translation>Adresse</translation>
+    </message>
+    <message>
+        <source>Each NZB is sent there once its post is done: ftp, http or https. Empty: nowhere.</source>
+        <translation>Jede NZB wird dorthin gesendet, sobald ihr Post fertig ist: ftp, http oder https. Leer: nirgendwohin.</translation>
+    </message>
+    <message>
+        <source>User</source>
+        <translation>Benutzer</translation>
+    </message>
+    <message>
+        <source>Password</source>
+        <translation>Passwort</translation>
+    </message>
+    <message>
+        <source>Time limit of an upload</source>
+        <translation>Zeitlimit eines Uploads</translation>
+    </message>
+    <message>
+        <source>Files</source>
+        <translation>Dateien</translation>
+    </message>
+    <message>
+        <source>NZB names without accents</source>
+        <translation>NZB-Namen ohne Akzente</translation>
+    </message>
+    <message>
+        <source>Nor special characters, for the programs that do not read them.</source>
+        <translation>Auch ohne Sonderzeichen, für Programme, die sie nicht lesen.</translation>
+    </message>
+    <message>
+        <source>Database of the history</source>
+        <translation>Datenbank des Verlaufs</translation>
+    </message>
+    <message>
+        <source>From the next start on. The history and the queue stay in the current file: move it yourself first, with ngPost closed, to keep them.</source>
+        <translation>Ab dem nächsten Start. Verlauf und Warteschlange bleiben in der jetzigen Datei: Um sie zu behalten, verschieben Sie sie vorher selbst, bei geschlossenem ngPost.</translation>
+    </message>
+    <message>
+        <source>CSV list of the posts</source>
+        <translation>CSV-Liste der Posts</translation>
+    </message>
+    <message>
+        <source>One line for each post, its archive password included. Empty: none.</source>
+        <translation>Eine Zeile je Post, mit dem Passwort seines Archivs. Leer: keine.</translation>
+    </message>
+    <message>
+        <source>Separator of the CSV list</source>
+        <translation>Trennzeichen der CSV-Liste</translation>
+    </message>
+    <message>
+        <source>For the lines to come: those already written stay as they are.</source>
+        <translation>Für die künftigen Zeilen: Die bereits geschriebenen bleiben, wie sie sind.</translation>
+    </message>
+    <message>
+        <source>This file does not exist, or cannot be read.</source>
+        <translation>Diese Datei existiert nicht oder kann nicht gelesen werden.</translation>
+    </message>
+    <message>
+        <source>This address must start with ftp://, http:// or https://.</source>
+        <translation>Diese Adresse muss mit ftp://, http:// oder https:// beginnen.</translation>
+    </message>
+    <message>
+        <source>A file cannot be written there.</source>
+        <translation>Dort kann keine Datei geschrieben werden.</translation>
+    </message>
+    <message>
+        <source>This file is not a history of ngPost.</source>
+        <translation>Diese Datei ist kein Verlauf von ngPost.</translation>
+    </message>
+    <message>
+        <source>This is the database of the history: pick another file.</source>
+        <translation>Das ist die Datenbank des Verlaufs: Wählen Sie eine andere Datei.</translation>
     </message>
 </context>
 </TS>

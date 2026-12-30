@@ -21,6 +21,7 @@
 #ifndef NNTPCONNECTION_H
 #define NNTPCONNECTION_H
 
+#include <QNetworkProxy>
 #include <QSslError>
 #include <QTcpSocket>
 
@@ -58,6 +59,10 @@ private:
 
     const int _conId;                   //!< connection id
     const NntpServerParams &_srvParams; //!< server parameters
+
+    //! The one of the start of the post: a proxy changed or removed meanwhile
+    //! must not make a connection that comes back go another way.
+    const QNetworkProxy _proxy;
 
     //! Owned, without a Qt parent on purpose: created by onStartConnection() in
     //! this connection's thread, released by deleteSocket() with deleteLater() and

@@ -17,6 +17,7 @@
 #include <QCheckBox>
 #include <QComboBox>
 #include <QDir>
+#include <QDoubleSpinBox>
 #include <QFileDialog>
 #include <QHBoxLayout>
 #include <QLabel>
@@ -43,6 +44,7 @@ constexpr int kAdvisedPassLength = 16;
 constexpr int kAdvisedVolumeSize = 100;
 constexpr int kToolWidth = 160;
 constexpr int kPathWidth = 440;
+constexpr double kRatioStep = 0.05;
 
 //! A rate whose first step up from none goes where it is told; "1" typed is 1.
 class RateFromNoneSpinBox : public QSpinBox
@@ -104,6 +106,7 @@ PackingSettings::PackingSettings(NgPost *ngPost, QWidget *parent)
     : QWidget(parent)
     , _ngPost(ngPost)
     , _form("PackingSettings", this)
+    , _texts([this] { emit edited(); })
 {
     _form.startPage(static_cast<int>(SettingsPage::Page::Preparation));
     setObjectName(QStringLiteral("packingSettings"));
@@ -114,10 +117,12 @@ PackingSettings::PackingSettings(NgPost *ngPost, QWidget *parent)
     _buildProtection(page);
     _buildArchives(page);
     _buildFolder(page);
-    _buildAdvanced(_form.addAdvanced(page,
-                                     "packingAdvancedButton",
-                                     QT_TR_NOOP("Advanced options: lengths, number of volumes, "
-                                                "archives kept, path of the tool, PAR2")));
+    page = _form.addAdvanced(page,
+                             "packingAdvancedButton",
+                             QT_TR_NOOP("Advanced options: lengths, number of volumes, "
+                                        "archives kept, path of the tool, PAR2"));
+    _buildAdvanced(page);
+    _buildMemory(page);
     for (const QSpinBox *box : { _par2, _nameLength, _passLength, _volumeSize, _maxVolumes })
         connect(box->findChild<QLineEdit *>(),
                 &QLineEdit::textEdited,
@@ -262,6 +267,79 @@ void PackingSettings::_buildFolder(QVBoxLayout *page)
     connect(_folderButton, &QPushButton::clicked, this, &PackingSettings::_browseFolder);
 }
 
+void PackingSettings::_buildMemory(QVBoxLayout *page)
+{
+#ifdef __USE_TMP_RAM__
+    QPushButton *pick = nullptr;
+    _form.addRow(page,
+                 QT_TR_NOOP("Temporary folder in memory"),
+                 QT_TR_NOOP("A folder kept in memory (tmpfs), used before the other one by the "
+                            "posts that fit in it. Empty: none."),
+                 _form.folder("ramFolder", &_ram, &pick),
+                 "TMP_RAM");
+    _form.say(QT_TR_NOOP("Select a Folder"), [pick](const QString &text) {
+        pick->setToolTip(text);
+        pick->setAccessibleName(text);
+    });
+    connect(pick, &QPushButton::clicked, this, [this] {
+        const auto shutdownHold = _ngPost->holdShutdown();
+        const QString path = QFileDialog::getExistingDirectory(this,
+                                                               tr("Select a Folder"),
+                                                               _ram->text(),
+                                                               QFileDialog::ShowDirsOnly);
+        if (path.isEmpty())
+            return;
+        _ram->setText(path);
+        _ram->setModified(true);
+        _texts.commit();
+    });
+    _texts.add({ { _ram }, _form.addError("ramFolderError"), [this] {
+        return QStringList(QDir::toNativeSeparators(_ngPost->_ramPath));
+    }, [this](const QStringList &typed) {
+        const QString typedPath = QDir::fromNativeSeparators(typed.first().trimmed());
+        if (!typedPath.isEmpty() && !settingsform::isWritableFolder(typedPath))
+            return tr("This folder does not exist, or nothing can be written in it.");
+        const QString path = typedPath.isEmpty() ? QString()
+                                                 : QFileInfo(typedPath).absoluteFilePath();
+        if (path != _ngPost->_ramPath) {
+            _ngPost->setRamFolder(path);
+            _ngPost->_updateQueueRoom();
+            emit changed();
+        }
+        return QString();
+    } });
+    _ramRatio = new QDoubleSpinBox(this);
+    _ramRatio->setObjectName(QStringLiteral("ramRatioSB"));
+    _ramRatio->setKeyboardTracking(false);
+    _ramRatio->setPrefix(QStringLiteral("\u00d7 "));
+    _ramRatio->setSingleStep(kRatioStep);
+    _ramRatio->setRange(NgPost::sRamRatioMin, NgPost::sRamRatioMax);
+    _form.setWidth(_ramRatio, settingsform::kNumberWidth);
+    _form.addRow(page,
+                 QT_TR_NOOP("Room a post takes there"),
+                 QT_TR_NOOP("Compared with the size of its files: the archives and the PAR2 files "
+                            "are counted."),
+                 _ramRatio,
+                 "TMP_RAM_RATIO");
+    connect(_ramRatio, &QDoubleSpinBox::valueChanged, this, [this](double ratio) {
+        _ngPost->_ramRatio = ratio;
+        _ngPost->_updateQueueRoom();
+        emit changed();
+    });
+#else
+    Q_UNUSED(page)
+#endif
+}
+
+void PackingSettings::_showMemory()
+{
+#ifdef __USE_TMP_RAM__
+    _texts.refresh();
+    const QSignalBlocker blocker(_ramRatio);
+    _ramRatio->setValue(_ngPost->_ramRatio);
+#endif
+}
+
 void PackingSettings::_buildAdvanced(QVBoxLayout *page)
 {
     // The dice of every post draw with them too, whatever the level.
@@ -316,6 +394,15 @@ void PackingSettings::_buildAdvanced(QVBoxLayout *page)
                                    QT_TR_NOOP("They stay in the temporary folder once the post is "
                                               "done. Each post can still change it."),
                                    "KEEP_RAR");
+    _noRootFolder = _form.addCheck(page,
+                                   "rarNoRootFolderCB",
+                                   QT_TR_NOOP("Archive a folder without its own name"),
+                                   QT_TR_NOOP("With RAR, for a post made of one folder: its files "
+                                              "are at the top of the archive."),
+                                   "RAR_NO_ROOT_FOLDER");
+    connect(_noRootFolder, &QCheckBox::toggled, this, [this](bool without) {
+        _set(_ngPost->_rarNoRootFolder, without);
+    });
     _keepNfoExtension = _form.addCheck(page,
                                        "keepNfoExtensionCB",
                                        QT_TR_NOOP("Keep the .nfo readable"),
@@ -342,7 +429,11 @@ void PackingSettings::_buildAdvanced(QVBoxLayout *page)
             _set(_ngPost->_preparePacking, prepare);
         });
     }
+    _buildTools(page);
+}
 
+void PackingSettings::_buildTools(QVBoxLayout *page)
+{
     _toolPath = new ExternalToolPathWidget(_ngPost->_rarTool,
                                            _ngPost->_rarPathMode,
                                            _ngPost->_rarPathConfig,
@@ -354,6 +445,8 @@ void PackingSettings::_buildAdvanced(QVBoxLayout *page)
                  nullptr,
                  _toolPath,
                  "RAR_PATH, RAR_SOURCE");
+    _ownOptions = _form.addHelp(QT_TR_NOOP("It is also given the options written in ngPost.conf "
+                                           "(RAR_EXTRA)."));
     connect(_toolPath,
             &ExternalToolPathWidget::selectionChanged,
             this,
@@ -376,6 +469,7 @@ void PackingSettings::load()
 {
     _archiverTouched = false;
     _folder->setText(_folderShown);
+    _texts.load();
     _show();
 }
 
@@ -391,6 +485,8 @@ void PackingSettings::_show()
         _showFolder();
     showChecked(_keepArchives, _ngPost->_keepRarDefault);
     showChecked(_keepNfoExtension, _ngPost->_keepNfoExtension);
+    showChecked(_noRootFolder, _ngPost->_rarNoRootFolder);
+    _showMemory();
     if (_prepareNext)
         showChecked(_prepareNext, _ngPost->_preparePacking);
     _refresh();
@@ -440,6 +536,9 @@ void PackingSettings::commit()
     _takeTypedPassword();
     _takeArchiver();
     _takeFolder();
+    if (_ramRatio)
+        _ramRatio->interpretText();
+    _texts.commit();
 }
 
 bool PackingSettings::typing() const
@@ -447,7 +546,9 @@ bool PackingSettings::typing() const
     for (const QSpinBox *box : { _par2, _nameLength, _passLength, _volumeSize, _maxVolumes })
         if (settingsform::isTyped(box))
             return true;
-    return _pass->isModified() || _folder->text() != _folderShown || _archiverTouched;
+    return _pass->isModified() || _folder->text() != _folderShown || _archiverTouched
+        || _texts.typing()
+        || (_ramRatio && _ramRatio->cleanText() != _ramRatio->textFromValue(_ramRatio->value()));
 }
 
 QStringList PackingSettings::_packing() const
@@ -776,6 +877,7 @@ void PackingSettings::_refreshVolumes()
                                                                     : tr("Found on this computer"));
     const bool limited = _limitVolumes->isChecked();
     _maxVolumes->setEnabled(limited);
+    _ownOptions->setVisible(!_ngPost->_rarArgs.isEmpty());
     _volumeSize->setSpecialValueText(limited ? tr("Automatic") : tr("Not split"));
     _volumeCount->setText(limited ? tr("%n volume(s) at most", nullptr, _maxVolumes->value())
                                   : QString());
@@ -799,6 +901,7 @@ void PackingSettings::retranslate()
 {
     _form.retranslate();
     _refresh();
+    _texts.retranslate();
     if (!_folderError->isHidden())
         _takeFolder();
 }

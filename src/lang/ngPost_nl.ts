@@ -5186,6 +5186,10 @@ Welke wilt u behouden?</translation>
         <source>## what its posts hide: none, article, filename or both (not set: obfuscate above)</source>
         <translation>## wat de posts verbergen: none, article, filename of both (niet ingesteld: obfuscate hierboven)</translation>
     </message>
+    <message>
+        <source>ngPost stops logging in %1</source>
+        <translation>ngPost stopt met loggen in %1</translation>
+    </message>
 </context>
 <context>
     <name>NntpCheckCon</name>
@@ -10698,10 +10702,6 @@ Zijn configuratiebestand onder &lt;configDir&gt;/vpn/ en zijn inloggegevens in d
         <translation>Al bevestigde artikelen worden nooit opnieuw verzonden: een gestopte post wordt hervat vanuit de Geschiedenis.</translation>
     </message>
     <message>
-        <source>Advanced options: attempts, threads, article size</source>
-        <translation>Geavanceerde opties: pogingen, threads, artikelgrootte</translation>
-    </message>
-    <message>
         <source>Queue</source>
         <translation>Wachtrij</translation>
     </message>
@@ -10817,18 +10817,6 @@ Zijn configuratiebestand onder &lt;configDir&gt;/vpn/ en zijn inloggegevens in d
         <translation>Op deze computer, om dat van een oude post terug te vinden. Reeds bewaarde blijven staan tot ze op de pagina Geschiedenis worden verwijderd.</translation>
     </message>
     <message>
-        <source>Advanced options: password given to the commands</source>
-        <translation>Geavanceerde opties: wachtwoord voor de opdrachten</translation>
-    </message>
-    <message>
-        <source>Give the password to the commands</source>
-        <translation>Het wachtwoord aan de opdrachten geven</translation>
-    </message>
-    <message>
-        <source>In the environment and the JSON of the commands run after a post. __rarPass__ in their arguments works either way.</source>
-        <translation>In de omgeving en de JSON van de opdrachten die na een post worden uitgevoerd. __rarPass__ in hun argumenten werkt altijd.</translation>
-    </message>
-    <message>
         <source>Yes</source>
         <translation>Ja</translation>
     </message>
@@ -10843,6 +10831,190 @@ Zijn configuratiebestand onder &lt;configDir&gt;/vpn/ en zijn inloggegevens in d
     <message>
         <source>Change these settings?</source>
         <translation>Deze instellingen wijzigen?</translation>
+    </message>
+    <message>
+        <source>Advanced options: log file, command that switches the computer off</source>
+        <translation>Geavanceerde opties: logbestand, opdracht om uit te schakelen</translation>
+    </message>
+    <message>
+        <source>Window</source>
+        <translation>Venster</translation>
+    </message>
+    <message>
+        <source>Auto (follows the system)</source>
+        <translation>Automatisch (volgt het systeem)</translation>
+    </message>
+    <message>
+        <source>Light</source>
+        <translation>Licht</translation>
+    </message>
+    <message>
+        <source>Dark</source>
+        <translation>Donker</translation>
+    </message>
+    <message>
+        <source>Colors</source>
+        <translation>Kleuren</translation>
+    </message>
+    <message>
+        <source>Zoom</source>
+        <translation>Zoom</translation>
+    </message>
+    <message>
+        <source>The size of the texts and of the buttons, from 80 to 150 %.</source>
+        <translation>De grootte van de teksten en knoppen, van 80 tot 150 %.</translation>
+    </message>
+    <message>
+        <source>Page shown at startup</source>
+        <translation>Pagina bij het opstarten</translation>
+    </message>
+    <message>
+        <source>A right click on a page of the list on the left picks it too.</source>
+        <translation>Rechtsklikken op een pagina in de lijst links kiest die ook.</translation>
+    </message>
+    <message>
+        <source>Write the log in a file</source>
+        <translation>Het logboek in een bestand schrijven</translation>
+    </message>
+    <message>
+        <source>Command that switches the computer off</source>
+        <translation>Opdracht die de computer uitschakelt</translation>
+    </message>
+    <message>
+        <source>Run once everything is posted, when &quot;At the end&quot; says so in the bottom bar. Any other command can take its place.</source>
+        <translation>Wordt uitgevoerd zodra alles gepost is, als &quot;Aan het einde&quot; in de onderste balk dat vraagt. Elke andere opdracht kan de plaats innemen.</translation>
+    </message>
+    <message>
+        <source>A command is needed: the computer would stay on.</source>
+        <translation>Er is een opdracht nodig: anders blijft de computer aan.</translation>
+    </message>
+    <message>
+        <source>Advanced options: attempts, waiting times, threads, article size</source>
+        <translation>Geavanceerde opties: pogingen, wachttijden, threads, artikelgrootte</translation>
+    </message>
+    <message>
+        <source>Wait before trying again</source>
+        <translation>Wachttijd voor een nieuwe poging</translation>
+    </message>
+    <message>
+        <source>When no server answers any more, before each new attempt.</source>
+        <translation>Als geen enkele server meer antwoordt, voor elke nieuwe poging.</translation>
+    </message>
+    <message>
+        <source>Silence that ends a connection</source>
+        <translation>Stilte die een verbinding beëindigt</translation>
+    </message>
+    <message>
+        <source>A connection where nothing happens for that long is opened again.</source>
+        <translation>Een verbinding waarop zo lang niets gebeurt, wordt opnieuw geopend.</translation>
+    </message>
+    <message>
+        <source> s</source>
+        <translation> s</translation>
+    </message>
+    <message>
+        <source>In all of them</source>
+        <translation>In alle</translation>
+    </message>
+    <message>
+        <source>In one of them, drawn for each post</source>
+        <translation>In één ervan, per post geloot</translation>
+    </message>
+    <message>
+        <source>In one of them, drawn for each file</source>
+        <translation>In één ervan, per bestand geloot</translation>
+    </message>
+    <message>
+        <source>With several newsgroups, post</source>
+        <translation>Bij meerdere nieuwsgroepen, posten</translation>
+    </message>
+    <message>
+        <source>For each file, only when the subjects are obfuscated.</source>
+        <translation>Voor elk bestand, alleen als de onderwerpen verduisterd zijn.</translation>
+    </message>
+    <message>
+        <source>Advanced options: message identifiers</source>
+        <translation>Geavanceerde opties: bericht-ID&apos;s</translation>
+    </message>
+    <message>
+        <source>End of the message identifiers</source>
+        <translation>Einde van de bericht-ID&apos;s</translation>
+    </message>
+    <message>
+        <source>What follows the @ of each article, visible to everyone. A post being sent keeps the one it started with.</source>
+        <translation>Wat na de @ van elk artikel komt, zichtbaar voor iedereen. Een post die wordt verzonden, behoudt wat hij had.</translation>
+    </message>
+    <message>
+        <source>Only letters, digits, dots and hyphens.</source>
+        <translation>Alleen letters, cijfers, punten en koppeltekens.</translation>
+    </message>
+    <message>
+        <source>Advanced options: attempts, waiting time</source>
+        <translation>Geavanceerde opties: pogingen, wachttijd</translation>
+    </message>
+    <message>
+        <source>No limit</source>
+        <translation>Geen limiet</translation>
+    </message>
+    <message>
+        <source>Attempts to bring a lost VPN back</source>
+        <translation>Pogingen om een verloren VPN te herstellen</translation>
+    </message>
+    <message>
+        <source>The posts wait meanwhile, then are kept to be resumed.</source>
+        <translation>De posts wachten intussen en worden daarna bewaard om te hervatten.</translation>
+    </message>
+    <message>
+        <source> min</source>
+        <translation> min</translation>
+    </message>
+    <message>
+        <source>Do not wait</source>
+        <translation>Niet wachten</translation>
+    </message>
+    <message>
+        <source>Wait for a VPN another ngPost is using</source>
+        <translation>Wachten op een VPN die een andere ngPost gebruikt</translation>
+    </message>
+    <message>
+        <source>On the command line only: the window asks.</source>
+        <translation>Alleen op de opdrachtregel: het venster vraagt het.</translation>
+    </message>
+    <message>
+        <source>Proxy</source>
+        <translation>Proxy</translation>
+    </message>
+    <message>
+        <source>SOCKS5 proxy</source>
+        <translation>SOCKS5-proxy</translation>
+    </message>
+    <message>
+        <source>Proxy user</source>
+        <translation>Proxygebruiker</translation>
+    </message>
+    <message>
+        <source>Proxy password</source>
+        <translation>Proxywachtwoord</translation>
+    </message>
+    <message>
+        <source>An address and a port are needed, as in 192.168.1.1:1080.</source>
+        <translation>Er zijn een adres en een poort nodig, zoals 192.168.1.1:1080.</translation>
+    </message>
+    <message>
+        <source>A user goes with a password.</source>
+        <translation>Bij een gebruiker hoort een wachtwoord.</translation>
+    </message>
+    <message>
+        <source>ngPost.conf cannot hold a user with a &quot;:&quot;, nor a password with an &quot;@&quot;.</source>
+        <translation>ngPost.conf kan geen gebruiker met &quot;:&quot; bevatten, en geen wachtwoord met &quot;@&quot;.</translation>
+    </message>
+    <message>
+        <source>In %1. Each start of ngPost begins it again: keep it before that, after a crash.</source>
+        <translation>In %1. Elke start van ngPost begint het opnieuw: bewaar het na een crash eerst.</translation>
+    </message>
+    <message>
+        <source>Its address and its port. Empty: no proxy. A post being sent keeps the one it started with.</source>
+        <translation>Het adres en de poort. Leeg: geen proxy. Een post die wordt verzonden, behoudt degene waarmee hij begon.</translation>
     </message>
 </context>
 <context>
@@ -11085,6 +11257,38 @@ Zijn configuratiebestand onder &lt;configDir&gt;/vpn/ en zijn inloggegevens in d
         <source>No</source>
         <translation>Nee</translation>
     </message>
+    <message>
+        <source>Temporary folder in memory</source>
+        <translation>Tijdelijke map in het geheugen</translation>
+    </message>
+    <message>
+        <source>A folder kept in memory (tmpfs), used before the other one by the posts that fit in it. Empty: none.</source>
+        <translation>Een map in het geheugen (tmpfs), eerder gebruikt dan de andere door posts die erin passen. Leeg: geen.</translation>
+    </message>
+    <message>
+        <source>This folder does not exist, or nothing can be written in it.</source>
+        <translation>Deze map bestaat niet, of er kan niets in worden geschreven.</translation>
+    </message>
+    <message>
+        <source>Room a post takes there</source>
+        <translation>Ruimte die een post daar inneemt</translation>
+    </message>
+    <message>
+        <source>Compared with the size of its files: the archives and the PAR2 files are counted.</source>
+        <translation>Vergeleken met de grootte van de bestanden: de archieven en PAR2-bestanden tellen mee.</translation>
+    </message>
+    <message>
+        <source>Archive a folder without its own name</source>
+        <translation>Een map archiveren zonder de eigen naam</translation>
+    </message>
+    <message>
+        <source>With RAR, for a post made of one folder: its files are at the top of the archive.</source>
+        <translation>Met RAR, voor een post van één map: de bestanden staan bovenaan in het archief.</translation>
+    </message>
+    <message>
+        <source>It is also given the options written in ngPost.conf (RAR_EXTRA).</source>
+        <translation>Het krijgt ook de opties uit ngPost.conf (RAR_EXTRA).</translation>
+    </message>
 </context>
 <context>
     <name>ProtectionPicker</name>
@@ -11307,6 +11511,169 @@ Zijn configuratiebestand onder &lt;configDir&gt;/vpn/ en zijn inloggegevens in d
             <numerusform>%1  (map, %n bestand)</numerusform>
             <numerusform>%1  (map, %n bestanden)</numerusform>
         </translation>
+    </message>
+</context>
+<context>
+    <name>AfterPostingSettings</name>
+    <message>
+        <source>Advanced options: commands, upload of the NZB, files of the history</source>
+        <translation>Geavanceerde opties: opdrachten, uploaden van de NZB, bestanden van de geschiedenis</translation>
+    </message>
+    <message>
+        <source>Select a file</source>
+        <translation>Een bestand kiezen</translation>
+    </message>
+    <message>
+        <source>Record sheet</source>
+        <translation>Fiche van de post</translation>
+    </message>
+    <message>
+        <source>Model of the sheet</source>
+        <translation>Model van de fiche</translation>
+    </message>
+    <message>
+        <source>A text file whose blanks ngPost fills in after each post. Empty: no sheet. Each post can still pick another one.</source>
+        <translation>Een tekstbestand waarvan ngPost na elke post de open plekken invult. Leeg: geen fiche. Elke post kan nog een ander kiezen.</translation>
+    </message>
+    <message>
+        <source>Where the sheet goes</source>
+        <translation>Waar de fiche komt</translation>
+    </message>
+    <message>
+        <source>The variables of the commands work here too: __nzbDir__, __nzbName__...</source>
+        <translation>De variabelen van de opdrachten werken hier ook: __nzbDir__, __nzbName__...</translation>
+    </message>
+    <message>
+        <source>Only for a complete post</source>
+        <translation>Alleen voor een volledige post</translation>
+    </message>
+    <message>
+        <source>No sheet for a failed or a partial one.</source>
+        <translation>Geen fiche voor een mislukte of gedeeltelijke post.</translation>
+    </message>
+    <message>
+        <source>Commands run after each post</source>
+        <translation>Opdrachten na elke post</translation>
+    </message>
+    <message>
+        <source>One per line, run in that order with the rights of ngPost. A path with spaces goes between quotes.</source>
+        <translation>Eén per regel, in die volgorde uitgevoerd met de rechten van ngPost. Een pad met spaties staat tussen aanhalingstekens.</translation>
+    </message>
+    <message>
+        <source>Add a variable</source>
+        <translation>Een variabele toevoegen</translation>
+    </message>
+    <message>
+        <source> s</source>
+        <translation> s</translation>
+    </message>
+    <message>
+        <source>No limit</source>
+        <translation>Geen limiet</translation>
+    </message>
+    <message>
+        <source>Time limit of a command</source>
+        <translation>Tijdslimiet van een opdracht</translation>
+    </message>
+    <message>
+        <source>One still running then is stopped. ngPost waits for its commands before it closes.</source>
+        <translation>Een opdracht die dan nog loopt, wordt gestopt. ngPost wacht op zijn opdrachten voor het sluit.</translation>
+    </message>
+    <message>
+        <source>A command that fails is an error</source>
+        <translation>Een mislukte opdracht is een fout</translation>
+    </message>
+    <message>
+        <source>For scripts: ngPost then ends with an error code. The log says it either way.</source>
+        <translation>Voor scripts: ngPost eindigt dan met een foutcode. Het logboek vermeldt het hoe dan ook.</translation>
+    </message>
+    <message>
+        <source>Give the password to the commands</source>
+        <translation>Het wachtwoord aan de opdrachten geven</translation>
+    </message>
+    <message>
+        <source>In the environment and the JSON of the commands run after a post. __rarPass__ in their arguments works either way.</source>
+        <translation>In de omgeving en de JSON van de opdrachten die na een post worden uitgevoerd. __rarPass__ in hun argumenten werkt altijd.</translation>
+    </message>
+    <message>
+        <source>Upload of the NZB files</source>
+        <translation>Uploaden van de NZB-bestanden</translation>
+    </message>
+    <message>
+        <source>Address</source>
+        <translation>Adres</translation>
+    </message>
+    <message>
+        <source>Each NZB is sent there once its post is done: ftp, http or https. Empty: nowhere.</source>
+        <translation>Elke NZB wordt daarheen gestuurd zodra de post klaar is: ftp, http of https. Leeg: nergens.</translation>
+    </message>
+    <message>
+        <source>User</source>
+        <translation>Gebruiker</translation>
+    </message>
+    <message>
+        <source>Password</source>
+        <translation>Wachtwoord</translation>
+    </message>
+    <message>
+        <source>Time limit of an upload</source>
+        <translation>Tijdslimiet van een upload</translation>
+    </message>
+    <message>
+        <source>Files</source>
+        <translation>Bestanden</translation>
+    </message>
+    <message>
+        <source>NZB names without accents</source>
+        <translation>NZB-namen zonder accenten</translation>
+    </message>
+    <message>
+        <source>Nor special characters, for the programs that do not read them.</source>
+        <translation>Ook geen speciale tekens, voor programma&apos;s die ze niet lezen.</translation>
+    </message>
+    <message>
+        <source>Database of the history</source>
+        <translation>Database van de geschiedenis</translation>
+    </message>
+    <message>
+        <source>From the next start on. The history and the queue stay in the current file: move it yourself first, with ngPost closed, to keep them.</source>
+        <translation>Vanaf de volgende start. De geschiedenis en de wachtrij blijven in het huidige bestand: verplaats het eerst zelf, met ngPost gesloten, om ze te behouden.</translation>
+    </message>
+    <message>
+        <source>CSV list of the posts</source>
+        <translation>CSV-lijst van de posts</translation>
+    </message>
+    <message>
+        <source>One line for each post, its archive password included. Empty: none.</source>
+        <translation>Eén regel per post, met het wachtwoord van het archief. Leeg: geen.</translation>
+    </message>
+    <message>
+        <source>Separator of the CSV list</source>
+        <translation>Scheidingsteken van de CSV-lijst</translation>
+    </message>
+    <message>
+        <source>For the lines to come: those already written stay as they are.</source>
+        <translation>Voor de volgende regels: de al geschreven regels blijven zoals ze zijn.</translation>
+    </message>
+    <message>
+        <source>This file does not exist, or cannot be read.</source>
+        <translation>Dit bestand bestaat niet of kan niet worden gelezen.</translation>
+    </message>
+    <message>
+        <source>This address must start with ftp://, http:// or https://.</source>
+        <translation>Dit adres moet beginnen met ftp://, http:// of https://.</translation>
+    </message>
+    <message>
+        <source>A file cannot be written there.</source>
+        <translation>Daar kan geen bestand worden geschreven.</translation>
+    </message>
+    <message>
+        <source>This file is not a history of ngPost.</source>
+        <translation>Dit bestand is geen geschiedenis van ngPost.</translation>
+    </message>
+    <message>
+        <source>This is the database of the history: pick another file.</source>
+        <translation>Dit is de database van de geschiedenis: kies een ander bestand.</translation>
     </message>
 </context>
 </TS>

@@ -26,6 +26,7 @@
 class ExternalToolPathWidget;
 class NgPost;
 class QComboBox;
+class QDoubleSpinBox;
 
 class PackingSettings : public QWidget
 {
@@ -76,6 +77,9 @@ private:
     void _buildArchives(QVBoxLayout *page);
     void _buildFolder(QVBoxLayout *page);
     void _buildAdvanced(QVBoxLayout *page);
+    void _buildTools(QVBoxLayout *page);
+    void _buildMemory(QVBoxLayout *page);
+    void _showMemory();
     void _loadProtection();
     void _loadArchiver();
     void _show();
@@ -113,6 +117,7 @@ private:
 
     NgPost *_ngPost;
     SettingsForm _form;
+    settingsform::TextFields _texts;
 
     ProtectionPicker *_levels = nullptr;
     QLabel *_levelSaid = nullptr;
@@ -142,6 +147,10 @@ private:
     QLabel *_volumeHelp = nullptr;
     QCheckBox *_keepArchives = nullptr;
     QCheckBox *_keepNfoExtension = nullptr;
+    QCheckBox *_noRootFolder = nullptr;
+    QLineEdit *_ram = nullptr;
+    QDoubleSpinBox *_ramRatio = nullptr;
+    QLabel *_ownOptions = nullptr;     //!< RAR_EXTRA, said only when it is set
     QCheckBox *_prepareNext = nullptr; //!< only without the queue engine
     QLineEdit *_folder = nullptr;
     QString _folderShown; //!< as last shown: told from what the user typed

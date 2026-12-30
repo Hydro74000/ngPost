@@ -5176,6 +5176,10 @@ Which ones do you want to keep?</source>
         <source>## what its posts hide: none, article, filename or both (not set: obfuscate above)</source>
         <translation>## 其帖子隐藏的内容：none、article、filename 或 both（未设置：使用上面的 obfuscate）</translation>
     </message>
+    <message>
+        <source>ngPost stops logging in %1</source>
+        <translation>ngPost 停止向 %1 写入日志</translation>
+    </message>
 </context>
 <context>
     <name>NntpCheckCon</name>
@@ -10686,10 +10690,6 @@ Its config file under &lt;configDir&gt;/vpn/ and its credentials in the keychain
         <translation>已确认的文章绝不会重新发送：停止的发布可从历史记录中继续。</translation>
     </message>
     <message>
-        <source>Advanced options: attempts, threads, article size</source>
-        <translation>高级选项：尝试次数、线程、文章大小</translation>
-    </message>
-    <message>
         <source>Queue</source>
         <translation>队列</translation>
     </message>
@@ -10804,18 +10804,6 @@ Its config file under &lt;configDir&gt;/vpn/ and its credentials in the keychain
         <translation>保存在此计算机上，以便找回旧帖子的密码。已保存的密码会一直保留，直到在历史记录页面中移除。</translation>
     </message>
     <message>
-        <source>Advanced options: password given to the commands</source>
-        <translation>高级选项：传递给命令的密码</translation>
-    </message>
-    <message>
-        <source>Give the password to the commands</source>
-        <translation>将密码传递给命令</translation>
-    </message>
-    <message>
-        <source>In the environment and the JSON of the commands run after a post. __rarPass__ in their arguments works either way.</source>
-        <translation>写入帖子发布后所运行命令的环境变量和 JSON。命令参数中的 __rarPass__ 始终有效。</translation>
-    </message>
-    <message>
         <source>Yes</source>
         <translation>是</translation>
     </message>
@@ -10830,6 +10818,190 @@ Its config file under &lt;configDir&gt;/vpn/ and its credentials in the keychain
     <message>
         <source>Change these settings?</source>
         <translation>更改这些设置？</translation>
+    </message>
+    <message>
+        <source>Advanced options: log file, command that switches the computer off</source>
+        <translation>高级选项：日志文件、关机命令</translation>
+    </message>
+    <message>
+        <source>Window</source>
+        <translation>窗口</translation>
+    </message>
+    <message>
+        <source>Auto (follows the system)</source>
+        <translation>自动（跟随系统）</translation>
+    </message>
+    <message>
+        <source>Light</source>
+        <translation>浅色</translation>
+    </message>
+    <message>
+        <source>Dark</source>
+        <translation>深色</translation>
+    </message>
+    <message>
+        <source>Colors</source>
+        <translation>颜色</translation>
+    </message>
+    <message>
+        <source>Zoom</source>
+        <translation>缩放</translation>
+    </message>
+    <message>
+        <source>The size of the texts and of the buttons, from 80 to 150 %.</source>
+        <translation>文字和按钮的大小，80 至 150 %。</translation>
+    </message>
+    <message>
+        <source>Page shown at startup</source>
+        <translation>启动时显示的页面</translation>
+    </message>
+    <message>
+        <source>A right click on a page of the list on the left picks it too.</source>
+        <translation>右键点击左侧列表中的页面也可选择它。</translation>
+    </message>
+    <message>
+        <source>Write the log in a file</source>
+        <translation>将日志写入文件</translation>
+    </message>
+    <message>
+        <source>Command that switches the computer off</source>
+        <translation>关闭计算机的命令</translation>
+    </message>
+    <message>
+        <source>Run once everything is posted, when &quot;At the end&quot; says so in the bottom bar. Any other command can take its place.</source>
+        <translation>当底栏的“完成后”如此设置时，在全部发完后运行。也可以换成任何其他命令。</translation>
+    </message>
+    <message>
+        <source>A command is needed: the computer would stay on.</source>
+        <translation>需要填写命令：否则计算机不会关机。</translation>
+    </message>
+    <message>
+        <source>Advanced options: attempts, waiting times, threads, article size</source>
+        <translation>高级选项：尝试次数、等待时间、线程、文章大小</translation>
+    </message>
+    <message>
+        <source>Wait before trying again</source>
+        <translation>重试前的等待时间</translation>
+    </message>
+    <message>
+        <source>When no server answers any more, before each new attempt.</source>
+        <translation>当所有服务器都无响应时，每次重试前等待。</translation>
+    </message>
+    <message>
+        <source>Silence that ends a connection</source>
+        <translation>连接无响应的时限</translation>
+    </message>
+    <message>
+        <source>A connection where nothing happens for that long is opened again.</source>
+        <translation>在此时间内没有任何活动的连接会被重新打开。</translation>
+    </message>
+    <message>
+        <source> s</source>
+        <translation> 秒</translation>
+    </message>
+    <message>
+        <source>In all of them</source>
+        <translation>所有新闻组</translation>
+    </message>
+    <message>
+        <source>In one of them, drawn for each post</source>
+        <translation>其中一个，每个帖子随机选取</translation>
+    </message>
+    <message>
+        <source>In one of them, drawn for each file</source>
+        <translation>其中一个，每个文件随机选取</translation>
+    </message>
+    <message>
+        <source>With several newsgroups, post</source>
+        <translation>有多个新闻组时，发到</translation>
+    </message>
+    <message>
+        <source>For each file, only when the subjects are obfuscated.</source>
+        <translation>按文件选择仅在主题被混淆时有效。</translation>
+    </message>
+    <message>
+        <source>Advanced options: message identifiers</source>
+        <translation>高级选项：消息标识符</translation>
+    </message>
+    <message>
+        <source>End of the message identifiers</source>
+        <translation>消息标识符的结尾</translation>
+    </message>
+    <message>
+        <source>What follows the @ of each article, visible to everyone. A post being sent keeps the one it started with.</source>
+        <translation>每篇文章 @ 之后的内容，所有人可见。正在发送的帖子保持开始时的值。</translation>
+    </message>
+    <message>
+        <source>Only letters, digits, dots and hyphens.</source>
+        <translation>只能使用字母、数字、点和连字符。</translation>
+    </message>
+    <message>
+        <source>Advanced options: attempts, waiting time</source>
+        <translation>高级选项：尝试次数、等待时间</translation>
+    </message>
+    <message>
+        <source>No limit</source>
+        <translation>无限制</translation>
+    </message>
+    <message>
+        <source>Attempts to bring a lost VPN back</source>
+        <translation>恢复断开的 VPN 的尝试次数</translation>
+    </message>
+    <message>
+        <source>The posts wait meanwhile, then are kept to be resumed.</source>
+        <translation>期间帖子会等待，之后会被保留以便继续。</translation>
+    </message>
+    <message>
+        <source> min</source>
+        <translation> 分钟</translation>
+    </message>
+    <message>
+        <source>Do not wait</source>
+        <translation>不等待</translation>
+    </message>
+    <message>
+        <source>Wait for a VPN another ngPost is using</source>
+        <translation>等待其他 ngPost 正在使用的 VPN</translation>
+    </message>
+    <message>
+        <source>On the command line only: the window asks.</source>
+        <translation>仅用于命令行：窗口会询问。</translation>
+    </message>
+    <message>
+        <source>Proxy</source>
+        <translation>代理</translation>
+    </message>
+    <message>
+        <source>SOCKS5 proxy</source>
+        <translation>SOCKS5 代理</translation>
+    </message>
+    <message>
+        <source>Proxy user</source>
+        <translation>代理用户</translation>
+    </message>
+    <message>
+        <source>Proxy password</source>
+        <translation>代理密码</translation>
+    </message>
+    <message>
+        <source>An address and a port are needed, as in 192.168.1.1:1080.</source>
+        <translation>需要填写地址和端口，例如 192.168.1.1:1080。</translation>
+    </message>
+    <message>
+        <source>A user goes with a password.</source>
+        <translation>用户名和密码需同时填写。</translation>
+    </message>
+    <message>
+        <source>ngPost.conf cannot hold a user with a &quot;:&quot;, nor a password with an &quot;@&quot;.</source>
+        <translation>ngPost.conf 中的用户名不能包含“:”，密码不能包含“@”。</translation>
+    </message>
+    <message>
+        <source>In %1. Each start of ngPost begins it again: keep it before that, after a crash.</source>
+        <translation>位于 %1。ngPost 每次启动都会重新开始写入：崩溃后请先保存该文件。</translation>
+    </message>
+    <message>
+        <source>Its address and its port. Empty: no proxy. A post being sent keeps the one it started with.</source>
+        <translation>其地址和端口。留空：不使用代理。正在发送的帖子保持开始时使用的代理。</translation>
     </message>
 </context>
 <context>
@@ -11070,6 +11242,38 @@ Its config file under &lt;configDir&gt;/vpn/ and its credentials in the keychain
         <source>No</source>
         <translation>否</translation>
     </message>
+    <message>
+        <source>Temporary folder in memory</source>
+        <translation>内存中的临时文件夹</translation>
+    </message>
+    <message>
+        <source>A folder kept in memory (tmpfs), used before the other one by the posts that fit in it. Empty: none.</source>
+        <translation>位于内存中的文件夹（tmpfs），容得下的帖子会优先使用它。留空：不使用。</translation>
+    </message>
+    <message>
+        <source>This folder does not exist, or nothing can be written in it.</source>
+        <translation>该文件夹不存在或无法写入。</translation>
+    </message>
+    <message>
+        <source>Room a post takes there</source>
+        <translation>帖子在其中占用的空间</translation>
+    </message>
+    <message>
+        <source>Compared with the size of its files: the archives and the PAR2 files are counted.</source>
+        <translation>相对于其文件大小：已计入压缩包和 PAR2 文件。</translation>
+    </message>
+    <message>
+        <source>Archive a folder without its own name</source>
+        <translation>压缩文件夹时不包含其名称</translation>
+    </message>
+    <message>
+        <source>With RAR, for a post made of one folder: its files are at the top of the archive.</source>
+        <translation>使用 RAR 且帖子仅含一个文件夹时：其文件位于压缩包的根目录。</translation>
+    </message>
+    <message>
+        <source>It is also given the options written in ngPost.conf (RAR_EXTRA).</source>
+        <translation>它还会使用 ngPost.conf 中写入的选项（RAR_EXTRA）。</translation>
+    </message>
 </context>
 <context>
     <name>ProtectionPicker</name>
@@ -11290,6 +11494,169 @@ Its config file under &lt;configDir&gt;/vpn/ and its credentials in the keychain
         <translation>
             <numerusform>%1  （文件夹，%n 个文件）</numerusform>
         </translation>
+    </message>
+</context>
+<context>
+    <name>AfterPostingSettings</name>
+    <message>
+        <source>Advanced options: commands, upload of the NZB, files of the history</source>
+        <translation>高级选项：命令、上传 NZB、历史记录文件</translation>
+    </message>
+    <message>
+        <source>Select a file</source>
+        <translation>选择文件</translation>
+    </message>
+    <message>
+        <source>Record sheet</source>
+        <translation>信息表</translation>
+    </message>
+    <message>
+        <source>Model of the sheet</source>
+        <translation>信息表模板</translation>
+    </message>
+    <message>
+        <source>A text file whose blanks ngPost fills in after each post. Empty: no sheet. Each post can still pick another one.</source>
+        <translation>ngPost 在每次发帖后填写其空白处的文本文件。留空：不生成信息表。每个帖子仍可另选一个。</translation>
+    </message>
+    <message>
+        <source>Where the sheet goes</source>
+        <translation>信息表的位置</translation>
+    </message>
+    <message>
+        <source>The variables of the commands work here too: __nzbDir__, __nzbName__...</source>
+        <translation>命令的变量在此处同样有效：__nzbDir__、__nzbName__……</translation>
+    </message>
+    <message>
+        <source>Only for a complete post</source>
+        <translation>仅限完整的帖子</translation>
+    </message>
+    <message>
+        <source>No sheet for a failed or a partial one.</source>
+        <translation>失败或不完整的帖子不生成信息表。</translation>
+    </message>
+    <message>
+        <source>Commands run after each post</source>
+        <translation>每次发帖后运行的命令</translation>
+    </message>
+    <message>
+        <source>One per line, run in that order with the rights of ngPost. A path with spaces goes between quotes.</source>
+        <translation>每行一条，按此顺序以 ngPost 的权限运行。带空格的路径需加引号。</translation>
+    </message>
+    <message>
+        <source>Add a variable</source>
+        <translation>添加变量</translation>
+    </message>
+    <message>
+        <source> s</source>
+        <translation> 秒</translation>
+    </message>
+    <message>
+        <source>No limit</source>
+        <translation>无限制</translation>
+    </message>
+    <message>
+        <source>Time limit of a command</source>
+        <translation>单条命令的时限</translation>
+    </message>
+    <message>
+        <source>One still running then is stopped. ngPost waits for its commands before it closes.</source>
+        <translation>届时仍在运行的命令会被停止。ngPost 关闭前会等待其命令。</translation>
+    </message>
+    <message>
+        <source>A command that fails is an error</source>
+        <translation>命令失败视为错误</translation>
+    </message>
+    <message>
+        <source>For scripts: ngPost then ends with an error code. The log says it either way.</source>
+        <translation>供脚本使用：ngPost 将以错误代码结束。日志中始终会说明。</translation>
+    </message>
+    <message>
+        <source>Give the password to the commands</source>
+        <translation>将密码传递给命令</translation>
+    </message>
+    <message>
+        <source>In the environment and the JSON of the commands run after a post. __rarPass__ in their arguments works either way.</source>
+        <translation>写入帖子发布后所运行命令的环境变量和 JSON。命令参数中的 __rarPass__ 始终有效。</translation>
+    </message>
+    <message>
+        <source>Upload of the NZB files</source>
+        <translation>上传 NZB 文件</translation>
+    </message>
+    <message>
+        <source>Address</source>
+        <translation>地址</translation>
+    </message>
+    <message>
+        <source>Each NZB is sent there once its post is done: ftp, http or https. Empty: nowhere.</source>
+        <translation>帖子完成后，其 NZB 会发送到该地址：ftp、http 或 https。留空：不发送。</translation>
+    </message>
+    <message>
+        <source>User</source>
+        <translation>用户</translation>
+    </message>
+    <message>
+        <source>Password</source>
+        <translation>密码</translation>
+    </message>
+    <message>
+        <source>Time limit of an upload</source>
+        <translation>单次上传的时限</translation>
+    </message>
+    <message>
+        <source>Files</source>
+        <translation>文件</translation>
+    </message>
+    <message>
+        <source>NZB names without accents</source>
+        <translation>NZB 名称不含重音符号</translation>
+    </message>
+    <message>
+        <source>Nor special characters, for the programs that do not read them.</source>
+        <translation>也不含特殊字符，供无法识别它们的程序使用。</translation>
+    </message>
+    <message>
+        <source>Database of the history</source>
+        <translation>历史记录数据库</translation>
+    </message>
+    <message>
+        <source>From the next start on. The history and the queue stay in the current file: move it yourself first, with ngPost closed, to keep them.</source>
+        <translation>从下次启动起生效。历史记录和队列仍留在当前文件中：若要保留，请先关闭 ngPost 并自行移动该文件。</translation>
+    </message>
+    <message>
+        <source>CSV list of the posts</source>
+        <translation>帖子的 CSV 列表</translation>
+    </message>
+    <message>
+        <source>One line for each post, its archive password included. Empty: none.</source>
+        <translation>每个帖子一行，包含其压缩包密码。留空：不生成。</translation>
+    </message>
+    <message>
+        <source>Separator of the CSV list</source>
+        <translation>CSV 列表的分隔符</translation>
+    </message>
+    <message>
+        <source>For the lines to come: those already written stay as they are.</source>
+        <translation>用于之后的行：已写入的行保持不变。</translation>
+    </message>
+    <message>
+        <source>This file does not exist, or cannot be read.</source>
+        <translation>该文件不存在或无法读取。</translation>
+    </message>
+    <message>
+        <source>This address must start with ftp://, http:// or https://.</source>
+        <translation>该地址必须以 ftp://、http:// 或 https:// 开头。</translation>
+    </message>
+    <message>
+        <source>A file cannot be written there.</source>
+        <translation>无法在此处写入文件。</translation>
+    </message>
+    <message>
+        <source>This file is not a history of ngPost.</source>
+        <translation>该文件不是 ngPost 的历史记录。</translation>
+    </message>
+    <message>
+        <source>This is the database of the history: pick another file.</source>
+        <translation>这是历史记录数据库：请选择其他文件。</translation>
     </message>
 </context>
 </TS>

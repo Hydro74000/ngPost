@@ -273,6 +273,7 @@ SOURCES += \
     $$PWD/hmi/AutoPostWidget.cpp \
     $$PWD/hmi/CheckBoxCenterWidget.cpp \
     $$PWD/hmi/PackingSettings.cpp \
+    $$PWD/hmi/AfterPostingSettings.cpp \
     $$PWD/hmi/QueueSettings.cpp \
     $$PWD/hmi/SettingsPageFields.cpp \
     $$PWD/hmi/ExternalToolPathWidget.cpp \
@@ -309,6 +310,7 @@ HEADERS += \
     $$PWD/hmi/CheckBoxCenterWidget.h \
     $$PWD/hmi/NavRail.h \
     $$PWD/hmi/PackingSettings.h \
+    $$PWD/hmi/AfterPostingSettings.h \
     $$PWD/hmi/QueueSettings.h \
     $$PWD/hmi/ExternalToolPathWidget.h \
     $$PWD/hmi/Par2SettingsDialog.h \

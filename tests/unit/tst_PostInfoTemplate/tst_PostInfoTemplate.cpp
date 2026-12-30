@@ -75,6 +75,7 @@ private slots:
 
     //! Secrets are replaced before anything reaches a log.
     void secrets_are_redacted();
+    void a_logged_command_does_not_repeat_what_the_user_wrote();
 
     //! The fields a model asks for can be read off it, so an editor can offer
     //! exactly those instead of leaving the user to guess the names.
@@ -860,6 +861,24 @@ void TestPostInfoTemplate::arguments_with_spaces_stay_one_argument()
 
     QCOMPARE(rendered.size(), 3);
     QCOMPARE(rendered.at(1), QStringLiteral("/data/my nzb/Le Film \"2026\".nzb"));
+}
+
+void TestPostInfoTemplate::a_logged_command_does_not_repeat_what_the_user_wrote()
+{
+    PostInfoData data = sampleData();
+    data.rarPass = QStringLiteral("archive-pass");
+    const QString logged = PostInfoTemplate::loggedCommand(
+        { QStringLiteral("curl"),
+          QStringLiteral("-u"),
+          QStringLiteral("me:own-pass"),
+          QStringLiteral("t=own-pass&n=__nzbName__"),
+          QStringLiteral("__nzbName____ownPass__"),
+          QStringLiteral("__rarPass__"),
+          QStringLiteral("__nzbName__.nzb") },
+        data);
+    QCOMPARE(logged,
+             QStringLiteral("curl ... ... ... ... **** ")
+                 + PostInfoTemplate::render(QStringLiteral("__nzbName__.nzb"), data, true));
 }
 
 void TestPostInfoTemplate::secrets_are_redacted()

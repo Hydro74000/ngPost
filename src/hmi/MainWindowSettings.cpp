@@ -69,6 +69,13 @@ void MainWindow::_initSettings()
         if (_queuePanel)
             _queuePanel->setAsksPostNow(asks);
     });
+    connect(_settings, &SettingsPage::themePicked, this, [this](const QString &theme) {
+        applyUiTheme(theme, true);
+    });
+    connect(_settings, &SettingsPage::zoomPicked, this, [this](int percent) {
+        applyUiZoom(percent, true);
+    });
+    connect(_settings, &SettingsPage::startPagePicked, this, &MainWindow::_setStartupTab);
     connect(_settings, &SettingsPage::closeRequested, this, [this] { showSettings(false); });
     connect(_settings, &SettingsPage::languagePicked, this, &MainWindow::onLangChanged);
     connect(_settings, &SettingsPage::newPostsChanged, this, &MainWindow::_giveDefaults);
@@ -126,6 +133,7 @@ void MainWindow::_retranslateSettings()
 {
     if (_settings)
         _settings->retranslate();
+    _showStartPages();
     _retranslateUpdateChannel();
     if (VpnManager *vpn = _ngPost->vpnManager())
         onVpnStateChanged(vpn->state());
@@ -145,6 +153,7 @@ void MainWindow::showSettings(bool shown)
     if (shown) {
         _settings->load();
         _settings->showAsksPostNow(!_queuePanel || _queuePanel->asksPostNow());
+        _showStartPages();
         _ui->mainPages->setCurrentWidget(_settings);
         _settings->setFocus();
         _refreshPage();

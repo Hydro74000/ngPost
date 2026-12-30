@@ -46,6 +46,8 @@
 #include "tools/ToolSupervisor.h"
 #ifdef Q_OS_MACOS
 #include <execinfo.h>
+#endif
+#ifndef Q_OS_WIN
 #include <unistd.h>
 #endif
 
@@ -702,6 +704,12 @@ private slots:
     void a_change_of_theme_comes_to_an_end();
     void the_settings_take_the_theme_and_the_zoom();
     void what_a_lost_connection_does_is_a_setting();
+    void what_only_the_file_said_is_in_the_settings();
+    void a_field_that_is_not_valid_says_why_and_changes_nothing();
+    void the_csv_list_is_never_the_database();
+    void the_window_and_its_first_page_are_settings();
+    void the_settings_fit_in_the_window_when_zoomed();
+    void every_command_edited_in_the_file_counts();
     void a_saved_proxy_is_still_there_at_the_next_start_data();
     void a_saved_proxy_is_still_there_at_the_next_start();
     //! Ticking "delete files once posted" is for the files the Auto Posting tab
@@ -14627,6 +14635,324 @@ void TestMainWindow::what_a_lost_connection_does_is_a_setting()
     QTRY_VERIFY(savedConfiguration().contains("\n#NO_RESUME_AUTO = true\n"));
     pick(lost, 1);
     QTRY_VERIFY(savedConfiguration().contains("\nNO_RESUME_AUTO = true\n"));
+}
+
+//! The settings that had no field: shown as the file says them, not touched by
+//! being shown, then changed from their page.
+void TestMainWindow::what_only_the_file_said_is_in_the_settings()
+{
+    HomeSandbox sandbox;
+    const QString root = sandbox.rootPath();
+    int argc = 1;
+    QByteArray arg0("tst_MainWindow");
+    char *argv[] = { arg0.data(), nullptr };
+    NgPost ngPost(argc, argv);
+    // Both are read by every later test of this process.
+    const auto usual = qScopeGuard([&ngPost, suffix = ngPost.msgIdSuffix()] {
+        QNetworkProxy::setApplicationProxy(QNetworkProxy(QNetworkProxy::NoProxy));
+        ngPost.setMsgIdSuffix(suffix);
+    });
+    QString error;
+    const QStringList held = { "SOCK_TIMEOUT = 45",
+                               "RESUME_WAIT = 90",
+                               "GROUP_POLICY = EACH_POST",
+                               "msg_id  =  example.org",
+                               "RAR_NO_ROOT_FOLDER = true",
+                               "TMP_RAM = " + root,
+                               "TMP_RAM_RATIO = 1.5",
+                               "POST_INFO_OUTPUT = __nzbDir__/sheet.txt",
+                               "POST_INFO_ONLY_ON_SUCCESS = false",
+                               "NZB_POST_CMD = first \"__nzbPath__\"",
+                               QStringLiteral("NZB_POST_CMD = second \"a\u00a0b\""),
+                               "POST_CMD_TIMEOUT = 60",
+                               "POST_CMD_FAIL_IS_ERROR = true",
+                               "NZB_UPLOAD_URL = https://me:p%40ss@example.org/up?key=a%20",
+                               "NZB_UPLOAD_TIMEOUT = 20",
+                               "NZB_RM_ACCENTS = true",
+                               "POST_HISTORY = " + root + "/posts.csv",
+                               "FIELD_SEPARATOR = |",
+                               "PROXY_SOCKS5 = you:secret@127.0.0.1:5999" };
+    auto *window = bootWindow(ngPost,
+                              "GROUPS = alt.binaries.test,alt.binaries.other\n"
+                                  + held.join(QLatin1Char('\n')) + QLatin1Char('\n'),
+                              &error);
+    QVERIFY2(window, qPrintable(error));
+    auto *page = window->settingsPage();
+    const auto line = [page](const char *name) { return page->findChild<QLineEdit *>(name); };
+    const auto number = [page](const char *name) { return page->findChild<QSpinBox *>(name); };
+    window->showSettings(true);
+    QCOMPARE(number("socketTimeoutSB")->value(), 45);
+    QCOMPARE(number("resumeWaitSB")->value(), 90);
+    QCOMPARE(page->findChild<QComboBox *>("groupPolicyCB")->currentIndex(), 1);
+    QCOMPARE(line("msgIdEdit")->text(), QString("example.org"));
+    QVERIFY(page->findChild<QCheckBox *>("rarNoRootFolderCB")->isChecked());
+    QCOMPARE(QDir::fromNativeSeparators(line("ramFolderEdit")->text()), root);
+    auto *commands = page->findChild<QPlainTextEdit *>("postCommandsEdit");
+    QCOMPARE(commands->toPlainText(), QString("first \"__nzbPath__\"\nsecond \"a b\""));
+    // Credentials have fields of their own, hidden for the passwords.
+    QCOMPARE(line("nzbUploadEdit")->text(), QString("https://example.org/up?key=a%20"));
+    QCOMPARE(line("nzbUploadUserEdit")->text(), QString("me"));
+    QCOMPARE(line("nzbUploadPassEdit")->text(), QString("p@ss"));
+    QCOMPARE(line("nzbUploadPassEdit")->echoMode(), QLineEdit::Password);
+    QCOMPARE(line("proxyEdit")->text(), QString("127.0.0.1:5999"));
+    QCOMPARE(line("proxyUserEdit")->text(), QString("you"));
+    QCOMPARE(line("proxyPassEdit")->echoMode(), QLineEdit::Password);
+    // Shown and left is not changed.
+    window->showSettings(false);
+    ngPost.saveConfig(true);
+    for (const QString &setting : held)
+        QVERIFY2(savedConfiguration().contains(QLatin1Char('\n') + setting + QLatin1Char('\n')),
+                 qPrintable(setting));
+
+    window->showSettings(true);
+    const auto type = [](QLineEdit *edit, const QString &text) {
+        edit->setText(text);
+        edit->setModified(true);
+        emit edit->editingFinished();
+    };
+    number("socketTimeoutSB")->setValue(50);
+    pick(page->findChild<QComboBox *>("groupPolicyCB"), 2);
+    type(line("msgIdEdit"), "other.org");
+    type(line("ramFolderEdit"), QString());
+    commands->setPlainText("third\n\n  fourth  \n");
+    type(line("nzbUploadEdit"), "ftp://example.net/a%20");
+    QCOMPARE(line("nzbUploadUserEdit")->text(), QString("me")); // the same one
+    line("proxyPassEdit")->clear();
+    line("proxyPassEdit")->setModified(true);
+    type(line("proxyEdit"), "me:other@127.0.0.1:6000"); // its own user and password
+    QCOMPARE(QNetworkProxy::applicationProxy().user(), QString("me"));
+    QCOMPARE(QNetworkProxy::applicationProxy().password(), QString("other"));
+    QCOMPARE(line("proxyEdit")->text(), QString("127.0.0.1:6000"));
+    type(line("proxyEdit"), QString());
+    type(line("postDbEdit"), root + "/other.db");
+    window->showSettings(false);
+    QCOMPARE(NgPost::aticleSignature(), std::string("other.org"));
+    QCOMPARE(QNetworkProxy::applicationProxy().type(), QNetworkProxy::NoProxy);
+    QVERIFY(!ngPost.useTmpRam());
+    QTRY_VERIFY(savedConfiguration().contains("\nNZB_POST_CMD = third\nNZB_POST_CMD = fourth\n"));
+    const QString saved = savedConfiguration();
+    for (const QString &setting : { QString("SOCK_TIMEOUT = 50"),
+                                    QString("GROUP_POLICY = EACH_FILE"),
+                                    QString("msg_id  =  other.org"),
+                                    QString("NZB_UPLOAD_URL = ftp://me:p%40ss@example.net/a%20"),
+                                    "POST_DB = " + root + "/other.db" })
+        QVERIFY2(saved.contains(QLatin1Char('\n') + setting + QLatin1Char('\n')),
+                 qPrintable(setting));
+    QVERIFY(!saved.contains("\nPROXY_SOCKS5"));
+    QVERIFY(!saved.contains("\nTMP_RAM ="));
+    // Read once: the history of this session stays where it is.
+    QVERIFY(!QFileInfo::exists(root + "/other.db"));
+}
+
+void TestMainWindow::a_field_that_is_not_valid_says_why_and_changes_nothing()
+{
+    HomeSandbox sandbox;
+    const auto usual = qScopeGuard(
+        [] { QNetworkProxy::setApplicationProxy(QNetworkProxy(QNetworkProxy::NoProxy)); });
+    int argc = 1;
+    QByteArray arg0("tst_MainWindow");
+    char *argv[] = { arg0.data(), nullptr };
+    NgPost ngPost(argc, argv);
+    QString error;
+    auto *window = bootWindow(ngPost, "GROUPS = alt.binaries.test\n", &error);
+    QVERIFY2(window, qPrintable(error));
+    ngPost.saveConfig(true);
+    const QString before = savedConfiguration();
+    const QString text = sandbox.rootPath() + "/notes.txt";
+    {
+        QFile notes(text);
+        QVERIFY(notes.open(QIODevice::WriteOnly));
+        notes.write("not a database, whatever its name");
+    }
+    window->showSettings(true);
+    auto *page = window->settingsPage();
+    const std::initializer_list<std::array<QString, 3>> fields = {
+        { "proxyEdit", "127.0.0.1", "proxyError" },
+        { "proxyEdit", "127.0.0.1:70000", "proxyError" },
+        { "msgIdEdit", "a b", "msgIdError" },
+        { "shutdownCommandEdit", " ", "shutdownCommandError" },
+        { "nzbUploadEdit", "sftp://example.org", "nzbUploadError" },
+        { "postInfoTemplateEdit", "missing.txt", "postInfoTemplateError" },
+        { "postDbEdit", text, "postDbError" },
+        { "postHistoryEdit", sandbox.rootPath(), "postHistoryError" },
+        { "ramFolderEdit", text, "ramFolderError" },
+    };
+    for (const auto &[name, typed, reason] : fields) {
+        auto *edit = page->findChild<QLineEdit *>(name);
+        auto *why = page->findChild<QLabel *>(reason);
+        QVERIFY2(edit && why, qPrintable(name));
+        edit->setText(typed);
+        edit->setModified(true);
+        emit edit->editingFinished();
+        QVERIFY2(!why->isHidden() && !why->text().isEmpty(), qPrintable(name));
+        QCOMPARE(edit->text(), typed); // to be corrected
+    }
+    // "<32 letters@suffix>" stays an identifier the servers take.
+    QCOMPARE(page->findChild<QLineEdit *>("msgIdEdit")->maxLength(), 215);
+    // Left, then opened again: as they were, with nothing written.
+    window->showSettings(false);
+    window->showSettings(true);
+    for (const auto &[name, typed, reason] : fields) {
+        QVERIFY2(page->findChild<QLabel *>(reason)->isHidden(), qPrintable(name));
+        QVERIFY(page->findChild<QLineEdit *>(name)->text() != typed);
+    }
+    ngPost.saveConfig(true);
+    QCOMPARE(savedConfiguration(), before);
+}
+
+void TestMainWindow::the_csv_list_is_never_the_database()
+{
+    HomeSandbox sandbox;
+    int argc = 1;
+    QByteArray arg0("tst_MainWindow");
+    char *argv[] = { arg0.data(), nullptr };
+    NgPost ngPost(argc, argv);
+    QString error;
+    auto *window = bootWindow(ngPost, "GROUPS = alt.binaries.test\n", &error);
+    QVERIFY2(window, qPrintable(error));
+    window->showSettings(true);
+    auto *page = window->settingsPage();
+    auto *csv = page->findChild<QLineEdit *>("postHistoryEdit");
+    auto *database = page->findChild<QLineEdit *>("postDbEdit");
+    const auto taken = [](QLineEdit *edit, const QString &path) {
+        edit->setText(path);
+        edit->setModified(true);
+        emit edit->editingFinished();
+        return !edit->isModified();
+    };
+    const QString root = sandbox.rootPath(), later = root + "/later.db";
+    QVERIFY(taken(database, later));
+    QVERIFY(!QFileInfo::exists(later)); // made at the next start
+    QVERIFY(!taken(csv, later));
+    QVERIFY(!taken(csv, root + "/./later.db"));
+#ifndef Q_OS_WIN // a link there needs a privilege
+    QVERIFY(QFile::link(later, root + "/list.csv"));
+    QVERIFY(!taken(csv, root + "/list.csv"));
+    QVERIFY(QDir().mkpath(root + "/a/sub") && QFile::link(root + "/a/sub", root + "/way"));
+    QVERIFY(taken(database, root + "/a/later.db"));
+    QCOMPARE(::symlink("way/../later.db", QFile::encodeName(root + "/far.csv").constData()), 0);
+    QVERIFY(!taken(csv, root + "/far.csv")); // the "way" link first, then ".."
+    QVERIFY(!QFileInfo::exists(root + "/a/later.db"));
+    QVERIFY(QDir().mkpath(root + "/real") && QFile::link(root + "/real", root + "/alias"));
+    QVERIFY(taken(csv, root + "/real/posts.csv"));
+    QVERIFY(QFile::remove(root + "/real/posts.csv"));
+    QVERIFY(!taken(database, root + "/alias/posts.csv"));
+#endif
+    QVERIFY(!QFileInfo::exists(later));
+    window->showSettings(false);
+}
+
+void TestMainWindow::the_window_and_its_first_page_are_settings()
+{
+    HomeSandbox sandbox;
+    int argc = 1;
+    QByteArray arg0("tst_MainWindow");
+    char *argv[] = { arg0.data(), nullptr };
+    NgPost ngPost(argc, argv);
+    QString error;
+    auto *window = bootWindow(ngPost, "GROUPS = alt.binaries.test\n", &error);
+    QVERIFY2(window, qPrintable(error));
+    const auto usual = qScopeGuard([window] {
+        window->applyUiZoom(100);
+        window->applyUiTheme("auto");
+    });
+    window->showSettings(true);
+    auto *page = window->settingsPage();
+    auto *theme = page->findChild<QComboBox *>("themeCB");
+    auto *zoom = page->findChild<QSpinBox *>("zoomSB");
+    pick(theme, 2);
+    QCOMPARE(ngPost.uiTheme(), QString("dark"));
+    zoom->setValue(120);
+    QCOMPARE(ngPost.uiZoom(), 120u);
+    QTRY_VERIFY(savedConfiguration().contains("\nUI_ZOOM = 120\n"));
+    QVERIFY(savedConfiguration().contains("\nUI_THEME = dark\n"));
+    // Changed from the bottom bar, it is said here too.
+    window->applyUiZoom(90);
+    window->applyUiTheme("light");
+    QCOMPARE(zoom->value(), 90);
+    QCOMPARE(theme->currentIndex(), 1);
+
+    auto *start = page->findChild<QComboBox *>("startPageCB");
+    QCOMPARE(start->currentData().toInt(), 0); // the posts, nothing being picked
+    pick(start, start->findData(2));
+    QCOMPARE(window->startupTabForTest(), historyAt());
+
+    auto *log = page->findChild<QCheckBox *>("logInFileCB");
+    QVERIFY(!log->isChecked());
+    log->setChecked(true);
+    QVERIFY(ngPost.logsInFile());
+    QVERIFY(QFileInfo::exists(NgPost::logFilePath()));
+    QTRY_VERIFY(savedConfiguration().contains("\nLOG_IN_FILE = true\n"));
+    log->setChecked(false);
+    QVERIFY(!ngPost.logsInFile());
+    QTRY_VERIFY(savedConfiguration().contains("\n#LOG_IN_FILE = true\n"));
+}
+
+//! NZB_POST_CMD has a line for each command: one changed in the file while
+//! ngPost runs used to take the place of another one.
+void TestMainWindow::the_settings_fit_in_the_window_when_zoomed()
+{
+    HomeSandbox sandbox;
+    int argc = 1;
+    QByteArray arg0("tst_MainWindow");
+    char *argv[] = { arg0.data(), nullptr };
+    NgPost ngPost(argc, argv);
+    QString error;
+    auto *window = bootWindow(ngPost, "GROUPS = alt.binaries.test\n", &error);
+    QVERIFY2(window, qPrintable(error));
+    const auto usual = qScopeGuard([window] { window->applyUiZoom(100); });
+    window->resize(1280, 800);
+    window->show();
+    QVERIFY(QTest::qWaitForWindowExposed(window));
+    window->applyUiZoom(150);
+    window->showSettings(true);
+    auto *page = window->settingsPage();
+    const QWidget *content = page->findChild<QWidget *>("settingsPages");
+    for (auto *link : page->findChildren<QPushButton *>(QRegularExpression("AdvancedButton$")))
+        link->setChecked(true);
+    QStringList tooWide;
+    for (int at = 0; at <= static_cast<int>(SettingsPage::Page::Vpn); ++at) {
+        page->showPage(static_cast<SettingsPage::Page>(at));
+        QCoreApplication::processEvents();
+        const int room = content->parentWidget()->width();
+        const int needed = content->minimumSizeHint().width();
+        if (needed > room)
+            tooWide << QString("page %1: %2 > %3").arg(at).arg(needed).arg(room);
+    }
+    QVERIFY2(tooWide.isEmpty(), qPrintable(tooWide.join(", ")));
+}
+
+void TestMainWindow::every_command_edited_in_the_file_counts()
+{
+    HomeSandbox sandbox;
+    int argc = 1;
+    QByteArray arg0("tst_MainWindow");
+    char *argv[] = { arg0.data(), nullptr };
+    NgPost ngPost(argc, argv);
+    QString error;
+    auto *window = bootWindow(ngPost,
+                              "GROUPS = alt.binaries.test\nNZB_POST_CMD = one\n"
+                              "NZB_POST_CMD = two\n",
+                              &error);
+    QVERIFY2(window, qPrintable(error));
+    ngPost.saveConfig(true);
+    QString edited = savedConfiguration();
+    QVERIFY(edited.contains("\nNZB_POST_CMD = one\nNZB_POST_CMD = two\n"));
+    edited.replace("\nNZB_POST_CMD = two\n", "\nNZB_POST_CMD = three\nNZB_POST_CMD = four\n");
+    {
+        QFile conf(PathHelper::configFilePath());
+        QVERIFY(conf.open(QIODevice::WriteOnly | QIODevice::Text));
+        conf.write(edited.toUtf8());
+    }
+    ngPost.saveConfig(true);
+    const QString all("\nNZB_POST_CMD = one\nNZB_POST_CMD = three\nNZB_POST_CMD = four\n");
+    QVERIFY(savedConfiguration().contains(all));
+    window->showSettings(true);
+    auto *commands = window->settingsPage()->findChild<QPlainTextEdit *>("postCommandsEdit");
+    QCOMPARE(commands->toPlainText(), QString("one\nthree\nfour"));
+    ngPost.saveConfig(true);
+    QVERIFY(savedConfiguration().contains(all));
+    QCOMPARE(savedConfiguration().count("\nNZB_POST_CMD = "), 3);
 }
 
 void TestMainWindow::a_saved_proxy_is_still_there_at_the_next_start_data()

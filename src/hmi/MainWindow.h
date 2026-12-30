@@ -626,6 +626,8 @@ private:
     StartupTabBar *_startupTabBar() const;
     void _fillTabContextMenu(QMenu &menu, int tabIndex);
     void _applyStartupTab();
+    void _setStartupTab(int id); //!< -1 for none picked
+    void _showStartPages();      //!< in the settings
 
     void _configureWaylandSplitters();
     void _initLogBoxToggle();

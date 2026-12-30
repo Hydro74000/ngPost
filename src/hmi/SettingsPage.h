@@ -29,6 +29,7 @@ class QPushButton;
 class QScrollArea;
 class QSpinBox;
 class QVBoxLayout;
+class AfterPostingSettings;
 class PackingSettings;
 class QueueSettings;
 class ServerList;
@@ -71,6 +72,10 @@ public:
     void showAsksPostNow(bool asks);
     //! That one has a file of its own: whether it could be written there.
     void showAsksPostNowSaved(bool written);
+    //! The theme and the zoom, changed elsewhere.
+    void showLook();
+    //! The pages a start can show, by their id, and the one it does.
+    void showStartPages(const QList<std::pair<QString, int>> &pages, int current);
 
 signals:
     //! A validated setting is not what it was: to be saved.
@@ -87,6 +92,9 @@ signals:
     void vpnSettingsRequested();
     void closeRequested();
     void asksPostNowPicked(bool asks);
+    void themePicked(const QString &theme);
+    void zoomPicked(int percent);
+    void startPagePicked(int id);
 
 protected:
     void changeEvent(QEvent *event) override;
@@ -116,13 +124,19 @@ private:
     QWidget *_buildFooter();
     QWidget *_buildEmpty();
     void _buildGeneral();
+    void _buildWindow(QVBoxLayout *page);
+    void _buildGeneralAdvanced(QVBoxLayout *page);
     void _buildServers();
+    void _buildDelays(QVBoxLayout *page);
     void _buildPosting();
+    void _buildPostingAdvanced(QVBoxLayout *page);
     void _buildPreparation();
     void _buildAuto();
     void _buildQueue();
     void _buildAfterPosting();
     void _buildVpn();
+    void _buildVpnAdvanced(QVBoxLayout *page);
+    void _buildProxy(QVBoxLayout *page);
     //! A page of the list on the left, and its layout.
     QVBoxLayout *_addPage(Page page);
     QVBoxLayout *_addPanel(int number, const char *name);
@@ -147,6 +161,9 @@ private:
     void _takeThreads();
     void _refreshNav();
     void _takeRetries();
+    QString _takeProxy(const QStringList &typed);
+    //! The numbers typed on these pages, but on those of a class of their own.
+    QList<QSpinBox *> _numbers() const;
     void _takeArticleSize();
     void _pickFrom(int index);
     void _takeFrom();
@@ -167,6 +184,7 @@ private:
 
     NgPost *_ngPost;
     SettingsForm _form;
+    settingsform::TextFields _texts;
     QString _groupsShown;          //!< as last shown: told from what the user typed
     bool _asksPostNowLost = false; //!< its last change could not be written
     bool _unsaved = false;         //!< the last writing failed
@@ -194,10 +212,18 @@ private:
     QCheckBox *_checkForUpdates = nullptr;
     QComboBox *_updateChannel = nullptr;
     QCheckBox *_autoClose = nullptr;
+    QComboBox *_theme = nullptr;
+    QSpinBox *_zoom = nullptr;
+    QComboBox *_startPage = nullptr;
+    QCheckBox *_logInFile = nullptr;
+    QLabel *_logFile = nullptr;
+    QLineEdit *_shutdown = nullptr;
 
     ServerList *_servers = nullptr;
     QComboBox *_onConnectionLost = nullptr;
     QSpinBox *_retries = nullptr;
+    QSpinBox *_resumeWait = nullptr;
+    QSpinBox *_socketTimeout = nullptr;
     QSpinBox *_threads = nullptr;
     QSpinBox *_articleSize = nullptr;
 
@@ -206,6 +232,8 @@ private:
     QPushButton *_genFrom = nullptr;
     QLabel *_fromHidden = nullptr;
     QPlainTextEdit *_groups = nullptr;
+    QComboBox *_groupPolicy = nullptr;
+    QLineEdit *_msgId = nullptr;
 
     PackingSettings *_packing = nullptr;
     QueueSettings *_queue = nullptr;
@@ -215,9 +243,14 @@ private:
     QLabel *_nzbPathError = nullptr;
     QCheckBox *_copyNfo = nullptr;
     QCheckBox *_keepPasswords = nullptr;
-    QCheckBox *_exposePassword = nullptr;
+    AfterPostingSettings *_after = nullptr;
 
     QLabel *_vpnState = nullptr;
+    QSpinBox *_vpnAttempts = nullptr;
+    QSpinBox *_vpnLease = nullptr;
+    QLineEdit *_proxy = nullptr;
+    QLineEdit *_proxyUser = nullptr;
+    QLineEdit *_proxyPass = nullptr;
 };
 
 #endif // SETTINGSPAGE_H

@@ -254,12 +254,11 @@ void PostCmdRunner::_runNextCommand()
         return;
     }
 
+    // What is really run, not the template, without what may be a password.
+    _runningCmd = PostInfoTemplate::loggedCommand(args, _current.data);
+
     QStringList unknown;
     args = PostInfoTemplate::renderArguments(args, _current.data, true, &unknown);
-
-    // Log what is really run, not the template: seeing the substituted values
-    // is the whole point of the line, and it is what ngPost used to print.
-    _runningCmd = _redact(args.join(QLatin1Char(' ')));
 
     QString const cmd = args.takeFirst();
 

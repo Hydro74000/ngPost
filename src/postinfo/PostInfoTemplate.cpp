@@ -494,6 +494,26 @@ QString redactSecrets(QString const &text, PostInfoData const &data)
     return redacted;
 }
 
+QString loggedCommand(QStringList const &args, PostInfoData const &data)
+{
+    QStringList logged;
+    for (QString const &arg : args) {
+        QString own = arg;
+        own.remove(tokenRegExp());
+        for (QLatin1String const harmless : { QLatin1String("%1"),
+                                              QLatin1String(".nzb"),
+                                              QLatin1String("/"),
+                                              QLatin1String("\\") })
+            own.remove(harmless);
+        QStringList unknown;
+        QString const rendered = renderArguments({ arg }, data, true, &unknown).constFirst();
+        bool const fromPost = own.isEmpty() && unknown.isEmpty() && rendered != arg;
+        logged << (logged.isEmpty() || fromPost ? redactSecrets(rendered, data)
+                                                : QStringLiteral("..."));
+    }
+    return logged.join(QLatin1Char(' '));
+}
+
 void applyEnvironment(QProcessEnvironment &env, PostInfoData const &data, bool exposeSecrets)
 {
     QMap<QString, QString> const v = values(data, true);

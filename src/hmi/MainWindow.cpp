@@ -1190,7 +1190,12 @@ void MainWindow::onToggleStartupTab(int tabIndex)
 
     // Picking the tab that already opens at startup takes the setting away:
     // back to nothing chosen, which is the quick post tab again.
-    _startupTabId = (_startupTabId == id) ? -1 : id;
+    _setStartupTab(_startupTabId == id ? -1 : id);
+}
+
+void MainWindow::_setStartupTab(int id)
+{
+    _startupTabId = id;
 
     QSettings guiSettings(guiSettingsFilePath(), QSettings::IniFormat);
     if (_startupTabId < 0)
@@ -1203,6 +1208,24 @@ void MainWindow::onToggleStartupTab(int tabIndex)
     // time the menu is opened, so it follows on its own.
     _startupTabBar()->setStartupTab(_startupTabIndex());
     _refreshStartupMark();
+    _showStartPages();
+}
+
+void MainWindow::_showStartPages()
+{
+    if (!_settings)
+        return;
+    QList<std::pair<QString, int>> pages;
+    if (_startupQueueTab())
+        pages << std::pair(tr("Queue"), kQueueStartupId);
+    pages << std::pair(tr("Post", "verb"), kQuickStartupId)
+          << std::pair(NgPost::folderMonitoringName(), kAutoStartupId)
+          << std::pair(tr("History"), kHistoryStartupId);
+    // Nothing picked, or the queue without its engine: the posts.
+    const bool known = std::any_of(pages.cbegin(), pages.cend(), [this](const auto &page) {
+        return page.second == _startupTabId;
+    });
+    _settings->showStartPages(pages, known ? _startupTabId : kQuickStartupId);
 }
 
 bool MainWindow::hasUnsubmittedPosts() const
@@ -2213,6 +2236,8 @@ void MainWindow::applyUiTheme(const QString &theme, bool userInteractive)
         _ngPost->setUiTheme(uitheme::name(mode));
     uitheme::apply(mode);
     _refreshThemeButton();
+    if (_settings)
+        _settings->showLook();
     if (userInteractive && _ngPost)
         _ngPost->saveConfig(true);
 }
@@ -2409,6 +2434,8 @@ void MainWindow::applyUiZoom(int percent, bool userInteractive)
     _scaleTables(qMax(26, QFontMetrics(f).height() + 16), qRound(16 * scale));
     _scaleZoomedControls(scale);
     _showZoomLevel(percent);
+    if (_settings)
+        _settings->showLook();
     if (userInteractive)
         _scheduleZoomSave();
 }

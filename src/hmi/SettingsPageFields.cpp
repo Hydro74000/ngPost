@@ -8,11 +8,15 @@
 
 #include "hmi/SettingsPage.h"
 #include "NgPost.h"
+#include "hmi/AfterPostingSettings.h"
 #include "hmi/PackingSettings.h"
 #include "hmi/QueueIcons.h"
 #include "hmi/QueueSettings.h"
 #include "hmi/ServerSettings.h"
 #include "hmi/UiTheme.h"
+#include "nntp/Nntp.h"
+#include "utils/PathHelper.h"
+#include "vpn/VpnManager.h"
 
 #include <QCheckBox>
 #include <QComboBox>
@@ -25,6 +29,7 @@
 #include <QLocale>
 #include <QMessageBox>
 #include <QPlainTextEdit>
+#include <QProcess>
 #include <QPushButton>
 #include <QRegularExpression>
 #include <QSignalBlocker>
@@ -32,6 +37,8 @@
 #include <QThread>
 #include <QVBoxLayout>
 
+#include <algorithm>
+#include <array>
 #include <initializer_list>
 #include <utility>
 
@@ -41,6 +48,9 @@ using settingsform::showValue;
 namespace
 {
 constexpr int kAdvisedRetries = 5;
+constexpr int kZoomStep = 10;
+constexpr int kMsPerSec = 1000;
+constexpr int kMaxPort = 65535;
 } // namespace
 
 void SettingsPage::_buildGeneral()
@@ -57,6 +67,7 @@ void SettingsPage::_buildGeneral()
         emit changed();
     });
     _form.addRow(page, QT_TR_NOOP("Language"), nullptr, _language, "lang");
+    _buildWindow(page);
 
     _form.addSection(page, QT_TR_NOOP("Updates"));
     _checkForUpdates = _form.addCheck(page,
@@ -85,6 +96,92 @@ void SettingsPage::_buildGeneral()
                                 "AUTO_CLOSE_TABS");
     for (QCheckBox *box : { _checkForUpdates, _autoClose })
         connect(box, &QCheckBox::toggled, this, &SettingsPage::_takeChoices);
+    _buildGeneralAdvanced(_form.addAdvanced(page,
+                                            "generalAdvancedButton",
+                                            QT_TR_NOOP("Advanced options: log file, command that "
+                                                       "switches the computer off")));
+}
+
+void SettingsPage::_buildWindow(QVBoxLayout *page)
+{
+    _form.addSection(page, QT_TR_NOOP("Window"));
+    _theme = _form.choices("themeCB",
+                           { QT_TR_NOOP("Auto (follows the system)"),
+                             QT_TR_NOOP("Light"),
+                             QT_TR_NOOP("Dark") });
+    const std::array modes = { uitheme::Mode::Auto, uitheme::Mode::Light, uitheme::Mode::Dark };
+    for (size_t at = 0; at < modes.size(); ++at)
+        _theme->setItemData(static_cast<int>(at), uitheme::name(modes.at(at)));
+    _form.addRow(page, QT_TR_NOOP("Colors"), nullptr, _theme, "UI_THEME");
+    connect(_theme, &QComboBox::activated, this, [this](int index) {
+        emit themePicked(_theme->itemData(index).toString());
+    });
+    _zoom = _form.spinBox("zoomSB");
+    _zoom->setSuffix(QStringLiteral(" %"));
+    _zoom->setSingleStep(kZoomStep);
+    _form.addRow(page,
+                 QT_TR_NOOP("Zoom"),
+                 QT_TR_NOOP("The size of the texts and of the buttons, from 80 to 150 %."),
+                 _zoom,
+                 "UI_ZOOM");
+    connect(_zoom, &QSpinBox::valueChanged, this, &SettingsPage::zoomPicked);
+    _startPage = new QComboBox(this);
+    _startPage->setObjectName(QStringLiteral("startPageCB"));
+    _form.setWidth(_startPage, settingsform::kListWidth);
+    _form.addRow(page,
+                 QT_TR_NOOP("Page shown at startup"),
+                 QT_TR_NOOP("A right click on a page of the list on the left picks it too."),
+                 _startPage);
+    connect(_startPage, &QComboBox::activated, this, [this](int index) {
+        emit startPagePicked(_startPage->itemData(index).toInt());
+    });
+}
+
+void SettingsPage::showStartPages(const QList<std::pair<QString, int>> &pages, int current)
+{
+    _startPage->clear();
+    for (const auto &[name, id] : pages)
+        _startPage->addItem(name, id);
+    _startPage->setCurrentIndex(std::max(0, _startPage->findData(current)));
+}
+
+void SettingsPage::showLook()
+{
+    _theme->setCurrentIndex(std::max(0, _theme->findData(_ngPost->uiTheme())));
+    showValue(_zoom, 80, 150, static_cast<int>(_ngPost->uiZoom()));
+}
+
+void SettingsPage::_buildGeneralAdvanced(QVBoxLayout *page)
+{
+    _logInFile = _form.addCheck(page,
+                                "logInFileCB",
+                                QT_TR_NOOP("Write the log in a file"),
+                                nullptr,
+                                "LOG_IN_FILE");
+    _logFile = _form.addNote("logFileLabel");
+    connect(_logInFile, &QCheckBox::toggled, this, [this](bool on) {
+        if (_ngPost->logInFile(on))
+            emit changed();
+        showChecked(_logInFile, _ngPost->logsInFile());
+    });
+    _shutdown = new QLineEdit(this);
+    _shutdown->setObjectName(QStringLiteral("shutdownCommandEdit"));
+    _form.setWidth(_shutdown, settingsform::kFolderWidth + 80);
+    _form.addRow(page,
+                 QT_TR_NOOP("Command that switches the computer off"),
+                 QT_TR_NOOP("Run once everything is posted, when \"At the end\" says so in the "
+                            "bottom bar. Any other command can take its place."),
+                 _shutdown,
+                 "SHUTDOWN_CMD");
+    _texts.add({ { _shutdown }, _form.addError("shutdownCommandError"), [this] {
+        return QStringList(_ngPost->_shutdownCmd);
+    }, [this](const QStringList &typed) {
+        const QString command = typed.first().trimmed();
+        if (QProcess::splitCommand(command).isEmpty())
+            return tr("A command is needed: the computer would stay on.");
+        _set(_ngPost->_shutdownCmd, command);
+        return QString();
+    } });
 }
 
 void SettingsPage::_buildServers()
@@ -114,7 +211,8 @@ void SettingsPage::_buildServers()
 
     page = _form.addAdvanced(page,
                              "serversAdvancedButton",
-                             QT_TR_NOOP("Advanced options: attempts, threads, article size"));
+                             QT_TR_NOOP("Advanced options: attempts, waiting times, threads, "
+                                        "article size"));
     _retries = _form.spinBox("nbRetrySB");
     _form.addRow(page,
                  QT_TR_NOOP("Attempts for each article"),
@@ -122,6 +220,7 @@ void SettingsPage::_buildServers()
                             "sent keeps the number it started with."),
                  _retries,
                  "retry");
+    _buildDelays(page);
     _threads = _form.spinBox("threadSB");
     _form.addRow(page,
                  QT_TR_NOOP("Threads"),
@@ -143,6 +242,33 @@ void SettingsPage::_buildServers()
     connect(_retries, &QSpinBox::valueChanged, this, &SettingsPage::_takeRetries);
     connect(_threads, &QSpinBox::valueChanged, this, &SettingsPage::_takeThreads);
     connect(_articleSize, &QSpinBox::valueChanged, this, &SettingsPage::_takeArticleSize);
+}
+
+void SettingsPage::_buildDelays(QVBoxLayout *page)
+{
+    _resumeWait = _form.spinBox("resumeWaitSB");
+    _form.addRow(page,
+                 QT_TR_NOOP("Wait before trying again"),
+                 QT_TR_NOOP("When no server answers any more, before each new attempt."),
+                 _resumeWait,
+                 "RESUME_WAIT");
+    _socketTimeout = _form.spinBox("socketTimeoutSB");
+    _form.addRow(page,
+                 QT_TR_NOOP("Silence that ends a connection"),
+                 QT_TR_NOOP("A connection where nothing happens for that long is opened again."),
+                 _socketTimeout,
+                 "SOCK_TIMEOUT");
+    _form.say(QT_TR_NOOP(" s"), [this](const QString &text) {
+        for (QSpinBox *box : { _resumeWait, _socketTimeout })
+            box->setSuffix(text);
+    });
+    connect(_resumeWait, &QSpinBox::valueChanged, this, [this](int seconds) {
+        _set(_ngPost->_waitDurationBeforeAutoResume, static_cast<ushort>(seconds));
+    });
+    connect(_socketTimeout, &QSpinBox::valueChanged, this, [this](int seconds) {
+        if (_ngPost->_socketTimeOut.exchange(seconds * kMsPerSec) != seconds * kMsPerSec)
+            emit changed();
+    });
 }
 
 void SettingsPage::_buildPosting()
@@ -187,6 +313,22 @@ void SettingsPage::_buildPosting()
     _form.addWide(page, QT_TR_NOOP("Newsgroups"), _groups, "GROUPS");
     _form.addHelp(QT_TR_NOOP("Where to post, separated by commas, spaces or new lines."));
 
+    _groupPolicy = _form.choices("groupPolicyCB",
+                                 { QT_TR_NOOP("In all of them"),
+                                   QT_TR_NOOP("In one of them, drawn for each post"),
+                                   QT_TR_NOOP("In one of them, drawn for each file") });
+    _form.addRow(page,
+                 QT_TR_NOOP("With several newsgroups, post"),
+                 QT_TR_NOOP("For each file, only when the subjects are obfuscated."),
+                 _groupPolicy,
+                 "GROUP_POLICY");
+    connect(_groupPolicy, &QComboBox::activated, this, [this](int index) {
+        _set(_ngPost->_groupPolicy, static_cast<NgPost::GROUP_POLICY>(index)); // their order
+    });
+    _buildPostingAdvanced(_form.addAdvanced(page,
+                                            "postingAdvancedButton",
+                                            QT_TR_NOOP("Advanced options: message identifiers")));
+
     connect(_fromMode, &QComboBox::activated, this, &SettingsPage::_pickFrom);
     connect(_from, &QLineEdit::editingFinished, this, &SettingsPage::_takeFrom);
     connect(_groups, &QPlainTextEdit::textChanged, this, [this] {
@@ -194,6 +336,37 @@ void SettingsPage::_buildPosting()
             showUnsaved();
     });
     connect(_genFrom, &QPushButton::clicked, this, &SettingsPage::_drawFrom);
+}
+
+void SettingsPage::_buildPostingAdvanced(QVBoxLayout *page)
+{
+    _msgId = new QLineEdit(this);
+    _msgId->setObjectName(QStringLiteral("msgIdEdit"));
+    _form.setWidth(_msgId, settingsform::kFolderWidth);
+    // "<32 letters@suffix>": a longer identifier would be refused.
+    _msgId->setMaxLength(Nntp::MAX_MSG_ID_LEN - 35);
+    _form.addRow(page,
+                 QT_TR_NOOP("End of the message identifiers"),
+                 QT_TR_NOOP("What follows the @ of each article, visible to everyone. A post being "
+                            "sent keeps the one it started with."),
+                 _msgId,
+                 "msg_id");
+    _texts.add({ { _msgId }, _form.addError("msgIdError"), [this] {
+        return QStringList(_ngPost->msgIdSuffix());
+    }, [this](const QStringList &typed) {
+        // What an identifier is made of: anything else would be refused by the
+        // servers, article after article.
+        static const QRegularExpression valid(QStringLiteral("^[A-Za-z0-9]([A-Za-z0-9._-]*"
+                                                             "[A-Za-z0-9])?$"));
+        const QString suffix = typed.first().trimmed();
+        if (!valid.match(suffix).hasMatch())
+            return tr("Only letters, digits, dots and hyphens.");
+        if (suffix != _ngPost->msgIdSuffix()) {
+            _ngPost->setMsgIdSuffix(suffix);
+            emit changed();
+        }
+        return QString();
+    } });
 }
 
 void SettingsPage::_buildPreparation()
@@ -290,18 +463,11 @@ void SettingsPage::_buildAfterPosting()
                                                "again. Those already kept stay until they are "
                                                "removed from the History page."),
                                     "HISTORY_STORE_PASSWORDS");
-    page = _form.addAdvanced(page,
-                             "afterPostingAdvancedButton",
-                             QT_TR_NOOP("Advanced options: password given to the commands"));
-    _exposePassword = _form.addCheck(page,
-                                     "exposePasswordCB",
-                                     QT_TR_NOOP("Give the password to the commands"),
-                                     QT_TR_NOOP("In the environment and the JSON of the commands "
-                                                "run after a post. __rarPass__ in their arguments "
-                                                "works either way."),
-                                     "POST_CMD_EXPOSE_PASSWORD");
-    for (QCheckBox *box : { _keepPasswords, _exposePassword })
-        connect(box, &QCheckBox::toggled, this, &SettingsPage::_takeChoices);
+    _after = new AfterPostingSettings(_ngPost, this);
+    page->addWidget(_after);
+    connect(_after, &AfterPostingSettings::changed, this, &SettingsPage::changed);
+    connect(_after, &AfterPostingSettings::edited, this, &SettingsPage::showUnsaved);
+    connect(_keepPasswords, &QCheckBox::toggled, this, &SettingsPage::_takeChoices);
     connect(_nzbPath, &QLineEdit::editingFinished, this, &SettingsPage::_takeNzbPath);
     connect(_nzbPathButton, &QPushButton::clicked, this, &SettingsPage::_browseNzbPath);
     connect(_copyNfo, &QCheckBox::toggled, this, &SettingsPage::_takeChoices);
@@ -320,6 +486,101 @@ void SettingsPage::_buildVpn()
                  settings,
                  "VPN_ACTIVE_PROFILE, VPN_AUTO_CONNECT, VPN_PROFILE");
     _vpnState = _form.addNote("vpnStateLbl");
+    _buildVpnAdvanced(_form.addAdvanced(page,
+                                        "vpnAdvancedButton",
+                                        QT_TR_NOOP("Advanced options: attempts, waiting time")));
+    _buildProxy(page);
+}
+
+void SettingsPage::_buildVpnAdvanced(QVBoxLayout *page)
+{
+    _vpnAttempts = _form.spinBox("vpnAttemptsSB");
+    _form.say(QT_TR_NOOP("No limit"),
+              [this](const QString &text) { _vpnAttempts->setSpecialValueText(text); });
+    _form.addRow(page,
+                 QT_TR_NOOP("Attempts to bring a lost VPN back"),
+                 QT_TR_NOOP("The posts wait meanwhile, then are kept to be resumed."),
+                 _vpnAttempts,
+                 "VPN_RECOVERY_MAX_ATTEMPTS");
+    _vpnLease = _form.spinBox("vpnLeaseSB");
+    _form.say(QT_TR_NOOP(" min"), [this](const QString &text) { _vpnLease->setSuffix(text); });
+    _form.say(QT_TR_NOOP("Do not wait"),
+              [this](const QString &text) { _vpnLease->setSpecialValueText(text); });
+    _form.addRow(page,
+                 QT_TR_NOOP("Wait for a VPN another ngPost is using"),
+                 QT_TR_NOOP("On the command line only: the window asks."),
+                 _vpnLease,
+                 "VPN_LEASE_WAIT_MINUTES");
+    connect(_vpnAttempts, &QSpinBox::valueChanged, this, [this](int attempts) {
+        _ngPost->vpnManager()->setRecoveryMaxAttempts(attempts);
+        emit changed();
+    });
+    connect(_vpnLease, &QSpinBox::valueChanged, this, [this](int minutes) {
+        _ngPost->vpnManager()->setLeaseWaitMinutes(minutes);
+        emit changed();
+    });
+}
+
+void SettingsPage::_buildProxy(QVBoxLayout *page)
+{
+    _form.addSection(page, QT_TR_NOOP("Proxy"));
+    const auto line = [this](const char *name) {
+        auto *edit = new QLineEdit(this);
+        edit->setObjectName(QLatin1String(name));
+        _form.setWidth(edit, settingsform::kFolderWidth);
+        return edit;
+    };
+    _proxy = line("proxyEdit");
+    _proxy->setPlaceholderText(QStringLiteral("192.168.1.1:1080"));
+    _form.addRow(page,
+                 QT_TR_NOOP("SOCKS5 proxy"),
+                 QT_TR_NOOP("Its address and its port. Empty: no proxy. A post being sent "
+                            "keeps the one it started with."),
+                 _proxy,
+                 "PROXY_SOCKS5");
+    QLabel *error = _form.addError("proxyError");
+    _proxyUser = line("proxyUserEdit");
+    _form.addRow(page, QT_TR_NOOP("Proxy user"), nullptr, _proxyUser, "PROXY_SOCKS5");
+    _proxyPass = line("proxyPassEdit");
+    _proxyPass->setEchoMode(QLineEdit::Password);
+    _form.addRow(page, QT_TR_NOOP("Proxy password"), nullptr, _proxyPass, "PROXY_SOCKS5");
+    settingsform::needs(_proxy, { _proxyUser, _proxyPass });
+    _texts.add({ { _proxy, _proxyUser, _proxyPass }, error, [this] {
+        const QRegularExpressionMatch held = NgPost::proxyMatch(_ngPost->_proxyUrl);
+        const QString address = held.captured(4) + QLatin1Char(':') + held.captured(5);
+        return QStringList{ held.hasMatch() ? address : QString(),
+                            held.captured(2),
+                            held.captured(3) };
+    }, [this](const QStringList &typed) { return _takeProxy(typed); } });
+}
+
+QString SettingsPage::_takeProxy(const QStringList &typed)
+{
+    QString proxy = typed.at(0).trimmed();
+    const QString user = typed.at(1).trimmed();
+    const QString &pass = typed.at(2);
+    if (!proxy.isEmpty()) {
+        const QRegularExpressionMatch address = NgPost::proxyMatch(proxy);
+        const int port = address.captured(5).toInt();
+        if (!address.hasMatch() || port < 1 || port > kMaxPort)
+            return tr("An address and a port are needed, as in 192.168.1.1:1080.");
+        // Pasted with its user and password, it says them itself.
+        const bool alone = address.captured(1).isEmpty();
+        if (alone && user.isEmpty() != pass.isEmpty())
+            return tr("A user goes with a password.");
+        // As ngPost.conf writes them, "user:password@address:port".
+        if (alone && (user.contains(QLatin1Char(':')) || pass.contains(QLatin1Char('@'))))
+            return tr("ngPost.conf cannot hold a user with a \":\", nor a password with an "
+                      "\"@\".");
+        if (alone && !user.isEmpty())
+            proxy = user + QLatin1Char(':') + pass + QLatin1Char('@') + address.captured(4)
+                + QLatin1Char(':') + address.captured(5);
+    }
+    if (proxy == _ngPost->_proxyUrl)
+        return {};
+    _ngPost->setProxy(proxy);
+    emit changed();
+    return {};
 }
 
 void SettingsPage::load()
@@ -328,6 +589,8 @@ void SettingsPage::load()
     _nzbPath->setText(_ngPost->_nzbPath);
     _nzbPathError->hide();
     _nzbPath->setCursorPosition(0); // a long path is read from its start
+    _texts.load();
+    _after->load();
     _showValues();
 }
 
@@ -339,9 +602,25 @@ void SettingsPage::_showValues()
     }
     showChecked(_checkForUpdates, _ngPost->_checkForUpdates);
     showChecked(_autoClose, _ngPost->_autoCloseTabs);
+    showLook();
+    showChecked(_logInFile, _ngPost->logsInFile());
+    _logFile->setText(
+        tr("In %1. Each start of ngPost begins it again: keep it before that, after a "
+           "crash.")
+            .arg(PathHelper::homely(NgPost::logFilePath())));
+    _texts.refresh();
     _servers->load();
     _onConnectionLost->setCurrentIndex(_ngPost->_tryResumePostWhenConnectionLost ? 0 : 1);
     showValue(_retries, 0, 15, _ngPost->nbRetry());
+    showValue(_resumeWait,
+              NgPost::sDefaultResumeWaitInSec,
+              3600,
+              _ngPost->_waitDurationBeforeAutoResume);
+    // What the file is read with takes nothing under it.
+    showValue(_socketTimeout,
+              NgPost::sMinSocketTimeOut / kMsPerSec + 1,
+              3600,
+              _ngPost->_socketTimeOut / kMsPerSec);
     showValue(_threads, 1, 50, _ngPost->_nbThreads);
     showValue(_articleSize, 100000, 10000000, static_cast<int>(NgPost::articleSize()));
 
@@ -352,20 +631,27 @@ void SettingsPage::_showValues()
     else if (_fromMode->currentIndex() != static_cast<int>(From::ThisSession))
         _fromMode->setCurrentIndex(static_cast<int>(From::Session));
     _showGroups();
+    _groupPolicy->setCurrentIndex(static_cast<int>(_ngPost->_groupPolicy));
+    if (const VpnManager *vpn = _ngPost->vpnManager()) {
+        showValue(_vpnAttempts, 0, 1000, vpn->recoveryMaxAttempts());
+        showValue(_vpnLease, 0, 1440, vpn->leaseWaitMinutes());
+    }
 
     _packing->refresh();
     _refreshFrom();
     _queue->load();
+    _after->refresh();
 
     showChecked(_copyNfo, _ngPost->_copyNfoWithNzb);
     showChecked(_keepPasswords, _ngPost->_historyStorePasswords);
-    showChecked(_exposePassword, _ngPost->_postCmdExposePassword);
 }
 
 void SettingsPage::commit()
 {
-    for (QSpinBox *box : { _retries, _threads, _articleSize })
+    for (QSpinBox *box : _numbers())
         box->interpretText();
+    _texts.commit();
+    _after->commit();
     _takeFrom();
     _takeGroups();
     _takeNzbPath();
@@ -377,7 +663,6 @@ void SettingsPage::_takeChoices()
 {
     _set(_ngPost->_checkForUpdates, _checkForUpdates->isChecked());
     _set(_ngPost->_autoCloseTabs, _autoClose->isChecked());
-    _set(_ngPost->_postCmdExposePassword, _exposePassword->isChecked());
     if (_ngPost->_historyStorePasswords != _keepPasswords->isChecked()) {
         _ngPost->setHistoryStorePasswords(_keepPasswords->isChecked());
         _packing->refresh(); // where a password goes is said there
@@ -537,12 +822,19 @@ void SettingsPage::showVpnState(const QString &state)
     _vpnState->setText(state);
 }
 
+QList<QSpinBox *> SettingsPage::_numbers() const
+{
+    return { _zoom,    _retries,     _resumeWait,  _socketTimeout,
+             _threads, _articleSize, _vpnAttempts, _vpnLease };
+}
+
 bool SettingsPage::_typing() const
 {
     using settingsform::isTyped;
+    const QList<QSpinBox *> numbers = _numbers();
     return _from->isModified() || _nzbPath->isModified() || _groups->toPlainText() != _groupsShown
-        || isTyped(_retries) || isTyped(_threads) || isTyped(_articleSize) || _packing->typing()
-        || _queue->typing();
+        || std::any_of(numbers.begin(), numbers.end(), isTyped) || _texts.typing()
+        || _after->typing() || _packing->typing() || _queue->typing();
 }
 
 std::vector<settingsform::Advice> SettingsPage::_advice()

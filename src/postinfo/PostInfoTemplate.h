@@ -192,6 +192,11 @@ QString describe(Token const &token);
 //! Replaces the secret values by "****". Used before logging a command.
 QString redactSecrets(QString const &text, PostInfoData const &data);
 
+//! The command line @p args for a log: its program and what the post put in it,
+//! without its secrets. What the user wrote is only "...": a password of their
+//! own may be anywhere in it, and nothing tells it from the rest.
+QString loggedCommand(QStringList const &args, PostInfoData const &data);
+
 //! Resolves a template path: absolute as-is, ~ expanded, relative against
 //! \a baseDir (the config directory for a config value, the current directory
 //! for a command line value). No ambiguous fallback.

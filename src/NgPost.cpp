@@ -2454,40 +2454,51 @@ bool NgPost::splitMetaPair(const QString &keyValue, QString *key, QString *value
     return true;
 }
 
+const QStringList &NgPost::nzbUploadSchemes()
+{
+    static const QStringList schemes = { "ftp", "http", "https" };
+    return schemes;
+}
+
+void NgPost::setNzbUpload(const QUrl &url)
+{
+    delete std::exchange(_urlNzbUpload, url.isEmpty() ? nullptr : new QUrl(url));
+    // As it is read again: a space at its end would be lost otherwise.
+    _urlNzbUploadStr = url.url(QUrl::FullyEncoded);
+}
+
 void NgPost::_setNzbUploadUrl(const QString &url, QString &error)
 {
-    if (_urlNzbUpload) {
-        delete _urlNzbUpload;
-        _urlNzbUpload = nullptr;
-    }
-    _urlNzbUploadStr = url;
-    _urlNzbUpload    = new QUrl(url);
+    setNzbUpload(QUrl(url));
+    _urlNzbUploadStr = url; // as it is written, were it not one
+    if (_urlNzbUpload && nzbUploadSchemes().contains(_urlNzbUpload->scheme()))
+        return;
+    error += tr("Unsupported protocol for NZB_UPLOAD_URL (%1). You can only use: %2\n")
+                 .arg(QUrl(url).toString(QUrl::RemoveUserInfo))
+                 .arg(nzbUploadSchemes().join(", "));
+    delete std::exchange(_urlNzbUpload, nullptr);
+}
 
-    static const QStringList sAllowedProtocols = { "ftp", "http", "https" };
-    if (!sAllowedProtocols.contains(_urlNzbUpload->scheme())) {
-        error += tr("Unsupported protocol for NZB_UPLOAD_URL (%1). You can only use: %2\n")
-                     .arg(_urlNzbUpload->toString(QUrl::RemoveUserInfo))
-                     .arg(sAllowedProtocols.join(", "));
-        delete _urlNzbUpload;
-        _urlNzbUpload = nullptr;
-    }
+QString NgPost::postHistoryProblem(const QString &path)
+{
+    const QFileInfo fi(path);
+    if (fi.isDir())
+        return tr("the post history '%1' can't be a directory...\n").arg(path);
+    if (fi.exists() ? !fi.isWritable() : !QFileInfo(fi.absolutePath()).isWritable())
+        return tr("the post history file '%1' is not writable...\n").arg(path);
+    return {};
 }
 
 void NgPost::_setPostHistoryFile(const QString &path, QString &error)
 {
     _postHistoryFile = path;
-    QFileInfo fi(path);
-    if (fi.isDir()) {
-        error += tr("the post history '%1' can't be a directory...\n").arg(path);
-        return;
-    }
-    if (fi.exists()) {
-        if (!fi.isWritable())
-            error += tr("the post history file '%1' is not writable...\n").arg(path);
-        return;
-    }
-    if (!QFileInfo(fi.absolutePath()).isWritable())
-        error += tr("the post history file '%1' is not writable...\n").arg(path);
+    error += postHistoryProblem(path);
+}
+
+void NgPost::setPostHistoryFile(const QString &path)
+{
+    _postHistoryFile = path;
+    _ensurePostHistoryHeader();
 }
 
 //! Creates the legacy csv with its column names, once every setting is known.
@@ -2841,6 +2852,7 @@ void NgPost::_startNextPostingJob()
         return;
     }
     _applyNextNbRetry();
+    _applyNextMsgIdSuffix();
     _activeJob = _pendingJobs.dequeue();
     _retainVpnForJob(_activeJob);
 
@@ -2925,7 +2937,7 @@ void NgPost::_startShutdown()
     QStringList args = QProcess::splitCommand(_shutdownCmd);
 #endif
     QString     cmd  = args.takeFirst();
-    qDebug() << "cmd: " << cmd << ", args: " << args;
+    qDebug() << "cmd: " << cmd; // its arguments may hold a password
     _shutdownProc->start(cmd, args);
 }
 
@@ -3303,6 +3315,25 @@ void NgPost::_applyNextNbRetry()
 {
     NntpArticle::setNbMaxRetry(nbRetry());
     _nextNbRetry.reset();
+}
+
+QString NgPost::msgIdSuffix() const
+{
+    return _nextMsgIdSuffix.value_or(QString::fromStdString(sArticleIdSignature));
+}
+
+void NgPost::setMsgIdSuffix(const QString &suffix)
+{
+    _nextMsgIdSuffix = suffix;
+    if (!_activeJob)
+        _applyNextMsgIdSuffix();
+}
+
+void NgPost::_applyNextMsgIdSuffix()
+{
+    if (_nextMsgIdSuffix)
+        sArticleIdSignature = _nextMsgIdSuffix->toStdString();
+    _nextMsgIdSuffix.reset();
 }
 
 QStringList NgPost::_commandLineArguments() const
@@ -4560,6 +4591,11 @@ bool NgPost::isKnownSetting(QString const &key)
     return names.contains(key);
 }
 
+bool NgPost::isRepeatedSetting(const QString &key)
+{
+    return key == sOptionNames[Opt::NZB_POST_CMD] || key == sOptionNames[Opt::DISP_PROGRESS];
+}
+
 bool NgPost::isSecretSetting(QString const &key)
 {
     // RAR_EXTRA carries -hp<password> as well as it carries -m0: SecretMasker
@@ -4643,8 +4679,15 @@ static void splitConfigText(QString const &text,
         if (owned) {
             if (sections)
                 *sections << line;
-        } else if (settings)
-            settings->insert(key, line.mid(equal + 1).trimmed());
+        } else if (settings) {
+            // One line per command: all of them are the setting, in their order.
+            const QString value = line.mid(equal + 1).trimmed();
+            const auto known = settings->find(key);
+            if (known != settings->end() && NgPost::isRepeatedSetting(key))
+                *known += QLatin1Char('\n') + value;
+            else
+                settings->insert(key, value);
+        }
         if (legacyServer && area == Area::Settings && serverKeys.contains(key))
             // In their order: "ssl" sets a port that "port" may change.
             *legacyServer << key + QStringLiteral(" = ") + line.mid(equal + 1).trimmed();
@@ -4676,11 +4719,16 @@ QString NgPost::sectionsText(QString const &text)
 //! when the setting is empty (so the explanation above still applies), else on
 //! a line inserted before the sections, with the other settings -- wherever the
 //! user wrote it, since \a text is the file as ngPost writes it.
+static void removeTopLevelLine(QString &text, QString const &key);
 static void setTopLevelValue(QString &text,
                              QString const &key,
                              QString const &value,
                              QString const &insertedHeader)
 {
+    // Several lines are placed as one: the last one first, each of the others
+    // over it by the same rule.
+    if (NgPost::isRepeatedSetting(key))
+        removeTopLevelLine(text, key);
     QStringList lines = text.split(QLatin1Char('\n'));
     int sections = lines.size(), commented = -1;
     for (int i = 0; i < lines.size(); ++i) {
@@ -4705,7 +4753,8 @@ static void setTopLevelValue(QString &text,
             && name.mid(1).trimmed().compare(key, Qt::CaseInsensitive) == 0)
             commented = i; // the last example wins: that is where the writer puts the real line
     }
-    QString const line = QString("%1 = %2").arg(key.toUpper(), value);
+    const QString name = key.toUpper() + QLatin1String(" = ");
+    const QString line = name + QString(value).replace(QLatin1Char('\n'), QLatin1Char('\n') + name);
     int header = -1;
     for (int i = 0; i < sections && header < 0; ++i)
         if (lines.at(i) == insertedHeader)
@@ -4751,6 +4800,14 @@ static bool adoptUpdateChannel(UpdateChecker *checker, const QString &value)
     if (!channel && !value.isEmpty())
         return false;
     checker->chooseChannel(channel);
+    return true;
+}
+
+static bool adoptUiTheme(QString &theme, const QString &value)
+{
+    if (!isUiTheme(value))
+        return false;
+    theme = value.trimmed().toLower();
     return true;
 }
 
@@ -4803,11 +4860,11 @@ bool NgPost::_adoptConfigValue(QString const &key, QString const &value)
         _lengthName = _lengthNameDefault;
     } else if (key == sOptionNames[Opt::UI_ZOOM])
         return number(_uiZoom);
-    else if (key == sOptionNames[Opt::UI_THEME]) {
-        if (!isUiTheme(value))
-            return false;
-        _uiTheme = value.trimmed().toLower();
-    } else if (key == sOptionNames[Opt::UPDATE_CHANNEL])
+    else if (key == sOptionNames[Opt::UI_THEME])
+        return adoptUiTheme(_uiTheme, value);
+    else if (key == sOptionNames[Opt::NZB_POST_CMD])
+        _nzbPostCmd = value.split(QLatin1Char('\n'), Qt::SkipEmptyParts);
+    else if (key == sOptionNames[Opt::UPDATE_CHANNEL])
         return adoptUpdateChannel(_updateChecker, value);
     else if (key == sOptionNames[Opt::PAR2_PCT]) {
         uint percentage = 0;
@@ -5219,32 +5276,44 @@ bool NgPost::_parseConfigNfoKey(const QString &opt, QString val)
             _autoIncludeNfo = true;
     } else if (opt == sOptionNames[Opt::LOG_IN_FILE] && useHMI()) {
         val = val.toLower();
-        if (val == "true" || val == "on" || val == "1") {
-            // The configuration folder, on every platform. $HOME may be
-            // unset (a service, a container), which put the log at /ngPost.log,
-            // and the working directory of a GUI started from a shortcut
-            // is wherever the shortcut says.
-            QString const logFilePath = PathHelper::configDir() + QLatin1Char('/')
-                + sDefaultLogFile;
-
-            _logFile = new QFile(logFilePath);
-            if (_logFile->open(QIODevice::WriteOnly | QIODevice::Text)) {
-                _logStream = new QTextStream(_logFile);
-                _log(tr("ngPost starts logging: %1")
-                         .arg(QDateTime::currentDateTime().toString("yyyy/MM/dd hh:mm:ss")));
-            } else {
-                delete _logFile;
-                _logFile = nullptr;
-                _error(
-                    tr("Error opening log file: '%1'").arg(QDir::toNativeSeparators(logFilePath)));
-            }
-        }
+        if (val == "true" || val == "on" || val == "1")
+            logInFile(true);
     } else if (opt == sOptionNames[Opt::MONITOR_EXT]) {
         for (const QString &extension : val.split(","))
             _monitorExtensions << extension.trimmed();
     } else
         return false;
     return true;
+}
+
+bool NgPost::logInFile(bool on)
+{
+    if (on == logsInFile())
+        return true;
+    if (!on) {
+        _log(tr("ngPost stops logging in %1").arg(QDir::toNativeSeparators(_logFile->fileName())));
+        delete std::exchange(_logStream, nullptr);
+        delete std::exchange(_logFile, nullptr);
+        return true;
+    }
+    auto file = std::make_unique<QFile>(logFilePath());
+    if (!file->open(QIODevice::WriteOnly | QIODevice::Text)) {
+        _error(tr("Error opening log file: '%1'").arg(QDir::toNativeSeparators(file->fileName())));
+        return false;
+    }
+    _logFile = file.release();
+    _logStream = new QTextStream(_logFile);
+    _log(tr("ngPost starts logging: %1")
+             .arg(QDateTime::currentDateTime().toString("yyyy/MM/dd hh:mm:ss")));
+    return true;
+}
+
+QString NgPost::logFilePath()
+{
+    // The configuration folder, on every platform. $HOME may be unset (a
+    // service, a container), which put the log at /ngPost.log, and the working
+    // directory of a GUI started from a shortcut is wherever the shortcut says.
+    return PathHelper::configDir() + QLatin1Char('/') + sDefaultLogFile;
 }
 
 bool NgPost::_parseConfigArticleKey(const QString &opt, QString val)
@@ -5322,24 +5391,41 @@ bool NgPost::_parseConfigIdentityKey(const QString &opt, QString val, QString &e
         _shutdownCmd = val;
 
     else if (opt == sOptionNames[Opt::PROXY_SOCKS5]) {
-        QRegularExpression regExp(sProxyStrRegExp, QRegularExpression::CaseInsensitiveOption);
-        QRegularExpressionMatch match = regExp.match(val);
-        if (match.hasMatch()) {
-            _proxyUrl = val;
-            // "^(([^:]+):([^@]+)@)?([\\w\\.\\-_]+):(\\d+)$";
-            QString user = match.captured(2);
-            QString pass = match.captured(3);
-            QString host = match.captured(4);
-            ushort port = match.captured(5).toUShort();
-            _proxySocks5 = QNetworkProxy(QNetworkProxy::Socks5Proxy, host, port, user, pass);
-            QNetworkProxy::setApplicationProxy(_proxySocks5);
-        } else
+        if (!setProxy(val))
             err += tr("Error parsing Proxy Socks5 parameters. The syntax should be: %1")
                        .arg(sProxyStrRegExp);
 
     } else
         return false;
     return true;
+}
+
+bool NgPost::setProxy(const QString &proxy)
+{
+    if (proxy.isEmpty()) {
+        _proxyUrl.clear();
+        _proxySocks5 = QNetworkProxy(QNetworkProxy::DefaultProxy); // none
+        QNetworkProxy::setApplicationProxy(_proxySocks5);
+        return true;
+    }
+    const QRegularExpressionMatch match = proxyMatch(proxy);
+    if (!match.hasMatch())
+        return false;
+    _proxyUrl = proxy;
+    _proxySocks5 = QNetworkProxy(QNetworkProxy::Socks5Proxy,
+                                 match.captured(4),
+                                 match.captured(5).toUShort(),
+                                 match.captured(2),
+                                 match.captured(3));
+    QNetworkProxy::setApplicationProxy(_proxySocks5);
+    return true;
+}
+
+QRegularExpressionMatch NgPost::proxyMatch(const QString &proxy)
+{
+    static const QRegularExpression syntax(sProxyStrRegExp,
+                                           QRegularExpression::CaseInsensitiveOption);
+    return syntax.match(proxy);
 }
 
 bool NgPost::_parseConfigPostInfoKey(const QString &opt, const QString &val, QString &err)
@@ -5404,6 +5490,22 @@ bool NgPost::_parseConfigHistoryKey(const QString &opt, const QString &val, QStr
 }
 
 #ifdef __USE_TMP_RAM__
+void NgPost::setRamFolder(const QString &path)
+{
+    delete std::exchange(_storage, nullptr);
+    _ramPath = path;
+    if (path.isEmpty())
+        return;
+    _storage = new QStorageInfo(path);
+    if (useHMI() || !_quiet)
+        _log(tr("Using RAM Storage %1, root: %2, type: %3, size: %4, available: %5")
+                 .arg(_ramPath)
+                 .arg(_storage->rootPath())
+                 .arg(QString(_storage->fileSystemType()))
+                 .arg(PostingJob::humanSize(static_cast<double>(_storage->bytesTotal())))
+                 .arg(PostingJob::humanSize(static_cast<double>(_storage->bytesAvailable()))));
+}
+
 bool NgPost::_parseConfigRamKey(const QString &opt, const QString &val, QString &err)
 {
     bool ok = false;
@@ -5420,18 +5522,8 @@ bool NgPost::_parseConfigRamKey(const QString &opt, const QString &val, QString 
             err += QString("%1 %2\n")
                        .arg(sOptionNames[Opt::TMP_RAM].toUpper())
                        .arg(tr("should be writable!..."));
-        else {
-            _storage = new QStorageInfo(_ramPath);
-
-            if (useHMI() || !_quiet)
-                _log(tr("Using RAM Storage %1, root: %2, type: %3, size: %4, available: %5")
-                         .arg(_ramPath)
-                         .arg(_storage->rootPath())
-                         .arg(QString(_storage->fileSystemType()))
-                         .arg(PostingJob::humanSize(static_cast<double>(_storage->bytesTotal())))
-                         .arg(PostingJob::humanSize(
-                             static_cast<double>(_storage->bytesAvailable()))));
-        }
+        else
+            setRamFolder(val);
     } else if (opt == sOptionNames[Opt::TMP_RAM_RATIO]) {
         double ratio = val.toDouble(&ok);
         if (!ok || ratio < sRamRatioMin || ratio > sRamRatioMax)
@@ -6591,6 +6683,7 @@ qDebug() << "[MB_TRACE][Issue#82][NgPost::startPostingJob] job: " << job
         return false;
     } else {
         _applyNextNbRetry();
+        _applyNextMsgIdSuffix();
         _activeJob = job;
         _retainVpnForJob(_activeJob);
         emit job->startPosting(true);
@@ -6740,7 +6833,7 @@ void NgPost::_writeConfigGeneral(QTextStream &stream)
            << tr("## upload the nzb to a specific URL") << "\n"
            << tr("## only http, https or ftp (neither ftps or sftp are supported)") << "\n"
            << tr("#NZB_UPLOAD_URL = ftp://user:pass@url_or_ip:21") << "\n"
-           << (_urlNzbUploadStr.isEmpty() ? QString() : QString("NZB_UPLOAD_URL = %1\n").arg(_urlNzbUpload->url()))
+           << (_urlNzbUploadStr.isEmpty() ? QString() : QString("NZB_UPLOAD_URL = %1\n").arg(_urlNzbUploadStr))
            << "\n";
     // clang-format on
 }
@@ -6848,7 +6941,7 @@ void NgPost::_writeConfigMonitoring(QTextStream &stream)
            << (_historyFieldSeparator == QString(sDefaultFieldSeparator) ? "#" : "") << "FIELD_SEPARATOR = " << _historyFieldSeparator << "\n"
            << "\n"
            << tr("## Structured SQLite history database") << "\n"
-           << "POST_DB = " << _postDbFile << "\n"
+           << "POST_DB = " << postDbAtNextStart() << "\n"
            << tr("## Store archive passwords in the structured history database") << "\n"
            << "HISTORY_STORE_PASSWORDS = " << (_historyStorePasswords ? "true" : "false") << "\n"
            << "\n";
@@ -6887,7 +6980,7 @@ void NgPost::_writeConfigPosting(QTextStream &stream)
            << "\n"
            << "\n"
            << tr("## suffix of the msg_id for all the articles (cf nzb file)") << "\n"
-           << (sArticleIdSignature == "ngPost" ? "#msg_id  =  ngPost\n" : QString("msg_id  =  %1\n").arg(sArticleIdSignature.c_str()))
+           << (msgIdSuffix() == QLatin1String("ngPost") ? QStringLiteral("#msg_id  =  ngPost\n") : QString("msg_id  =  %1\n").arg(msgIdSuffix()))
            << "\n"
            << tr("## article size (default 700k)") << "\n"
            << "article_size = " << sArticleSize << "\n"

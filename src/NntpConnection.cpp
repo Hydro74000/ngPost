@@ -44,6 +44,7 @@ NntpConnection::NntpConnection(NgPost *ngPost, int id, const NntpServerParams &s
     : QObject()
     , _conId(id)
     , _srvParams(srvParams)
+    , _proxy(QNetworkProxy::applicationProxy())
     , _socket(nullptr)
     , _isConnected(false)
     , _logPrefix(QString("NntpCon #%1").arg(_conId))
@@ -110,6 +111,7 @@ void NntpConnection::onStartConnection()
         _socket = new QSslSocket();
     else
         _socket = new QTcpSocket();
+    _socket->setProxy(_proxy);
 
     // Per-server `useVpn` decides by default; the global "Route ALL ngPost
     // connections through the VPN" override forces every connection into the

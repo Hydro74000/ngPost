@@ -15,8 +15,10 @@
 #include <QLineEdit>
 #include <QLocale>
 #include <QPushButton>
+#include <QScopedValueRollback>
 #include <QSignalBlocker>
 #include <QSpinBox>
+#include <QStyleOptionButton>
 #include <QVBoxLayout>
 
 #include <algorithm>
@@ -33,6 +35,36 @@ QLabel *smallLabel(QWidget *parent)
     uitheme::setLook(label, "small");
     return label;
 }
+
+//! A link whose text is cut when the page is narrow, never what makes it wide.
+class FoldLink : public QPushButton
+{
+public:
+    explicit FoldLink(QWidget *parent)
+        : QPushButton(parent)
+    {
+        setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Fixed);
+    }
+    QSize minimumSizeHint() const override
+    {
+        return { 4 * QPushButton::minimumSizeHint().height(),
+                 QPushButton::minimumSizeHint().height() };
+    }
+
+protected:
+    void initStyleOption(QStyleOptionButton *option) const override
+    {
+        QPushButton::initStyleOption(option);
+        if (_measuring)
+            return;
+        const QScopedValueRollback<bool> measuring(_measuring, true); // it asks for the option too
+        const int around = sizeHint().width() - fontMetrics().horizontalAdvance(text());
+        option->text = fontMetrics().elidedText(text(), Qt::ElideRight, width() - around);
+    }
+
+private:
+    mutable bool _measuring = false;
+};
 } // namespace
 
 SettingsForm::SettingsForm(const char *context, QWidget *owner)
@@ -143,7 +175,8 @@ QWidget *SettingsForm::addWide(QVBoxLayout *layout,
 
 QVBoxLayout *SettingsForm::addAdvanced(QVBoxLayout *layout, const char *name, const char *text)
 {
-    QPushButton *link = button(name, text);
+    QPushButton *link = button(name, text, new FoldLink(_owner));
+    say(text, [link](const QString &said) { link->setToolTip(said); });
     uitheme::setLook(link, "link");
     link->setCheckable(true);
     link->setIconSize(QSize(kFoldIcon, kFoldIcon));
@@ -325,9 +358,10 @@ void SettingsForm::_placeBox(const Row &row, bool found) const
     row.box->setText(found ? QString() : row.label);
 }
 
-QPushButton *SettingsForm::button(const char *name, const char *text)
+QPushButton *SettingsForm::button(const char *name, const char *text, QPushButton *button)
 {
-    auto *button = new QPushButton(_owner);
+    if (!button)
+        button = new QPushButton(_owner);
     button->setObjectName(QLatin1String(name));
     say(text, [button](const QString &said) { button->setText(said); });
     return button;
@@ -468,5 +502,92 @@ bool isWritableFolder(const QString &path)
 {
     const QFileInfo folder(path);
     return folder.isDir() && folder.isWritable();
+}
+
+void needs(const QLineEdit *address, const QList<QLineEdit *> &others)
+{
+    const auto refresh = [others](const QString &text) {
+        for (QLineEdit *other : others)
+            other->setEnabled(!text.trimmed().isEmpty());
+    };
+    QObject::connect(address, &QLineEdit::textChanged, others.first(), refresh);
+    refresh(address->text());
+}
+
+void TextFields::add(Field field)
+{
+    // Each line has its copy: the fields are added one after the other.
+    for (QLineEdit *line : std::as_const(field.lines)) {
+        QObject::connect(line, &QLineEdit::textEdited, line, [this] { _edited(); });
+        QObject::connect(line, &QLineEdit::editingFinished, line, [field] { _take(field); });
+    }
+    _fields.push_back(std::move(field));
+}
+
+void TextFields::_show(const Field &field)
+{
+    const Values held = field.held();
+    for (qsizetype at = 0; at < field.lines.size(); ++at) {
+        field.lines.at(at)->setText(held.value(at));
+        field.lines.at(at)->setCursorPosition(0); // a long path is read from its start
+    }
+    if (field.error)
+        field.error->hide();
+}
+
+bool TextFields::_typed(const Field &field)
+{
+    return std::any_of(field.lines.cbegin(), field.lines.cend(), [](const QLineEdit *line) {
+        return line->isModified();
+    });
+}
+
+void TextFields::_take(const Field &field)
+{
+    if (!_typed(field))
+        return;
+    Values typed;
+    for (const QLineEdit *line : field.lines)
+        typed << line->text();
+    const QString problem = field.take(typed);
+    if (problem.isEmpty()) {
+        _show(field);
+        return;
+    }
+    if (field.error) {
+        field.error->setText(problem);
+        field.error->show();
+    }
+}
+
+void TextFields::load()
+{
+    for (const Field &field : _fields)
+        _show(field);
+}
+
+void TextFields::refresh()
+{
+    for (const Field &field : _fields)
+        if (!_typed(field))
+            _show(field);
+}
+
+void TextFields::commit()
+{
+    for (const Field &field : _fields)
+        _take(field);
+}
+
+bool TextFields::typing() const
+{
+    return std::any_of(_fields.cbegin(), _fields.cend(), _typed);
+}
+
+void TextFields::retranslate()
+{
+    for (const Field &field : _fields)
+        if (field.error && !field.error->isHidden())
+            _take(field);
 }
 } // namespace settingsform

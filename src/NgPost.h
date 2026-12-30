@@ -34,6 +34,7 @@
 #include <QPointer>
 #include <QProcess>
 #include <QQueue>
+#include <QRegularExpression>
 #include <QScopeGuard>
 #include <QSet>
 #include <QSettings>
@@ -108,6 +109,7 @@ class NgPost : public QObject, public CmdOrGuiApp
     friend class PostingWidget;
     friend class AutoPostWidget;
     friend class PackingSettings;
+    friend class AfterPostingSettings;
     friend class Par2SettingsDialog;
     friend class QueueSettings;
     friend class SettingsPage;
@@ -386,6 +388,8 @@ private:
     QList<NntpServerParams *> _nntpServers; //!< the servers parameters
     std::optional<ushort> _nextNbRetry;     //!< for the transfers after this one
     void _applyNextNbRetry();
+    std::optional<QString> _nextMsgIdSuffix; //!< the same
+    void _applyNextMsgIdSuffix();
     bool _writeConfig(bool silent);
     //! Replaced or removed while the connections of a post under way may still
     //! read them (each holds its server's parameters): kept until nothing posts.
@@ -410,7 +414,7 @@ private:
     int _nbGroups;
 
     int _nbThreads;       //!< size of the ThreadPool
-    int _socketTimeOut;   //!< socket timeout
+    std::atomic<int> _socketTimeOut; //!< in ms; read by the connections, whatever their thread
     QString _nzbPath;     //!< default path where to write the nzb files
     QString _nzbPathConf; //!< default path where to write the nzb files
 
@@ -527,6 +531,7 @@ private:
     QString _historyFieldSeparator;
     QString _postHistoryFile;
     QString _postDbFile;
+    std::optional<QString> _nextPostDbFile;
     bool _historyStorePasswords;
     bool _historyCrashedArticlesChecked;
     PostHistoryService *_historyService;
@@ -1163,6 +1168,39 @@ public:
     //! a change waits for the one under way to be over.
     ushort nbRetry() const;
     void setNbRetry(ushort nbRetry);
+    //! The end of the message ids, by the same rule.
+    QString msgIdSuffix() const;
+    void setMsgIdSuffix(const QString &suffix);
+
+    //! The log of the window, in a file too (LOG_IN_FILE). False if that file
+    //! could not be opened.
+    bool logInFile(bool on);
+    bool logsInFile() const { return _logStream != nullptr; }
+    static QString logFilePath();
+
+    //! "user:password@host:port" or "host:port", nothing for no proxy; false,
+    //! and nothing changed, if it is neither.
+    bool setProxy(const QString &proxy);
+    static QRegularExpressionMatch proxyMatch(const QString &proxy);
+
+    //! Where the NZB files are sent, an empty one for nowhere.
+    void setNzbUpload(const QUrl &url);
+    static const QStringList &nzbUploadSchemes();
+
+    //! The CSV file of the posts, nothing for none.
+    void setPostHistoryFile(const QString &path);
+    //! Why \p path cannot be that file, nothing if it can.
+    static QString postHistoryProblem(const QString &path);
+
+    //! POST_DB: read once, a change waits for the next start.
+    QString postDbAtNextStart() const { return _nextPostDbFile.value_or(_postDbFile); }
+    void setPostDbAtNextStart(const QString &path) { _nextPostDbFile = path; }
+
+#ifdef __USE_TMP_RAM__
+    //! A folder in memory for the archives (TMP_RAM), nothing for none: it was
+    //! checked by the caller.
+    void setRamFolder(const QString &path);
+#endif
 
     UpdateChecker *updateChecker() const { return _updateChecker; }
 
@@ -1171,6 +1209,9 @@ public:
     //! Called once the window is ready: what differs later was changed there.
     void rememberOwnConfig();
     static bool isProxyWithoutKey(const QString &line);
+    //! One written on several lines, each of them counting: its value is all of
+    //! them, one per line, in their order.
+    static bool isRepeatedSetting(const QString &key);
     void addMonitoringFolder(const QString &dirPath);
 
     void changeLanguage(const QString &lang);
