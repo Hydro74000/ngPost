@@ -2286,7 +2286,9 @@ void TestCliParser::queue_list_tells_what_was_left()
     const QJsonObject entry = queue["entries"].toArray().first().toObject();
     QVERIFY(entry["post_id"].toInt() > 0);
     QCOMPARE(entry["position"].toInt(), 1);
-    QCOMPARE(entry["name"].toString(), QStringLiteral("lefté"));
+    // As the file system gives it: macOS takes the accent apart.
+    QCOMPARE(entry["name"].toString().normalized(QString::NormalizationForm_C),
+             QStringLiteral("lefté"));
     QCOMPARE(entry["size_bytes"].toInt(), 7);
     QCOMPARE(entry["origin"].toString(), QStringLiteral("cli"));
     QCOMPARE(entry["stage"].toString(), QStringLiteral("queued"));

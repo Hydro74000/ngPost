@@ -3272,7 +3272,9 @@ bool NgPost::parseCommandLine(int argc, char *argv[])
 
     _applyCliConfigOverrides(parser);
 
-    if (parser.isSet(sOptionNames[Opt::VPN_CLEANUP_UNATTRIBUTED])) {
+    // Not an option where there is no VPN integration (_isVpnOverrideOption).
+    if (VpnManager::vpnPlatformSupported()
+        && parser.isSet(sOptionNames[Opt::VPN_CLEANUP_UNATTRIBUTED])) {
         if (!parser.isSet(sOptionNames[Opt::YES])) {
             _error(tr("Error: --vpn-cleanup-unattributed requires --yes because it can interrupt "
                       "another ngPost tunnel."),
@@ -3637,6 +3639,9 @@ bool NgPost::_parseCliInputMode(const QCommandLineParser &parser, bool hasHistor
 
 bool NgPost::_parseCliVpnOptions(const QCommandLineParser &parser)
 {
+    // Not options where there is no VPN integration (_isVpnOverrideOption).
+    if (!VpnManager::vpnPlatformSupported())
+        return true;
     if (parser.isSet(sOptionNames[Opt::VPN]) && parser.isSet(sOptionNames[Opt::NO_VPN]))
     {
         _error(tr("Error syntax: --vpn and --no_vpn are mutually exclusive"),

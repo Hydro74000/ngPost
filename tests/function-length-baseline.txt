@@ -89,7 +89,7 @@
 32	src/NgPost.cpp	NgPost::_parseCliPostInfoOptions( const QCommandLineParser & parser)
 45	src/NgPost.cpp	NgPost::_parseCliServerList( const QCommandLineParser & parser)
 64	src/NgPost.cpp	NgPost::_parseCliSingleServer( const QCommandLineParser & parser)
-37	src/NgPost.cpp	NgPost::_parseCliVpnOptions( const QCommandLineParser & parser)
+40	src/NgPost.cpp	NgPost::_parseCliVpnOptions( const QCommandLineParser & parser)
 74	src/NgPost.cpp	NgPost::_parseConfig( const QString & configPath , bool isDefaultConfig)
 48	src/NgPost.cpp	NgPost::_parseConfigArchiveKey( const QString & opt , QString val , ConfigParseState & state , QString & err)
 45	src/NgPost.cpp	NgPost::_parseConfigArticleKey( const QString & opt , QString val)
@@ -199,7 +199,7 @@
 13	src/NgPost.cpp	NgPost::onShutdownProcFinished( int exitCode , QProcess :: ExitStatus exitStatus)
 6	src/NgPost.cpp	NgPost::onShutdownProcReadyReadStandardError()
 6	src/NgPost.cpp	NgPost::onShutdownProcReadyReadStandardOutput()
-160	src/NgPost.cpp	NgPost::parseCommandLine( int argc , char * argv [ ])
+162	src/NgPost.cpp	NgPost::parseCommandLine( int argc , char * argv [ ])
 127	src/NgPost.cpp	NgPost::parseDefaultConfig()
 13	src/NgPost.cpp	NgPost::pause()
 14	src/NgPost.cpp	NgPost::postInfoTemplatePath() const
