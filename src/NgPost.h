@@ -1357,6 +1357,8 @@ signals:
     void queueStarted();
     void postingStateChanged();
     void par2DefaultsChanged();
+    //! "Delete once posted" was taken back: no post deletes its sources any more.
+    void sourcesKept();
     void log(QString msg, bool newline); //!< in case we signal from another thread
     void error(QString msg);             //!< in case we signal from another thread
 

@@ -2001,6 +2001,22 @@ private slots:
         o.job.delFilesAfterPost = false;
         QVERIFY(f.queue->edit(a, o, f.queue->view()).ok());
         QVERIFY(listed(*f.store, a, show).isEmpty());
+
+        // A folder's stays the one of its admission once its deletion is taken
+        // back: what was added there since would go with the post (review 262.2).
+        QVERIFY(f.queue->remove({ a }, RemovePolicy::Default, f.queue->view()).ok());
+        o = makeOptions(QStringLiteral("folder"), true);
+        o.sources.first().path = show;
+        o.sources.first().isDir = true;
+        o.job.delFilesAfterPost = true;
+        const qint64 b = f.queue->submit(o, Origin::Quick, 0).postIds.value(0);
+        QVERIFY(f.queue->find(b));
+        const QStringList admitted = listed(*f.store, b, show);
+        QVERIFY(!admitted.isEmpty());
+        QFile added(show + QStringLiteral("/added.bin"));
+        QVERIFY(added.open(QIODevice::WriteOnly));
+        QVERIFY(f.queue->keepSources());
+        QCOMPARE(listed(*f.store, b, show), admitted);
     }
 
     void sourcesAreInUseUntilTheirToolIsProvenStopped()

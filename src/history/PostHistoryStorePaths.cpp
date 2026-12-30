@@ -639,6 +639,13 @@ bool PostHistoryStore::_chooseDestination(QSqlDatabase &db,
     return false;
 }
 
+static bool readsFolder(const PersistedQueueOptions &options)
+{
+    return std::any_of(options.sources.cbegin(),
+                       options.sources.cend(),
+                       [](const PersistedSource &source) { return source.isDir; });
+}
+
 bool PostHistoryStore::_settleDestination(QSqlDatabase &db,
                                           queue::QueueEntry &entry,
                                           QList<PathRef> *refs,
@@ -676,11 +683,32 @@ bool PostHistoryStore::_settleDestination(QSqlDatabase &db,
     // Its sources as recorded with the entry, or none recorded (an older base).
     const auto stored = optionscodec::decode(
         QJsonDocument::fromJson(post.value(2).toString().toUtf8()).object());
-    const bool sourcesKept = (entry.options.sources.isEmpty()
+    const bool sameSources = (entry.options.sources.isEmpty()
                               || roles.contains(QStringLiteral("source")))
-        && stored.ok() && stored.options.sources == entry.options.sources
-        && sourcesMutated(stored.options) == sourcesMutated(entry.options)
-        && stored.options.job.delFilesAfterPost == entry.options.job.delFilesAfterPost;
+        && stored.ok() && stored.options.sources == entry.options.sources;
+    // No longer deleted, they are still the ones recorded at the admission: a
+    // folder's inventory stays, it tells what was added there since, and what
+    // a tool under way reads is still held.
+    const bool deletionTakenBack = sameSources && stored.options.job.delFilesAfterPost
+        && !entry.options.job.delFilesAfterPost;
+    if (deletionTakenBack && !sourcesMutated(entry.options)
+        && !exec(db,
+                 QStringLiteral("UPDATE post_path_refs SET access='read' WHERE post_id=? AND "
+                                "released_at IS NULL AND role='source' AND access='destructive'"),
+                 { entry.postId },
+                 error,
+                 nullptr))
+        return false;
+    if (deletionTakenBack && !readsFolder(entry.options)
+        && !exec(db,
+                 QStringLiteral("DELETE FROM post_source_inventory WHERE post_id=?"),
+                 { entry.postId },
+                 error,
+                 nullptr))
+        return false;
+    const bool sourcesKept = deletionTakenBack
+        || (sameSources && sourcesMutated(stored.options) == sourcesMutated(entry.options)
+            && stored.options.job.delFilesAfterPost == entry.options.job.delFilesAfterPost);
     if (destinationKept && sourcesKept)
         return true;
     QList<PathRef> sources;
@@ -767,10 +795,7 @@ bool PostHistoryStore::_captureSourceInventory(QSqlDatabase &db,
         return false;
     // A post that deletes its sources must know what they were; one that
     // reads a folder, to tell it changed before a new preparation (§5.3).
-    const bool folder = std::any_of(options.sources.cbegin(),
-                                    options.sources.cend(),
-                                    [](const PersistedSource &source) { return source.isDir; });
-    if (!options.job.delFilesAfterPost && !folder)
+    if (!options.job.delFilesAfterPost && !readsFolder(options))
         return true;
     int sequence = 0;
     for (const PersistedSource &source : options.sources)

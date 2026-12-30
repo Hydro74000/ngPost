@@ -93,6 +93,9 @@ bool PostQueue::load(QString *error)
     _orderRevisions.clear();
     for (QueueEntry entry : snapshot->entries) {
         const auto known = before.constFind(entry.postId);
+        // A deletion taken back that the history could not write (keepSources()).
+        if (known != before.cend() && !known->options.job.delFilesAfterPost)
+            entry.options.job.delFilesAfterPost = false;
         if (known != before.cend() && known->runId == entry.runId
             && known->recipeRevision == entry.recipeRevision) {
             if (entry.options.job.rarPass.isEmpty())
@@ -691,6 +694,25 @@ QueueCommandResult PostQueue::setHeld(const QList<qint64> &ids, bool held, const
     if (!error.isEmpty())
         return QueueCommandResult::rejected(error);
     return holdOrRelease(ids, held);
+}
+
+bool PostQueue::keepSources(QString *error)
+{
+    // Not a new recipe: what a post under way prepared or sent stays valid.
+    // Said here first: refused by the history, it holds for this session.
+    QueueTransaction tx;
+    for (QueueEntry &entry : _entries) {
+        if (!entry.options.job.delFilesAfterPost)
+            continue;
+        entry.options.job.delFilesAfterPost = false;
+        tx.upserts << entry;
+    }
+    QueueCommit commit;
+    if (tx.isEmpty() || apply(tx, &commit))
+        return true;
+    if (error)
+        *error = commit.error;
+    return false;
 }
 
 QueueCommandResult PostQueue::edit(qint64 postId,

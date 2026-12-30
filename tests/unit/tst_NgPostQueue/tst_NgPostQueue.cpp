@@ -398,6 +398,42 @@ private slots:
         QCOMPARE(QFileInfo::exists(file.absoluteFilePath()), !onArrival || takenBack);
     }
 
+    //! "Delete once posted" taken back is for the posts still in the queue too,
+    //! and for the next start (review 259.1).
+    void aQueuedPostKeepsItsSourcesOnceTheDeletionIsTakenBack()
+    {
+        Env env;
+        QString error;
+        QVERIFY2(env.start(&error), qPrintable(error));
+        const QFileInfo file = env.source(QStringLiteral("watched"));
+        env.ngPost->setAutoDeleteForTest(true);
+        env.ngPost->postMonitoredForTest(file);
+        env.ngPost->postQueue()->setPaused(true); // before the scheduler looks at it
+        const auto stored = [&env] {
+            const QString json = env.scalar(QStringLiteral("SELECT options_json FROM post_queue"))
+                                     .toString();
+            return optionscodec::decode(QJsonDocument::fromJson(json.toUtf8()).object())
+                .options.job.delFilesAfterPost;
+        };
+        QVERIFY(stored());
+        const QString access = QStringLiteral(
+            "SELECT access FROM post_path_refs WHERE role='source' AND released_at IS NULL");
+        const QString listed = QStringLiteral("SELECT COUNT(*) FROM post_source_inventory");
+        QCOMPARE(env.scalar(access).toString(), QStringLiteral("destructive"));
+        QCOMPARE(env.scalar(listed).toInt(), 1);
+        env.ngPost->keepFilesOfCurrentPosts();
+        QVERIFY(!stored());
+        // Only read from now on: nothing of it is listed to be deleted.
+        QCOMPARE(env.scalar(access).toString(), QStringLiteral("read"));
+        QCOMPARE(env.scalar(listed).toInt(), 0);
+        env.ngPost->postQueue()->setPaused(false);
+        QTRY_COMPARE_WITH_TIMEOUT(env.scalar(QStringLiteral("SELECT status FROM posts")).toString(),
+                                  QStringLiteral("success"),
+                                  20000);
+        QTRY_VERIFY_WITH_TIMEOUT(!env.ngPost->hasPostingJobs(), 10000);
+        QVERIFY(QFileInfo::exists(file.absoluteFilePath()));
+    }
+
     //! A monitored file replaced while it waited for another attempt, even by
     //! one of the same size and time, is not what its line stands for: never
     //! posted for it (review 73.1).
