@@ -2262,8 +2262,10 @@ std::optional<queue::QueueListing> PostHistoryStore::_readListing(const QString 
         QSqlQuery q(db);
         // Its sort in memory. The version and the lists in one read
         // transaction: as one commit left them.
-        if (!db.open() || !(q = QSqlQuery(db)).exec(QStringLiteral("PRAGMA temp_store=MEMORY"))
-            || !db.transaction()) {
+        const bool opened = db.open();
+        if (opened)
+            q = QSqlQuery(db);
+        if (!opened || !q.exec(QStringLiteral("PRAGMA temp_store=MEMORY")) || !db.transaction()) {
             if (error)
                 *error = db.lastError().isValid() ? db.lastError().text() : q.lastError().text();
         } else {

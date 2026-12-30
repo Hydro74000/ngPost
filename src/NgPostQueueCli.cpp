@@ -549,6 +549,8 @@ bool NgPost::_restoreLeftQueues()
 bool NgPost::_retryLeftBlocks()
 {
     using queue::Action;
+    if (!_leftRun)
+        return false;
     // Asked for by name, like "Try again" on each: a VPN that was down, room
     // that was missing... are looked at now. What the restoration itself just
     // blocked is not asked twice, and a post held by the user stays held.
@@ -598,10 +600,12 @@ void NgPost::_tellLeftPosts()
 
 void NgPost::_limitLeftRunWait(bool waiting)
 {
+    if (!_leftRun)
+        return;
     const int wait = ++_leftRun->waits;
     if (waiting)
         QTimer::singleShot(_leftRunWaitMs, this, [this, wait] {
-            if (_leftRun->waits != wait || isExiting())
+            if (!_leftRun || _leftRun->waits != wait || isExiting())
                 return;
             _historyFailedLeftRun();
             _requestExit(ERROR_CODE::ERR_HISTORY);
@@ -627,25 +631,23 @@ void NgPost::_endLeftRun()
     QStringList waiting;
     for (const qint64 id : std::as_const(_leftRun->posts)) {
         const queue::QueueEntry *entry = _postQueue ? _postQueue->find(id) : nullptr;
-        if (!_postQueue) {
-            interrupted << id; // taken over, its queue not even read
-        } else if (!entry) {
+        if (_postQueue && !entry) {
             const QString status = statuses ? statuses->value(id) : QString();
             if (!status.isEmpty())
                 (status == QLatin1String("success") ? sent : failed) << id;
             else if (error.isEmpty()) // what became of it cannot be told
                 error = QStringLiteral("post %1 is not in the history any more").arg(id);
-        } else if (entry->blocked.isBlocked()) {
+        } else if (entry && entry->blocked.isBlocked()) {
             waiting
                 << tr("Post %1 stays in the queue, blocked: %2").arg(id).arg(entry->blocked.code);
-        } else if (entry->held) {
+        } else if (entry && entry->held) {
             held << id;
-        } else if (entry->lifecycle == queue::Lifecycle::Recovering) {
+        } else if (entry && entry->lifecycle == queue::Lifecycle::Recovering) {
             waiting << tr("Post %1 stays in the queue, blocked: %2")
                            .arg(id)
                            .arg(QStringLiteral("recovering"));
         } else {
-            interrupted << id;
+            interrupted << id; // or taken over, its queue not even read
         }
     }
     const bool leftOut = std::any_of(_leftRun->left.cbegin(),
@@ -653,13 +655,14 @@ void NgPost::_endLeftRun()
                                      [](const queue::QueueEditReport::Left &left) {
         return left.reason != queue::QueueEditReport::Reason::Alive;
     });
+    const bool incomplete = leftOut || sent.size() < _leftRun->posts.size();
+    _leftRun->interrupted = interrupted;
     if (!error.isEmpty())
         _error(tr("History database error: %1").arg(error));
     if (!error.isEmpty())
         _historyFailedLeftRun();
-    else if (_err == ERROR_CODE::NONE && (sent.size() < _leftRun->posts.size() || leftOut))
+    else if (_err == ERROR_CODE::NONE && incomplete)
         _err = ERROR_CODE::COMPLETED_WITH_ERRORS;
-    _leftRun->interrupted = interrupted;
     if (_quiet)
         return;
     QTextStream out(stdout);
