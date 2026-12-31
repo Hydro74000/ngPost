@@ -1,13 +1,15 @@
 #!/usr/bin/env python3
-"""Add the .zsync of the other pre-release channel's last build to a release.
+"""Add the AppImage of the other pre-release channel's last build to a release.
 
 An AppImage updated from outside ngPost (AppImageUpdate, Gear Lever...) follows
 "latest-pre": the last pre-release, whichever channel it is from, then the
 .zsync its own channel names. With only its own, a preview would leave the
-unstable AppImages without any update, and the reverse. The copy names its
-AppImage by its full address, since it no longer sits next to it.
+unstable AppImages without any update, and the reverse. AppImageUpdate reads the
+.zsync, which names its AppImage by its full address; Gear Lever wants the
+AppImage itself in the release where it found the .zsync: both go, or none.
 """
 import argparse
+import hashlib
 import json
 from pathlib import Path
 import re
@@ -40,6 +42,13 @@ def with_full_address(zsync, tag, appimage):
     return b'\n'.join(lines) + separator + checksums
 
 
+def is_the_one_of(appimage, zsync):
+    """Whether the bytes of appimage are those the .zsync was made from."""
+    header = zsync.partition(b'\n\n')[0].split(b'\n')
+    digest = hashlib.sha1(appimage, usedforsecurity=False).hexdigest()  # the one zsync has
+    return f'Length: {len(appimage)}'.encode() in header and f'SHA-1: {digest}'.encode() in header
+
+
 def gh(*arguments):
     return subprocess.run(['gh', *arguments, '--repo', REPOSITORY], check=True,
                           capture_output=True).stdout
@@ -58,9 +67,13 @@ def main():
         return 0
     appimage = f'ngPost-{tag}-x86_64.AppImage'
     zsync = gh('release', 'download', tag, '--pattern', appimage + '.zsync', '--output', '-')
-    target = args.artifacts / (appimage + '.zsync')
-    target.write_bytes(with_full_address(zsync, tag, appimage))
-    print('Added', target.name)
+    addressed = with_full_address(zsync, tag, appimage)
+    image = gh('release', 'download', tag, '--pattern', appimage, '--output', '-')
+    if not is_the_one_of(image, zsync):
+        raise SystemExit('The .zsync is not the one of the published ' + appimage)
+    (args.artifacts / appimage).write_bytes(image)
+    (args.artifacts / (appimage + '.zsync')).write_bytes(addressed)
+    print('Added', appimage, 'and its .zsync')
     return 0
 
 

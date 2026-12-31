@@ -1,11 +1,14 @@
+import contextlib
 import hashlib
 import importlib.util
+import io
 import json
 import os
 from pathlib import Path
 import subprocess
 import tempfile
 import unittest
+from unittest import mock
 
 SCRIPT = Path(__file__).resolve().parents[2] / '.github/scripts/release-checksums.py'
 
@@ -205,6 +208,28 @@ class OtherChannelZsyncTests(unittest.TestCase):
                        header.replace(appimage, 'other.AppImage').encode() + b'\n\n'):
             with self.assertRaises(SystemExit):
                 zsync.with_full_address(broken, tag, appimage)
+
+    def test_the_other_channel_comes_with_its_appimage_or_not_at_all(self):
+        tag, image = 'v5.8-unstable.20261230.222.2bff0fd', b'the image'
+        name = f'ngPost-{tag}-x86_64.AppImage'
+        header = (f'zsync: 0.6.2\nFilename: {name}\nLength: {len(image)}\nURL: {name}\n'
+                  f'SHA-1: {hashlib.sha1(image).hexdigest()}').encode() + b'\n\n\x00\xff'
+        listed = json.dumps([{'tagName': tag, 'isPrerelease': True, 'isDraft': False}]).encode()
+        for published, added in ((image, {name, name + '.zsync'}), (b'another!!', set())):
+            def gh(*arguments, published=published):
+                if arguments[1] == 'list':
+                    return listed
+                return header if arguments[-3].endswith('.zsync') else published
+
+            with tempfile.TemporaryDirectory() as folder, mock.patch.object(zsync, 'gh', gh), \
+                    mock.patch('sys.argv', ['x', 'preview', folder]), \
+                    contextlib.redirect_stdout(io.StringIO()):
+                if added:
+                    self.assertEqual(zsync.main(), 0)
+                else:
+                    with self.assertRaises(SystemExit):
+                        zsync.main()
+                self.assertEqual({path.name for path in Path(folder).iterdir()}, added)
 
 
 class ReleaseIdentityTests(unittest.TestCase):
