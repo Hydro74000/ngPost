@@ -15524,6 +15524,9 @@ void TestMainWindow::whatever_takes_the_keyboard_has_a_name()
             if (!field || widget->focusPolicy() == Qt::NoFocus || widget->objectName().isEmpty()
                 || widget->objectName().startsWith("qt_"))
                 continue;
+            // Never shown where ngPost has no VPN, nor given a text.
+            if (widget->objectName() == "navVpn" && !VpnManager::vpnPlatformSupported())
+                continue;
             QAccessibleInterface *said = QAccessible::queryAccessibleInterface(widget);
             // On Unix, the name of a list is its value when it has none.
             const bool unnamedList = qobject_cast<QComboBox *>(widget)
