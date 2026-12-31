@@ -187,7 +187,7 @@ jobs:
             release_name="$label $tag"
             prerelease="true"
             # The latest pre-release, whichever channel it is from: each one
-            # also carries the .zsync of the other (add-other-channel-zsync.py).
+            # also carries the AppImage of the other (add-other-channel-zsync.py).
             appimage_update_tag="latest-pre"
             appimage_update_glob="ngPost-v*-${mark}*-x86_64.AppImage.zsync"
           fi
@@ -1265,7 +1265,7 @@ jobs:
         # Not worth losing a release over: the next one adds it.
         run: |
           python3 .github/scripts/add-other-channel-zsync.py "$CHANNEL" artifacts \
-            || echo "::warning::the .zsync of the other channel could not be added"
+            || echo "::warning::the AppImage of the other channel could not be added"
       - name: Generate SPDX SBOM
         uses: anchore/sbom-action@e22c389904149dbc22b58101806040fa8d37a610 # v0
         with:

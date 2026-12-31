@@ -27,8 +27,10 @@ Chaque envoi sur une de ces branches passe par « Build and Release »
    `kSchemaVersion` de l'historique. Elle est écrite par la CI et relue par
    ngPost : ne pas la retirer.
 5. Une AppImage mise à jour de l'extérieur suit la dernière préversion, quel
-   que soit son canal. Chaque préversion joint donc aussi le `.zsync` de la
-   dernière de l'autre canal (`add-other-channel-zsync.py`).
+   que soit son canal. Chaque préversion joint donc aussi l'AppImage de la
+   dernière de l'autre canal et son `.zsync` (`add-other-channel-zsync.py`),
+   toujours ensemble : Gear Lever s'arrête à la première release qui a le
+   `.zsync` et veut y trouver l'AppImage, même si une plus ancienne l'a.
 
 ## Ce que propose ngPost
 
